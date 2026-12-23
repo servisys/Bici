@@ -1,0 +1,92 @@
+[
+ {
+  "nome": "intonaco",
+  "file": "assets/materiali/intonaco.jpg",
+  "metri": 2.0,
+  "metri_stimati": true,
+  "fonte": "https://ambientcg.com/a/Plaster002",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "pietra",
+  "file": "assets/materiali/pietra.jpg",
+  "metri": 2.0,
+  "metri_stimati": false,
+  "fonte": "https://ambientcg.com/a/Bricks076A",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "mattoni",
+  "file": "assets/materiali/mattoni.jpg",
+  "metri": 1.5,
+  "metri_stimati": true,
+  "fonte": "https://ambientcg.com/a/Bricks097",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "coppi",
+  "file": "assets/materiali/coppi.jpg",
+  "metri": 2.9,
+  "metri_stimati": false,
+  "fonte": "https://ambientcg.com/a/RoofingTiles012A",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "porfido",
+  "file": "assets/materiali/porfido.jpg",
+  "metri": 2.0,
+  "metri_stimati": true,
+  "fonte": "https://ambientcg.com/a/PavingStones051",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "lastre",
+  "file": "assets/materiali/lastre.jpg",
+  "metri": 3.5,
+  "metri_stimati": false,
+  "fonte": "https://ambientcg.com/a/PavingStones128",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "asfalto",
+  "file": "assets/materiali/asfalto.jpg",
+  "metri": 2.5,
+  "metri_stimati": true,
+  "fonte": "https://ambientcg.com/a/Asphalt031",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "erba",
+  "file": "assets/materiali/erba.jpg",
+  "metri": 1.4,
+  "metri_stimati": false,
+  "fonte": "https://ambientcg.com/a/Grass004",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "ghiaia",
+  "file": "assets/materiali/ghiaia.jpg",
+  "metri": 1.5,
+  "metri_stimati": false,
+  "fonte": "https://ambientcg.com/a/Gravel022",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "terra",
+  "file": "assets/materiali/terra.jpg",
+  "metri": 2.5,
+  "metri_stimati": false,
+  "fonte": "https://ambientcg.com/a/Ground106",
+  "autore": "ambientCG",
+  "licenza": "CC0 1.0"
+ }
+]

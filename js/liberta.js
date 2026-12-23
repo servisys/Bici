@@ -108,6 +108,8 @@ export function terrace(city, M, figure) {
     const reach = 0.3 + steps * 0.32;
     const A = [a[0] + out[0] * reach, a[1] + out[1] * reach], B = [b[0] + out[0] * reach, b[1] + out[1] * reach];
     solid(A, B); solid(a, A); solid(b, B);
+    // a piedi la gradinata si sale
+    (city.stairs ||= []).push({ a, u: [(b[0] - a[0]) / len, (b[1] - a[1]) / len], out, len, reach, top: TOP, low });
     if (rails) for (const [t, o] of [[a, A], [m, [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]], [b, B]]) {
       box(M.plain, o[0], low, o[1], 0.07, 1, 0.07, IRON);
       box(M.plain, t[0], TOP, t[1], 0.07, 1, 0.07, IRON);

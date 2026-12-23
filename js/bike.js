@@ -91,7 +91,10 @@ export class Bike {
     scene.add(this.object);
     this.x = 0; this.z = 0; this.heading = 0; this.speed = 0;
     this.steer = 0; this.distance = 0; this.crank = 0; this.lean = 0;
+    this.eye = 1.62; this.chase = { dist: 6, height: 2.3 };
   }
+
+  get y() { return this.object.position.y; }
 
   place(x, z, heading) {
     this.x = x; this.z = z; this.heading = heading; this.speed = 0; this.steer = 0; this.lean = 0;

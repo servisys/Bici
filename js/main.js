@@ -3,13 +3,14 @@ import * as THREE from '../vendor/three.module.min.js';
 import { loadCity } from './data.js';
 import { World } from './world.js';
 import { Bike } from './bike.js';
+import { Walker, Helicopter } from './mezzi.js';
 import { makeTextures } from './textures.js';
 import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 23;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 24;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -77,6 +78,15 @@ async function start() {
   const world = new World(city, scene, textures, photos);
   const bike = new Bike(city, scene);
   const cockpit = new Cockpit();
+
+  // ---- i mezzi: nome, pulsanti del joypad [avanti, indietro, scatto]
+  const MEZZI = {
+    bici: { name: '🚲 Bici', ride: bike, pad: ['PEDALA', 'FRENO', 'SCATTO'] },
+    piedi: { name: '🚶 A piedi', ride: new Walker(city, scene), pad: ['AVANTI', 'INDIETRO', 'CORRI'] },
+    elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+  };
+  for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
+  let mezzo = 'bici', ride = bike;
   scene.add(camera);
   camera.add(cockpit.root);
 
@@ -102,7 +112,7 @@ async function start() {
   for (const [i, p] of [...places.entries()].sort((a, b) => rank(a[1]) - rank(b[1]))) $('place').add(new Option(p.name, i));
 
   const teleport = (x, z, heading) => {
-    bike.place(x, z, heading);
+    ride.place(x, z, heading);
     camPos = null;
     world.update(x, z, 6);
   };
@@ -111,12 +121,13 @@ async function start() {
   const keys = new Set(), touch = new Set();
   const down = (...codes) => codes.some(c => keys.has(c) || touch.has(c));
   addEventListener('keydown', e => {
-    if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    if (e.code.startsWith('Arrow') || e.code.startsWith('Page') || e.code === 'Space') e.preventDefault();
     if (e.repeat) return;        // tenere premuto non ripete mappa, visuale o ritorno
     keys.add(e.code);
     if (e.code === 'KeyM') toggleMap();
     if (e.code === 'KeyC') $('btn-cam').click();
     if (e.code === 'KeyR') respawn();
+    if (e.code === 'KeyV') $('btn-ride').click();
     if (e.code === 'Escape') { $('bigmap').hidden = true; }
   });
   addEventListener('keyup', e => keys.delete(e.code));
@@ -148,11 +159,36 @@ async function start() {
     $('stick').addEventListener(ev, e => { if (e.pointerId === stick.id) center(); });
   addEventListener('blur', center);
   const respawn = () => {
-    const r = city.nearestRoad(bike.x, bike.z, 300, r => r.type !== 0 && r.type !== 6);
+    const r = city.nearestRoad(ride.x, ride.z, 600, r => r.type !== 0 && r.type !== 6);
     if (r) teleport(r.x, r.z, r.heading);
   };
   $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
   $('btn-road').onclick = respawn;
+
+  // cambiando mezzo si resta dove si è; chi torna a terra va sulla strada più vicina
+  function choose(id, move = true) {
+    const from = ride;
+    mezzo = id;
+    ride = MEZZI[id].ride;
+    for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
+    const [go, back, fast] = MEZZI[id].pad;
+    $('pedal').textContent = go; $('brake').textContent = back; $('sprint').textContent = fast;
+    $('up').hidden = $('down').hidden = !ride.flies;
+    $('btn-ride').textContent = MEZZI[id].name;
+    $('vehicle').value = id;
+    viewMode = ride.flies ? 1 : 0;           // l'elicottero si guida meglio visto da dietro
+    camPos = null;
+    if (!move || from === ride) return;
+    const r = city.nearestRoad(from.x, from.z, 600, r => r.type !== 0 && r.type !== 6);
+    const near = !ride.flies && r && (from.flies || from.walks && !city.onRoad(from.x, from.z));
+    if (near) teleport(r.x, r.z, r.heading); else teleport(from.x, from.z, from.heading);
+    ride.distance = from.distance;
+  }
+  $('btn-ride').onclick = () => {
+    const ids = Object.keys(MEZZI);
+    choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
+    toast(ride.flies ? 'Elicottero: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere' : MEZZI[mezzo].name, 4000);
+  };
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
   // ---- mappe 2D: l'immagine di tutta la città è disegnata una volta sola
@@ -191,7 +227,7 @@ async function start() {
   const mini = $('minimap').getContext('2d');
   function drawMini() {
     const size = mini.canvas.width, zoom = 1.4;      // nord in alto
-    const [px, py] = toMap(bike.x, bike.z);
+    const [px, py] = toMap(ride.x, ride.z);
     mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
     mini.save();
     mini.translate(size / 2, size / 2); mini.scale(zoom, zoom); mini.translate(-px, -py);
@@ -205,7 +241,7 @@ async function start() {
       mini.fillStyle = '#ff8a00';
       mini.beginPath(); mini.arc(size / 2 + tx * k, size / 2 + ty * k, 8, 0, 7); mini.fill();
     }
-    marker(mini, size / 2, size / 2, Math.PI - bike.heading, 10);
+    marker(mini, size / 2, size / 2, Math.PI - ride.heading, 10);
   }
 
   const big = $('bigcanvas');
@@ -221,8 +257,8 @@ async function start() {
       const [x, y] = toMap(p.x, p.z);
       g.strokeText(p.name, x + 8, y); g.fillText(p.name, x + 8, y);
     }
-    marker(g, ...toMap(bike.x, bike.z), Math.PI - bike.heading, 22);
-    const [cx, cy] = toMap(bike.x, bike.z), box = $('bigscroll');
+    marker(g, ...toMap(ride.x, ride.z), Math.PI - ride.heading, 22);
+    const [cx, cy] = toMap(ride.x, ride.z), box = $('bigscroll');
     box.scrollLeft = cx - box.clientWidth / 2;
     box.scrollTop = cy - box.clientHeight / 2;
   }
@@ -245,7 +281,8 @@ async function start() {
     new THREE.MeshBasicMaterial({ color: '#ff8a00', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   beam.visible = false;
   scene.add(beam);
-  const best = () => { try { return +localStorage.getItem('udine-giro') || 0; } catch { return 0; } };
+  const key = () => mezzo === 'bici' ? 'udine-giro' : `udine-giro-${mezzo}`;   // un record per mezzo
+  const best = () => { try { return +localStorage.getItem(key()) || 0; } catch { return 0; } };
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const tour = {
     active: false, time: 0, step: 0,
@@ -262,11 +299,11 @@ async function start() {
       if (!this.active) return;
       this.time += dt;
       let t = this.target();
-      const d = Math.hypot(t.x - bike.x, t.z - bike.z);
+      const d = Math.hypot(t.x - ride.x, t.z - ride.z);
       if (d < 15) {
         if (++this.step === this.stops.length) {
           const record = !best() || this.time < best();
-          if (record) try { localStorage.setItem('udine-giro', this.time); } catch { /* navigazione privata */ }
+          if (record) try { localStorage.setItem(key(), this.time); } catch { /* navigazione privata */ }
           toast(`Giro completato in ${clock(this.time)}${record ? ' · nuovo record!' : ''}`, 8000);
           return this.stop();
         }
@@ -275,11 +312,11 @@ async function start() {
         t = this.target();
       }
       // freccia relativa alla direzione di marcia
-      const angle = bike.heading - Math.atan2(t.x - bike.x, t.z - bike.z);
+      const angle = ride.heading - Math.atan2(t.x - ride.x, t.z - ride.z);
       $('mission').hidden = false;
       $('arrow').style.transform = `rotate(${angle}rad)`;
       $('goal').textContent = `${this.step + 1}/${this.stops.length} ${t.name}`;
-      $('goaldist').textContent = `${Math.round(Math.hypot(t.x - bike.x, t.z - bike.z))} m · ${clock(this.time)}`;
+      $('goaldist').textContent = `${Math.round(Math.hypot(t.x - ride.x, t.z - ride.z))} m · ${clock(this.time)}`;
     },
   };
 
@@ -296,44 +333,48 @@ async function start() {
   const camTarget = new THREE.Vector3();
 
   function placeCamera(dt) {
-    const y = bike.object.position.y;
-    const fx = Math.sin(bike.heading), fz = Math.cos(bike.heading);
-    bike.model.root.visible = viewMode > 0;
-    bike.model.root.scale.setScalar(viewMode === 2 ? 4 : 1);      // dall'alto la bici si deve vedere
-    cockpit.root.visible = viewMode === 0;
+    const y = ride.y;
+    const fx = Math.sin(ride.heading), fz = Math.cos(ride.heading);
+    ride.model.root.visible = viewMode > 0;
+    ride.model.root.scale.setScalar(viewMode === 2 ? (ride.flies ? 1.5 : 4) : 1);      // dall'alto il mezzo si deve vedere
+    cockpit.root.visible = viewMode === 0 && ride === bike;
     if (viewMode === 2) {
       // dall'alto, per vedere tetti, strade e cortili
-      const want = new THREE.Vector3(bike.x - fx * 85, y + 105, bike.z - fz * 85);
+      const want = new THREE.Vector3(ride.x - fx * 85, y + 105, ride.z - fz * 85);
       if (!camPos) camPos = want.clone();
       camPos.lerp(want, 1 - Math.exp(-dt * 3));
       camera.position.copy(camPos);
-      camera.lookAt(bike.x + fx * 15, y, bike.z + fz * 15);
+      camera.lookAt(ride.x + fx * 15, y, ride.z + fz * 15);
       return;
     }
     if (viewMode === 0) {
-      camera.position.set(bike.x, y + 1.62, bike.z);
-      const ahead = city.height(bike.x + fx * 12, bike.z + fz * 12);
-      camera.lookAt(bike.x + fx * 12, ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), bike.z + fz * 12);
-      camera.rotateZ(-bike.lean * 0.35);
+      camera.position.set(ride.x, y + ride.eye, ride.z);
+      // in volo si guarda un po' in basso, a terra segue la pendenza
+      const ahead = ride.flies ? y - 1.6 : y + Math.max(-2, Math.min(2, city.height(ride.x + fx * 12, ride.z + fz * 12) - city.height(ride.x, ride.z)));
+      camera.lookAt(ride.x + fx * 12, ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), ride.z + fz * 12);
+      camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;
     }
     // se un muro si mette in mezzo, la telecamera si avvicina
-    let dist = 6;
-    const bx = -fx * 6, bz = -fz * 6;
-    for (const [ax, az, cx, cz] of city.walls.near(bike.x + bx / 2, bike.z + bz / 2, 4)) {
+    const full = ride.chase.dist;
+    let dist = full;
+    const bx = -fx * full, bz = -fz * full;
+    for (const w of ride.flies ? [] : city.walls.near(ride.x + bx / 2, ride.z + bz / 2, full / 2 + 1)) {
+      const [ax, az, cx, cz] = w;
       const den = bx * (cz - az) - bz * (cx - ax);
-      if (Math.abs(den) < 1e-6) continue;
-      const t = ((ax - bike.x) * (cz - az) - (az - bike.z) * (cx - ax)) / den;
-      const u = ((ax - bike.x) * bz - (az - bike.z) * bx) / den;
-      if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(1.6, t * 6 - 0.4));
+      if (w.step || Math.abs(den) < 1e-6) continue;
+      const t = ((ax - ride.x) * (cz - az) - (az - ride.z) * (cx - ax)) / den;
+      const u = ((ax - ride.x) * bz - (az - ride.z) * bx) / den;
+      if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(1.6, t * full - 0.4));
     }
-    const x = bike.x - fx * dist, z = bike.z - fz * dist;
-    const want = new THREE.Vector3(x, Math.max(y, city.height(x, z)) + 2.3 + (6 - dist) * 0.35, z);
+    const x = ride.x - fx * dist, z = ride.z - fz * dist;
+    const floor = ride.flies ? ride.surface(x, z) - ride.chase.height + 1 : city.height(x, z);
+    const want = new THREE.Vector3(x, Math.max(y, floor) + ride.chase.height + (full - dist) * 0.35, z);
     if (!camPos) camPos = want.clone();
     camPos.lerp(want, 1 - Math.exp(-dt * 6));
     camera.position.copy(camPos);
-    camTarget.set(bike.x + fx * 4, y + 1.2, bike.z + fz * 4);
+    camTarget.set(ride.x + fx * 4, y + 1.2, ride.z + fz * 4);
     camera.lookAt(camTarget);
   }
 
@@ -341,38 +382,43 @@ async function start() {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (playing && $('bigmap').hidden) {
-      bike.update(dt, {
+      ride.update(dt, {
         pedal: down('KeyW', 'ArrowUp') || touch.has('ShiftLeft'),
-        brake: down('KeyS', 'ArrowDown', 'Space'),
+        brake: down('KeyS', 'ArrowDown') || !ride.flies && down('Space'),
+        up: down('Space', 'KeyE', 'PageUp'),
+        down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
         steer: Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer)),
       });
       tour.update(dt);
     }
-    world.update(bike.x, bike.z);
+    world.update(ride.x, ride.z);
     // dal colle o dalla visuale alta si guarda lontano: meno foschia e città semplificata all'orizzonte
-    const high = viewMode === 2 ? 1 : Math.max(0, Math.min(1, (city.height(bike.x, bike.z) - 10) / 12));
+    const lift = ride.flies ? (ride.y - city.height(ride.x, ride.z) - 4) / 25 : 0;
+    const high = viewMode === 2 ? 1 : Math.max(0, Math.min(1, Math.max(lift, (city.height(ride.x, ride.z) - 10) / 12)));
     scene.fog.near = 330 + 350 * high;
     scene.fog.far = 690 + 1310 * high;
-    world.far(bike.x, bike.z, high > 0);
+    world.far(ride.x, ride.z, high > 0);
     placeCamera(dt);
-    cockpit.update(bike.steer, Math.round(Math.abs(bike.speed) * 3.6), Math.sin(bike.distance * 2.4) * 0.003, camera.aspect);
+    cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
     sky.position.copy(camera.position);
-    sun.position.set(bike.x, bike.object.position.y, bike.z).addScaledVector(SUN, 250);
-    sun.target.position.set(bike.x, bike.object.position.y, bike.z);
+    const foot = ride.flies ? city.height(ride.x, ride.z) : ride.y;
+    sun.position.set(ride.x, foot, ride.z).addScaledVector(SUN, 250);
+    sun.target.position.set(ride.x, foot, ride.z);
     renderer.render(scene, camera);
     if ((hudTime += dt) > 0.1) {
       hudTime = 0;
       // vicino a una foto di Mapillary si vedono il logo e il link all'originale
-      const shot = street.find(e => Math.hypot((e.p[0] + e.q[0]) / 2 - bike.x, (e.p[1] + e.q[1]) / 2 - bike.z) < (viewMode === 2 ? 300 : 120));
+      const shot = street.find(e => Math.hypot((e.p[0] + e.q[0]) / 2 - ride.x, (e.p[1] + e.q[1]) / 2 - ride.z) < (viewMode === 2 ? 300 : 120));
       $('mapillary').hidden = !shot;
       if (shot && $('mapillary').href !== shot.fonte) $('mapillary').href = shot.fonte;
-      $('speed').textContent = Math.round(Math.abs(bike.speed) * 3.6);
-      $('km').textContent = (bike.distance / 1000).toFixed(2);
-      $('alt').textContent = Math.round(city.altitude(bike.x, bike.z));
-      const r = city.nearestRoad(bike.x, bike.z, 15, r => r.name > 0);
+      $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);
+      $('km').textContent = (ride.distance / 1000).toFixed(2);
+      $('alt').textContent = Math.round(city.altitude(ride.x, ride.z) + (ride.flies ? ride.y - city.height(ride.x, ride.z) : 0));
+      if (ride.blocked) toast('Edificio davanti: sali per superarlo', 1500);
+      const r = city.nearestRoad(ride.x, ride.z, 15, r => r.name > 0);
       $('street').textContent = r ? city.names[r.road.name] : '';
-      const cross = r && city.nearestRoad(bike.x, bike.z, 120, o => o.name > 0 && o.name !== r.road.name && o.type <= 4);
+      const cross = r && city.nearestRoad(ride.x, ride.z, 120, o => o.name > 0 && o.name !== r.road.name && o.type <= 4);
       $('cross').textContent = cross ? `vicino a ${city.names[cross.road.name]}` : '';
       drawMini();
     }
@@ -382,6 +428,7 @@ async function start() {
   const go = withTour => {
     const p = places[withTour ? 0 : +$('place').value];
     tour.stop();
+    choose($('vehicle').value, false);
     teleport(p.x, p.z, p.heading);
     if (withTour) tour.begin();
     $('menu').hidden = true;
@@ -396,7 +443,7 @@ async function start() {
   $('start').hidden = false;
   if (best()) $('record').textContent = `Record del giro: ${clock(best())}`;
   requestAnimationFrame(frame);
-  window.gioco = { city, bike, world, teleport, places, renderer, scene, camera, view: v => { viewMode = typeof v === 'number' ? v : v ? 0 : 1; camPos = null; } };   // utile per le prove
+  window.gioco = { city, bike, choose, get ride() { return ride; }, world, teleport, places, renderer, scene, camera, view: v => { viewMode = typeof v === 'number' ? v : v ? 0 : 1; camPos = null; } };   // utile per le prove
 }
 
 start().catch(e => {

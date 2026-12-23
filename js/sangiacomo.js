@@ -2,6 +2,7 @@
 // al centro e la colonna della Vergine sul suo basamento.
 import * as THREE from '../vendor/three.module.min.js';
 import { box, lathe, rgb } from './geom.js';
+import { segmentDistance } from './data.js';
 
 export const RISE = 0.48;
 const SHAPE = [[-175, -15.5], [-136, -35], [-115.5, -9.5], [-158, 24.5]];     // bordo del ripiano
@@ -15,13 +16,22 @@ export function inSanGiacomo(x, z) {
   return odd;
 }
 
+const EDGE = SHAPE.map((p, i) => [p, SHAPE[(i + 1) % SHAPE.length]]);
+// di quanto il piano è più alto della strada (a piedi ci si sale dai gradini)
+export function giacomoRise(x, z) {
+  if (inSanGiacomo(x, z)) return RISE;
+  if (x < -178 || x > -112 || z < -38 || z > 28) return 0;
+  const d = Math.min(...EDGE.map(([a, b]) => segmentDistance(x, z, ...a, ...b).d));
+  return d < 1.5 ? RISE * (1 - d / 1.5) : 0;
+}
+
 const PIETRA = rgb('#cfc7b6'), CHIARA = rgb('#ddd7c8'), BIANCO = rgb('#e9e4d8'), ACQUA = rgb('#41585a'), PIGNA = rgb('#3b3a30'), WHITE = rgb('#ffffff');
 
 export function giacomoPiazza(city, M, figure) {
   const at = (x, z) => city.height(x, z);
-  const solid = (p, q) => {
+  const solid = (p, q, step) => {
     const seg = [p[0], p[1], q[0], q[1]];
-    seg.open = []; seg.solid = true;
+    seg.open = []; seg.solid = true; seg.step = step;
     city.walls.add(...seg, seg);
   };
   // ripiano: il quadrilatero diviso in riquadri che seguono il terreno
@@ -48,7 +58,7 @@ export function giacomoPiazza(city, M, figure) {
       }
     });
   }
-  grow(3).forEach((p, i, all) => solid(p, all[(i + 1) % all.length]));
+  grow(3).forEach((p, i, all) => solid(p, all[(i + 1) % all.length], true));   // a piedi si sale
 
   // fontana: quattro gradini tondi, vasca ottagonale, fusto, coppa grande e coppa piccola
   let x = -147, z = -7, y = at(x, z) + RISE;

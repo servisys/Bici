@@ -47,7 +47,7 @@ export const LUOGHI = {
     ],
   },
   gorizia: {
-    nome: 'Gorizia', confine: true, titolo: 'Gorizia in bici', lon: 13.62300, lat: 45.94400,
+    nome: 'Gorizia', confine: 'si', titolo: 'Gorizia in bici', lon: 13.62300, lat: 45.94400,
     testo: 'Pedala a Gorizia, sotto il Castello e fino alla piazza della Transalpina, sul confine. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Piazza della Vittoria', 13.62514, 45.94557, 1.57],
@@ -67,13 +67,14 @@ export const LUOGHI = {
     ],
   },
   tarvisio: {
-    nome: 'Tarvisio', titolo: 'Tarvisio in bici', lon: 13.58200, lat: 46.50500,
-    testo: 'Pedala a Tarvisio, al confine con Austria e Slovenia, fra le Alpi Giulie. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    nome: 'Tarvisio', confine: 'at', titolo: 'Tarvisio in bici', lon: 13.58200, lat: 46.50500,
+    testo: 'Pedala a Tarvisio, fra le Alpi Giulie: a est la strada porta al valico di Coccau e in Austria. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Via Roma', 13.57391, 46.50541],
       ['Piazza Unità', 13.57802, 46.50539],
       ['Santi Pietro e Paolo', 13.57805, 46.50509, 1.4],
       ['Via Romana', 13.59071, 46.50642],
+      ['Valico di Coccau', 13.63910, 46.53427, 2.81],
     ],
   },
 };

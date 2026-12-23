@@ -9,7 +9,7 @@ const SALTA = {
   pordenone: [2258, 2257, 2253],
   gorizia: [3073, 3074, 3075],
   tolmezzo: [721],
-  tarvisio: [297, 326, 327, 328],
+  tarvisio: [298, 327, 328, 329, 1647],
 };
 
 const P2 = (x, z) => new THREE.Vector2(x, z);
@@ -390,10 +390,17 @@ function tarvisio(city, M) {
   }
   const c = [V(0, -7.1), V(37, -7.1), V(37, 7.1), V(0, 7.1)];
   c.forEach((a, k) => wallSeg(city, a, c[(k + 1) % 4]));
-  const t = centro(ringOf(city, 326)), top = torre(city, M, M.plain, t.x, t.y, 7.6, 25, MURO, e, { ora: 17 });
+  const t = centro(ringOf(city, 327)), top = torre(city, M, M.plain, t.x, t.y, 7.6, 25, MURO, e, { ora: 17 });
   lathe(M.plain, t.x, t.y, top, [[3.6, 0], [2.6, 1.2], [3.9, 3.2], [3.2, 5], [1, 6.6], [0.9, 8.2], [1.7, 9.4], [0.9, 10.8], [0.12, 12], [0.1, 14]], rgb('#7a2f28'), 12);
+  // la pensilina sulla strada al vecchio valico di Coccau: ci si passa sotto
+  const tetto = ringOf(city, 1647), mezzo = centro(tetto), gv = city.height(mezzo.x, mezzo.y);
+  for (const [a, b] of sides(tetto)) {
+    sheet(M, a, b).quad(M.plain, 0, a.distanceTo(b), gv + 4.6, gv + 5.3, 0, '#d9d4c8');
+    box(M.plain, a.x, city.height(a.x, a.y), a.y, 0.45, gv + 4.6 - city.height(a.x, a.y), 0.45, rgb('#8a8d91'));
+  }
+  for (const i of [[0, 1, 2], [0, 2, 3]]) M.plain.top(...i.map(k => [tetto[k].x, gv + 5.3, tetto[k].y]), rgb('#b9b4a8'));
   // le torri rotonde della fortificazione
-  for (const [i, h] of [[327, 9], [328, 6.5]]) {
+  for (const [i, h] of [[328, 9], [329, 6.5]]) {
     const ring = ringOf(city, i), o = centro(ring), r = ring.reduce((s, q) => s + q.distanceTo(o), 0) / ring.length, g = city.height(o.x, o.y);
     lathe(M.stone, o.x, o.y, g - 1, [[r, 0], [r, h + 1]], rgb('#c4b9a2'), 14);
     lathe(M.tiles, o.x, o.y, g + h, [[r + 0.5, 0], [0.1, r * 1.1]], rgb(TETTO), 14);

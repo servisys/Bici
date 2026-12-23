@@ -110,8 +110,9 @@ Il colle del Castello di Gorizia ha un terreno fine a 5 m (`js/colle-gorizia.js`
 generato dal LiDAR con `tools/colle.py`).
 
 `js/confine.js` disegna il confine di Stato (dati di OpenStreetMap in
-`data/confini.json`, rigenerabili con `tools/build_confini.py`): a Gorizia linea
-e cartelli, sulla carta del Friuli Slovenia, Austria e Veneto.
+`data/confini.json`, rigenerabili con `tools/build_confini.py`): a Gorizia e a
+Tarvisio (valico di Coccau) linea e cartelli, sulla carta del Friuli Slovenia,
+Austria e Veneto.
 
 `js/trieste.js` disegna a Trieste Piazza Unità, il Canal Grande, San Giusto e il
 Molo Audace (facciate da foto di Wikimedia Commons, in `assets/trieste/`).

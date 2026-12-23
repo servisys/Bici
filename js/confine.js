@@ -22,7 +22,13 @@ export function tratteggia(g, punti, spessore, colore = '#c0282d') {
   g.lineCap = 'round';
 }
 
-function cartello(testo) {
+// gli Stati oltre confine: l'Italia sta a ovest della Slovenia e a sud dell'Austria
+const STATI = {
+  si: { cartello: 'SLOVENIJA', sotto: 'Slovenia', avviso: 'Sei in Slovenia · Slovenija', asse: 1 },
+  at: { cartello: 'ÖSTERREICH', sotto: 'Austria', avviso: 'Sei in Austria · Österreich', asse: 0 },
+};
+
+function cartello(testo, sotto) {
   const c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = 320; c.height = 220;
   g.fillStyle = '#1f4fa0'; g.fillRect(0, 0, 320, 220);
@@ -41,7 +47,7 @@ function cartello(testo) {
   g.font = `bold ${testo.length > 7 ? 38 : 46}px system-ui`;
   g.fillText(testo, 160, 96);
   g.font = 'bold 26px system-ui';
-  g.fillText(testo === 'ITALIA' ? 'Italia' : 'Slovenia', 160, 188);
+  g.fillText(sotto, 160, 188);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshBasicMaterial({ map });
@@ -54,19 +60,21 @@ function incrocio(a, b, c, d) {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + r[0] * t, a[1] + r[1] * t] : null;
 }
 
-// Per una città di confine con la Slovenia: linea a terra, cartelli dove le
+// Per una città di confine (con la Slovenia o con l'Austria): linea a terra, cartelli dove le
 // strade la attraversano, e da che parte si è.
 export async function confineCitta(city, scene, luogo) {
   const C = await loadConfini();
   if (!C) return null;
   const T = city.terrain, x1 = T.x0 + (T.nx - 1) * T.cell, z1 = T.z0 + (T.nz - 1) * T.cell;
-  const tutta = inMetri(C.si[0], luogo.lon, luogo.lat);
-  if (tutta[0][1] > tutta.at(-1)[1]) tutta.reverse();        // da nord a sud
-  // il pezzo attorno alla città, chiuso lontano a ovest: dentro è Italia
+  const stato = STATI[luogo.confine], asse = stato.asse;
+  const tutta = inMetri(C[luogo.confine][0], luogo.lon, luogo.lat);
+  if (tutta[0][asse] > tutta.at(-1)[asse]) tutta.reverse();
+  // il pezzo attorno alla città, chiuso lontano dalla parte italiana: dentro è Italia
   const vicini = tutta.map((p, i) => p[1] > T.z0 - 3000 && p[1] < z1 + 3000 && p[0] > T.x0 - 5000 && p[0] < x1 + 5000 ? i : -1).filter(i => i >= 0);
   if (!vicini.length) return null;
   const linea = tutta.slice(vicini[0], vicini.at(-1) + 1);
-  const italia = [...linea, [-1e5, linea.at(-1)[1]], [-1e5, linea[0][1]]];
+  const italia = asse ? [...linea, [-1e5, linea.at(-1)[1]], [-1e5, linea[0][1]]]
+    : [...linea, [linea.at(-1)[0], 1e5], [linea[0][0], 1e5]];
   const inItalia = (x, z) => {
     let dentro = false;
     for (let i = 0, j = italia.length - 1; i < italia.length; j = i++) {
@@ -107,7 +115,7 @@ export async function confineCitta(city, scene, luogo) {
 
   // cartelli: chi arriva legge il nome dello Stato in cui sta entrando
   const messi = [], palo = new THREE.MeshLambertMaterial({ color: '#8a8d91' });
-  const facce = { ITALIA: cartello('ITALIA'), SLOVENIJA: cartello('SLOVENIJA') };
+  const facce = [[cartello(stato.cartello, stato.sotto), -1], [cartello('ITALIA', 'Italia'), 1]];
   const lastra = new THREE.PlaneGeometry(1.3, 0.9), asta = new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8).translate(0, 1.3, 0);
   for (const r of city.roads) {
     if (r.type > 4) continue;
@@ -117,13 +125,13 @@ export async function confineCitta(city, scene, luogo) {
         const p = incrocio(c, d, linea[j - 1], linea[j]);
         if (!p || !inCitta(p) || messi.some(m => Math.hypot(m[0] - p[0], m[1] - p[1]) < 45)) continue;
         const len = Math.hypot(d[0] - c[0], d[1] - c[1]);
-        let ux = (d[0] - c[0]) / len, uz = (d[1] - c[1]) / len;      // verso la Slovenia
+        let ux = (d[0] - c[0]) / len, uz = (d[1] - c[1]) / len;      // verso l'estero
         if (!inItalia(p[0] - ux * 0.5, p[1] - uz * 0.5)) ux = -ux, uz = -uz;
         const lato = (r.w || 6) / 2 + 0.9, x = p[0] - uz * lato, z = p[1] + ux * lato, y = city.height(x, z);
         const g = new THREE.Group();
         g.add(new THREE.Mesh(asta, palo));
-        for (const [nome, verso] of [['SLOVENIJA', -1], ['ITALIA', 1]]) {
-          const m = new THREE.Mesh(lastra, facce[nome]);
+        for (const [faccia, verso] of facce) {
+          const m = new THREE.Mesh(lastra, faccia);
           m.position.set(ux * verso * 0.06, 2.6, uz * verso * 0.06);
           m.rotation.y = Math.atan2(ux * verso, uz * verso);
           g.add(m);
@@ -134,5 +142,5 @@ export async function confineCitta(city, scene, luogo) {
       }
     }
   }
-  return { linea, inItalia, vicino, cartelli: messi.length };
+  return { linea, inItalia, vicino, avviso: stato.avviso, cartelli: messi.length };
 }

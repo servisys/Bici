@@ -18,7 +18,8 @@ LUOGHI = {
     # Gorizia: il riquadro va oltre il confine, così la Transalpina resta intera
     'gorizia':   ((13.62300, 45.94400), (13.6070, 45.9350, 13.6440, 45.9620)),
     'tolmezzo':  ((13.01900, 46.40000), (13.0020, 46.3890, 13.0380, 46.4120)),
-    'tarvisio':  ((13.58200, 46.50500), (13.5620, 46.4950, 13.6060, 46.5160)),
+    # fino al valico di Coccau, con un pezzo d'Austria oltre la linea
+    'tarvisio':  ((13.58200, 46.50500), (13.5620, 46.4950, 13.6590, 46.5420)),
 }
 
 # nei capoluoghi i palazzi alti sono veri

@@ -549,7 +549,7 @@ async function start() {
       if (confine) {
         const qui = confine.inItalia(ride.x, ride.z);
         if (inItalia !== null && qui !== inItalia && confine.vicino(ride.x, ride.z, 60))
-          toast(qui ? 'Sei in Italia' : 'Sei in Slovenia · Slovenija', 3000);
+          toast(qui ? 'Sei in Italia' : confine.avviso, 3000);
         inItalia = qui;
       }
     }

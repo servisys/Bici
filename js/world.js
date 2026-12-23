@@ -151,6 +151,7 @@ export class World {
       plaster: metricUV(mat(textures.plaster)), lawn: mat(textures.lawn, { color: '#b9c49a' }), brick: metricUV(mat(textures.brick)), palace: mat(textures.palace), stripes: mat(textures.stripes, { side: THREE.DoubleSide }),
       stone: metricUV(mat(textures.stone)), tiles: metricUV(mat(textures.tiles)),
       plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      piazza: metricUV(mat(textures.piazza, { polygonOffset: true, polygonOffsetFactor: -2 })),
     };
     this.patterns = null;
     const solid = o => new THREE.MeshLambertMaterial(o);

@@ -187,44 +187,9 @@ export function buildLandmark(id, b, city, M) {
       }
     }
   } else if (id === 'sangiacomo') {
-    // Chiesa di San Giacomo: alta facciata in pietra chiara rivolta alla piazza
-    let front = null;
-    for (let i = 0; i < ring.length; i++) {
-      const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q);
-      if (len < 9) continue;
-      const near = city.nearestRoad((p.x + q.x) / 2, (p.y + q.y) / 2, 60, r => /Matteotti/.test(city.names[r.name]));
-      if (near && (!front || near.d < front.d)) front = { p, q, len, d: near.d };
-    }
-    walls(M.stone, ring, lo - 0.3, hi + 13, rgb('#f3e3c6'), 4, 3, low(CREAM));
-    roof(M.tiles, M.plain, ring, [], hi + 13, RED, { depth: 6, slope: 0.45 });
-    if (!front) return;
-    const { p, q, len } = front, d = q.clone().sub(p).divideScalar(len), out = { x: -d.y, y: d.x };
-    const P = (t, y, off = 0.25) => [p.x + d.x * t + out.x * off, y, p.y + d.y * t + out.y * off];
-    const rect = (mesh, t0, t1, y0, y1, color, off) => mesh.quad(P(t0, y0, off), P(t1, y0, off), P(t1, y1, off), P(t0, y1, off), color, [0, 0, (t1 - t0) / 4, 0, (t1 - t0) / 4, (y1 - y0) / 4, 0, (y1 - y0) / 4]);
-    const mid = len / 2, w = Math.min(len, 18) / 2;
-    rect(M.stone, mid - w, mid + w, lo - 0.3, hi + 15, WHITE, 0.25);
-    rect(M.stone, mid - w * 0.55, mid + w * 0.55, hi + 15, hi + 19, WHITE, 0.25);
-    M.stone.tri(P(mid - w * 0.55, hi + 19), P(mid + w * 0.55, hi + 19), P(mid, hi + 21.5), WHITE);
-    for (const y of [hi + 7, hi + 14.6]) rect(M.plain, mid - w - 0.3, mid + w + 0.3, y, y + 0.45, STONE, 0.45);
-    for (const s of [-1, -0.45, 0.45, 1]) rect(M.plain, mid + s * w * 0.95 - 0.3, mid + s * w * 0.95 + 0.3, lo, hi + 14.6, STONE, 0.4);
-    rect(M.plain, mid - 1.5, mid + 1.5, lo, hi + 4.4, DARK, 0.35);                       // portale
-    M.plain.tri(P(mid - 2.2, hi + 4.7, 0.5), P(mid + 2.2, hi + 4.7, 0.5), P(mid, hi + 6.3, 0.5), STONE);
-    for (const t of [mid - w * 0.7, mid + w * 0.7, mid]) rect(M.plain, t - 0.8, t + 0.8, hi + 8.5, hi + 12, DARK, 0.35);
-    const c = P(mid, hi + 17, 0.35);
-    disc(M.plain, c[0], c[1], c[2], out.x, out.y, 1.3, STONE);                           // orologio
-    disc(M.plain, c[0] + out.x * 0.08, c[1], c[2] + out.y * 0.08, out.x, out.y, 1, rgb('#27456e'));
-    // pozzo-fontana e colonna della Vergine davanti, in Piazza Matteotti
-    for (const [dist, what] of [[14, 'fontana'], [24, 'colonna']]) {
-      const x = p.x + d.x * mid + out.x * dist, z = p.y + d.y * mid + out.y * dist, y = city.height(x, z);
-      if (what === 'fontana') {
-        lathe(M.plain, x, z, y, [[3, 0], [3, 0.35], [2.4, 0.35], [2.4, 0.9], [2, 0.9], [2, 0.5], [0.01, 0.5]], STONE, 8);
-        lathe(M.plain, x, z, y + 0.5, [[0.45, 0], [0.25, 1.2], [0.9, 1.5], [0.2, 1.7], [0.15, 2.3], [0.01, 2.4]], WHITE, 10);
-      } else {
-        box(M.stone, x, y, z, 2, 1.4, 2, STONE);
-        lathe(M.plain, x, z, y + 1.4, [[0.45, 0], [0.32, 6], [0.6, 6.3], [0.6, 6.6], [0.01, 6.6]], WHITE, 10);
-        figure(M.plain, x, z, y + 8, 2.2, WHITE);
-      }
-    }
+    // La facciata è la foto: dietro, un corpo più basso del suo profilo
+    walls(M.stone, ring, lo - 0.3, lo + 10.3, rgb('#f3e3c6'), 4, 3, low(CREAM));
+    roof(M.tiles, M.plain, ring, [], lo + 10.3, RED, { depth: 2, slope: 0.3, eave: 0.2 });
   } else if (id === 'stellini') {
     stellini(M, city, ring, lo, hi);
   } else if (id === 'lippomano') {
@@ -314,6 +279,8 @@ export function piazza(city, M) {
   torreAronco(city, M);
   salita(city, M);
   arcoBollani(city, M);
+  sanGiacomo(city, M);
+  tettoCampanile(city, M);
 }
 
 // Liceo classico Stellini, sulla Piazza I Maggio: corpo centrale in pietra chiara
@@ -666,4 +633,96 @@ function arcoBollani(city, M) {
     const s = [...at(u0), ...at(u1)];
     city.walls.add(...s, s);
   }
+}
+
+// Piazza San Giacomo (Matteotti): selciato, colonna con la Vergine, pozzo,
+// lampioni, rialzo nell'angolo nord-ovest e cella campanaria sopra l'orologio
+function sanGiacomo(city, M) {
+  const at = (x, z) => city.height(x, z);
+  const solid = (x, z, r) => {
+    for (const [ax, az, bx, bz] of [[-r, -r, r, -r], [r, -r, r, r], [r, r, -r, r], [-r, r, -r, -r]]) {
+      const s = [x + ax, z + az, x + bx, z + bz];
+      city.walls.add(...s, s);
+    }
+  };
+
+  // selciato a lastroni, a quadretti che seguono il terreno
+  const area = [[-134.5, -35.8], [-173.4, -16.4], [-182.5, -10.5], [-192.4, -8.2], [-185.5, 11.4], [-177, 10],
+    [-171.2, 26.4], [-161.4, 33], [-108, -2], [-114.1, -4.7], [-131.4, -35.5]].map(([x, z]) => new THREE.Vector2(x, z));
+  const inside = (x, z) => area.reduce((c, a, i) => {
+    const b = area[(i + area.length - 1) % area.length];
+    return (a.y > z) !== (b.y > z) && x < (b.x - a.x) * (z - a.y) / (b.y - a.y) + a.x ? !c : c;
+  }, false);
+  const STEP = 1.5, P = (x, z) => [x, at(x, z) + 0.06, z];
+  for (let x = -193; x < -106; x += STEP)
+    for (let z = -43; z < 34; z += STEP)
+      if (inside(x + STEP / 2, z + STEP / 2))
+        M.piazza.quad(P(x, z), P(x, z + STEP), P(x + STEP, z + STEP), P(x + STEP, z), rgb('#ffffff'));
+
+  // colonna con la Vergine, davanti alla chiesa a sinistra
+  let x = -176, z = 8, y = at(x, z);
+  box(M.stone, x, y, z, 2.6, 0.4, 2.6, STONE);
+  box(M.stone, x, y + 0.4, z, 1.7, 2, 1.7, STONE);
+  lathe(M.plain, x, z, y + 2.4, [[0.55, 0], [0.4, 0.4], [0.33, 9], [0.62, 9.4], [0.62, 9.8], [0.01, 9.8]], WHITE, 12);
+  figure(M.plain, x, z, y + 12.2, 2.4, rgb('#e9e4d8'), false);
+  solid(x, z, 1.3);
+
+  // fontana a pozzo: vasca, colonnine e cupoletta
+  x = -150; z = -8; y = at(x, z);
+  lathe(M.plain, x, z, y, [[3.4, 0], [3.4, 0.3], [2.6, 0.3], [2.6, 0.55], [1.5, 0.6], [1.5, 1.35], [1.2, 1.35], [1.2, 0.8], [0.01, 0.8]], STONE, 16);
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2 + Math.PI / 4;
+    lathe(M.plain, x + Math.cos(a) * 1.35, z + Math.sin(a) * 1.35, y + 1.35, [[0.16, 0], [0.11, 0.2], [0.11, 2], [0.2, 2.2], [0.01, 2.2]], WHITE, 8);
+  }
+  lathe(M.plain, x, z, y + 3.55, [[1.55, 0], [1.6, 0.25], [1.1, 0.8], [0.3, 1.15], [0.25, 1.5], [0.01, 1.6]], STONE, 16);
+  solid(x, z, 1.6);
+
+  // lampioni neri a due globi
+  for (const [lx, lz] of [[-168, -12], [-160, 18], [-140, -26], [-126, -8], [-134, 10]]) {
+    const ly = at(lx, lz);
+    lathe(M.plain, lx, lz, ly, [[0.22, 0], [0.09, 0.5], [0.07, 4.2], [0.01, 4.3]], DARK, 8);
+    box(M.plain, lx, ly + 3.9, lz, 1.2, 0.07, 0.07, DARK, 0.5);
+    for (const s of [-0.55, 0.55])
+      lathe(M.plain, lx + Math.cos(0.5) * s, lz + Math.sin(0.5) * s, ly + 3.5,
+        [[0.01, 0], [0.2, 0.08], [0.25, 0.26], [0.2, 0.44], [0.01, 0.5]], rgb('#f4eedc'), 10);
+    solid(lx, lz, 0.2);
+  }
+
+  // rialzo con due gradini e parapetto in vetro, angolo nord-ovest
+  const turn = Math.atan2(-10, 20), c = Math.cos(turn), s = Math.sin(turn);
+  x = -169; z = -15; y = at(x, z);
+  box(M.stone, x, y - 0.6, z, 12, 0.8, 6, STONE, turn);
+  box(M.stone, x - s * 0.4, y - 0.6, z + c * 0.4, 12, 0.65, 6, STONE, turn);
+  for (const [dx, dz, len] of [[0, 3, 12]]) {
+    const gx = x + dx * c - dz * s, gz = z + dx * s + dz * c;
+    box(M.plain, gx, y + 0.2, gz, len, 0.9, 0.04, rgb('#9fc0c8'), turn);
+    box(M.plain, gx, y + 1.1, gz, len, 0.07, 0.1, DARK, turn);
+  }
+  for (const [ax, az, bx, bz] of [[-6, -3, 6, -3], [6, -3, 6, 3.4], [6, 3.4, -6, 3.4], [-6, 3.4, -6, -3]]) {
+    const seg = [x + ax * c - az * s, z + ax * s + az * c, x + bx * c - bz * s, z + bx * s + bz * c];
+    city.walls.add(...seg, seg);
+  }
+
+  // cella con bifora e cupolino sopra l'orologio della chiesa
+  const p = [-185.5, 11.3], q = [-192.5, -8.3], face = Math.atan2(q[1] - p[1], q[0] - p[0]);
+  x = p[0] + (q[0] - p[0]) * 0.27 - 1; z = p[1] + (q[1] - p[1]) * 0.27 + 0.36;
+  y = Math.min(at(...p), at(...q)) + 14.2;
+  box(M.stone, x, y - 4, z, 4, 4, 1.6, STONE, face);
+  for (const off of [-1.3, 0, 1.3])
+    box(M.stone, x + Math.cos(face) * off, y, z + Math.sin(face) * off, 0.35, 2.2, 0.8, WHITE, face);
+  box(M.plain, x, y + 1, z, 0.9, 0.9, 0.5, BRONZE, face);
+  box(M.stone, x, y + 2.2, z, 3.2, 0.4, 1.1, WHITE, face);
+  lathe(M.plain, x, z, y + 2.6, [[0.9, 0], [0.85, 0.5], [0.4, 1], [0.08, 1.2], [0.05, 2]], LEAD, 12);
+}
+
+// Il tetto basso a otto falde del campanile del Duomo
+function tettoCampanile(city, M) {
+  const ring = city.buildings[15332].rings[0], pts = [];
+  for (let i = 0; i < ring.length; i += 2) pts.push([ring[i], ring[i + 1]]);
+  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const y = Math.min(...pts.map(p => city.height(...p))) + 40;
+  pts.forEach((a, i) => {
+    const b = pts[(i + 1) % pts.length];
+    M.tiles.quad([a[0], y, a[1]], [b[0], y, b[1]], [cx, y + 3, cz], [cx, y + 3, cz], TERRA, [0, 0, 2, 0, 1, 2, 1, 2]);
+  });
 }

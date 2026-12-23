@@ -17,6 +17,7 @@ const TARGETS = [
   { id: 'tempio', name: 'Chiesa di San Nicolò al Tempio Ossario' },
   { id: 'angelo', at: [108, -170] },
   { id: 'campanile', at: [135, 33] },
+  { id: 'sangiacomo', name: 'Chiesa di San Giacomo' },
   { id: 'porta', name: 'Porta Villalta' },
   { id: 'porta', name: 'Porta Aquileia' },
   { id: 'porta', name: 'Porta Manin' },
@@ -33,8 +34,12 @@ export function landmarkOf(b, name) {
 
 // Loggiato: colonne e archi lungo tutto il perimetro
 function arcade(plain, stone, ring, y, height, bay, colColor, archColor, pointed) {
-  for (let i = 0; i < ring.length; i++) {
-    const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q);
+  for (let i = 0; i < ring.length; i++)
+    arcadeRun(plain, stone, ring[i], ring[(i + 1) % ring.length], y, height, bay, colColor, archColor, pointed);
+}
+
+export function arcadeRun(plain, stone, p, q, y, height, bay, colColor, archColor, pointed) {
+    const len = p.distanceTo(q);
     const n = Math.max(1, Math.round(len / bay)), dir = q.clone().sub(p).divideScalar(len);
     for (let k = 0; k < n; k++) {
       const a = p.clone().addScaledVector(dir, k * len / n), b = p.clone().addScaledVector(dir, (k + 1) * len / n);
@@ -53,7 +58,6 @@ function arcade(plain, stone, ring, y, height, bay, colColor, archColor, pointed
         stone.quad([p0.x, h0, p0.y], [p1.x, h1, p1.y], [p1.x, top, p1.y], [p0.x, top, p0.y], archColor, uv);
       }
     }
-  }
 }
 
 function walls(mesh, ring, y0, y1, color, bay, storey, low) {
@@ -171,11 +175,21 @@ export function buildLandmark(id, b, city, M) {
   } else if (id === 'porta') {
     // Porte-torri medievali: mattoni, arco, tetto a quattro falde
     const h = Math.min(20, Math.max(14, b.h));
-    walls(M.brick, ring, lo - 0.3, hi + h, rgb('#ffffff'), 3, 3, rgb('#b5aaa0'));
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q);
+      const piece = (t0, t1, y) => {
+        if (t1 - t0 > 0.001) M.brick.wall(p.clone().lerp(q, t0), p.clone().lerp(q, t1), y, hi + h, rgb('#ffffff'), t0 * len / 3, t1 * len / 3, 0, (hi + h - y) / 3);
+      };
+      let from = 0;
+      for (const [a, b] of city.openings(p.x, p.y, q.x, q.y)) {
+        piece(from, a, lo - 0.3); piece(a, b, hi + 4.5); from = b;
+      }
+      piece(from, 1, lo - 0.3);
+    }
     roof(M.tiles, M.plain, ring, [], hi + h, RED, { depth: 6, slope: 0.6, eave: 0.8 });
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q);
-      if (len < 6) continue;
+      if (len < 6 || city.openings(p.x, p.y, q.x, q.y).length) continue;
       const d = q.clone().sub(p).divideScalar(len), m = p.clone().lerp(q, 0.5);
       for (const s of [0.08, -0.08]) {
         const x = m.x + d.y * s, z = m.y - d.x * s, w = 2.1;
@@ -185,6 +199,45 @@ export function buildLandmark(id, b, city, M) {
           const P = t => [x + d.x * Math.cos(t) * w, hi + 3.4 + Math.sin(t) * w, z + d.y * Math.cos(t) * w];
           M.plain.tri([x, hi + 3.4, z], P(a), P(c), DARK); M.plain.tri([x, hi + 3.4, z], P(c), P(a), DARK);
         }
+      }
+    }
+  } else if (id === 'sangiacomo') {
+    // Chiesa di San Giacomo: alta facciata in pietra chiara rivolta alla piazza
+    let front = null;
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q);
+      if (len < 9) continue;
+      const near = city.nearestRoad((p.x + q.x) / 2, (p.y + q.y) / 2, 60, r => /Matteotti/.test(city.names[r.name]));
+      if (near && (!front || near.d < front.d)) front = { p, q, len, d: near.d };
+    }
+    walls(M.stone, ring, lo - 0.3, hi + 13, rgb('#f3e3c6'), 4, 3, low(CREAM));
+    roof(M.tiles, M.plain, ring, [], hi + 13, RED, { depth: 6, slope: 0.45 });
+    if (!front) return;
+    const { p, q, len } = front, d = q.clone().sub(p).divideScalar(len), out = { x: -d.y, y: d.x };
+    const P = (t, y, off = 0.25) => [p.x + d.x * t + out.x * off, y, p.y + d.y * t + out.y * off];
+    const rect = (mesh, t0, t1, y0, y1, color, off) => mesh.quad(P(t0, y0, off), P(t1, y0, off), P(t1, y1, off), P(t0, y1, off), color, [0, 0, (t1 - t0) / 4, 0, (t1 - t0) / 4, (y1 - y0) / 4, 0, (y1 - y0) / 4]);
+    const mid = len / 2, w = Math.min(len, 18) / 2;
+    rect(M.stone, mid - w, mid + w, lo - 0.3, hi + 15, WHITE, 0.25);
+    rect(M.stone, mid - w * 0.55, mid + w * 0.55, hi + 15, hi + 19, WHITE, 0.25);
+    M.stone.tri(P(mid - w * 0.55, hi + 19), P(mid + w * 0.55, hi + 19), P(mid, hi + 21.5), WHITE);
+    for (const y of [hi + 7, hi + 14.6]) rect(M.plain, mid - w - 0.3, mid + w + 0.3, y, y + 0.45, STONE, 0.45);
+    for (const s of [-1, -0.45, 0.45, 1]) rect(M.plain, mid + s * w * 0.95 - 0.3, mid + s * w * 0.95 + 0.3, lo, hi + 14.6, STONE, 0.4);
+    rect(M.plain, mid - 1.5, mid + 1.5, lo, hi + 4.4, DARK, 0.35);                       // portale
+    M.plain.tri(P(mid - 2.2, hi + 4.7, 0.5), P(mid + 2.2, hi + 4.7, 0.5), P(mid, hi + 6.3, 0.5), STONE);
+    for (const t of [mid - w * 0.7, mid + w * 0.7, mid]) rect(M.plain, t - 0.8, t + 0.8, hi + 8.5, hi + 12, DARK, 0.35);
+    const c = P(mid, hi + 17, 0.35);
+    disc(M.plain, c[0], c[1], c[2], out.x, out.y, 1.3, STONE);                           // orologio
+    disc(M.plain, c[0] + out.x * 0.08, c[1], c[2] + out.y * 0.08, out.x, out.y, 1, rgb('#27456e'));
+    // pozzo-fontana e colonna della Vergine davanti, in Piazza Matteotti
+    for (const [dist, what] of [[14, 'fontana'], [24, 'colonna']]) {
+      const x = p.x + d.x * mid + out.x * dist, z = p.y + d.y * mid + out.y * dist, y = city.height(x, z);
+      if (what === 'fontana') {
+        lathe(M.plain, x, z, y, [[3, 0], [3, 0.35], [2.4, 0.35], [2.4, 0.9], [2, 0.9], [2, 0.5], [0.01, 0.5]], STONE, 8);
+        lathe(M.plain, x, z, y + 0.5, [[0.45, 0], [0.25, 1.2], [0.9, 1.5], [0.2, 1.7], [0.15, 2.3], [0.01, 2.4]], WHITE, 10);
+      } else {
+        box(M.stone, x, y, z, 2, 1.4, 2, STONE);
+        lathe(M.plain, x, z, y + 1.4, [[0.45, 0], [0.32, 6], [0.6, 6.3], [0.6, 6.6], [0.01, 6.6]], WHITE, 10);
+        figure(M.plain, x, z, y + 8, 2.2, WHITE);
       }
     }
   } else if (id === 'castello') {

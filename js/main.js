@@ -6,6 +6,7 @@ import { Bike } from './bike.js';
 import { makeTextures } from './textures.js';
 import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
+import { loadPhotos, showCredits } from './photos.js';
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -25,7 +26,8 @@ const PLACES = [   // nome, longitudine, latitudine
 const $ = id => document.getElementById(id);
 
 async function start() {
-  const city = await loadCity('data/udine.json');
+  const [city, photos] = await Promise.all([loadCity('data/udine.json'), loadPhotos('data/facciate.json')]);
+  showCredits(photos, $('photo-credits'));
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
@@ -58,7 +60,7 @@ async function start() {
   addEventListener('resize', resize);
   resize();
 
-  const world = new World(city, scene, makeTextures());
+  const world = new World(city, scene, makeTextures(), photos);
   const bike = new Bike(city, scene);
   const cockpit = new Cockpit();
   scene.add(camera);

@@ -1,7 +1,8 @@
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
-import { landmarkOf, buildLandmark, piazza } from './landmarks.js';
+import { landmarkOf, buildLandmark, piazza, arcadeRun } from './landmarks.js';
+import { addPhotos, covered } from './photos.js';
 
 const CHUNK = 250;
 const VIEW = 700;      // raggio dei tasselli visibili
@@ -16,7 +17,9 @@ const ROOF_COLORS = ['#b4603f', '#c2704a', '#a35038', '#b87a55', '#99604a'].map(
 const WHITE = rgb('#ffffff'), CORNICE = rgb('#d9d0bf'), CHIMNEY = rgb('#c8a184'), FLAT = rgb('#a39e96');
 const CAR_COLORS = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78', '#cfd2d6', '#3d4a3c'].map(rgb);
 // vie con i portici
-const PORTICI = /Mercatovecchio|Vittorio Veneto|Libertà|Matteotti|Mercatonuovo|Canciani|Rialto|Cavour|Aquileia|Mercerie/;
+const PORTICI = /Mercatovecchio|Vittorio Veneto|Matteotti|Mercatonuovo|Canciani|Rialto/;
+const DEPTH = 2.8;     // profondità dei portici
+const STONE = rgb('#e3dccd'), INSIDE = rgb('#6e6255');
 
 function carGeometry() {
   const M = new Mesh(), w = rgb('#ffffff'), glass = rgb('#66798a'), dark = rgb('#15161a');
@@ -47,13 +50,15 @@ function crownGeometry() {
 }
 
 export class World {
-  constructor(city, scene, textures) {
+  constructor(city, scene, textures, photos = []) {
+    this.photos = photos;
     this.city = city;
     this.scene = scene;
     this.textures = textures;
     this.chunks = new Map();
     this.index = new Map();
-    const mat = (map, extra) => new THREE.MeshLambertMaterial({ map, vertexColors: true, ...extra });
+    // a due facce: da dentro un passaggio i muri restano chiusi
+    const mat = (map, extra) => new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, ...extra });
     this.mats = {
       f0: mat(textures.facades[0]), f1: mat(textures.facades[1]), f2: mat(textures.facades[2]),
       f3: mat(textures.facades[3]), f4: mat(textures.facades[4]),
@@ -94,6 +99,7 @@ export class World {
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
     });
     this.addBuildings(fixed, this.scene, M => piazza(c, M));
+    addPhotos(this.photos, c, this.scene);
     for (const a of c.areas) put(a.box, 0, 'areas', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     for (const w of c.waterways) put(w.box, 8, 'water', w);
@@ -225,26 +231,59 @@ export class World {
     const upper = M[house ? (dist > 900 && seed % 3 === 0 ? 'f4' : `f${seed % 4}`) : industrial ? 'work' : 'plain'];
     const floors = Math.max(1, Math.round((eaves - 3.6) / 3.1)), ground = house ? hi + eaves - floors * ((eaves - 3.6) / floors) : hi;
 
+    let passage = false;
+    // muro da quota y0 a "y1", lasciando libero il varco dove passa una strada
+    const pierced = (mesh, p, q, y0p, y0q, y1, tint, lowTint, u0, u1, v1) => {
+      const at = t => [p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t];
+      const piece = (t0, t1, base0, base1, c0) => {
+        if (t1 - t0 < 0.001) return;
+        const [ax, az] = at(t0), [bx, bz] = at(t1), ua = u0 + (u1 - u0) * t0, ub = u0 + (u1 - u0) * t1;
+        const A = [ax, base0, az], B = [bx, base1, bz], C = [bx, y1, bz], D = [ax, y1, az];
+        mesh.tri(A, B, C, tint, [ua, 0, ub, 0, ub, v1], [c0, c0, tint]);
+        mesh.tri(A, C, D, tint, [ua, 0, ub, v1, ua, v1], [c0, tint, tint]);
+      };
+      const base = t => y0p + (y0q - y0p) * t;
+      let from = 0;
+      for (const [t0, t1] of city.openings(p.x, p.y, q.x, q.y)) {
+        passage = true;
+        piece(from, t0, base(from), base(t0), lowTint);
+        const lintel = Math.min(y1, Math.max(base(t0), base(t1)) + 3.6);
+        piece(t0, t1, lintel, lintel, tint);
+        from = t1;
+      }
+      piece(from, 1, base(from), base(1), lowTint);
+    };
+    const floorAt = p => city.height(p.x, p.y) - 0.3;
+
     rings.forEach((ring, k) => {
       for (let i = 0; i < ring.length; i++) {
         const p = ring[i], q = ring[(i + 1) % ring.length];
         const len = p.distanceTo(q), bays = Math.max(1, Math.round(len / (industrial ? 6 : 3.2)));
-        if (church) { M.brick.wall(p, q, lo - 0.2, top, color, 0, len / 4, 0, (top - lo) / 4, low); continue; }
-        if (!house) { upper.wall(p, q, lo - 0.2, top, color, 0, bays, 0, industrial ? Math.max(1, Math.round(eaves / 4)) : 1, low); continue; }
+        if (church) { pierced(M.brick, p, q, floorAt(p), floorAt(q), top, color, low, 0, len / 4, (top - lo) / 4); continue; }
+        if (!house) { pierced(upper, p, q, floorAt(p), floorAt(q), top, color, low, 0, bays, industrial ? Math.max(1, Math.round(eaves / 4)) : 1); continue; }
         // piano terra: portico, negozio o portone, secondo la via
         let street = 'door';
         if (len > 3.2 && k === 0) {
           const mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2;
           const near = city.nearestRoad(mx, mz, 15, r => r.type <= 4 && r.name > 0);
-          if (near && dist < 650) street = PORTICI.test(city.names[near.road.name]) ? 'portico' : (seed + i) % 4 ? 'shop' : 'door';
+          // il portico va solo sul lato che guarda la via
+          const facing = near && ((near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x)) > 0;
+          if (facing && dist < 650) street = PORTICI.test(city.names[near.road.name]) ? 'portico' : (seed + i) % 4 ? 'shop' : 'door';
         }
-        const u = len < 2 ? 0.2 : bays;
-        // il piano terra segue il terreno: su un pendio le vetrine non si ripetono né restano in aria
-        const yp = city.height(p.x, p.y) - 0.15, yq = city.height(q.x, q.y) - 0.15;
-        const a = [p.x, yp, p.y], c = [q.x, yq, q.y], d = [q.x, ground, q.y], e = [p.x, ground, p.y];
-        const G = M[len < 2 ? 'plain' : street];
-        G.tri(a, c, d, color, [0, 0, u, 0, u, 1], [low, low, color]);
-        G.tri(a, d, e, color, [0, 0, u, 1, 0, 1], [low, color, color]);
+        if (street === 'portico' && len > 4 && !city.openings(p.x, p.y, q.x, q.y).length && !covered(this.photos, p, q)) {
+          // portico vero: colonne e archi sul filo della strada, vetrine arretrate
+          const inward = new THREE.Vector2(q.y - p.y, p.x - q.x).divideScalar(len).multiplyScalar(DEPTH);
+          const pi = p.clone().add(inward), qi = q.clone().add(inward);
+          const base = Math.min(floorAt(p), floorAt(q)) + 0.3;
+          M.shop.wall(pi, qi, base - 0.6, ground, color, 0, bays, 0, 1, low);
+          M.plain.wall(p, pi, base - 0.6, ground, color);
+          M.plain.wall(qi, q, base - 0.6, ground, color);
+          M.plain.quad([p.x, ground, p.y], [q.x, ground, q.y], [qi.x, ground, qi.y], [pi.x, ground, pi.y], INSIDE);
+          arcadeRun(M.plain, M.stone, p, q, base, ground - base, 3.4, STONE, color, false);
+        } else {
+          const G = M[len < 2 ? 'plain' : street === 'portico' ? 'shop' : street];
+          pierced(G, p, q, floorAt(p), floorAt(q), ground, color, low, 0, len < 2 ? 0.2 : bays, 1);
+        }
         upper.wall(p, q, ground, top, color, 0, len < 2 ? 0.1 : bays, 0, floors);
         // marcapiano e cornicione
         if (len > 2 && dist < 1200) {
@@ -255,6 +294,12 @@ export class World {
         }
       }
     });
+    // soffitto del passaggio, per non vedere il vuoto dentro l'edificio
+    if (passage) {
+      const y = Math.min(top, house ? ground : hi + 3.3), all = [].concat(...rings);
+      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1)))
+        M.plain.tri([all[i].x, y, all[i].y], [all[j].x, y, all[j].y], [all[k].x, y, all[k].y], INSIDE);
+    }
 
     const holes = rings.slice(1);
     if (pitched && !shed) {
@@ -265,7 +310,7 @@ export class World {
         for (let i = 0; i < Math.min(3, rings[0].length); i += 2) {
           const p = rings[0][i], q = rings[0][(i + 1) % rings[0].length], len = p.distanceTo(q);
           if (len < 5) continue;
-          const inward = new THREE.Vector2(p.y - q.y, q.x - p.x).divideScalar(len).multiplyScalar(THREE.ShapeUtils.area(rings[0]) > 0 ? 1.3 : -1.3);
+          const inward = new THREE.Vector2(q.y - p.y, p.x - q.x).divideScalar(len).multiplyScalar(1.3);
           const c = p.clone().lerp(q, 0.3).add(inward);
           box(M.plain, c.x, top, c.y, 0.6, 1.5, 0.45, CHIMNEY, Math.atan2(q.y - p.y, q.x - p.x));
         }

@@ -34,6 +34,7 @@ funziona: il browser blocca il caricamento dei dati.)
 | `js/data.js` | caricamento dati, quota, strade e muri |
 | `js/world.js` | disegno della città |
 | `js/bike.js` | bicicletta, fisica, collisioni |
+| `js/photos.js` | foto vere sulle facciate (`data/facciate.json`) |
 | `js/cockpit.js` | visuale dal manubrio |
 | `js/landmarks.js` | monumenti modellati a mano |
 | `js/textures.js`, `js/sky.js`, `js/geom.js` | facciate e suolo, cielo, forme |
@@ -47,8 +48,10 @@ funziona: il browser blocca il caricamento dei dati.)
 Posizione e pianta di edifici e strade sono quelle reali; le altezze sono quelle
 del dataset (in parte stimate, e compresse in centro dove risultavano gonfiate).
 Facciate, colori, tetti, alberi e auto sono disegnati dal gioco, non sono
-fotografie. Loggia del Lionello, Loggia di San Giovanni, Torre dell'Orologio,
-Castello, campanile dell'angelo, Duomo, Tempio Ossario e porte sono modellati a
+fotografie, salvo i tratti elencati in `data/facciate.json` (autore e licenza
+di ogni foto compaiono nel menu). I portici sono assegnati in base al nome della
+via. Loggia del Lionello, Loggia di San Giovanni, Torre dell'Orologio,
+Castello, campanile dell'angelo, Duomo, San Giacomo, Tempio Ossario e porte sono modellati a
 mano, in modo semplificato. Sui ponti la strada segue il terreno.
 
 ## Dati e licenze

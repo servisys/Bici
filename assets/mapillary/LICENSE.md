@@ -48,3 +48,8 @@ modifiche e mostrare il logo Mapillary.
 | volontari-condominio-mattoni-fianco.jpg (moduli ripetuti) | cartophile | https://www.mapillary.com/app/?pKey=2669473749964772&focus=photo e https://www.mapillary.com/app/?pKey=265194755343187&focus=photo |
 | volontari-gelateria.jpg (moduli ripetuti) | cartophile | https://www.mapillary.com/app/?pKey=2669473749964772&focus=photo e https://www.mapillary.com/app/?pKey=265194755343187&focus=photo |
 | volontari-gelateria-fianco.jpg (moduli ripetuti) | cartophile | https://www.mapillary.com/app/?pKey=2669473749964772&focus=photo e https://www.mapillary.com/app/?pKey=265194755343187&focus=photo |
+| bearzi-campanile.jpg | borgofum | https://www.mapillary.com/app/?pKey=2559424834231821&focus=photo |
+| bearzi-chiesa.jpg | borgofum | https://www.mapillary.com/app/?pKey=256457685900748&focus=photo |
+| bearzi-annesso.jpg | borgofum | https://www.mapillary.com/app/?pKey=256457685900748&focus=photo |
+| bearzi-scuola-ala.jpg | borgofum | https://www.mapillary.com/app/?pKey=291111022477966&focus=photo |
+| bearzi-scuola-centro.jpg | borgofum | https://www.mapillary.com/app/?pKey=291111022477966&focus=photo |

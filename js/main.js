@@ -10,7 +10,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 34;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 35;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],

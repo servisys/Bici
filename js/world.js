@@ -2,6 +2,7 @@ import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH
 import { streetLife } from './vita.js';
 import { roggia } from './roggia.js';
 import { bearzi } from './bearzi.js';
+import { Lines } from './linee.js';
 import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
 import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
@@ -219,6 +220,7 @@ export class World {
     streetLife(c, this.scene, this.mats.plain);
     for (const a of c.areas) put(a.box, 0, 'areas', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
+    this.lines = new Lines(c, CHUNK, this.textures.ground.gravel?.img);
     for (const w of c.waterways) put(w.box, 8, 'water', w);
     for (const r of c.rails) put(r.box, 3, 'rails', r);
     for (let i = 0; i < c.trees.length; i += 2)
@@ -270,7 +272,7 @@ export class World {
         if (close) c.closePath();
       }
     };
-    const AREA = { field: '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: '#4f86a6' };
+    const AREA = { field: '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: '#47766e' };
     const order = ['field', 'green', 'wood', 'paved', 'pitch', 'water'];
     for (const a of [...data.areas].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
       g.fillStyle = AREA[a.kind];
@@ -286,7 +288,7 @@ export class World {
       h.strokeStyle = code(style); h.lineWidth = width;
       g.beginPath(); h.beginPath(); trace(pts); g.stroke(); h.stroke();
     };
-    for (const w of data.water) { stroke(w.pts, w.w + 1, '#8d877a'); stroke(w.pts, w.w, '#4f86a6'); }
+    for (const w of data.water) { stroke(w.pts, w.w + 1.6, '#7f7a62'); stroke(w.pts, w.w, '#2f4a40'); }
 
     const centre = r => Math.hypot((r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2);
     const porphyry = r => r.type === 4 || (r.type === 2 && centre(r) < 420);
@@ -323,7 +325,10 @@ export class World {
     for (const r of roads) if (r.type === 6) stroke(r.pts, r.w, 'rgba(60,50,40,.5)');
     for (const c of [g, h]) c.setLineDash([]);
     g.lineCap = h.lineCap = 'round';
-    for (const r of data.rails) { stroke(r.pts, 3, '#857a6c'); stroke(r.pts, 1.55, '#4a4540'); stroke(r.pts, 1.3, '#857a6c'); }
+    for (const r of data.rails) {
+      const bed = r.flags & 4 ? '#8a7f62' : '#8d857a';
+      stroke(r.pts, r.flags & 4 ? 2 : 4.4, bed); stroke(r.pts, 1.55, '#5a4a40'); stroke(r.pts, 1.3, bed);
+    }
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
@@ -548,7 +553,7 @@ export class World {
           if (!inside(bx, bz)) continue;
           // parcheggio sul lato destro, ai margini della carreggiata (non in centro storico)
           const x = bx - uz * (r.w / 2 + 0.55), z = bz + ux * (r.w / 2 + 0.55);
-          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null)
+          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z))
             cars.push([x, z, heading, 1, CAR_COLORS[h % CAR_COLORS.length]]);
           const lx = bx + uz * (r.w / 2 + 1), lz = bz - ux * (r.w / 2 + 1);
           if (h % 5 === 0 && !city.onRoad(lx, lz)) lamps.push([lx, lz, heading, 1]);
@@ -570,8 +575,10 @@ export class World {
     group.add(ground);
     this.addBuildings(data.buildings, group);
     this.furniture(data, group);
+    const lines = this.lines.build(`${data.i},${data.j}`);
+    if (lines) group.add(lines.group);
     this.scene.add(group);
-    return { group, ground, data, sharp: null };
+    return { group, ground, data, detail: lines?.detail, sharp: null };
   }
 
   remove(chunk) {
@@ -669,6 +676,7 @@ export class World {
         budget--;
       }
       const sharp = w.d < SHARP + 40;
+      if (chunk.detail) chunk.detail.visible = w.d < 380;
       // isteresi: si torna in bassa risoluzione solo un po' più lontano
       if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && w.d > SHARP + 160)) {
         const m = chunk.ground.material;

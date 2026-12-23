@@ -1,8 +1,8 @@
-# Udine in bici
+# Xplore – Esplora il Friuli a modo tuo
 
-Gioco da browser: si pedala sulle strade del Comune di Udine, con edifici, verde,
-corsi d'acqua e dislivelli presi da mappe vere. Nessun server, nessuna chiave API:
-sono solo file statici.
+Gioco da browser: si gira sulle strade vere del Friuli Venezia Giulia (Udine, altre città e la
+carta di tutta la regione) in bici, a piedi, in auto, in aereo, in elicottero o con le Frecce.
+Sono solo file statici. Lo slogan e l'anteprima per i social si cambiano in `tools/slogan.py`.
 
 - **Esplora**: giri dove vuoi, con mappa e nome della via.
 - **Giro dei monumenti**: 9 tappe contro il tempo, il record resta nel browser.

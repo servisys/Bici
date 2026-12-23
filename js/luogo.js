@@ -1,33 +1,33 @@
 // Quale località si gioca: index.html?luogo=cividale. Senza parametro, Udine.
 export const LUOGHI = {
-  udine: { nome: 'Udine', titolo: 'Udine in bici', lon: 13.23545, lat: 46.06310 },
+  udine: { nome: 'Udine', titolo: 'Udine', lon: 13.23545, lat: 46.06310 },
   cividale: {
-    nome: 'Cividale del Friuli', titolo: 'Cividale in bici', lon: 13.43090, lat: 46.09340,
-    testo: 'Pedala sulle strade vere di Cividale, fino al Natisone. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    nome: 'Cividale del Friuli', titolo: 'Cividale', lon: 13.43090, lat: 46.09340,
+    testo: 'Le strade vere di Cividale, fino al Natisone. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Piazza del Duomo', 13.43124, 46.09321], ['Ponte del Diavolo', 13.43182, 46.09165],
       ['Piazza Paolo Diacono', 13.43031, 46.09446], ['Stazione', 13.42529, 46.09500],
     ],
   },
   gemona: {
-    nome: 'Gemona del Friuli', titolo: 'Gemona in bici', lon: 13.13900, lat: 46.27700,
-    testo: 'Pedala sulle strade vere di Gemona, in salita sotto le montagne. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    nome: 'Gemona del Friuli', titolo: 'Gemona', lon: 13.13900, lat: 46.27700,
+    testo: 'Le strade vere di Gemona, in salita sotto le montagne. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Via Bini (centro)', 13.14140, 46.27603], ['Duomo di Gemona', 13.14140, 46.27601, 1.08], ['Sotto il Castello', 13.13969, 46.27555, 2.96],
       ['Piazza del Municipio', 13.14004, 46.27694], ['Stazione', 13.12850, 46.27440],
     ],
   },
   grado: {
-    nome: 'Grado', titolo: 'Grado in bici', lon: 13.39500, lat: 45.67850,
-    testo: 'Pedala a Grado, fra il centro storico, la laguna e la spiaggia. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    nome: 'Grado', titolo: 'Grado', lon: 13.39500, lat: 45.67850,
+    testo: 'Grado, fra il centro storico, la laguna e la spiaggia. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Centro storico', 13.38507, 45.67666], ['Basilica di Sant’Eufemia', 13.38482, 45.67648, 1.27], ['Lungomare', 13.37799, 45.68085],
       ['Viale Europa Unita', 13.38799, 45.67631], ['Viale del Sole (pineta)', 13.40552, 45.67819],
     ],
   },
   trieste: {
-    nome: 'Trieste', titolo: 'Trieste in bici', lon: 13.76850, lat: 45.65050,
-    testo: 'Pedala a Trieste, dalle Rive a Piazza Unità, al Canal Grande e su a San Giusto. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    nome: 'Trieste', titolo: 'Trieste', lon: 13.76850, lat: 45.65050,
+    testo: 'Trieste, dalle Rive a Piazza Unità, al Canal Grande e su a San Giusto. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Piazza Unità d’Italia', 13.76779, 45.64996, 0.65],
       ['Molo Audace', 13.76780, 45.65131],
@@ -37,8 +37,8 @@ export const LUOGHI = {
     ],
   },
   pordenone: {
-    nome: 'Pordenone', titolo: 'Pordenone in bici', lon: 12.66050, lat: 45.95600,
-    testo: 'Pedala a Pordenone, lungo il Corso e fino al Duomo di San Marco. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    nome: 'Pordenone', titolo: 'Pordenone', lon: 12.66050, lat: 45.95600,
+    testo: 'Pordenone, lungo il Corso e fino al Duomo di San Marco. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Corso Vittorio Emanuele', 12.65963, 45.95660],
       ['Piazza San Marco (Duomo)', 12.66040, 45.95422],
@@ -47,8 +47,8 @@ export const LUOGHI = {
     ],
   },
   gorizia: {
-    nome: 'Gorizia', confine: 'si', titolo: 'Gorizia in bici', lon: 13.62300, lat: 45.94400,
-    testo: 'Pedala a Gorizia, sotto il Castello e fino alla piazza della Transalpina, sul confine. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    nome: 'Gorizia', confine: 'si', titolo: 'Gorizia', lon: 13.62300, lat: 45.94400,
+    testo: 'Gorizia, sotto il Castello e fino alla piazza della Transalpina, sul confine. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Piazza della Vittoria', 13.62514, 45.94557, 1.57],
       ['Borgo Castello', 13.62804, 45.94320],
@@ -58,8 +58,8 @@ export const LUOGHI = {
     ],
   },
   tolmezzo: {
-    nome: 'Tolmezzo', titolo: 'Tolmezzo in bici', lon: 13.01900, lat: 46.40000,
-    testo: 'Pedala a Tolmezzo, la porta della Carnia, fra le montagne. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    nome: 'Tolmezzo', titolo: 'Tolmezzo', lon: 13.01900, lat: 46.40000,
+    testo: 'Tolmezzo, la porta della Carnia, fra le montagne. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Piazza XX Settembre', 13.01554, 46.40612],
       ['Duomo di San Martino', 13.01342, 46.40601, 1.26],
@@ -67,8 +67,8 @@ export const LUOGHI = {
     ],
   },
   tarvisio: {
-    nome: 'Tarvisio', confine: 'at', titolo: 'Tarvisio in bici', lon: 13.58200, lat: 46.50500,
-    testo: 'Pedala a Tarvisio, fra le Alpi Giulie: a est la strada porta al valico di Coccau e in Austria. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    nome: 'Tarvisio', confine: 'at', titolo: 'Tarvisio', lon: 13.58200, lat: 46.50500,
+    testo: 'Tarvisio, fra le Alpi Giulie: a est la strada porta al valico di Coccau e in Austria. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Via Roma', 13.57391, 46.50541],
       ['Piazza Unità', 13.57802, 46.50539],

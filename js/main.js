@@ -1,3 +1,4 @@
+import { NOME, TITOLO } from './marchio.js';
 import { VELOCITA } from './velocita.js';
 import { confineCitta, tratteggia } from './confine.js';
 import { Cabina, letture } from './cabina.js';
@@ -49,7 +50,7 @@ const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
 const $ = id => document.getElementById(id);
 
 async function start() {
-  document.title = `Xplore – ${luogo.titolo}`;
+  document.title = udine ? TITOLO : `${NOME} – ${luogo.titolo}`;
   $('where-to').value = LUOGO;
   $('where-to').onchange = e => {
     const v = e.target.value;

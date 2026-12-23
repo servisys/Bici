@@ -124,27 +124,7 @@ export function buildLandmark(id, b, city, M) {
   const low = c => c.clone().multiplyScalar(0.72);
 
   if (id === 'lionello') {
-    // Loggia gotica: basamento, archi acuti su colonne, fasce bianche e rosa
-    walls(M.stone, ring, lo - 0.3, hi + 0.7, STONE, 4, 1.5);
-    roof(M.stone, M.plain, ring, [], hi + 0.7, STONE, { depth: 0, eave: 0 });
-    arcade(M.plain, M.stripes, ring, hi + 0.7, 6.2, 3.6, WHITE, rgb('#ffffff'), true);
-    const y = hi + 6.9;
-    walls(M.stripes, ring, y, y + 5, rgb('#ffffff'), 4, 4);
-    for (let i = 0; i < ring.length; i++) {         // bifore del piano nobile
-      const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q), n = Math.floor(len / 6);
-      const d = q.clone().sub(p).divideScalar(len || 1), out = { x: d.y, y: -d.x };
-      for (let k = 0; k < n; k++)
-        for (const off of [-0.65, 0.65]) {
-          const t = (k + 0.5) * len / n + off;
-          for (const s of [0.07, -0.07]) {
-            const at = w => [p.x + d.x * (t + w) + out.x * s, 0, p.y + d.y * (t + w) + out.y * s];
-            const A = at(-0.45), B = at(0.45), C = at(0);
-            M.plain.quad([A[0], y + 1.2, A[2]], [B[0], y + 1.2, B[2]], [B[0], y + 3.2, B[2]], [A[0], y + 3.2, A[2]], DARK);
-            M.plain.tri([A[0], y + 3.2, A[2]], [B[0], y + 3.2, B[2]], [C[0], y + 4, C[2]], DARK);
-          }
-        }
-    }
-    roof(M.tiles, M.plain, ring, [], y + 5, RED, { depth: 6, eave: 0.6 });
+    lionello(M, ring, lo);
   } else if (id === 'giovanni') {
     // Loggia rinascimentale bianca con archi a tutto sesto
     walls(M.stone, ring, lo - 0.3, hi + 0.2, STONE, 4, 1.5);
@@ -331,6 +311,7 @@ export function piazza(city, M) {
   lathe(M.plain, 6, -28, fy, [[3.2, 0], [3.2, 0.7], [2.8, 0.7], [2.8, 0.4], [0.01, 0.4]], STONE, 16);
   lathe(M.plain, 6, -28, fy + 0.4, [[0.5, 0], [0.3, 1.6], [1.3, 1.9], [0.3, 2.1], [0.2, 2.9], [0.01, 3]], WHITE, 12);
   primoMaggio(city, M);
+  torreAronco(city, M);
   salita(city, M);
 }
 
@@ -617,4 +598,53 @@ function sanFrancesco(M, city, ring, lo, hi) {
   corner.forEach((a, i) => M.tiles.quad(a, corner[(i + 1) % 4], apex, apex, TERRA, [0, 0, 3, 0, 1.5, 1.8, 1.5, 1.8]));
 
   city.walls.add(p[0], p[1], q[0], q[1], [p[0], p[1], q[0], q[1]]);           // non si attraversa la facciata
+}
+
+// Loggia del Lionello: i tre lati verso fuori sono foto con gli archi bucati.
+// Qui c'è quello che si vede attraverso: pavimento a scacchi, colonne, muro a
+// fasce e soffitto a travi. Sul retro, senza foto, il muro a fasce intero.
+function lionello(M, ring, lo) {
+  // angoli della pianta: A e B sul retro, D e C sulla fronte
+  const near = (x, z) => ring.reduce((m, p) => Math.hypot(p.x - x, p.y - z) < Math.hypot(m.x - x, m.y - z) ? p : m);
+  const A = near(-26.3, -17.9), B = near(6.6, -2.3), D = near(-17.7, -35.8);
+  const at = (u, v) => new THREE.Vector2(A.x + (B.x - A.x) * u + (D.x - A.x) * v, A.y + (B.y - A.y) * u + (D.y - A.y) * v);
+  const flat = (mesh, u0, u1, v0, v1, y, color) =>
+    mesh.quad(...[at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)].map(p => [p.x, y, p.y]), color);
+  const floor = lo + 2.2, ceil = lo + 7.2, top = lo + 14.8;
+
+  const cols = 30, rows = 18, TILE = [rgb('#b8604c'), rgb('#e9e2d4')];
+  for (let i = 0; i < cols; i++)
+    for (let j = 0; j < rows; j++)
+      flat(M.plain, i / cols, (i + 1) / cols, j / rows, (j + 1) / rows, floor, TILE[(i + j) % 2]);
+  flat(M.plain, 0, 1, 0, 1, ceil, rgb('#4a3424'));
+  for (let i = 1; i < 24; i++) {                                     // travi
+    const a = at(i / 24, 0), b = at(i / 24, 1);
+    box(M.plain, (a.x + b.x) / 2, ceil - 0.3, (a.y + b.y) / 2, a.distanceTo(b), 0.3, 0.28,
+      rgb('#2d1e14'), Math.atan2(b.y - a.y, b.x - a.x));
+  }
+  const inner = [at(0.14, 0), at(0.86, 0), at(0.86, 0.6), at(0.14, 0.6)];
+  walls(M.stripes, inner, floor, ceil, rgb('#ffffff'), 4, 4);
+  const column = p => lathe(M.plain, p.x, p.y, floor,
+    [[0.38, 0], [0.3, 0.25], [0.22, 0.4], [0.2, 3.9], [0.36, 4.3], [0.36, ceil - floor]], WHITE, 10);
+  for (let k = 0; k <= 6; k++) column(at(0.14 + 0.72 * k / 6, 0.8));
+  for (const v of [0.25, 0.55, 0.8]) { column(at(0.07, v)); column(at(0.93, v)); }
+
+  walls(M.stripes, [A, B], lo - 0.3, top, rgb('#ffffff'), 4, 4);
+  flat(M.stone, 0, 1, 0, 1, top, STONE);
+}
+
+// La torre d'angolo di Palazzo D'Aronco, dietro la foto, con la campana
+function torreAronco(city, M) {
+  const p = [8.8, 13.8], q = [-4.7, 1.1], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [d[1], -d[0]];
+  const at = (u, v) => [p[0] + d[0] * u + n[0] * v, p[1] + d[1] * u + n[1] * v];
+  const y0 = Math.min(city.height(...p), city.height(...q)), turn = Math.atan2(d[1], d[0]);
+  const PIETRA = rgb('#bdb6a6'), [x, z] = at(3.7, 3.7);
+  box(M.stone, x, y0, z, 7, 21, 7, PIETRA, turn);
+  for (const [u, v] of [[2.6, 2.6], [4.8, 2.6], [2.6, 4.8], [4.8, 4.8]]) {
+    const [px, pz] = at(u, v);
+    box(M.plain, px, y0 + 21, pz, 0.14, 4.6, 0.14, DARK, turn);
+  }
+  box(M.plain, x, y0 + 25.6, z, 2.5, 0.15, 2.5, DARK, turn);
+  lathe(M.plain, x, z, y0 + 23.6, [[0.75, 0], [0.55, 0.25], [0.4, 1], [0.05, 1.3]], BRONZE, 12);
 }

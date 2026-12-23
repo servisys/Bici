@@ -9,13 +9,26 @@
   const save = v => { try { v ? localStorage.setItem(STORE, v) : localStorage.removeItem(STORE); } catch {} };
   const say = text => { $('status').textContent = text || ''; $('status').hidden = !text; };
 
+  // Messaggi senza chiavi: si possono fotografare e mandare
+  const clean = (text, key) => String(text).split(key || '\0').join('[chiave]')
+    .replace(/\b(key|access_token|token|session)=[^&\s"']+/gi, '$1=[nascosto]')
+    .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+|AIza[\w-]{20,}/g, '[nascosto]');
+  function describe(e, server, key) {
+    let body = e?.response ?? e?.message ?? String(e);
+    if (body instanceof ArrayBuffer) body = new TextDecoder().decode(body);
+    else if (typeof body === 'object') body = JSON.stringify(body);
+    return clean(`Risponde: ${server}\nCodice: ${e?.statusCode ?? 'nessuno'}\n${body || 'risposta vuota'}`, key).slice(0, 700);
+  }
+
   const bike = { ...START, speed: 0, ground: null, rejected: 0 };
   const held = new Set(), stick = { id: null, steer: 0 };
   let viewer, tileset, above = false;
 
   async function start(key) {
     $('setup').hidden = true;
+    $('error').hidden = true;
     say('Carico il 3D di Udine…');
+    let server = 'la pagina';
     try {
       if (!window.Cesium) throw new Error('la libreria Cesium non si è caricata');
       Cesium.Ion.defaultAccessToken = key;
@@ -26,16 +39,19 @@
       });
       viewer.scene.screenSpaceCameraController.enableInputs = false;
       viewer.scene.skyAtmosphere.show = true;
+      server = 'api.cesium.com (Cesium ion: chiave, indirizzo consentito, asset)';
       const resource = await Cesium.IonResource.fromAssetId(2275207);     // Google Photorealistic 3D Tiles
+      try { server = new URL(resource.url).host; } catch { server = 'il server delle immagini 3D'; }
       tileset = await Cesium.Cesium3DTileset.fromUrl(resource, { showCreditsOnScreen: true });
       viewer.scene.primitives.add(tileset);
-      tileset.tileFailed.addEventListener(e => say(`Alcune parti non si caricano: ${e.message}`));
+      tileset.tileFailed.addEventListener(e => say(clean(`Alcune parti non si caricano: ${e.message}`, key)));
     } catch (e) {
       save('');
       viewer?.destroy(); viewer = null;
       $('setup').hidden = false;
       say('');
-      alert(`Non riesco ad aprire il 3D: ${e.message || e.statusCode || e}. Controlla la chiave e che l'asset Google sia nel tuo account.`);
+      $('error').textContent = `Non riesco ad aprire il 3D.\n${describe(e, server, key)}`;
+      $('error').hidden = false;
       return;
     }
     await home();

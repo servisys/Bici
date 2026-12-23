@@ -4,13 +4,14 @@ import { loadCity } from './data.js';
 import { World } from './world.js';
 import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
+import { Frecce } from './frecce.js';
 import { makeTextures } from './textures.js';
 import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 35;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 36;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -97,10 +98,11 @@ async function start() {
     auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
     aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },     // la leva è una cloche, i pulsanti la manetta
     elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   let mezzo = 'bici', ride = bike;
-  camera.add(MEZZI.auto.ride.cabin);
+  camera.add(MEZZI.auto.ride.cabin, MEZZI.frecce.ride.cabin);
   scene.add(camera);
   camera.add(cockpit.root);
 
@@ -180,6 +182,14 @@ async function start() {
   };
   $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
   $('btn-road').onclick = respawn;
+  // il fumo tricolore: pulsante a schermo o tasto F
+  const smoke = () => {
+    if (!ride.acrobatic) return;
+    ride.smoke = !ride.smoke;
+    $('smoke').classList.toggle('active', ride.smoke);
+  };
+  $('smoke').addEventListener('pointerdown', e => { e.preventDefault(); smoke(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) smoke(); });
 
   // cambiando mezzo si resta dove si è; chi torna a terra va sulla strada più vicina
   function choose(id, move = true) {
@@ -191,6 +201,7 @@ async function start() {
     $('pedal').textContent = go; $('brake').textContent = back; $('sprint').textContent = fast;
     $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
     $('stick').classList.toggle('yoke', !!ride.yoke);
+    $('smoke').hidden = !ride.acrobatic;
     center();
     $('btn-ride').textContent = MEZZI[id].name;
     $('vehicle').value = id;
@@ -205,7 +216,7 @@ async function start() {
   $('btn-ride').onclick = () => {
     const ids = Object.keys(MEZZI);
     choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
-    toast(ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e PIANO regolano la velocità' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
+    toast(ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e PIANO regolano la velocità' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
   };
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
@@ -357,6 +368,8 @@ async function start() {
     ride.model.root.scale.setScalar(viewMode === 2 ? (ride.flies ? 1.5 : 4) : 1);      // dall'alto il mezzo si deve vedere
     cockpit.root.visible = viewMode === 0 && ride === bike;
     MEZZI.auto.ride.cabin.visible = viewMode === 0 && ride === MEZZI.auto.ride;
+    MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
+    if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 2) {
       // dall'alto, per vedere tetti, strade e cortili
       const want = new THREE.Vector3(ride.x - fx * 85, y + 105, ride.z - fz * 85);

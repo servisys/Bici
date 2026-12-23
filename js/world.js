@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
 import { landmarkOf, buildLandmark, piazza, arcadeRun } from './landmarks.js';
 import { addPhotos, covered } from './photos.js';
+import { addChiosco } from './chiosco.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 
 const CHUNK = 250;
@@ -192,6 +193,7 @@ export class World {
     });
     this.addBuildings(fixed, this.scene, M => piazza(c, M));
     addPhotos(this.photos, c, this.scene);
+    addChiosco(c, this.scene);
     for (const a of c.areas) put(a.box, 0, 'areas', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     for (const w of c.waterways) put(w.box, 8, 'water', w);

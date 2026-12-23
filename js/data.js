@@ -80,6 +80,8 @@ export async function loadCity(url) {
   city.buildings[15126].h = 15.5;           // Crédit Agricole
   city.buildings[15171].h = 15.5;           // lato nord di Piazza San Giacomo
   for (const i of [15114, 15115, 15116]) city.buildings[i].skip = true;
+  // niente alberi sopra il chiosco di Piazza I Maggio
+  city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 214, a[i - i % 2 + 1] + 374) > 10);
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {
       const r = rings.map(unpack);

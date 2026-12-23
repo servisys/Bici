@@ -64,3 +64,5 @@ mano, in modo semplificato. Sui ponti la strada segue il terreno.
 Dati mappa © contributori di [OpenStreetMap](https://www.openstreetmap.org/copyright)
 e [Overture Maps Foundation](https://overturemaps.org), licenza ODbL.
 Altimetria: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
+
+Foto aeree del centro: True ortofoto FVG 2017-2020, Regione Autonoma Friuli Venezia Giulia, IODL 2.0 (elaborate; vedi `assets/orto/`). Il gioco non è ufficiale né approvato dalla Regione.

@@ -21,7 +21,6 @@ const TARGETS = [
   { id: 'sangiacomo', name: 'Chiesa di San Giacomo' },
   { id: 'stellini', name: 'Liceo Classico Statale Jacopo Stellini' },
   { id: 'smcastello', name: 'Chiesa di Santa Maria di Castello' },
-  { id: 'lippomano', name: 'Loggia del Lippomano' },
   { id: 'francesco', name: 'Chiesa di San Francesco' },
   { id: 'porta', name: 'Porta Villalta' },
   { id: 'porta', name: 'Porta Aquileia' },
@@ -194,8 +193,6 @@ export function buildLandmark(id, b, city, M) {
     roof(M.tiles, M.plain, ring, [], lo + 10.3, RED, { depth: 2, slope: 0.3, eave: 0.2 });
   } else if (id === 'stellini') {
     stellini(M, city, ring, lo, hi);
-  } else if (id === 'lippomano') {
-    lippomano(M, city, b.rings[0]);
   } else if (id === 'francesco') {
     sanFrancesco(M, city, ring, lo, hi);
   } else if (id === 'castello') {
@@ -251,6 +248,7 @@ export function piazza(city, M) {
   primoMaggio(city, M);
   torreAronco(city, M);
   salita(city, M);
+  portico(city, M);
   arcoBollani(city, M);
   sanGiacomo(city, M);
   tettoCampanile(city, M);
@@ -430,42 +428,115 @@ function primoMaggio(city, M) {
     }
 }
 
-// Loggia del Lippomano: il porticato che accompagna la salita al Castello, con
-// colonne e archi acuti sui due lati e il tetto in coppi che segue la pendenza.
-function lippomano(M, city, raw) {
-  const v = i => new THREE.Vector2(raw[2 * i], raw[2 * i + 1]);
-  if (raw.length !== 30) return;                  // la pianta nei dati è cambiata
-  const north = [11, 12, 13, 14, 0, 1].map(v), south = [10, 9, 8, 7, 6, 5, 4, 3, 2].map(v);
-  // punto a una frazione t della lunghezza di una spezzata
-  const along = chain => {
-    const len = [0];
-    for (let i = 1; i < chain.length; i++) len.push(len[i - 1] + chain[i].distanceTo(chain[i - 1]));
-    return t => {
-      const d = t * len[len.length - 1];
-      let i = 1;
-      while (i < chain.length - 1 && len[i] < d) i++;
-      return chain[i - 1].clone().lerp(chain[i], (d - len[i - 1]) / (len[i] - len[i - 1] || 1));
-    };
+// Porticato del Lippomano: sul lato destro salendo, a tratti separati da
+// pilastri, archi trilobati in mattoni su colonnine, sopra un muretto in pietra
+function portico(city, M) {
+  const line = [[29, -80], [39, -82], [52, -87], [59, -91], [66, -98], [82, -116], [88, -126], [91, -131], [92, -139]];
+  const len = [0];
+  for (let i = 1; i < line.length; i++) len.push(len[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const total = len[len.length - 1];
+  // punto a s metri lungo la strada, spostato di off verso destra
+  const at = (s, off) => {
+    let i = 1;
+    while (i < line.length - 1 && len[i] < s) i++;
+    const [ax, az] = line[i - 1], [bx, bz] = line[i], l = len[i] - len[i - 1], t = (s - len[i - 1]) / l;
+    return [ax + (bx - ax) * t - (bz - az) / l * off, az + (bz - az) * t + (bx - ax) / l * off];
   };
-  const A = along(north), B = along(south), N = 26, H = 4.4;
-  const floor = p => city.height(p.x, p.y), mid = (p, q) => p.clone().lerp(q, 0.5);
-  for (let i = 0; i < N; i++) {
-    const a0 = A(i / N), a1 = A((i + 1) / N), b0 = B(i / N), b1 = B((i + 1) / N);
-    for (const [p, q] of [[a0, a1], [b0, b1]])
-      arcadeRun(M.plain, M.stone, p, q, floor(mid(p, q)) - 0.05, H, p.distanceTo(q), WHITE, WHITE, true);
-    // falde del tetto e soffitto
-    const e = (p, lift) => [p.x, floor(p) + H + lift, p.y], r0 = mid(a0, b0), r1 = mid(a1, b1);
-    for (const [p, q] of [[a0, a1], [b0, b1]]) {
-      const len = p.distanceTo(q) / 2.4;
-      M.tiles.quad(e(p, 0.1), e(q, 0.1), e(r1, 1.4), e(r0, 1.4), TERRA, [0, 0, len, 0, len, 1.2, 0, 1.2]);
+  const FRONT = 3.5, BACK = 7.4, BRICK = rgb('#e9c4a8'), PIETRA = rgb('#cfcabd'), CALCE = rgb('#f3ead2'), ROSSO = rgb('#8e2f28');
+  const TRATTI = 5, L = total / TRATTI;
+  const V = (p, y) => [p[0], y, p[1]];
+  const wall = (p, q) => {
+    const seg = [p[0], p[1], q[0], q[1]];
+    city.walls.add(...seg, seg);
+  };
+  for (let k = 0; k < TRATTI; k++) {
+    const s0 = k * L, s1 = s0 + L, road = s => city.height(...at(s, 0));
+    const r0 = road(s0), r1 = road(s1);
+    const floor = s => r0 + (r1 - r0) * (s - s0) / L + 1.1, H = k % 2 ? 4.1 : 3.7;
+    const bays = Math.round(L / 2.3), w = (L - 0.8) / bays, steps = Math.ceil(L / 1.5);
+    for (let j = 0; j < steps; j++) {                    // muretto, pavimento, fondo, soffitto e tetto
+      const a = s0 + j * L / steps, b = s0 + (j + 1) * L / steps;
+      const fa = at(a, FRONT), fb = at(b, FRONT), ba = at(a, BACK), bb = at(b, BACK);
+      const ya = floor(a), yb = floor(b);
+      M.stone.quad(V(fa, city.height(...fa) - 0.5), V(fb, city.height(...fb) - 0.5), V(fb, yb), V(fa, ya), rgb('#8f897c'));
+      M.stone.quad(V(fa, ya), V(fb, yb), V(bb, yb), V(ba, ya), PIETRA);
+      M.plaster.quad(V(ba, city.height(...ba) - 0.5), V(bb, city.height(...bb) - 0.5), V(bb, yb + H), V(ba, ya + H), CALCE);
+      M.plain.quad(V(fa, ya + H), V(fb, yb + H), V(bb, yb + H), V(ba, ya + H), rgb('#7a5c42'));
+      const ma = at(a, (FRONT + BACK) / 2), mb = at(b, (FRONT + BACK) / 2), ea = at(a, FRONT - 0.45), eb = at(b, FRONT - 0.45);
+      const ga = at(a, BACK + 0.45), gb = at(b, BACK + 0.45), u = (b - a) / 2.4;
+      M.tiles.quad(V(ea, ya + H - 0.1), V(eb, yb + H - 0.1), V(mb, yb + H + 1.2), V(ma, ya + H + 1.2), TERRA, [0, 0, u, 0, u, 1.2, 0, 1.2]);
+      M.tiles.quad(V(ga, ya + H - 0.1), V(gb, yb + H - 0.1), V(mb, yb + H + 1.2), V(ma, ya + H + 1.2), TERRA, [0, 0, u, 0, u, 1.2, 0, 1.2]);
     }
-    M.plain.quad(e(a0, 0), e(a1, 0), e(b1, 0), e(b0, 0), rgb('#8a7a66'));
+    for (let j = 0; j <= bays; j++) {                    // colonnine
+      const s = s0 + 0.4 + j * w, [x, z] = at(s, FRONT + 0.18);
+      lathe(M.plain, x, z, floor(s), [[0.22, 0], [0.22, 0.15], [0.13, 0.25], [0.11, H * 0.52], [0.26, H * 0.58], [0.26, H * 0.62]], PIETRA, 10);
+    }
+    for (let j = 0; j < bays; j++) {                     // archi trilobati, con spessore
+      const n = 20, pts = [];
+      for (let m = 0; m <= n; m++) {
+        const t = m / n, u = Math.abs(t * 2 - 1), v = (u - 0.72) / 0.28;
+        const lobe = u < 0.45 ? 0.6 + 0.4 * (1 - Math.pow(u / 0.45, 1.4)) : 0.25 + 0.45 * Math.sqrt(Math.max(0, 1 - v * v));
+        const s = s0 + 0.4 + (j + t) * w;
+        pts.push({ s, y: floor(s) + H * 0.62 + H * 0.26 * lobe, top: floor(s) + H });
+      }
+      for (let m = 0; m < n; m++) {
+        const a = pts[m], b = pts[m + 1];
+        for (const off of [FRONT, FRONT + 0.36])
+          M.brick.quad(V(at(a.s, off), a.y), V(at(b.s, off), b.y), V(at(b.s, off), b.top), V(at(a.s, off), a.top), BRICK);
+        M.plain.quad(V(at(a.s, FRONT), a.y), V(at(b.s, FRONT), b.y), V(at(b.s, FRONT + 0.36), b.y), V(at(a.s, FRONT + 0.36), a.y), rgb('#b5775a'));
+      }
+    }
+    // pilastri di testa, lanterna e panchine rosse
+    for (const s of [s0 + 0.2, s1 - 0.2]) {
+      const [x, z] = at(s, FRONT + 0.2), [x2, z2] = at(s + 0.3, FRONT + 0.2), y = city.height(x, z) - 0.5;
+      box(M.brick, x, y, z, 0.5, floor(s) + H - y, 0.6, BRICK, Math.atan2(z2 - z, x2 - x));
+    }
+    for (const t of [0.3, 0.7]) {
+      const s = s0 + L * t, [x, z] = at(s, BACK - 0.35), [x2, z2] = at(s + 0.3, BACK - 0.35), turn = Math.atan2(z2 - z, x2 - x);
+      box(M.plain, x, floor(s) + 0.45, z, 1.6, 0.08, 0.45, ROSSO, turn);
+      box(M.plain, x, floor(s) + 0.6, z, 1.6, 0.4, 0.07, ROSSO, turn);
+    }
+    const [lx, lz] = at(s0 + 0.2, FRONT - 0.55), ly = floor(s0) + H - 0.5;
+    box(M.plain, lx, ly, lz, 0.28, 0.42, 0.28, DARK);
+    box(M.plain, lx, ly + 0.42, lz, 0.4, 0.1, 0.4, DARK);
+    wall(at(s0, FRONT), at((s0 + s1) / 2, FRONT)); wall(at((s0 + s1) / 2, FRONT), at(s1, FRONT));
+    wall(at(s0, BACK), at((s0 + s1) / 2, BACK)); wall(at((s0 + s1) / 2, BACK), at(s1, BACK));
+  }
+  wall(at(0, FRONT), at(0, BACK)); wall(at(total, FRONT), at(total, BACK));
+  // in cima, il corpo in mattoni con l'arco acuto e lo stemma
+  const p = at(total, FRONT), q = at(total + 3.6, FRONT), turn = Math.atan2(q[1] - p[1], q[0] - p[0]);
+  const c = at(total + 1.8, FRONT + 1.6), y = city.height(...at(total, 0)) - 0.3;
+  box(M.brick, c[0], y, c[1], 3.6, 7, 3, BRICK, turn);
+  roof(M.tiles, M.plain, oriented([at(total, FRONT + 0.1), at(total + 3.6, FRONT + 0.1), at(total + 3.6, FRONT + 3.1), at(total, FRONT + 3.1)].flat(), false), [], y + 7, TERRA, { depth: 1.6, slope: 0.6, eave: 0.4 });
+  const f = off => [at(total + 1.8 - off, FRONT - 0.15), at(total + 1.8 + off, FRONT - 0.15)];
+  const [a0, a1] = f(0.8), apex = at(total + 1.8, FRONT - 0.15);
+  M.plain.quad(V(a0, y + 0.3), V(a1, y + 0.3), V(a1, y + 2.7), V(a0, y + 2.7), rgb('#2a2420'));
+  M.plain.tri(V(a0, y + 2.7), V(a1, y + 2.7), V(apex, y + 4), rgb('#2a2420'));
+  const [e0, e1] = f(0.35);
+  M.plain.quad(V(e0, y + 4.8), V(e1, y + 4.8), V(e1, y + 5.9), V(e0, y + 5.9), WHITE);
+  for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0]]) {
+    const corners = [at(total, FRONT), at(total + 3.6, FRONT), at(total + 3.6, FRONT + 3.1), at(total, FRONT + 3.1)];
+    wall(corners[i], corners[j]);
+  }
+
+  // pavimento: fascia di cubetti rossastri, ciottoli ai lati, cordoli in pietra
+  const whole = [[22, -80], ...line, [92, -146], [91, -152], [88, -157], [72, -178]];
+  for (let i = 0; i + 1 < whole.length; i++) {
+    const [ax, az] = whole[i], [bx, bz] = whole[i + 1], l = Math.hypot(bx - ax, bz - az), steps = Math.ceil(l);
+    const nx = -(bz - az) / l, nz = (bx - ax) / l;
+    for (let j = 0; j < steps; j++) {
+      const t0 = j / steps - 0.02, t1 = (j + 1) / steps + 0.02;
+      const P = (t, off) => { const x = ax + (bx - ax) * t + nx * off, z = az + (bz - az) * t + nz * off; return [x, city.height(x, z) + 0.07, z]; };
+      const strip = (mesh, o0, o1, color) => mesh.quad(P(t0, o0), P(t1, o0), P(t1, o1), P(t0, o1), color);
+      strip(M.stone, -1.6, 1.6, rgb('#c98d7c'));
+      for (const s of [-1, 1]) { strip(M.stone, s * 1.75, s * 3, rgb('#9a9a8c')); strip(M.plain, s * 1.6, s * 1.75, rgb('#c9c4b6')); }
+      if (i % 2 === 0 && j === 0) strip(M.plain, -3, 3, rgb('#77746c'));       // canaletta
+    }
   }
 }
 
 // Salita al Castello: dal lato del colle, muro in pietra con la siepe
 function salita(city, M) {
-  const SIEPE = rgb('#263a1b');
   let seed = 7;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   for (const r of city.roads) {
@@ -483,9 +554,9 @@ function salita(city, M) {
         const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
         if (city.onRoad(x, z)) continue;          // lascia liberi gli incroci
         const y = city.height(x, z) - 0.3, turn = Math.atan2(z1 - z0, x1 - x0), l = Math.hypot(x1 - x0, z1 - z0) + 0.1;
-        box(M.stone, x, y, z, l, 1.7, 0.5, STONE, turn);
-        box(M.plain, x, y + 1.6, z, l, 0.55, 0.3, SIEPE, turn);      // cuore scuro
-        foliage(M.plain, x0, z0, x1, z1, y + 1.55, rnd);
+        box(M.stone, x, y, z, l, 1.7, 0.5, rgb('#9a9384'), turn);
+        box(M.lawn, x, y + 1.7, z, l, 0.25, 0.8, rgb('#ffffff'), turn);        // erba in cima
+        if (k % 2 === 0) foliage(M.plain, x0, z0, x1, z1, y + 1.45, rnd);
         city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);
       }
     }

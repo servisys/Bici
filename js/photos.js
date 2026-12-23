@@ -50,7 +50,7 @@ export function addPhotos(photos, city, scene) {
       g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
       g.setIndex([0, 1, 2, 0, 2, 3]);
       // la luce è già nella foto
-      scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, toneMapped: false })));
+      scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: 0.5 })));
     });
   }
 }

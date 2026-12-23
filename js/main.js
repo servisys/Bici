@@ -8,6 +8,8 @@ import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 
+const VERSION = 4;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
   ['Castello di Udine', 13.23607, 46.06441],
@@ -60,7 +62,9 @@ async function start() {
   addEventListener('resize', resize);
   resize();
 
-  const world = new World(city, scene, await makeTextures(), photos);
+  const textures = await makeTextures();
+  $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su 10 · foto di facciate: ${photos.length}`;
+  const world = new World(city, scene, textures, photos);
   const bike = new Bike(city, scene);
   const cockpit = new Cockpit();
   scene.add(camera);

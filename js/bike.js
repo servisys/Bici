@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 
 const MASS = 85, G = 9.81;
+const CRAWL = 2.5;      // velocità minima pedalando (9 km/h): in salita si rallenta, non ci si ferma
 const Y = new THREE.Vector3(0, 1, 0);
 
 function tube(mat, radius) {
@@ -119,6 +120,9 @@ export class Bike {
     else if (v < 0 && !input.brake) next = Math.min(0, v + 6 * dt);
     if (input.brake && v > 0.1 && next < 0) next = 0;
     if (!input.brake && v >= 0 && next < 0) next = 0;
+    // finché si pedala non ci si ferma, qualunque sia la salita
+    const crawl = input.sprint ? CRAWL * 1.4 : CRAWL;
+    if (input.pedal && !input.brake && next < crawl) next = Math.min(crawl, Math.max(v, 0) + 2 * dt);
     this.speed = Math.max(-1.4, Math.min(16.7, next));
 
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 7);

@@ -49,6 +49,50 @@ function crownGeometry() {
   return M.build(new THREE.MeshBasicMaterial()).geometry;
 }
 
+// Texture in scala reale calcolate dalla posizione: mattoni, pietra e coppi hanno
+// la giusta misura su qualsiasi muro o falda.
+function metricUV(material) {
+  const metres = material.map.userData.metres;
+  if (!metres) return material;
+  material.onBeforeCompile = shader => {
+    shader.uniforms.metres = { value: metres };
+    shader.vertexShader = 'uniform float metres;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+      {
+        float flatness = length(normal.xz);
+        if (flatness < 0.05) vMapUv = position.xz / metres;
+        else vMapUv = vec2(dot(position.xz, vec2(normal.z, -normal.x)) / flatness, position.y / flatness) / metres;
+      }`);
+  };
+  material.customProgramCacheKey = () => 'metric';
+  return material;
+}
+
+// Suolo vicino: la maschera dice dove sono asfalto (rosso), porfido (verde) e
+// lastre (blu), e lì si usa la foto a piena risoluzione invece del disegno.
+function groundShader(material, detail, mask) {
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {
+      tMask: mask, tAsphalt: { value: detail.asphalt }, tCobble: { value: detail.cobble },
+      tPaving: { value: detail.paving }, tGrass: { value: detail.grass }, tEarth: { value: detail.earth },
+    });
+    const at = name => `texture2D(t${name}, vGround / ${detail[name.toLowerCase()].userData.metres.toFixed(2)}).rgb`;
+    shader.vertexShader = 'varying vec2 vGround;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = position.xz;');
+    shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\n'
+      + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec3 m = texture2D(tMask, vMapUv).rgb;
+        vec3 base = diffuseColor.rgb;
+        // prati: verde dominante; il resto riceve solo la grana della terra
+        float green = step(base.r * 1.12, base.g) * step(base.b * 1.3, base.g);
+        float grain = clamp(dot(${at('Earth')}, vec3(0.33)) / 0.09, 0.6, 1.5);
+        vec3 rest = mix(base * mix(1.0, grain, 0.5), ${at('Grass')}, green);
+        diffuseColor.rgb = rest * max(0.0, 1.0 - m.r - m.g - m.b)
+          + m.r * ${at('Asphalt')} + m.g * ${at('Cobble')} + m.b * ${at('Paving')};
+      }`);
+  };
+  material.customProgramCacheKey = () => 'ground';
+}
+
 export class World {
   constructor(city, scene, textures, photos = []) {
     this.photos = photos;
@@ -63,8 +107,8 @@ export class World {
       f0: mat(textures.facades[0]), f1: mat(textures.facades[1]), f2: mat(textures.facades[2]),
       f3: mat(textures.facades[3]), f4: mat(textures.facades[4]),
       shop: mat(textures.shop), door: mat(textures.door), portico: mat(textures.portico), work: mat(textures.work),
-      brick: mat(textures.brick), palace: mat(textures.palace), stripes: mat(textures.stripes, { side: THREE.DoubleSide }),
-      stone: mat(textures.stone, { side: THREE.DoubleSide }), tiles: mat(textures.tiles, { side: THREE.DoubleSide }),
+      brick: metricUV(mat(textures.brick)), palace: mat(textures.palace), stripes: mat(textures.stripes, { side: THREE.DoubleSide }),
+      stone: metricUV(mat(textures.stone)), tiles: metricUV(mat(textures.tiles)),
       plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     };
     this.patterns = null;
@@ -121,32 +165,45 @@ export class World {
     canvas.width = canvas.height = size;
     const g = canvas.getContext('2d');
     const s = size / CHUNK;
-    const P = this.patterns ||= Object.fromEntries(Object.entries(this.textures.ground).map(([k, img]) => [k, g.createPattern(img, 'repeat')]));
+    const P = this.patterns ||= Object.fromEntries(Object.entries(this.textures.ground).map(([k, m]) => [k, { pattern: g.createPattern(m.img, 'repeat'), m }]));
     // motivi in scala reale: "metri" è il lato coperto da un'immagine
-    const scale = (name, metres) => { P[name].setTransform(new DOMMatrix().scale(metres / 256)); return P[name]; };
-    const soil = scale('soil', 9), grass = scale('grass', 6), asphalt = scale('asphalt', 7),
-      cobble = scale('cobble', 2.2), paving = scale('paving', 3.2), gravel = scale('gravel', 4);
+    const scale = ({ pattern, m }) => { pattern.setTransform(new DOMMatrix().scale(m.metres / m.img.width)); return pattern; };
+    const soil = scale(P.soil), grass = scale(P.grass), asphalt = scale(P.asphalt),
+      cobble = scale(P.cobble), paving = scale(P.paving), gravel = scale(P.gravel);
+    // la maschera ripete gli stessi tratti del disegno, in colori piatti
+    const detail = this.textures.detail && size > 256;
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = maskCanvas.height = detail ? size / 2 : 4;
+    const h = maskCanvas.getContext('2d');
+    h.fillStyle = '#000'; h.fillRect(0, 0, maskCanvas.width, maskCanvas.width);
+    const k2 = maskCanvas.width / CHUNK;
+    h.setTransform(k2, 0, 0, k2, -data.i * CHUNK * k2, -data.j * CHUNK * k2);
+    const code = style => style === asphalt ? '#f00' : style === cobble ? '#0f0' : style === paving ? '#00f' : '#000';
     g.setTransform(s, 0, 0, s, -data.i * CHUNK * s, -data.j * CHUNK * s);
     g.fillStyle = soil; g.fillRect(data.i * CHUNK, data.j * CHUNK, CHUNK, CHUNK);
 
     const trace = (pts, close) => {
-      g.moveTo(pts[0], pts[1]);
-      for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]);
-      if (close) g.closePath();
+      for (const c of [g, h]) {
+        c.moveTo(pts[0], pts[1]);
+        for (let k = 2; k < pts.length; k += 2) c.lineTo(pts[k], pts[k + 1]);
+        if (close) c.closePath();
+      }
     };
     const AREA = { field: '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: '#4f86a6' };
     const order = ['field', 'green', 'wood', 'paved', 'pitch', 'water'];
     for (const a of [...data.areas].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
       g.fillStyle = AREA[a.kind];
-      g.beginPath();
+      h.fillStyle = code(AREA[a.kind]);
+      g.beginPath(); h.beginPath();
       for (const r of a.rings) trace(r, true);
-      g.fill('evenodd');
+      g.fill('evenodd'); h.fill('evenodd');
       if (a.kind === 'wood') { g.fillStyle = 'rgba(30,60,20,.35)'; g.fill('evenodd'); }
     }
-    g.lineJoin = g.lineCap = 'round';
+    g.lineJoin = g.lineCap = h.lineJoin = h.lineCap = 'round';
     const stroke = (pts, width, style) => {
       g.strokeStyle = style; g.lineWidth = width;
-      g.beginPath(); trace(pts); g.stroke();
+      h.strokeStyle = code(style); h.lineWidth = width;
+      g.beginPath(); h.beginPath(); trace(pts); g.stroke(); h.stroke();
     };
     for (const w of data.water) { stroke(w.pts, w.w + 1, '#8d877a'); stroke(w.pts, w.w, '#4f86a6'); }
 
@@ -166,22 +223,24 @@ export class World {
       else stroke(r.pts, r.w, gravel);
     }
     // segnaletica: mezzeria e bordi
-    g.lineCap = 'butt';
+    g.lineCap = h.lineCap = 'butt';
     for (const r of roads)
       if (r.type < 3 && r.w >= 6 && !porphyry(r)) {
-        g.setLineDash(r.type === 2 ? [3, 5] : [6, 3]);
+        for (const c of [g, h]) c.setLineDash(r.type === 2 ? [3, 5] : [6, 3]);
         stroke(r.pts, 0.16, 'rgba(240,238,230,.85)');
       }
-    g.setLineDash([0.4, 0.4]);
+    for (const c of [g, h]) c.setLineDash([0.4, 0.4]);
     for (const r of roads) if (r.type === 6) stroke(r.pts, r.w, 'rgba(60,50,40,.5)');
-    g.setLineDash([]);
-    g.lineCap = 'round';
+    for (const c of [g, h]) c.setLineDash([]);
+    g.lineCap = h.lineCap = 'round';
     for (const r of data.rails) { stroke(r.pts, 3, '#857a6c'); stroke(r.pts, 1.55, '#4a4540'); stroke(r.pts, 1.3, '#857a6c'); }
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     t.flipY = false;
-    return t;
+    const mask = new THREE.CanvasTexture(maskCanvas);
+    mask.flipY = false;
+    return { map: t, mask };
   }
 
   ground(data) {
@@ -202,7 +261,10 @@ export class World {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial());
+    const material = new THREE.MeshLambertMaterial();
+    material.userData.mask = { value: null };
+    if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask);
+    const m = new THREE.Mesh(g, material);
     m.receiveShadow = true;
     return m;
   }
@@ -390,6 +452,7 @@ export class World {
   remove(chunk) {
     this.scene.remove(chunk.group);
     chunk.ground.material.map?.dispose();
+    chunk.ground.material.userData.mask.value?.dispose();
     chunk.ground.material.dispose();
     chunk.group.traverse(o => {
       if (o.isInstancedMesh) o.dispose();
@@ -420,7 +483,10 @@ export class World {
       if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && w.d > SHARP + 160)) {
         const m = chunk.ground.material;
         m.map?.dispose();
-        m.map = this.paint(chunk.data, sharp ? (MOBILE ? 1024 : 2048) : 256);
+        m.userData.mask.value?.dispose();
+        const painted = this.paint(chunk.data, sharp ? (MOBILE ? 1024 : 2048) : 256);
+        m.map = painted.map;
+        m.userData.mask.value = painted.mask;
         m.needsUpdate = true;
         chunk.sharp = sharp;
         budget -= 0.5;

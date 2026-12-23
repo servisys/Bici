@@ -1,5 +1,5 @@
-// Tutte le immagini (facciate, coppi, asfalto, porfido...) sono disegnate qui,
-// così il gioco non scarica fotografie.
+// Materiali fotografici (data/materiali.json, CC0) composti con finestre, porte e
+// portoni disegnati qui. Se le foto mancano si usa la versione tutta disegnata.
 import * as THREE from '../vendor/three.module.min.js';
 
 let seed = 7;
@@ -48,7 +48,56 @@ function window_(g, x, y, w, h, shutter, open = true) {
   }
 }
 
+let photos = {};      // nome -> { img, metres }
+
+async function loadMaterials() {
+  try {
+    const res = await fetch('data/materiali.json');
+    if (!res.ok) return {};
+    const all = await Promise.all((await res.json()).map(async m => {
+      const img = new Image();
+      img.src = m.file;
+      try { await img.decode(); } catch { return null; }
+      return [m.nome, { img, metres: m.metri }];
+    }));
+    return Object.fromEntries(all.filter(Boolean));
+  } catch {
+    return {};
+  }
+}
+
+// Schiarisce una foto e ne smorza colore e contrasto, così la tinta data dal gioco resta leggibile
+function adjust(img, { mean, gain, saturation = 1, contrast = 1 }) {
+  return canvas(img.width, (g, s) => {
+    g.drawImage(img, 0, 0, s, s);
+    const d = g.getImageData(0, 0, s, s), p = d.data, lum = i => 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2];
+    let avg = 0;
+    for (let i = 0; i < p.length; i += 4) avg += lum(i);
+    avg /= p.length / 4;
+    const to = mean ?? avg * gain;
+    for (let i = 0; i < p.length; i += 4) {
+      const l = lum(i);
+      for (let c = 0; c < 3; c++) p[i + c] = to + ((l - avg) + (p[i + c] - l) * saturation) * contrast;
+    }
+    g.putImageData(d, 0, 0);
+  });
+}
+
+// Texture ripetuta in scala reale: "metres" è il lato coperto da un'immagine
+function metric(name, options) {
+  const m = photos[name];
+  if (!m) return null;
+  const t = texture(options ? adjust(m.img, options) : m.img);
+  t.userData.metres = m.metres;
+  return t;
+}
+
 function plaster(g, s) {
+  const p = photos.intonaco;
+  if (p) {
+    for (const x of [0, s / 2]) for (const y of [0, s / 2]) g.drawImage(p.img, x, y, s / 2, s / 2);
+    return;
+  }
   rect(g, '#f6f3ee', 0, 0, s, s);
   speckle(g, s, 2600, 0.07);
 }
@@ -60,7 +109,8 @@ const facade = (shutter, open) => canvas(256, (g, s) => {
   window_(g, 92, 52, 72, 140, shutter, open);
 });
 
-export function makeTextures() {
+export async function makeTextures() {
+  photos = await loadMaterials();
   const modern = canvas(256, (g, s) => {
     plaster(g, s);
     rect(g, '#d8d5cf', 40, 50, 176, 130);
@@ -176,11 +226,23 @@ export function makeTextures() {
   });
   const gravel = canvas(256, (g, s) => { rect(g, '#bfae8c', 0, 0, s, s); speckle(g, s, 5000, 0.22); });
 
+  // suolo: foto quando c'è, altrimenti il disegno (con il lato in metri)
+  const floor = (name, drawn, metres) => photos[name] ? { img: photos[name].img, metres: photos[name].metres } : { img: drawn, metres };
+  const detail = name => metric(name);
+
   return {
     facades: [facade('#5d7a55', true), facade('#7a5236', true), facade('#56718a', false), facade('#8b8f7a', true), modern].map(texture),
     shop: texture(shop), door: texture(door), portico: texture(portico), work: texture(work),
-    brick: texture(brick), palace: texture(palace), stripes: texture(stripes), stone: texture(stone),
-    tiles: texture(tiles),
-    ground: { asphalt, cobble, paving, soil, grass, gravel },
+    brick: metric('mattoni', { gain: 1.55, saturation: 0.8 }) || texture(brick), palace: texture(palace), stripes: texture(stripes),
+    stone: metric('pietra', { mean: 228, saturation: 0.35, contrast: 0.55 }) || texture(stone),
+    tiles: metric('coppi', { mean: 218, saturation: 0.2 }) || texture(tiles),
+    ground: {
+      asphalt: floor('asfalto', asphalt, 7), cobble: floor('porfido', cobble, 2.2), paving: floor('lastre', paving, 3.2),
+      soil: floor(null, soil, 9), grass: floor('erba', grass, 6), gravel: floor('ghiaia', gravel, 4),
+    },
+    // le stesse foto a piena risoluzione, per il suolo vicino alla bici
+    detail: photos.asfalto && photos.porfido && photos.lastre && photos.erba && photos.terra
+      ? { asphalt: detail('asfalto'), cobble: detail('porfido'), paving: detail('lastre'), grass: detail('erba'), earth: detail('terra') }
+      : null,
   };
 }

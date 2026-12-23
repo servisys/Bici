@@ -3,6 +3,7 @@
 import { Cabina } from './cabina.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
+import { VELOCITA } from './velocita.js';
 import { slide, Skid } from './derapata.js';
 import { Mesh, rgb } from './geom.js';
 import { carShape, wheel } from './carshape.js';
@@ -75,7 +76,7 @@ export class Walker extends Ride {
   }
 
   update(dt, input) {
-    const want = input.pedal ? (input.sprint ? 5.5 : 1.9) : input.brake ? -1.3 : 0;
+    const want = input.pedal ? (input.sprint ? 4.2 : 1.4) : input.brake ? -1.1 : 0;      // 5 km/h, di corsa 15
     this.speed = ease(this.speed, want, 7, dt);
     if (!want && Math.abs(this.speed) < 0.1) this.speed = 0;
     this.steer = ease(this.steer, input.steer, 9, dt);
@@ -177,7 +178,8 @@ export class Helicopter extends Ride {
   update(dt, input) {
     let y = this.y;
     const landed = y - this.ground < 0.05;
-    const want = input.pedal ? (input.sprint ? 45 : 22) : input.brake ? -9 : 0;
+    const [fermo, avanti, turbo, indietro] = VELOCITA.elicottero[input.slow ? 'piano' : 'vera'];
+    const want = input.pedal ? (input.sprint ? turbo : avanti) : input.brake ? indietro : fermo;
     this.speed = ease(this.speed, landed ? 0 : want, landed ? 6 : 1.1, dt);
     this.steer = ease(this.steer, input.steer, 6, dt);
     this.heading -= this.steer * 1.3 * dt;
@@ -193,7 +195,7 @@ export class Helicopter extends Ride {
     this.object.rotation.y = this.heading;
     const flying = y - this.ground > 0.05;
     this.lean = ease(this.lean, flying ? this.steer * 0.25 * Math.min(1, Math.abs(this.speed) / 12) : 0, 4, dt);
-    this.model.root.rotation.set(flying ? this.speed * 0.006 : 0, 0, this.lean);
+    this.model.root.rotation.set(flying ? Math.min(0.28, this.speed * 0.006) : 0, 0, this.lean);
     this.rotor.rotation.y += dt * (flying ? 28 : 12);
     this.tail.rotation.x += dt * (flying ? 35 : 15);
   }
@@ -240,15 +242,25 @@ export class Car extends Ride {
   }
 
   update(dt, input) {
+    // in un fotogramma al massimo 60 cm, sennò a velocità vera si salterebbero i muri
+    const passi = Math.min(8, Math.max(1, Math.ceil(Math.abs(this.speed) * dt / 0.6)));
+    for (let i = 0; i < passi; i++) this.passo(dt / passi, input);
+  }
+
+  passo(dt, input) {
     const city = this.city, v = this.speed;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const slope = (city.height(this.x + fx * 4, this.z + fz * 4) - city.height(this.x - fx * 4, this.z - fz * 4)) / 8;
     let next = v;
     if (input.hand) next = v;                      // ruote dietro bloccate: gas e freno non contano
-    else if (input.pedal) next = v < 0 ? Math.min(0, v + 9 * dt) : v + (input.sprint ? 6 : 3.2) * (1 - v / (input.sprint ? 30 : 15)) * dt;
+    else if (input.pedal) {
+      const top = VELOCITA.auto[input.slow ? 'piano' : 'vera'][input.sprint ? 1 : 0];
+      next = v < 0 ? Math.min(0, v + 9 * dt) : v > top ? Math.max(top, v - 4 * dt)
+        : Math.min(top, v + (input.sprint ? 6 : 3.2) * (1 - v / (top * 1.1)) * dt);
+    }
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 9 * dt) : Math.max(-4, v - 3 * dt);
-    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (0.6 + 0.004 * v * v) * dt - Math.max(-0.15, Math.min(0.15, slope)) * 3 * dt;
-    this.speed = Math.max(-4, Math.min(28, next));
+    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (0.6 + 0.0009 * v * v) * dt - Math.max(-0.15, Math.min(0.15, slope)) * 3 * dt;
+    this.speed = Math.max(-4, Math.min(VELOCITA.auto.vera[1], next));
     this.steer = ease(this.steer, input.steer, 8, dt);
     const s = this.speed;
     const yaw = this.steer * Math.min(1.3, 9 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 3) * Math.sign(s);
@@ -322,7 +334,7 @@ export class Plane extends Ride {
 
   // si parte in volo, 150 m sopra il punto scelto
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, speed: 40, steer: 0, vy: 0, lean: 0, warn: '' });
+    Object.assign(this, { x, z, heading, speed: VELOCITA.aereo[this.slow ? 'piano' : 'vera'][0], steer: 0, vy: 0, lean: 0, warn: '' });
     this.object.position.set(x, this.city.height(x, z) + 150, z);
     this.object.rotation.set(0, heading, 0, 'YXZ');
   }
@@ -330,13 +342,15 @@ export class Plane extends Ride {
   update(dt, input) {
     const city = this.city, T = city.terrain;
     let y = this.y;
-    const want = input.pedal ? (input.sprint ? 85 : 60) : input.brake ? 25 : 42;
+    const [crociera, gas, turbo, freno] = VELOCITA.aereo[input.slow ? 'piano' : 'vera'];
+    const want = input.pedal ? (input.sprint ? turbo : gas) : input.brake ? freno : crociera;
     this.speed = ease(this.speed, want, 0.7, dt);
     let steer = input.steer;
     this.warn = '';
     // oltre il bordo del Comune non c'è niente: si vira verso casa
     const cx = T.x0 + (T.nx - 1) * T.cell / 2, cz = T.z0 + (T.nz - 1) * T.cell / 2;
-    if (Math.abs(this.x - cx) > (T.nx - 1) * T.cell / 2 - 600 || Math.abs(this.z - cz) > (T.nz - 1) * T.cell / 2 - 600) {
+    const margine = Math.max(600, this.speed * 6);      // più si corre, prima si comincia a virare
+    if (Math.abs(this.x - cx) > (T.nx - 1) * T.cell / 2 - margine || Math.abs(this.z - cz) > (T.nz - 1) * T.cell / 2 - margine) {
       const off = Math.atan2(cx - this.x, cz - this.z) - this.heading, e = Math.atan2(Math.sin(off), Math.cos(off));
       if (Math.abs(e) > 0.3) { steer = e > 0 ? -1 : 1; this.warn = 'Fine della mappa: si torna verso la città'; }
     }

@@ -668,7 +668,7 @@ export class World {
     }
   }
 
-  update(x, z, budget = 1) {
+  update(x, z, budget = 1, veloce = false) {      // veloce: in volo rapido il suolo resta leggero
     const wanted = [];
     const r = Math.ceil(VIEW / CHUNK);
     const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK);
@@ -688,7 +688,7 @@ export class World {
         this.chunks.set(w.k, chunk = this.create(this.cell(w.i, w.j)));
         budget--;
       }
-      const sharp = w.d < SHARP + 40;
+      const sharp = !veloce && w.d < SHARP + 40;
       if (chunk.detail) chunk.detail.visible = w.d < 380;
       // isteresi: si torna in bassa risoluzione solo un po' più lontano
       if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && w.d > SHARP + 160)) {

@@ -145,6 +145,36 @@ export function terrace(city, M, figure) {
   stairs(along(SOUTH[0], SOUTH[1], 0.15), along(SOUTH[0], SOUTH[1], 0.55), true);
 
   // ---- quello che sta sopra
+  // Fontana d'angolo (Carrara, 1542): sta a cavallo del muro est, con la base tonda sulla strada,
+  // il tamburo con i mascheroni, la ringhiera e la vasca alta in pietra scura
+  function fountain(x, z) {
+    const low = street(x) - 0.1, H = TOP + 0.35 - low;
+    const DARK = rgb('#77746a'), WATER = rgb('#4f7f86'), N = 32;
+    const ring = (r, i, n) => [x + Math.cos(i / n * Math.PI * 2) * r, z + Math.sin(i / n * Math.PI * 2) * r];
+    lathe(M.plain, x, z, low, [[4.2, 0], [4.2, 0.22], [3.6, 0.22], [3.6, 0.42], [2.6, 0.42]], COPING, N);
+    lathe(M.plain, x, z, low + 0.42, [[2.95, 0], [2.95, 0.18], [2.7, 0.3], [2.7, H - 0.72], [2.95, H - 0.62],
+      [2.95, H - 0.42], [2.35, H - 0.42]], STONE, N);
+    lathe(M.plain, x, z, low + H, [[2.35, 0], [2.35, 0.22], [1.95, 0.22], [1.95, 0.44], [1.55, 0.44], [1.55, 0.6], [1.3, 0.6],
+      [1.3, 0.5]], COPING, N);
+    lathe(M.plain, x, z, low + H + 0.5, [[1.3, 0], [0.01, 0]], WATER, N);
+    for (let i = 0; i < 8; i++) {                             // mascheroni a testa di leone con lo zampillo
+      const t = (i + 0.5) / 8 * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), y = low + 1.35;
+      const put = (r, h, w, ht, d, col) => box(M.plain, x + c * r, h, z + s * r, d, ht, w, col, t);
+      put(2.74, y - 0.08, 0.5, 0.5, 0.14, DARK);
+      put(2.85, y + 0.04, 0.28, 0.22, 0.16, STONE);
+      put(3.05, y - 0.22, 0.04, 0.3, 0.04, WATER);
+    }
+    for (let i = 0; i < 24; i++) {                            // ringhiera in ferro
+      const a = ring(2.15, i, 24), b = ring(2.15, i + 1, 24), y = low + H + 0.22;
+      box(M.plain, a[0], y, a[1], 0.05, 0.85, 0.05, IRON);
+      for (const h of [0.2, 0.83]) M.plain.quad([a[0], y + h, a[1]], [b[0], y + h, b[1]], [b[0], y + h + 0.05, b[1]], [a[0], y + h + 0.05, a[1]], IRON);
+    }
+    lathe(M.plain, x, z, low + H + 0.5, [[0.62, 0], [0.62, 0.2], [0.3, 0.35], [0.46, 0.8], [0.2, 1.25], [0.32, 1.5],
+      [1.55, 1.85], [1.65, 2.05], [1.45, 2.05]], DARK, N);
+    lathe(M.plain, x, z, low + H + 2.5, [[1.45, 0], [0.01, 0]], WATER, N);
+    lathe(M.plain, x, z, low + H + 2.5, [[0.34, 0], [0.16, 0.25], [0.3, 0.5], [0.12, 0.7], [0.2, 0.85], [0.01, 1]], DARK, 12);
+    for (let i = 0; i < 12; i++) solid(ring(3.6, i, 12), ring(3.6, i + 1, 12));     // non ci si passa dentro
+  }
   const column = (x, z, h) => {
     for (let k = 0; k < 3; k++) box(M.stone, x, TOP + k * 0.25, z, 3.6 - k * 0.7, 0.25, 3.6 - k * 0.7, COPING, 0.5);
     box(M.stone, x, TOP + 0.75, z, 1.5, 1.7, 1.5, WHITE, 0.5);
@@ -163,8 +193,7 @@ export function terrace(city, M, figure) {
     box(M.stone, x, TOP + 0.3, z, 1.25, 1.5, 1.25, STONE);
     figure(M.plain, x, z, TOP + 1.8, 3.8, WHITE);
   }
-  lathe(M.plain, 55.5, -27, TOP, [[2.3, 0], [2.3, 0.6], [2, 0.6], [2, 0.3], [0.01, 0.3]], STONE, 16);       // fontana
-  lathe(M.plain, 55.5, -27, TOP + 0.3, [[0.45, 0], [0.28, 1.3], [1.05, 1.55], [0.25, 1.75], [0.18, 2.5], [0.01, 2.6]], WHITE, 12);
+  fountain(57.6, -25);
   box(M.stone, 5, TOP, -52, 2.2, 1.9, 2.2, COPING, 0.6);       // statua della Pace
   figure(M.plain, 5, -52, TOP + 1.9, 2.6, WHITE);
 }

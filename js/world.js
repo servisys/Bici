@@ -1,124 +1,99 @@
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
 import * as THREE from '../vendor/three.module.min.js';
+import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
+import { landmarkOf, buildLandmark, piazza } from './landmarks.js';
 
 const CHUNK = 250;
-const VIEW = 750;      // raggio dei tasselli visibili
-const SHARP = 260;     // entro questo raggio il suolo è ad alta risoluzione
+const VIEW = 700;      // raggio dei tasselli visibili
+const SHARP = 170;     // entro questo raggio il suolo è ad alta risoluzione
 const HUGE = 90;       // lato oltre il quale un edificio non segue i tasselli
+const MOBILE = matchMedia('(pointer: coarse)').matches;
 
-const AREA_COLORS = {
-  green: '#7fa65a', wood: '#557f45', field: '#b7ab6c', paved: '#b9b2a6',
-  pitch: '#6c9c63', water: '#5b93b8',
-};
-// colore, bordo, per tipo di strada (vedi ROADS in tools/build_udine.py)
-const ROAD_STYLE = [
-  ['#4b4d52', '#d9d5cc'], ['#55575c', '#d9d5cc'], ['#66686c', '#cbc6bb'], ['#7d7b77', null],
-  ['#c9bba6', '#a5977f'], ['#cfc6b4', null], ['#a89a86', null], ['#a85a48', null], ['#b39b74', null],
-];
-const WALL_COLORS = ['#e8c9a0', '#e2a77c', '#efe0bd', '#d9896a', '#f0d294', '#e9ded0',
-  '#cfae8e', '#f2e8d5', '#d8b4a0', '#c9d0c0'].map(c => new THREE.Color(c));
-const ROOF_COLORS = ['#a84f35', '#b5613f', '#98472f', '#a96a4a'].map(c => new THREE.Color(c));
-const KIND = {
-  church: new THREE.Color('#e6dccb'), work: new THREE.Color('#c3c6c8'),
-  shed: new THREE.Color('#b8a893'), loggia: new THREE.Color('#f1d9cf'),
-  stripe: new THREE.Color('#c9776a'), castle: new THREE.Color('#d9c29a'),
-  flat: new THREE.Color('#9d9890'),
-};
+// intonaci tipici: ocra, rosa, terra di Siena, crema, grigio caldo
+const WALL_COLORS = ['#f0d3a4', '#eab08a', '#f7e7c4', '#de9274', '#f6d98f', '#f1e6d8',
+  '#dcbb98', '#fbf1dd', '#e8b9a6', '#d5dccb', '#c9785c', '#ecd0b4'].map(rgb);
+const ROOF_COLORS = ['#b4603f', '#c2704a', '#a35038', '#b87a55', '#99604a'].map(rgb);
+const WHITE = rgb('#ffffff'), CORNICE = rgb('#d9d0bf'), CHIMNEY = rgb('#c8a184'), FLAT = rgb('#a39e96');
+const CAR_COLORS = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78', '#cfd2d6', '#3d4a3c'].map(rgb);
+// vie con i portici
+const PORTICI = /Mercatovecchio|Vittorio Veneto|Libertà|Matteotti|Mercatonuovo|Canciani|Rialto|Cavour|Aquileia|Mercerie/;
 
-const hash = (x, z) => Math.abs(Math.floor(x * 7.3 + z * 13.7));
-
-function facadeTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
-  g.fillStyle = '#d8d4cd'; g.fillRect(0, 122, 128, 6);          // marcapiano
-  g.fillStyle = '#6f7f66'; g.fillRect(24, 30, 20, 66); g.fillRect(84, 30, 20, 66); // scuri
-  g.fillStyle = '#e9e5de'; g.fillRect(42, 26, 44, 74);          // cornice
-  g.fillStyle = '#3d4a58'; g.fillRect(47, 31, 34, 64);          // vetro
-  g.fillStyle = '#e9e5de'; g.fillRect(62, 31, 4, 64); g.fillRect(47, 56, 34, 4);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
+function carGeometry() {
+  const M = new Mesh(), w = rgb('#ffffff'), glass = rgb('#66798a'), dark = rgb('#15161a');
+  box(M, 0, 0.32, 0, 1.75, 0.55, 4.1, w);
+  box(M, 0, 0.87, -0.25, 1.62, 0.5, 2.2, glass);
+  box(M, 0, 1.37, -0.3, 1.55, 0.08, 1.75, w);
+  for (const x of [-0.82, 0.82]) for (const z of [-1.35, 1.35]) box(M, x, 0.02, z, 0.22, 0.62, 0.66, dark);
+  return M.build(new THREE.MeshBasicMaterial()).geometry;
 }
 
-class Mesh {  // accumulatore di triangoli con colore per vertice
-  constructor() { this.p = []; this.c = []; this.uv = []; }
-  tri(a, b, c, color, uv) {
-    this.p.push(...a, ...b, ...c);
-    for (let i = 0; i < 3; i++) this.c.push(color.r, color.g, color.b);
-    if (uv) this.uv.push(...uv);
-  }
-  build(material) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    if (this.uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.computeVertexNormals();
-    return new THREE.Mesh(g, material);
-  }
-}
-
-// Orienta l'anello in modo che le facce dei muri guardino all'esterno
-function oriented(ring, hole) {
-  const pts = [];
-  for (let i = 0; i < ring.length; i += 2) pts.push(new THREE.Vector2(ring[i], ring[i + 1]));
-  if (THREE.ShapeUtils.isClockWise(pts) !== hole) pts.reverse();
-  return pts;
-}
-
-// Rettangolo minimo che contiene la pianta, per i tetti a falde
-function hipFrame(pts) {
-  let best = null;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i], b = pts[(i + 1) % pts.length];
-    const len = a.distanceTo(b);
-    if (len < 1) continue;
-    const u = new THREE.Vector2((b.x - a.x) / len, (b.y - a.y) / len), v = new THREE.Vector2(-u.y, u.x);
-    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (const p of pts) {
-      const s = p.dot(u), t = p.dot(v);
-      u0 = Math.min(u0, s); u1 = Math.max(u1, s); v0 = Math.min(v0, t); v1 = Math.max(v1, t);
+// Chioma: più "nuvole" di foglie con sfumature di verde
+function crownGeometry() {
+  const M = new Mesh();
+  const blobs = [[0, 3.9, 0, 1.7], [1.1, 3.4, 0.4, 1.15], [-1, 3.5, -0.5, 1.2], [0.2, 5, -0.3, 1.1], [-0.3, 3.3, 1.05, 1]];
+  blobs.forEach(([x, y, z, r], k) => {
+    const g = new THREE.IcosahedronGeometry(r, 1).toNonIndexed(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i += 3) {
+      const v = [0, 1, 2].map(j => {
+        const a = new THREE.Vector3().fromBufferAttribute(p, i + j);
+        const n = 0.82 + (hash(a.x * 31 + k, a.y * 17 + a.z * 53) % 36) / 100;   // bordo frastagliato
+        return [x + a.x * n, y + a.y * n, z + a.z * n];
+      });
+      const c = new THREE.Color().setHSL(0.24, 0.42, 0.2 + (hash(i, k * 7) % 14) / 100 + (v[0][1] - 3) * 0.025);
+      M.tri(v[0], v[1], v[2], c);
     }
-    const area = (u1 - u0) * (v1 - v0);
-    if (!best || area < best.area) best = { area, u, v, u0, u1, v0, v1 };
-  }
-  return best;
+  });
+  return M.build(new THREE.MeshBasicMaterial()).geometry;
 }
 
 export class World {
-  constructor(city, scene) {
+  constructor(city, scene, textures) {
     this.city = city;
     this.scene = scene;
+    this.textures = textures;
     this.chunks = new Map();
     this.index = new Map();
-    this.wallMat = new THREE.MeshLambertMaterial({ map: facadeTexture(), vertexColors: true });
-    this.roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    this.trunkGeo = new THREE.CylinderGeometry(0.15, 0.22, 2.4, 5).translate(0, 1.2, 0);
-    this.crownGeo = new THREE.IcosahedronGeometry(1.9, 0).translate(0, 3.6, 0);
-    this.trunkMat = new THREE.MeshLambertMaterial({ color: '#6b4f37' });
-    this.crownMat = new THREE.MeshLambertMaterial({ color: '#4f7d3c', flatShading: true });
+    const mat = (map, extra) => new THREE.MeshLambertMaterial({ map, vertexColors: true, ...extra });
+    this.mats = {
+      f0: mat(textures.facades[0]), f1: mat(textures.facades[1]), f2: mat(textures.facades[2]),
+      f3: mat(textures.facades[3]), f4: mat(textures.facades[4]),
+      shop: mat(textures.shop), door: mat(textures.door), portico: mat(textures.portico), work: mat(textures.work),
+      brick: mat(textures.brick), palace: mat(textures.palace), stripes: mat(textures.stripes, { side: THREE.DoubleSide }),
+      stone: mat(textures.stone, { side: THREE.DoubleSide }), tiles: mat(textures.tiles, { side: THREE.DoubleSide }),
+      plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    };
+    this.patterns = null;
+    const solid = o => new THREE.MeshLambertMaterial(o);
+    this.props = {
+      trunk: [new THREE.CylinderGeometry(0.16, 0.26, 3, 6).translate(0, 1.5, 0), solid({ color: '#5d4633' })],
+      crown: [crownGeometry(), solid({ vertexColors: true })],
+      cypress: [new THREE.ConeGeometry(1.1, 9, 8).translate(0, 5.5, 0), solid({ color: '#2f4f2c', flatShading: true })],
+      car: [carGeometry(), solid({ vertexColors: true, side: THREE.DoubleSide })],
+      pole: [new THREE.CylinderGeometry(0.06, 0.1, 5.4, 6).translate(0, 2.7, 0), solid({ color: '#2f3438' })],
+      lamp: [new THREE.BoxGeometry(0.3, 0.45, 0.3).translate(0, 5.6, 0), solid({ color: '#3b3f44', emissive: '#4a3d18' })],
+    };
+    this.castle = city.fromLonLat(13.23607, 46.06441);
     this.sort();
   }
 
   // Assegna ogni elemento ai tasselli che tocca
   sort() {
-    const put = (box, margin, list, item) => {
-      for (let i = Math.floor((box[0] - margin) / CHUNK); i <= Math.floor((box[2] + margin) / CHUNK); i++)
-        for (let j = Math.floor((box[1] - margin) / CHUNK); j <= Math.floor((box[3] + margin) / CHUNK); j++)
+    const put = (bb, margin, list, item) => {
+      for (let i = Math.floor((bb[0] - margin) / CHUNK); i <= Math.floor((bb[2] + margin) / CHUNK); i++)
+        for (let j = Math.floor((bb[1] - margin) / CHUNK); j <= Math.floor((bb[3] + margin) / CHUNK); j++)
           this.cell(i, j)[list].push(item);
     };
     const c = this.city;
     // Ogni edificio sta in un solo tassello. Quelli molto lunghi sporgerebbero
-    // da un tassello rimosso mentre sono ancora in vista: restano sempre disegnati.
-    const huge = [];
-    for (const b of c.buildings) {
-      if (Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) huge.push(b);
+    // da un tassello rimosso mentre sono ancora in vista: restano sempre disegnati,
+    // e così i monumenti.
+    const fixed = [];
+    c.buildings.forEach((b, i) => {
+      b.landmark = landmarkOf(b, c.landmarks.get(i));
+      if (b.landmark || Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) fixed.push(b);
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
-    }
-    this.addBuildings(huge, this.scene);
+    });
+    this.addBuildings(fixed, this.scene, M => piazza(c, M));
     for (const a of c.areas) put(a.box, 0, 'areas', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     for (const w of c.waterways) put(w.box, 8, 'water', w);
@@ -134,40 +109,68 @@ export class World {
     return c;
   }
 
+  // ---- suolo: ogni tassello è un'immagine disegnata al volo
   paint(data, size) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const g = canvas.getContext('2d');
-    g.fillStyle = '#a3a184'; g.fillRect(0, 0, size, size);
     const s = size / CHUNK;
+    const P = this.patterns ||= Object.fromEntries(Object.entries(this.textures.ground).map(([k, img]) => [k, g.createPattern(img, 'repeat')]));
+    // motivi in scala reale: "metri" è il lato coperto da un'immagine
+    const scale = (name, metres) => { P[name].setTransform(new DOMMatrix().scale(metres / 256)); return P[name]; };
+    const soil = scale('soil', 9), grass = scale('grass', 6), asphalt = scale('asphalt', 7),
+      cobble = scale('cobble', 2.2), paving = scale('paving', 3.2), gravel = scale('gravel', 4);
     g.setTransform(s, 0, 0, s, -data.i * CHUNK * s, -data.j * CHUNK * s);
+    g.fillStyle = soil; g.fillRect(data.i * CHUNK, data.j * CHUNK, CHUNK, CHUNK);
+
     const trace = (pts, close) => {
       g.moveTo(pts[0], pts[1]);
       for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]);
       if (close) g.closePath();
     };
+    const AREA = { field: '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: '#4f86a6' };
     const order = ['field', 'green', 'wood', 'paved', 'pitch', 'water'];
     for (const a of [...data.areas].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
-      g.fillStyle = AREA_COLORS[a.kind];
+      g.fillStyle = AREA[a.kind];
       g.beginPath();
       for (const r of a.rings) trace(r, true);
       g.fill('evenodd');
+      if (a.kind === 'wood') { g.fillStyle = 'rgba(30,60,20,.35)'; g.fill('evenodd'); }
     }
     g.lineJoin = g.lineCap = 'round';
-    const stroke = (pts, width, color) => {
-      g.strokeStyle = color; g.lineWidth = width;
+    const stroke = (pts, width, style) => {
+      g.strokeStyle = style; g.lineWidth = width;
       g.beginPath(); trace(pts); g.stroke();
     };
-    for (const w of data.water) stroke(w.pts, w.w, AREA_COLORS.water);
+    for (const w of data.water) { stroke(w.pts, w.w + 1, '#8d877a'); stroke(w.pts, w.w, '#4f86a6'); }
+
+    const centre = r => Math.hypot((r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2);
+    const porphyry = r => r.type === 4 || (r.type === 2 && centre(r) < 420);
     const roads = [...data.roads].sort((a, b) => a.bridge - b.bridge || b.type - a.type);
-    for (const r of roads) if (ROAD_STYLE[r.type][1]) stroke(r.pts, r.w + 1.6, ROAD_STYLE[r.type][1]);
-    for (const r of roads) stroke(r.pts, r.w, ROAD_STYLE[r.type][0]);
-    g.setLineDash([3, 4]);
-    for (const r of roads) if (r.type < 3 && r.w >= 7) stroke(r.pts, 0.18, '#e8e6df');
-    g.setLineDash([0.5, 0.5]);
-    for (const r of roads) if (r.type === 6) stroke(r.pts, r.w, '#776a58');
+    // marciapiedi e cordoli
+    for (const r of roads)
+      if (r.type >= 1 && r.type <= 2 && !porphyry(r) && centre(r) < 2600) {
+        stroke(r.pts, r.w + 4.2, '#b5afa4'); stroke(r.pts, r.w + 3.9, paving); stroke(r.pts, r.w + 0.5, '#d9d5cb');
+      }
+    for (const r of roads) {
+      if (porphyry(r)) { stroke(r.pts, r.w + 0.8, '#cbc4b6'); stroke(r.pts, r.w, cobble); }
+      else if (r.type <= 3) stroke(r.pts, r.w, asphalt);
+      else if (r.type === 5 || r.type === 6) stroke(r.pts, r.w, paving);
+      else if (r.type === 7) stroke(r.pts, r.w, '#9a5446');
+      else stroke(r.pts, r.w, gravel);
+    }
+    // segnaletica: mezzeria e bordi
+    g.lineCap = 'butt';
+    for (const r of roads)
+      if (r.type < 3 && r.w >= 6 && !porphyry(r)) {
+        g.setLineDash(r.type === 2 ? [3, 5] : [6, 3]);
+        stroke(r.pts, 0.16, 'rgba(240,238,230,.85)');
+      }
+    g.setLineDash([0.4, 0.4]);
+    for (const r of roads) if (r.type === 6) stroke(r.pts, r.w, 'rgba(60,50,40,.5)');
     g.setLineDash([]);
-    for (const r of data.rails) { stroke(r.pts, 3, '#8a7f72'); stroke(r.pts, 1.5, '#4a4540'); stroke(r.pts, 1.1, '#8a7f72'); }
+    g.lineCap = 'round';
+    for (const r of data.rails) { stroke(r.pts, 3, '#857a6c'); stroke(r.pts, 1.55, '#4a4540'); stroke(r.pts, 1.3, '#857a6c'); }
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
@@ -193,69 +196,140 @@ export class World {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    return new THREE.Mesh(g, new THREE.MeshLambertMaterial());
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial());
+    m.receiveShadow = true;
+    return m;
   }
 
-  building(b, walls, roofs) {
+  // ---- edifici
+  building(b, M) {
+    if (b.landmark) return buildLandmark(b.landmark, b, this.city, M);
+    const city = this.city;
     const rings = b.rings.map((r, i) => oriented(r, i > 0));
     let lo = Infinity, hi = -Infinity;
     for (const p of rings[0]) {
-      const y = this.city.height(p.x, p.y);
+      const y = city.height(p.x, p.y);
       lo = Math.min(lo, y); hi = Math.max(hi, y);
     }
     const seed = hash(b.rings[0][0], b.rings[0][1]);
-    const color = [WALL_COLORS[seed % WALL_COLORS.length], KIND.church, KIND.work, KIND.shed, KIND.loggia, KIND.castle][b.kind];
-    // l'altezza nei dati arriva al colmo: per i tetti in coppi la gronda sta più in basso
-    const monument = b.kind === 1 || b.kind === 5;
-    const pitched = (b.kind === 0 || monument) && (monument || b.h <= 20);
-    const eaves = pitched ? Math.max(2.8, b.h - 2) : b.h;
-    // chiese e castello hanno piani alti e poche finestre
-    const storey = monument ? 6.5 : 3.1, bay = monument ? 6 : 3.4;
-    const top = hi + eaves, floors = Math.max(1, Math.round(eaves / storey));
-    for (const ring of rings)
+    const dist = Math.hypot(b.rings[0][0], b.rings[0][1]);
+    // negozi e uffici del centro sono palazzi normali: capannone solo in periferia
+    const church = b.kind === 1, industrial = b.kind === 2 && dist > 900, shed = b.kind === 3;
+    const area = Math.abs(THREE.ShapeUtils.area(rings[0]));
+    const pitched = !industrial && b.h <= 22 && (church || area < 2500);
+    const eaves = pitched ? Math.max(2.6, b.h - 1.6) : Math.max(2.6, b.h);
+    const color = church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
+    const low = color.clone().multiplyScalar(0.78);     // ombra al piede del muro
+    const top = hi + eaves;
+    const house = (b.kind === 0 || (b.kind === 2 && !industrial)) && eaves >= 5.5;
+    const upper = M[house ? (dist > 900 && seed % 3 === 0 ? 'f4' : `f${seed % 4}`) : industrial ? 'work' : 'plain'];
+    const floors = Math.max(1, Math.round((eaves - 3.6) / 3.1)), ground = house ? hi + eaves - floors * ((eaves - 3.6) / floors) : hi;
+
+    rings.forEach((ring, k) => {
       for (let i = 0; i < ring.length; i++) {
         const p = ring[i], q = ring[(i + 1) % ring.length];
-        const len = p.distanceTo(q), bays = len < 2 ? 0 : Math.round(len / bay) || 1;
-        const quad = (y0, y1, col, v0, v1) => {
-          const u = b.kind === 2 || b.kind === 3 ? 0 : bays;   // capannoni senza finestre
-          walls.tri([p.x, y0, p.y], [q.x, y0, q.y], [q.x, y1, q.y], col, [0, v0, u, v0, u, v1]);
-          walls.tri([p.x, y0, p.y], [q.x, y1, q.y], [p.x, y1, p.y], col, [0, v0, u, v1, 0, v1]);
-        };
-        if (b.kind === 4) {   // Loggia del Lionello: fasce bianche e rosa
-          const bands = 14, h = (top - lo) / bands;
-          for (let k = 0; k < bands; k++) quad(lo + k * h, lo + (k + 1) * h, k % 2 ? KIND.stripe : KIND.loggia, 0.02, 0.02);
-        } else quad(lo, top, color, -(hi - lo) / storey, floors);
+        const len = p.distanceTo(q), bays = Math.max(1, Math.round(len / (industrial ? 6 : 3.2)));
+        if (church) { M.brick.wall(p, q, lo - 0.2, top, color, 0, len / 4, 0, (top - lo) / 4, low); continue; }
+        if (!house) { upper.wall(p, q, lo - 0.2, top, color, 0, bays, 0, industrial ? Math.max(1, Math.round(eaves / 4)) : 1, low); continue; }
+        // piano terra: portico, negozio o portone, secondo la via
+        let street = 'door';
+        if (len > 3.2 && k === 0) {
+          const mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2;
+          const near = city.nearestRoad(mx, mz, 15, r => r.type <= 4 && r.name > 0);
+          if (near && dist < 650) street = PORTICI.test(city.names[near.road.name]) ? 'portico' : (seed + i) % 4 ? 'shop' : 'door';
+        }
+        const u = len < 2 ? 0.2 : bays;
+        // il piano terra segue il terreno: su un pendio le vetrine non si ripetono né restano in aria
+        const yp = city.height(p.x, p.y) - 0.15, yq = city.height(q.x, q.y) - 0.15;
+        const a = [p.x, yp, p.y], c = [q.x, yq, q.y], d = [q.x, ground, q.y], e = [p.x, ground, p.y];
+        const G = M[len < 2 ? 'plain' : street];
+        G.tri(a, c, d, color, [0, 0, u, 0, u, 1], [low, low, color]);
+        G.tri(a, d, e, color, [0, 0, u, 1, 0, 1], [low, color, color]);
+        upper.wall(p, q, ground, top, color, 0, len < 2 ? 0.1 : bays, 0, floors);
+        // marcapiano e cornicione
+        if (len > 2 && dist < 1200) {
+          const out = new THREE.Vector2(p.y - q.y, q.x - p.x).divideScalar(len).multiplyScalar(0.12);
+          const a = p.clone().add(out), c = q.clone().add(out);
+          M.plain.wall(a, c, ground - 0.12, ground + 0.14, CORNICE);
+          M.plain.wall(a, c, top - 0.28, top, CORNICE);
+        }
       }
+    });
 
-    const outer = rings[0], holes = rings.slice(1);
-    const roof = ROOF_COLORS[seed % ROOF_COLORS.length];
-    const faces = THREE.ShapeUtils.triangulateShape(outer, holes);
-    const all = outer.concat(...holes);
-    const area = Math.abs(THREE.ShapeUtils.area(outer));
-    const tiled = pitched && (monument || area < 900);
-    const f = tiled && !monument && !holes.length && outer.length <= 12 ? hipFrame(outer) : null;
-    if (f && area / f.area > 0.82) {
-      // tetto a quattro falde sul rettangolo che contiene la pianta
-      let { u, v, u0, u1, v0, v1 } = f;
-      if (v1 - v0 > u1 - u0) [u, v, u0, u1, v0, v1] = [v, u, v0, v1, u0, u1];
-      const half = (v1 - v0) / 2, mid = (v0 + v1) / 2, rise = Math.min(2.6, half * 0.5);
-      const at = (s, t, y) => [u.x * s + v.x * t, y, u.y * s + v.y * t];
-      const e = 0.35;
-      const A = at(u0 - e, v0 - e, top), B = at(u1 + e, v0 - e, top), C = at(u1 + e, v1 + e, top), D = at(u0 - e, v1 + e, top);
-      const R = at(u0 + half, mid, top + rise), S = at(u1 - half, mid, top + rise);
-      const dark = roof.clone().multiplyScalar(0.82);
-      roofs.tri(A, B, S, roof); roofs.tri(A, S, R, roof);
-      roofs.tri(C, D, R, dark); roofs.tri(C, R, S, dark);
-      roofs.tri(B, C, S, roof); roofs.tri(D, A, R, dark);
+    const holes = rings.slice(1);
+    if (pitched && !shed) {
+      const tint = ROOF_COLORS[seed % ROOF_COLORS.length];
+      roof(M.tiles, M.plain, rings[0], holes, top, tint, { depth: church ? 7 : 3.8, slope: church ? 0.55 : 0.4 });
+      // comignoli
+      if (house && dist < 1500)
+        for (let i = 0; i < Math.min(3, rings[0].length); i += 2) {
+          const p = rings[0][i], q = rings[0][(i + 1) % rings[0].length], len = p.distanceTo(q);
+          if (len < 5) continue;
+          const inward = new THREE.Vector2(p.y - q.y, q.x - p.x).divideScalar(len).multiplyScalar(THREE.ShapeUtils.area(rings[0]) > 0 ? 1.3 : -1.3);
+          const c = p.clone().lerp(q, 0.3).add(inward);
+          box(M.plain, c.x, top, c.y, 0.6, 1.5, 0.45, CHIMNEY, Math.atan2(q.y - p.y, q.x - p.x));
+        }
+    } else {
+      roof(M.plain, M.plain, rings[0], holes, top, shed ? ROOF_COLORS[seed % ROOF_COLORS.length] : FLAT, { depth: 0, eave: 0 });
     }
-    const cap = tiled ? roof : KIND.flat;
-    for (const [i, j, k] of faces) roofs.tri([all[i].x, top, all[i].y], [all[j].x, top, all[j].y], [all[k].x, top, all[k].y], cap);
   }
 
-  addBuildings(list, parent) {
-    const walls = new Mesh(), roofs = new Mesh();
-    for (const b of list) this.building(b, walls, roofs);
-    if (walls.p.length) parent.add(walls.build(this.wallMat), roofs.build(this.roofMat));
+  addBuildings(list, parent, extra) {
+    const M = Object.fromEntries(Object.keys(this.mats).map(k => [k, new Mesh()]));
+    for (const b of list) this.building(b, M);
+    extra?.(M);
+    for (const [k, m] of Object.entries(M)) if (!m.empty) parent.add(m.build(this.mats[k]));
+  }
+
+  // ---- arredo: alberi, auto parcheggiate, lampioni
+  instances(group, name, list, shadows = true) {
+    if (!list.length) return;
+    const [geo, mat] = this.props[name];
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    list.forEach(([x, z, angle, size, color], i) => {
+      q.setFromAxisAngle(up, angle);
+      m.compose(new THREE.Vector3(x, this.city.height(x, z), z), q, new THREE.Vector3(size, size, size));
+      mesh.setMatrixAt(i, m);
+      if (color) mesh.setColorAt(i, color);
+    });
+    mesh.castShadow = shadows;
+    mesh.userData.shared = true;
+    group.add(mesh);
+  }
+
+  furniture(data, group) {
+    const city = this.city, crowns = [], cypresses = [], cars = [], lamps = [];
+    for (const [x, z] of data.trees) {
+      const tree = [x, z, hash(z, x) % 6, 0.7 + (hash(x, z) % 60) / 100];
+      const hill = Math.hypot(x - this.castle[0], z - this.castle[1]) < 220;
+      (hill && hash(x, z) % 3 === 0 ? cypresses : crowns).push(tree);
+    }
+    const inside = (x, z) => x >= data.i * CHUNK && x < (data.i + 1) * CHUNK && z >= data.j * CHUNK && z < (data.j + 1) * CHUNK;
+    for (const r of data.roads) {
+      if (r.type < 1 || r.type > 2 || r.w < 5.4 || r.bridge) continue;
+      const p = r.pts;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], len = Math.hypot(dx, dz);
+        const ux = dx / (len || 1), uz = dz / (len || 1), heading = Math.atan2(ux, uz);
+        for (let d = 4; d < len - 3; d += 6.5) {
+          const bx = p[i] + ux * d, bz = p[i + 1] + uz * d, h = hash(bx, bz);
+          if (!inside(bx, bz)) continue;
+          // parcheggio sul lato destro, ai margini della carreggiata (non in centro storico)
+          const x = bx - uz * (r.w / 2 + 0.55), z = bz + ux * (r.w / 2 + 0.55);
+          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z))
+            cars.push([x, z, heading, 1, CAR_COLORS[h % CAR_COLORS.length]]);
+          const lx = bx + uz * (r.w / 2 + 1), lz = bz - ux * (r.w / 2 + 1);
+          if (h % 5 === 0 && !city.onRoad(lx, lz)) lamps.push([lx, lz, heading, 1]);
+        }
+      }
+    }
+    this.instances(group, 'trunk', crowns);
+    this.instances(group, 'crown', crowns);
+    this.instances(group, 'cypress', cypresses);
+    this.instances(group, 'car', cars);
+    this.instances(group, 'pole', lamps, false);
+    this.instances(group, 'lamp', lamps, false);
   }
 
   create(data) {
@@ -263,19 +337,7 @@ export class World {
     const ground = this.ground(data);
     group.add(ground);
     this.addBuildings(data.buildings, group);
-    if (data.trees.length) {
-      const trunks = new THREE.InstancedMesh(this.trunkGeo, this.trunkMat, data.trees.length);
-      const crowns = new THREE.InstancedMesh(this.crownGeo, this.crownMat, data.trees.length);
-      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-      data.trees.forEach(([x, z], i) => {
-        const s = 0.75 + (hash(x, z) % 60) / 100;
-        q.setFromAxisAngle(up, hash(z, x) % 6);
-        m.compose(new THREE.Vector3(x, this.city.height(x, z), z), q, new THREE.Vector3(s, s, s));
-        trunks.setMatrixAt(i, m);
-        crowns.setMatrixAt(i, m);
-      });
-      group.add(trunks, crowns);
-    }
+    this.furniture(data, group);
     this.scene.add(group);
     return { group, ground, data, sharp: null };
   }
@@ -308,12 +370,12 @@ export class World {
         this.chunks.set(w.k, chunk = this.create(this.cell(w.i, w.j)));
         budget--;
       }
-      const sharp = w.d < SHARP;
+      const sharp = w.d < SHARP + 40;
       // isteresi: si torna in bassa risoluzione solo un po' più lontano
-      if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && w.d > SHARP + 120)) {
+      if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && w.d > SHARP + 160)) {
         const m = chunk.ground.material;
         m.map?.dispose();
-        m.map = this.paint(chunk.data, sharp ? 1024 : 256);
+        m.map = this.paint(chunk.data, sharp ? (MOBILE ? 1024 : 2048) : 256);
         m.needsUpdate = true;
         chunk.sharp = sharp;
         budget -= 0.5;

@@ -18,11 +18,21 @@ const RAMPS = [
 ];
 const lengths = RAMPS.map(r => r.slice(1).reduce((l, p, i) => [...l, l[i] + Math.hypot(p[0] - r[i][0], p[1] - r[i][1])], [0]));
 
+const onSlab = (a, n) => a >= A0 && a <= A1 && n >= -0.5 && n <= FRONT;
+
+// Sul piazzale ci sono due piani: "upper" dice su quale si sta. Si decide
+// fuori dal piazzale (rampe, scalinata, parcheggio) e lì dentro resta quello.
+export function ospedaleTrack(city, ride) {
+  const x = ride.x, z = ride.z;
+  if (!ride.flies && onSlab(...AN(x, z))) return;
+  city.upper = ride.y - city.ground(x, z) > (ride.flies ? 3 : 2.3);
+}
+
 // quota in più rispetto al terreno: piano alto e rampe
-export function ospedaleRise(x, z) {
+export function ospedaleRise(x, z, upper) {
   if (x < -620 || x > -395 || z < -1630 || z > -1420) return 0;
   const [a, n] = AN(x, z);
-  if (a >= A0 && a <= A1 && n >= -0.5 && n <= FRONT) return H;
+  if (onSlab(a, n)) return upper ? H : 0;
   for (let k = 0; k < RAMPS.length; k++) {
     const r = RAMPS[k], l = lengths[k], total = l[l.length - 1];
     for (let i = 0; i + 1 < r.length; i++) {
@@ -36,9 +46,12 @@ export function ospedaleRise(x, z) {
   return 0;
 }
 
+const UP = { level: 1 }, DOWN = { level: 0 };
+const VIOLET = rgb('#8a5a86'), LINE = rgb('#eeeae0');
 const WHITE = rgb('#ffffff'), PINK = rgb('#dcae98'), PINKDARK = rgb('#a9877a'), ASPHALT = rgb('#77787a'), PAVING = rgb('#b7b0a4');
 const SHADE = rgb('#2c2725'), GLASS = rgb('#33424d'), METAL = rgb('#cfd2d4'), RUST = rgb('#8a4a30'), BLUE = rgb('#2f66b0'), STEP = rgb('#c4bcae');
-const v = (p) => new THREE.Vector2(p[0], p[1]);
+// contorno del porfido (x, z, x, z …): sotto il viadotto e il parcheggio
+export const PIAZZALE_OSPEDALE = [P(-3, 0), P(-6, 24), P(-8, 45), P(4, 68), P(60, 72), P(94, 56), P(96, 30), P(92, 0)].flat();
 
 function canvasTexture(w, h, draw, repeat) {
   const c = document.createElement('canvas');
@@ -56,14 +69,16 @@ export function ospedale(city, M, scene) {
   const base = Math.max(g0(...P(20, 21)), g0(...P(70, 21)), g0(...P(45, 5)));
   const top = base + H;                                     // calpestio del piano alto
   const facade = new Mesh();
-  const map = canvasTexture(128, 128, g => {                // una finestra quadrata incassata
+  const map = canvasTexture(128, 128, g => {                // una finestra quadrata, grande e incassata
     g.fillStyle = '#d9b5a0'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#e6c6b2'; g.fillRect(0, 0, 128, 10); g.fillRect(0, 0, 10, 128);
-    g.fillStyle = '#8f6c5c'; g.fillRect(24, 24, 88, 84);
-    g.fillStyle = '#c29c88'; g.fillRect(24, 96, 88, 12);
-    g.fillStyle = '#3a4650'; g.fillRect(34, 32, 72, 62);
-    g.fillStyle = '#e9dcbd'; g.fillRect(34, 32, 72, 34);
-    g.fillStyle = '#c9c4b6'; g.fillRect(68, 32, 4, 62);
+    g.fillStyle = '#eccdb9'; g.fillRect(0, 0, 128, 7); g.fillRect(0, 0, 7, 128);
+    g.fillStyle = '#6e4e41'; g.fillRect(14, 12, 106, 104);       // vano in ombra
+    g.fillStyle = '#b48a76'; g.beginPath(); g.moveTo(120, 12); g.lineTo(108, 24); g.lineTo(108, 104); g.lineTo(120, 116); g.fill();
+    g.fillStyle = '#efd8c6'; g.fillRect(14, 104, 106, 12);       // davanzale
+    g.fillStyle = '#2f3b46'; g.fillRect(26, 24, 82, 80);
+    g.fillStyle = '#efe2c0'; g.fillRect(26, 24, 82, 46);         // tenda crema
+    g.fillStyle = '#d9c99f'; for (let y = 32; y < 70; y += 9) g.fillRect(26, y, 82, 2);
+    g.fillStyle = '#cfc8b6'; g.fillRect(65, 24, 4, 80);
   }, true);
   const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, emissiveMap: map, emissive: '#5a5a5a' });
 
@@ -78,6 +93,21 @@ export function ospedale(city, M, scene) {
   const flat = (a0, a1, n0, n1, y, color) => M.plain.quad(at3(P(a0, n0), y), at3(P(a1, n0), y), at3(P(a1, n1), y), at3(P(a0, n1), y), color),
     deck = (a0, a1, n0, n1, y, color) => both(M.plain, [at3(P(a0, n0), y), at3(P(a1, n0), y), at3(P(a1, n1), y), at3(P(a0, n1), y)], color);
   const turn = Math.atan2(AX[1], AX[0]);
+  // cubetti di porfido grigio-marrone, a misura di metro
+  let cs = 5;
+  const crnd = () => (cs = (cs * 16807) % 2147483647) / 2147483647;
+  const porfido = canvasTexture(256, 256, g => {
+    g.fillStyle = '#6d645c'; g.fillRect(0, 0, 256, 256);
+    for (let j = 0; j < 20; j++)
+      for (let i = 0; i < 20; i++) {
+        const c = 108 + crnd() * 45, warm = crnd() * 16;
+        g.fillStyle = `rgb(${c + warm},${c + warm * 0.4},${c - 2})`;
+        g.fillRect((i + (j % 2) / 2) * 12.8 % 256, j * 12.8, 11.2, 11.2);
+      }
+  }, true);
+  const stones = new Mesh();
+  const cubes = (a, ya, b, yb, c, yc, d, yd) => stones.quad(at3(a, ya), at3(b, yb), at3(c, yc), at3(d, yd), WHITE,
+    [a, b, c, d].flatMap(p => [p[0] / 2.2, p[1] / 2.2]));
 
   // ---- il corpo principale: sopra l'ingresso quattro file di finestre
   const ring = oriented(city.buildings[5890].rings[0], false);
@@ -106,22 +136,32 @@ export function ospedale(city, M, scene) {
 
   // ---- piano alto: marciapiede, corsia, parapetti rosa
   flat(A0, A1, 0, 17.5, top + 0.02, PAVING);
-  flat(A0, A1, 17.5, FRONT, top + 0.03, ASPHALT);
+  cubes(P(A0, 17.5), top + 0.03, P(A1, 17.5), top + 0.03, P(A1, FRONT), top + 0.03, P(A0, FRONT), top + 0.03);
+  flat(A0, A1, 18.1, 18.25, top + 0.05, LINE);
   wall(P(A0, 17.5), P(A1, 17.5), top, top + 0.14, METAL);
-  const parapet = (p, q, y0, y1, extra) => { wall(p, q, y0 - 0.5, y0 + 1.05, PINK, y1 - 0.5, y1 + 1.05); solid(p, q, extra); };
-  parapet(P(A0, FRONT), P(A1, FRONT), top, top);
-  parapet(P(A1, 0), P(A1, 17.5), top, top);
-  parapet(P(A0, 0), P(A0, 8), top, top);
-  parapet(P(A0, 15), P(A0, 17.5), top, top);
+  // muretto rosa con il corrimano viola
+  const rail = (p, q, y0, y1) => {
+    wall(p, q, y0 + 1.12, y0 + 1.2, VIOLET, y1 + 1.12, y1 + 1.2);
+    const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.5));
+    for (let k = 0; k <= n; k++) box(M.plain, p[0] + (q[0] - p[0]) * k / n, y0 + (y1 - y0) * k / n + 0.95, p[1] + (q[1] - p[1]) * k / n, 0.06, 0.22, 0.06, VIOLET);
+  };
+  const parapet = (p, q, y0, y1, extra) => { wall(p, q, y0 - 0.5, y0 + 0.95, PINK, y1 - 0.5, y1 + 0.95); rail(p, q, y0, y1); solid(p, q, extra); };
+  parapet(P(A0, FRONT), P(A1, FRONT), top, top, UP);
+  parapet(P(A1, 0), P(A1, 17.5), top, top, UP);
+  parapet(P(A0, 0), P(A0, 8), top, top, UP);
+  parapet(P(A0, 15), P(A0, 17.5), top, top, UP);
   wall(P(A0, 0), P(A0, 8), low, top, PINKDARK); wall(P(A0, 15), P(A0, 17.5), low, top, PINKDARK); wall(P(A1, 0), P(A1, FRONT), low, top, PINKDARK);
-  // sotto il bordo: ombra e pilastri a fungo
-  wall(P(A0, 19.5), P(A1, 19.5), low, top - 0.5, SHADE);
-  deck(A0, A1, 19.5, FRONT, top - 0.45, PINKDARK);
+  // sotto le testate si passa solo dal lato lungo
+  solid(P(A0, 0), P(A0, 8), DOWN); solid(P(A0, 15), P(A0, FRONT), DOWN); solid(P(A1, 0), P(A1, FRONT), DOWN);
+  // sotto si passa: soffitto, bordo e due file di pilastri a fungo
+  deck(A0, A1, 0, FRONT, top - 0.45, PINKDARK);
   wall(P(A0, FRONT), P(A1, FRONT), top - 0.9, top - 0.45, PINK);
-  for (let a = A0 + 2; a < A1; a += 6.5) {
-    const [x, z] = P(a, FRONT - 0.9);
-    lathe(M.plain, x, z, g0(x, z), [[0.5, 0], [0.42, H * 0.55], [1.5, top - g0(x, z) - 0.65], [1.6, top - g0(x, z) - 0.45]], PINK, 14);
-  }
+  for (let a = A0 + 2; a < A1; a += 6.5)
+    for (const n of [11, FRONT - 0.9]) {
+      const [x, z] = P(a, n), y = g0(x, z), h = top - y;
+      lathe(M.plain, x, z, y, [[0.45, 0], [0.4, h * 0.55], [1.4, h - 0.65], [1.5, h - 0.45]], PINK, 14);
+      solid([x - 0.35, z], [x + 0.35, z], DOWN); solid([x, z - 0.35], [x, z + 0.35], DOWN);
+    }
   // ---- le rampe
   RAMPS.forEach((r, k) => {
     const l = lengths[k], total = l[l.length - 1];
@@ -142,12 +182,17 @@ export function ospedale(city, M, scene) {
     });
     pts.slice(1).forEach((q, i) => {
       const p = pts[i];
-      both(M.plain, [at3(p.l, p.y), at3(q.l, q.y), at3(q.r, q.y), at3(p.r, p.y)], ASPHALT);
+      cubes(p.l, p.y, q.l, q.y, q.r, q.y, p.r, p.y);
+      for (const [t0, t1] of [[0.06, 0.09], [0.91, 0.94]]) {
+        const lerp = (s, t) => [s.l[0] + (s.r[0] - s.l[0]) * t, s.l[1] + (s.r[1] - s.l[1]) * t];
+        both(M.plain, [at3(lerp(p, t0), p.y + 0.03), at3(lerp(q, t0), q.y + 0.03), at3(lerp(q, t1), q.y + 0.03), at3(lerp(p, t1), p.y + 0.03)], LINE);
+      }
       // sul piano alto la corsia continua nel piazzale: lì niente parapetto
       for (const side of ['l', 'r']) {
         const [a, n] = AN((p[side][0] + q[side][0]) / 2, (p[side][1] + q[side][1]) / 2);
         if (a >= A0 - 1 && a <= A1 + 1 && n <= FRONT + 0.3) continue;
         wall(p[side], q[side], g0(...p[side]) - 0.3, p.y + 0.9, PINK, g0(...q[side]) - 0.3, q.y + 0.9);
+        rail(p[side], q[side], p.y - 0.05, q.y - 0.05);
         solid(p[side], q[side]);
       }
     });
@@ -174,12 +219,8 @@ export function ospedale(city, M, scene) {
     solid([x - 0.3, z], [x + 0.3, z]); solid([x, z - 0.3], [x, z + 0.3]);
   }
 
-  // ---- parcheggio basso in porfido con le strisce blu
+  // ---- parcheggio basso: strisce blu e auto in file (il porfido è nel suolo)
   const yard = (a, n, lift = 0.07) => { const p = P(a, n); return [p[0], g0(...p) + lift, p[1]]; };
-  for (let a = -4; a < 90; a += 6) for (let n = 26; n < 72; n += 6) {
-    const q = [yard(a, n), yard(a + 6, n), yard(a + 6, n + 6), yard(a, n + 6)];
-    M.piazza.quad(...q.reverse(), rgb('#d8cabc'));
-  }
   const stripe = (a0, n0, a1, n1) => {
     const w = a0 === a1 ? [0.06, 0] : [0, 0.06];
     both(M.plain, [yard(a0 - w[0], n0 - w[1], 0.11), yard(a1 - w[0], n1 - w[1], 0.11), yard(a1 + w[0], n1 + w[1], 0.11), yard(a0 + w[0], n0 + w[1], 0.11)], BLUE);
@@ -189,14 +230,15 @@ export function ospedale(city, M, scene) {
   let seed = 3;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const heading = Math.atan2(NX[0], NX[1]);
-  for (const n of [30, 43, 48.5, 62]) {
-    for (let a = 2; a <= 84; a += 2.7) {
-      if (Math.abs(a - 40) < 3.5) continue;                  // il passaggio centrale
-      stripe(a - 1.35, n - 2.5, a - 1.35, n + 2.5);
-      if (rnd() < 0.62) {
+  for (const n of [30, 41, 47, 58, 64]) {
+    for (let a = 2; a <= 84; a += 2.6) {
+      if (Math.abs(a - 40) < 4) continue;                    // il corsello centrale
+      stripe(a - 1.3, n - 2.5, a - 1.3, n + 2.5);
+      stripe(a - 1.3, n - 2.5, a + 1.3, n - 2.5);
+      if (rnd() < 0.7) {
         const [x, z] = P(a, n), mesh = new THREE.Mesh(cars[Math.floor(rnd() * 5)], paint);
-        mesh.position.set(x, g0(x, z) + 0.07, z);
-        mesh.rotation.y = heading + (rnd() < 0.5 ? Math.PI : 0);
+        mesh.position.set(x, g0(x, z) + 0.02, z);
+        mesh.rotation.y = heading + (n === 47 || n === 64 ? Math.PI : 0);
         mesh.castShadow = true;
         scene.add(mesh);
         solid(P(a, n - 1.8), P(a, n + 1.8));
@@ -216,11 +258,11 @@ export function ospedale(city, M, scene) {
     scene.add(mesh);
   };
   ['A', 'B', 'C', 'D'].forEach((s, i) => {
-    const p = P(10 + i * 22, 37), y = g0(...p);
+    const p = P(10 + i * 22, 44), y = g0(...p);
     box(M.plain, p[0], y, p[1], 0.12, 2.6, 0.12, METAL);
     panel(label([[s]], '#2f66b0', '#ffffff', 96, 96, 70), p, y + 3, 0.9, 0.9);
   });
-  for (let a = 6; a <= 82; a += 12.5) for (const n of [36.5, 55]) {
+  for (let a = 7.2; a <= 82; a += 13) for (const n of [44, 61]) {
     const [x, z] = P(a, n), y = g0(x, z);
     box(M.plain, x, y, z, 0.2, 2, 0.2, rgb('#6b5340'));
     lathe(M.plain, x, z, y + 1.8, [[0.2, 0], [1.3, 0.8], [1.4, 1.8], [0.8, 2.8], [0.05, 3.2]], rgb('#557f36'), 9);
@@ -245,4 +287,6 @@ export function ospedale(city, M, scene) {
   }
 
   if (!facade.empty) scene.add(facade.build(material));
+  const paving = stones.build(new THREE.MeshLambertMaterial({ map: porfido, vertexColors: true, side: THREE.DoubleSide }));
+  scene.add(paving);
 }

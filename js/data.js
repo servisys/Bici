@@ -1,7 +1,7 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
 import { setTerrace, cutRoads } from './liberta.js';
 import { inSanGiacomo } from './sangiacomo.js';
-import { ospedaleRise } from './ospedale.js';
+import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 
 // parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
 export const PARAPET = [[9, -140], [2, -154], [-2, -168], [-4, -182], [-4, -198], [-2, -214], [2, -230], [8, -240], [14, -245], [21, -242]];
@@ -143,7 +143,8 @@ export async function loadCity(url) {
   city.terrain = T;
   // il piano alto e le rampe dell'ospedale
   const level = city.height;
-  city.height = (x, z) => level(x, z) + ospedaleRise(x, z);
+  city.height = (x, z) => level(x, z) + ospedaleRise(x, z, city.upper);
+  city.track = ride => ospedaleTrack(city, ride);
 
   const walls = new Grid(20);
   for (const b of city.buildings.filter(b => !b.skip))
@@ -170,6 +171,12 @@ export async function loadCity(url) {
     walls.add(...s, s);
   }
   city.walls = walls;
+  // dove ci sono due piani, valgono solo i muri di quello su cui si sta
+  walls.near = (x, z, r) => {
+    const out = Grid.prototype.near.call(walls, x, z, r);
+    for (const it of out) if (it.level !== undefined && it.level !== (city.upper ? 1 : 0)) out.delete(it);
+    return out;
+  };
 
   // Dove una strada attraversa un muro c'è un passaggio (porta, portico, androne):
   // restituisce i tratti aperti del muro a-b, come frazioni della sua lunghezza

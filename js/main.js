@@ -10,7 +10,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 31;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 32;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -52,6 +52,13 @@ async function start() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(HORIZON, 330, 690);
+  // oltre la foschia non si disegna niente: lì sotto il terreno non c'è più e
+  // le case lontane resterebbero sospese contro il cielo
+  THREE.ShaderChunk.fog_fragment = `
+#if defined( USE_FOG ) && !defined( FOG_EXP2 )
+  if ( vFogDepth > fogFar ) discard;
+#endif
+` + THREE.ShaderChunk.fog_fragment;
   const sky = makeSky();
   scene.add(sky);
   scene.add(new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9));
@@ -119,6 +126,7 @@ async function start() {
   for (const [i, p] of [...places.entries()].sort((a, b) => rank(a[1]) - rank(b[1]))) $('place').add(new Option(p.name, i));
 
   const teleport = (x, z, heading) => {
+    city.upper = false;
     ride.place(x, z, heading);
     camPos = null;
     world.update(x, z, 6);
@@ -412,6 +420,7 @@ async function start() {
       });
       tour.update(dt);
     }
+    city.track(ride);
     world.update(ride.x, ride.z);
     // dal colle o dalla visuale alta si guarda lontano: meno foschia e città semplificata all'orizzonte
     const lift = ride.flies ? (ride.y - city.height(ride.x, ride.z) - 4) / 25 : 0;

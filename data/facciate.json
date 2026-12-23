@@ -18,42 +18,6 @@
   "fonte": "https://github.com/servisys/Bici"
  },
  {
-  "file": "assets/facciate/lionello-fronte.jpg",
-  "p": [
-   15.2,
-   -20.2
-  ],
-  "q": [
-   -17.7,
-   -35.8
-  ],
-  "h": 15,
-  "edificio": 15128,
-  "nome": "Loggia del Lionello, fronte sulla piazza",
-  "autore": "Sara.costante13",
-  "licenza": "CC BY-SA 4.0 (ritagliata e raddrizzata)",
-  "licenza_url": "https://creativecommons.org/licenses/by-sa/4.0",
-  "fonte": "https://commons.wikimedia.org/wiki/File:La_loggia_del_Lionello_(facciata_frontale).jpg"
- },
- {
-  "file": "assets/facciate/lionello-fianco.jpg",
-  "p": [
-   6.6,
-   -2.3
-  ],
-  "q": [
-   15.2,
-   -20.2
-  ],
-  "h": 15,
-  "edificio": 15128,
-  "nome": "Loggia del Lionello, fianco con la scalinata",
-  "autore": "Geobia",
-  "licenza": "CC BY-SA 4.0 (ritagliata e raddrizzata)",
-  "licenza_url": "https://creativecommons.org/licenses/by-sa/4.0",
-  "fonte": "https://commons.wikimedia.org/wiki/File:4574UdineLoggiaLionello.jpg"
- },
- {
   "file": "assets/facciate/monte-di-pieta.jpg",
   "p": [
    -78.3,
@@ -70,5 +34,95 @@
   "licenza": "CC BY-SA 3.0 (ritagliata e raddrizzata)",
   "licenza_url": "http://creativecommons.org/licenses/by-sa/3.0/",
   "fonte": "https://commons.wikimedia.org/wiki/File:Udine_Palazzo_del_Monte_di_Pieta_01.jpg"
+ },
+ {
+  "file": "assets/facciate/lionello-fronte.webp",
+  "p": [
+   15.2,
+   -20.2
+  ],
+  "q": [
+   -17.7,
+   -35.8
+  ],
+  "h": 15,
+  "edificio": 15128,
+  "nome": "Loggia del Lionello, fronte sulla piazza",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/lionello-nw.webp",
+  "p": [
+   -17.7,
+   -35.8
+  ],
+  "q": [
+   -26.3,
+   -17.9
+  ],
+  "h": 15,
+  "edificio": 15128,
+  "nome": "Loggia del Lionello, fianco nord-ovest",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/lionello-se.webp",
+  "p": [
+   6.6,
+   -2.3
+  ],
+  "q": [
+   15.2,
+   -20.2
+  ],
+  "h": 15,
+  "edificio": 15128,
+  "nome": "Loggia del Lionello, fianco sud-est",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/aronco.webp",
+  "p": [
+   -63.4,
+   27.2
+  ],
+  "q": [
+   -36.5,
+   54.5
+  ],
+  "h": 23,
+  "edificio": 15125,
+  "nome": "Palazzo D'Aronco, facciata su via Lionello",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/aronco-piazza.webp",
+  "p": [
+   8.8,
+   13.8
+  ],
+  "q": [
+   -4.7,
+   1.1
+  ],
+  "h": 22,
+  "edificio": 15124,
+  "nome": "Palazzo D'Aronco, torre verso Piazza Libertà",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
  }
 ]

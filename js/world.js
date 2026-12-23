@@ -2,7 +2,7 @@ import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH
 import { streetLife } from './vita.js';
 import { roggia } from './roggia.js';
 import { bearzi } from './bearzi.js';
-import { ospedale } from './ospedale.js';
+import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
 import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
@@ -304,6 +304,13 @@ export class World {
       else if (r.type === 5 || r.type === 6) stroke(r.pts, r.w, paving);
       else if (r.type === 7) stroke(r.pts, r.w, '#9a5446');
       else stroke(r.pts, r.w, gravel);
+    }
+    // il piazzale di porfido davanti all'ospedale
+    if ((data.i + 1) * CHUNK > -580 && data.i * CHUNK < -440 && (data.j + 1) * CHUNK > -1610 && data.j * CHUNK < -1420) {
+      for (const c of [g, h]) c.beginPath();
+      trace(PIAZZALE_OSPEDALE, true);
+      g.fillStyle = cobble; h.fillStyle = '#0f0'; g.fill(); h.fill();
+      g.strokeStyle = '#cbc4b6'; g.lineWidth = 0.4; g.beginPath(); h.beginPath(); trace(PIAZZALE_OSPEDALE, true); g.stroke();
     }
     // segnaletica: mezzeria e bordi
     g.lineCap = h.lineCap = 'butt';

@@ -1,5 +1,6 @@
 // Monumenti di Udine modellati a mano, nelle posizioni e piante reali.
 // Sono ricostruzioni semplificate, fatte a occhio su fotografie: non rilievi.
+import { giacomoPiazza, RISE } from './sangiacomo.js';
 import { PARAPET, nearBelvedere } from './data.js';
 import { terrace, TOP as PIAZZA } from './liberta.js';
 import * as THREE from '../vendor/three.module.min.js';
@@ -693,33 +694,17 @@ function sanGiacomo(city, M) {
       if (inside(x + STEP / 2, z + STEP / 2))
         M.piazza.quad(P(x, z), P(x, z + STEP), P(x + STEP, z + STEP), P(x + STEP, z), rgb('#ffffff'));
 
-  // colonna con la Vergine, davanti alla chiesa a sinistra
-  let x = -176, z = 8, y = at(x, z);
-  box(M.stone, x, y, z, 2.6, 0.4, 2.6, STONE);
-  box(M.stone, x, y + 0.4, z, 1.7, 2, 1.7, STONE);
-  lathe(M.plain, x, z, y + 2.4, [[0.55, 0], [0.4, 0.4], [0.33, 9], [0.62, 9.4], [0.62, 9.8], [0.01, 9.8]], WHITE, 12);
-  figure(M.plain, x, z, y + 12.2, 2.4, rgb('#e9e4d8'), false);
-  solid(x, z, 1.3);
-
-  // fontana a pozzo: vasca, colonnine e cupoletta
-  x = -150; z = -8; y = at(x, z);
-  lathe(M.plain, x, z, y, [[3.4, 0], [3.4, 0.3], [2.6, 0.3], [2.6, 0.55], [1.5, 0.6], [1.5, 1.35], [1.2, 1.35], [1.2, 0.8], [0.01, 0.8]], STONE, 16);
-  for (let k = 0; k < 4; k++) {
-    const a = k * Math.PI / 2 + Math.PI / 4;
-    lathe(M.plain, x + Math.cos(a) * 1.35, z + Math.sin(a) * 1.35, y + 1.35, [[0.16, 0], [0.11, 0.2], [0.11, 2], [0.2, 2.2], [0.01, 2.2]], WHITE, 8);
-  }
-  lathe(M.plain, x, z, y + 3.55, [[1.55, 0], [1.6, 0.25], [1.1, 0.8], [0.3, 1.15], [0.25, 1.5], [0.01, 1.6]], STONE, 16);
-  solid(x, z, 1.6);
+  giacomoPiazza(city, M, figure);
 
   // lampioni neri a due globi
-  for (const [lx, lz] of [[-168, -12], [-160, 18], [-140, -26], [-126, -8], [-134, 10]]) {
+  for (const [lx, lz] of [[-173, -19], [-159, 28], [-134, -39], [-112, -8], [-139, 17]]) {
     lampione(M, city, lx, lz);
     solid(lx, lz, 0.2);
   }
 
   // rialzo con due gradini e parapetto in vetro, angolo nord-ovest
   const turn = Math.atan2(-10, 20), c = Math.cos(turn), s = Math.sin(turn);
-  x = -169; z = -15; y = at(x, z);
+  let x = -169, z = -15, y = at(x, z) + RISE;
   box(M.stone, x, y - 0.6, z, 12, 0.8, 6, STONE, turn);
   box(M.stone, x - s * 0.4, y - 0.6, z + c * 0.4, 12, 0.65, 6, STONE, turn);
   for (const [dx, dz, len] of [[0, 3, 12]]) {

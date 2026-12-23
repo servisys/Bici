@@ -43,8 +43,13 @@ export function setTerrace(city) {
   };
   city.height = (x, z) => x > -14 && x < 68 && z > -76 && z < 0 && inside(x, z) ? TOP : height(x, z);
 
+  cutRoads(city, inside, [-4, -70, 63, -18]);
+}
+
+// Toglie dalle strade i tratti che entrano in un rialzo (box: dove può succedere)
+export function cutRoads(city, inside, box) {
   city.roads = city.roads.flatMap(road => {
-    if (road.box[0] > 63 || road.box[2] < -4 || road.box[1] > -18 || road.box[3] < -70) return [road];
+    if (road.box[0] > box[2] || road.box[2] < box[0] || road.box[1] > box[3] || road.box[3] < box[1]) return [road];
     const p = road.pts, parts = [[]];
     for (let i = 0; i + 3 < p.length; i += 2) {
       let hit = false;

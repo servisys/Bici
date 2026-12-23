@@ -2,6 +2,7 @@ import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH
 import { streetLife } from './vita.js';
 import { roggia } from './roggia.js';
 import { bearzi } from './bearzi.js';
+import { ospedale } from './ospedale.js';
 import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
@@ -211,7 +212,7 @@ export class World {
     const loggia = this.photos.find(e => e.portico?.base && e.edificio === 15146);
     const flatPhotos = this.photos.filter(e => e !== loggia);
     planPortici(c, this.photos, b => !!b.landmark);
-    this.addBuildings(fixed, this.scene, M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    this.addBuildings(fixed, this.scene, M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     addChiosco(c, this.scene);

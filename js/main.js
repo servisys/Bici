@@ -10,7 +10,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 30;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 31;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -31,6 +31,7 @@ const PLACES = [   // nome, longitudine, latitudine
   ['Via Vittorio Veneto', 13.23630, 46.06275],
   ['Chiosco in Piazza I Maggio', 13.23806, 46.06632],
   ['Piazzale del Castello', 13.23547, 46.06486, -Math.PI / 2],   // affaccio: posizione e direzione esatte
+  ['Ospedale', 13.228136, 46.076110, Math.atan2(0.42, -0.9075)],   // ai piedi della rampa
   ['Istituto Bearzi', 13.249381, 46.078460, Math.atan2(-30, -52)],   // nel cortile
 ];
 const CENTRE = ['Piazza Libertà', 'Piazzale del Castello', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio', 'Chiosco in Piazza I Maggio'];

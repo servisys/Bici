@@ -19,7 +19,7 @@ import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 58;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 59;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -494,12 +494,15 @@ async function start() {
       ride.update(dt, ride.yoke ? {
         steer, slow: piano,
         pitch: Math.max(-1, Math.min(1, (key('KeyS', 'ArrowDown') ? 1 : 0) - (key('KeyW', 'ArrowUp') ? 1 : 0) + stick.pull)),
-        pedal: touch.has('KeyW') || key('KeyE', 'Space', 'PageUp'),
+        pedal: touch.has('KeyW') || key('KeyE', 'Space', 'PageUp') || down('ShiftLeft', 'ShiftRight'),      // TURBO basta da solo
         brake: touch.has('KeyS') || key('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
       } : {
         steer, slow: piano,
-        pedal: down('KeyW', 'ArrowUp') || touch.has('ShiftLeft'),
+        // TURBO da solo porta avanti; in elicottero non mentre si sale, si scende o si va indietro
+        pedal: down('KeyW', 'ArrowUp') || (ride.flies
+          ? down('ShiftLeft', 'ShiftRight') && !down('Space', 'KeyE', 'PageUp', 'KeyQ', 'PageDown', 'KeyS', 'ArrowDown')
+          : touch.has('ShiftLeft')),
         brake: down('KeyS', 'ArrowDown') || !ride.flies && !ride.skids && down('Space'),
         hand: !!ride.skids && down('Space'),
         up: down('Space', 'KeyE', 'PageUp'),

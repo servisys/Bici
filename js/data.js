@@ -59,6 +59,8 @@ export async function loadCity(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Impossibile caricare ${url} (${res.status})`);
   const raw = await res.json();
+  // rogge e binari con ponti, tratti coperti e catenaria (tools/build_linee.py)
+  const linee = await fetch(new URL('linee.json', res.url)).then(r => r.ok ? r.json() : null);
   const T = raw.terrain;
 
   const city = {
@@ -73,8 +75,8 @@ export async function loadCity(url) {
       const p = unpack(pts);
       return { type, w: w / 10, name, bridge, pts: p, box: bbox(p) };
     }),
-    rails: raw.rails.map(a => { const p = unpack(a); return { pts: p, box: bbox(p) }; }),
-    waterways: raw.waterways.map(([w, a]) => { const p = unpack(a); return { w: w / 10, pts: p, box: bbox(p) }; }),
+    rails: (linee?.rails ?? raw.rails.map(a => [0, a])).map(([flags, a]) => { const p = unpack(a); return { flags, pts: p, box: bbox(p) }; }),
+    waterways: (linee?.water ?? raw.waterways).map(([w, a]) => { const p = unpack(a); return { w: w / 10, pts: p, box: bbox(p) }; }),
     areas: [],
     trees: unpack(raw.trees),
     boundary: raw.boundary.map(unpack),
@@ -83,6 +85,8 @@ export async function loadCity(url) {
   // i tre corpi in mezzo a Piazza Matteotti sono dehors, non edifici.
   // Si saltano senza toglierli, per non cambiare la numerazione.
   city.buildings[15139].h = 16;
+  // la roggia di viale Volontari ha il suo modello (js/roggia.js): linee.js la salta
+  city.noWater = [[[-47, -1010], [-42, -1125], [-37, -1247], [-37, -1257], [-36, -1300], [-35, -1328], [-32, -1405]]];
   // viale Volontari: i condomini sono alti, nei dati sembrano casette
   city.buildings[16655].h = 26.3; city.buildings[16695].h = 21.6; city.buildings[19760].h = 20; city.buildings[16573].h = 16;
   city.buildings[5890].skip = true;          // ospedale: lo disegna js/ospedale.js

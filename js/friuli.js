@@ -1,3 +1,4 @@
+import { letture } from './cabina.js';
 import { sguardo } from './sguardo.js';
 // La carta del Friuli percorribile: stessi mezzi della città, su tutta la
 // regione in scala vera, con un disegno semplificato.
@@ -300,7 +301,7 @@ async function start() {
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.frecce.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
   const smoke = () => {
@@ -502,6 +503,7 @@ async function start() {
     pin(viewMode === 2, ride.x, ride.y, ride.z);
     cockpit.root.visible = viewMode === 0 && ride === bike;
     MEZZI.auto.ride.cabin.visible = viewMode === 0 && ride === MEZZI.auto.ride;
+    MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 0) {
@@ -553,6 +555,10 @@ async function start() {
     updateTrees(ride.x, ride.z);
     placeCamera(dt);
     occhi.applica(dt, ride, viewMode === 0, null, ground);
+    if (ride.yoke && ride.cabin.visible) {
+      const suolo = ride.y - ground(ride.x, ride.z);
+      ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
+    }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
     sky.position.copy(camera.position);
     renderer.render(scene, camera);

@@ -1,3 +1,4 @@
+import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
 import { streetLife } from './vita.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
@@ -23,8 +24,6 @@ const ROOF_COLORS = ['#b4603f', '#c2704a', '#a35038', '#b87a55', '#99604a'].map(
 const WHITE = rgb('#ffffff'), CORNICE = rgb('#d9d0bf'), CHIMNEY = rgb('#c8a184'), FLAT = rgb('#a39e96');
 const CAR_COLORS = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78', '#cfd2d6', '#3d4a3c'].map(rgb);
 // vie con i portici
-const PORTICI = /Mercatovecchio|Vittorio Veneto|Matteotti|Mercatonuovo|Canciani|Rialto/;
-const DEPTH = 2.8;     // profondità dei portici
 const STONE = rgb('#e3dccd'), INSIDE = rgb('#6e6255');
 
 function carGeometry() {
@@ -148,6 +147,7 @@ function planeGeometry() {
 export class World {
   constructor(city, scene, textures, photos = []) {
     this.photos = photos;
+    this.openPhotos = photos.filter(e => e.portico?.luci?.length);
     this.city = city;
     this.scene = scene;
     this.textures = textures;
@@ -206,7 +206,8 @@ export class World {
       if (b.landmark || Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) fixed.push(b);
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
     });
-    this.addBuildings(fixed, this.scene, M => piazza(c, M));
+    planPortici(c, this.photos, b => !!b.landmark);
+    this.addBuildings(fixed, this.scene, M => { piazza(c, M); photoPortici(c, this.photos, M, this.scene); });
     addPhotos(this.photos, c, this.scene);
     addChiosco(c, this.scene);
     streetLife(c, this.scene, this.mats.plain);
@@ -382,10 +383,12 @@ export class World {
       };
       const base = t => y0p + (y0q - y0p) * t;
       let from = 0;
-      for (const [t0, t1] of city.openings(p.x, p.y, q.x, q.y)) {
-        passage = true;
+      const open = city.openings(p.x, p.y, q.x, q.y);
+      if (open.length) passage = true;
+      for (const [t0, t1, h = 3.6] of [...open, ...porticoCuts(city, p, q)].sort((a, b) => a[0] - b[0])) {
+        if (t0 < from) continue;
         piece(from, t0, base(from), base(t0), lowTint);
-        const lintel = Math.min(y1, Math.max(base(t0), base(t1)) + 3.6);
+        const lintel = Math.min(y1, Math.max(base(t0), base(t1)) + h);
         piece(t0, t1, lintel, lintel, tint);
         from = t1;
       }
@@ -397,6 +400,20 @@ export class World {
       for (let i = 0; i < ring.length; i++) {
         const p = ring[i], q = ring[(i + 1) % ring.length];
         const len = p.distanceTo(q), bays = Math.max(1, Math.round(len / (industrial ? 6 : 3.2)));
+        // dietro una foto con il portico aperto: sopra gli archi il muro resta,
+        // sotto si tiene solo quello che sta fuori dal portico
+        const photo = this.openPhotos.find(e => covered([e], p, q));
+        if (photo) {
+          const base = Math.min(floorAt(p), floorAt(q));
+          const reach = Math.min(top, base + 0.3 + Math.max(...photo.portico.luci.map(l => l[2])) + 0.2);
+          if (top > reach + 0.1) upper.wall(p, q, reach, top, color, 0, bays, 0, Math.max(1, Math.round((top - reach) / 3.1)));
+          let from = 0;
+          for (const [t0, t1] of [...porticoCuts(city, p, q), [1, 1]]) {
+            if (t0 - from > 0.01) M.plain.wall(p.clone().lerp(q, from), p.clone().lerp(q, t0), base, reach, color);
+            from = t1;
+          }
+          continue;
+        }
         if (church) { pierced(M.brick, p, q, floorAt(p), floorAt(q), top, color, low, 0, len / 4, (top - lo) / 4); continue; }
         if (!house) { pierced(upper, p, q, floorAt(p), floorAt(q), top, color, low, 0, bays, industrial ? Math.max(1, Math.round(eaves / 4)) : 1); continue; }
         // piano terra: portico, negozio o portone, secondo la via
@@ -409,14 +426,18 @@ export class World {
           if (facing && dist < 650) street = (style ? style.portico : PORTICI.test(city.names[near.road.name])) ? 'portico' : (seed + i) % 4 ? 'shop' : 'door';
           if (facing && style && !covered(this.photos, p, q)) dress(M, style, p, q, len, ground, top);
         }
-        if (street === 'portico' && len > 4 && !city.openings(p.x, p.y, q.x, q.y).length && !covered(this.photos, p, q)) {
+        const porch = k === 0 && b.portici?.get(i);
+        if (porch) {
           // portico vero: colonne e archi sul filo della strada, vetrine arretrate
           const inward = new THREE.Vector2(q.y - p.y, p.x - q.x).divideScalar(len).multiplyScalar(DEPTH);
           const pi = p.clone().add(inward), qi = q.clone().add(inward);
           const base = Math.min(floorAt(p), floorAt(q)) + 0.3;
-          M.shop.wall(pi, qi, base - 0.6, ground, color, 0, bays, 0, 1, low);
-          M.plain.wall(p, pi, base - 0.6, ground, color);
-          M.plain.wall(qi, q, base - 0.6, ground, color);
+          for (const [t0, t1] of kept(city, porch, pi.x, pi.y, qi.x, qi.y))
+            M.shop.wall(pi.clone().lerp(qi, t0), pi.clone().lerp(qi, t1), base - 0.6, ground, color, bays * t0, bays * t1, 0, 1, low);
+          // i fianchi si chiudono solo dove il portico finisce
+          for (const [end, a, b2] of [[false, p, pi], [true, qi, q]])
+            if (!continues(city, porch, end))
+              for (const [t0, t1] of kept(city, porch, a.x, a.y, b2.x, b2.y)) M.plain.wall(a.clone().lerp(b2, t0), a.clone().lerp(b2, t1), base - 0.6, ground, color);
           M.plain.quad([p.x, ground, p.y], [q.x, ground, q.y], [qi.x, ground, qi.y], [pi.x, ground, pi.y], INSIDE);
           arcadeRun(M.plain, M.stone, p, q, base, ground - base, 3.4, style?.colonne ? rgb(style.colonne) : STONE, color, false);
         } else {

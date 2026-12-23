@@ -1,5 +1,6 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
-import { setTerrace } from './liberta.js';
+import { setTerrace, cutRoads } from './liberta.js';
+import { inSanGiacomo } from './sangiacomo.js';
 
 // parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
 export const PARAPET = [[9, -140], [2, -154], [-2, -168], [-4, -182], [-4, -198], [-2, -214], [2, -230], [8, -240], [14, -245], [21, -242]];
@@ -125,6 +126,7 @@ export async function loadCity(url) {
     return city.ground(x, z) + (d < m.r ? m.h * Math.cos(d / m.r * Math.PI / 2) ** 2 : 0);
   };
   setTerrace(city);                          // Piazza Libertà rialzata
+  cutRoads(city, inSanGiacomo, [-176, -36, -115, 25]);     // e Piazza San Giacomo
   city.altitude = (x, z) => city.height(x, z) + T.base;
   const raised = T.h;
   city.roofBase = (x, z) => {                 // quota del terreno senza il rialzo del colle
@@ -185,6 +187,7 @@ export async function loadCity(url) {
     return out;
   };
   city.inOpening = (wall, x, z) => {
+    if (!wall.solid && city.inPortico?.(x, z)) return true;      // sotto i portici si passa
     wall.open ||= city.openings(...wall);
     if (!wall.open.length) return false;
     const [ax, az, bx, bz] = wall;

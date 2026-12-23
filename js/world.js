@@ -1,6 +1,7 @@
 import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
 import { streetLife } from './vita.js';
 import { roggia } from './roggia.js';
+import { bearzi } from './bearzi.js';
 import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
@@ -74,13 +75,13 @@ function metricUV(material) {
 
 // Suolo vicino: la maschera dice dove sono asfalto (rosso), porfido (verde) e
 // lastre (blu), e lì si usa la foto a piena risoluzione invece del disegno.
-function groundShader(material, detail, mask, orto) {
+function groundShader(material, detail, mask, orto, orto2) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       tMask: mask, tAsphalt: { value: detail.asphalt }, tCobble: { value: detail.cobble },
       tPaving: { value: detail.paving }, tGrass: { value: detail.grass }, tEarth: { value: detail.earth },
     });
-    if (orto) shader.uniforms.tOrto = { value: orto };
+    if (orto) Object.assign(shader.uniforms, { tOrto: { value: orto }, tOrto2: { value: orto2 || orto } });
     const at = name => `texture2D(t${name}, vGround / ${detail[name.toLowerCase()].userData.metres.toFixed(2)}).rgb`;
     shader.vertexShader = 'varying vec2 vGround;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = position.xz;');
     shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\n'
@@ -96,10 +97,10 @@ function groundShader(material, detail, mask, orto) {
         diffuseColor.rgb = rest * max(0.0, 1.0 - m.r - m.g - m.b)
           + m.r * ${at('Asphalt')} + m.g * mix(vec3(0.17), ${at('Cobble')}, 0.7) * vec3(1.14, 0.97, 0.86) + m.b * ${at('Paving')};
         ${orto ? `// cortili, prati e giardini dalla foto; strade e selciati restano i materiali
-        vec2 u = ortoUV(vGround);
+        vec4 o = ortoSample(vGround);
         float open = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
         float away = smoothstep(18.0, 70.0, length(vViewPosition));   // da vicino la foto sarebbe sfocata
-        diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tOrto, u).rgb, open * ortoIn(u) * away);` : ''}
+        diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, open * o.a * away);` : ''}
       }`);
   };
   material.customProgramCacheKey = () => orto ? 'ground-orto' : 'ground';
@@ -168,7 +169,7 @@ export class World {
     for (const k of ['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'plaster', 'shop', 'door']) weather(this.mats[k]);
     this.mats.shade = contactMaterial();
     this.mats.flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // tetti piani
-    if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto);
+    if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto, textures.orto2);
     this.patterns = null;
     const solid = o => new THREE.MeshLambertMaterial(o);
     this.props = {
@@ -208,9 +209,11 @@ export class World {
     });
     // la loggia di San Giovanni si costruisce a parte, non come le altre foto
     const loggia = this.photos.find(e => e.portico?.base && e.edificio === 15146);
-    const flatPhotos = this.photos.filter(e => e !== loggia);
+    // il campanile del Bearzi lo veste js/bearzi.js; le foto del fronte scuola
+    // sono storte e lì si vede meglio il modello
+    const flatPhotos = this.photos.filter(e => e !== loggia && !/bearzi-(campanile|scuola)/.test(e.file));
     planPortici(c, this.photos, b => !!b.landmark);
-    this.addBuildings(fixed, this.scene, M => { piazza(c, M); roggia(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    this.addBuildings(fixed, this.scene, M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     addChiosco(c, this.scene);
@@ -345,7 +348,7 @@ export class World {
     g.computeVertexNormals();
     const material = new THREE.MeshLambertMaterial();
     material.userData.mask = { value: null };
-    if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);
+    if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto, this.textures.orto2);
     const m = new THREE.Mesh(g, material);
     m.receiveShadow = true;
     return m;
@@ -611,7 +614,7 @@ export class World {
     g.setIndex(idx);
     g.computeVertexNormals();
     const material = new THREE.MeshLambertMaterial({ color: '#a9a796' });
-    return new THREE.Mesh(g, this.textures.orto ? ortoRoof(material, this.textures.orto) : material);
+    return new THREE.Mesh(g, this.textures.orto ? ortoRoof(material, this.textures.orto, this.textures.orto2) : material);
   }
 
   far(x, z, on, budget = 3) {

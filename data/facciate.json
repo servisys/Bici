@@ -332,15 +332,15 @@
  {
   "file": "assets/portici/mercatovecchio-pietra-portico.webp",
   "p": [
-   -111.3,
-   -146.0
+   -116.2,
+   -171.7
   ],
   "q": [
-   -116.6,
-   -173.2
+   -118.7,
+   -191.0
   ],
   "h": 19,
-  "edificio": 15226,
+  "edificio": 15186,
   "nome": "Palazzo in pietra con balcone, via Mercatovecchio (posizione da confermare)",
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
@@ -351,23 +351,23 @@
    "fondo": "assets/facciate/mercatovecchio-pietra.jpg",
    "luci": [
     [
-     0.74,
-     6.1,
+     0.52,
+     4.28,
      3.66
     ],
     [
-     9.08,
-     13.33,
+     6.38,
+     9.36,
      3.66
     ],
     [
-     16.81,
-     20.78,
+     11.81,
+     14.6,
      3.66
     ],
     [
-     23.19,
-     26.97,
+     16.28,
+     18.94,
      3.66
     ]
    ]

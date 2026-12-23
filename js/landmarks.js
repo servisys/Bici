@@ -251,6 +251,7 @@ export function piazza(city, M) {
   sanGiacomo(city, M);
   tettoCampanile(city, M);
   giardinoDuomo(city, M);
+  grazie(city, M);
 }
 
 // Liceo classico Stellini, sulla Piazza I Maggio: corpo centrale in pietra chiara
@@ -819,4 +820,23 @@ function portaManin(M, city, ring, lo) {
     for (const v of [0, DEPTH]) M.brick.quad(at(w0, v, y0), at(w1, v, y1), at(w1, v, crown), at(w0, v, crown), rgb('#ffffff'));
   }
   roof(M.tiles, M.plain, ring, [], top, RED, { depth: 6, slope: 0.6, eave: 0.8 });
+}
+
+// Santuario delle Grazie: gradini davanti al pronao e due statue su pilastri
+function grazie(city, M) {
+  const p = [244.7, -450.7], q = [253, -435.6], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [-d[1], d[0]];    // n: verso la piazza
+  const at = (u, v) => [p[0] + d[0] * u + n[0] * v, p[1] + d[1] * u + n[1] * v];
+  const turn = Math.atan2(d[1], d[0]), y = Math.min(city.height(...p), city.height(...q));
+  for (const [depth, h] of [[3.2, 0.15], [2.4, 0.3], [1.6, 0.45]]) {
+    const [x, z] = at(len / 2, depth / 2);
+    box(M.stone, x, y - 1, z, len - 3, 1 + h, depth, STONE, turn);
+  }
+  for (const u of [-1.2, len + 1.2]) {
+    const [x, z] = at(u, 2.6), base = city.height(x, z);
+    box(M.stone, x, base, z, 1.3, 3, 1.3, STONE, turn);
+    figure(M.plain, x, z, base + 3, 2.3, WHITE, false);
+    const s = [x - 0.7, z, x + 0.7, z];
+    city.walls.add(...s, s);
+  }
 }

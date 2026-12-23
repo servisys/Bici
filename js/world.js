@@ -209,9 +209,7 @@ export class World {
     });
     // la loggia di San Giovanni si costruisce a parte, non come le altre foto
     const loggia = this.photos.find(e => e.portico?.base && e.edificio === 15146);
-    // il campanile del Bearzi lo veste js/bearzi.js; le foto del fronte scuola
-    // sono storte e lì si vede meglio il modello
-    const flatPhotos = this.photos.filter(e => e !== loggia && !/bearzi-(campanile|scuola)/.test(e.file));
+    const flatPhotos = this.photos.filter(e => e !== loggia);
     planPortici(c, this.photos, b => !!b.landmark);
     this.addBuildings(fixed, this.scene, M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
@@ -619,7 +617,13 @@ export class World {
 
   far(x, z, on, budget = 3) {
     this.distant ||= new Map();
-    if (on && !this.horizon) this.scene.add(this.horizon = this.farGround(x, z));
+    // il suolo lontano segue chi vola, sennò le case restano sospese nel vuoto
+    if (on && this.horizon && Math.hypot(x - this.horizonAt[0], z - this.horizonAt[1]) > 300) {
+      this.scene.remove(this.horizon);
+      this.horizon.geometry.dispose();
+      this.horizon = null;
+    }
+    if (on && !this.horizon) this.scene.add(this.horizon = this.farGround(x, z)), this.horizonAt = [x, z];
     if (this.horizon) this.horizon.visible = on;
     if (on) {
       const r = 6, ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK);
@@ -633,7 +637,10 @@ export class World {
           budget--;
         }
     }
-    for (const [k, group] of this.distant) group.visible = on && !this.chunks.has(k);
+    for (const [k, group] of this.distant) {
+      const [i, j] = k.split(',').map(Number);                 // oltre il suolo non si mostra niente
+      group.visible = on && !this.chunks.has(k) && Math.hypot((i + 0.5) * CHUNK - x, (j + 0.5) * CHUNK - z) < 1700;
+    }
   }
 
   update(x, z, budget = 1) {

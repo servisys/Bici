@@ -60,7 +60,7 @@ async function start() {
   addEventListener('resize', resize);
   resize();
 
-  const world = new World(city, scene, makeTextures(), photos);
+  const world = new World(city, scene, await makeTextures(), photos);
   const bike = new Bike(city, scene);
   const cockpit = new Cockpit();
   scene.add(camera);

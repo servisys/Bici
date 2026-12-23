@@ -48,8 +48,9 @@ funziona: il browser blocca il caricamento dei dati.)
 
 Posizione e pianta di edifici e strade sono quelle reali; le altezze sono quelle
 del dataset (in parte stimate, e compresse in centro dove risultavano gonfiate).
-Facciate, colori, tetti, alberi e auto sono disegnati dal gioco, non sono
-fotografie, salvo i tratti elencati in `data/facciate.json` (autore e licenza
+Intonaco, mattoni, pietra, coppi e pavimentazioni sono foto di materiali
+generici (ambientCG, CC0); finestre, porte, colori, alberi e auto sono disegnati
+dal gioco. Non sono fotografie dei singoli edifici, salvo i tratti elencati in `data/facciate.json` (autore e licenza
 di ogni foto compaiono nel menu). I portici sono assegnati in base al nome della
 via. Loggia del Lionello, Loggia di San Giovanni, Torre dell'Orologio,
 Castello, campanile dell'angelo, Duomo, San Giacomo, Tempio Ossario e porte sono modellati a

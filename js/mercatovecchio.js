@@ -16,6 +16,9 @@ export const MERCATOVECCHIO = {
   15228: { color: '#a95a45', scuri: S.moderno, piani: 4, tenda: '#1d1d1f' },
   15226: { color: '#cfc9bb', scuri: S.pietra, piani: 6, portico: true },
   15186: { color: '#f3f0e8', scuri: S.azzurri, piani: 4, portico: true },
+  // Piazza San Giacomo, ai fianchi della chiesa
+  15113: { color: '#b4664a', scuri: S.marroni, piani: 3 },
+  15100: { color: '#efe9da', scuri: S.marroni, piani: 4 },
   // lato est
   15143: { color: '#f2e4c2', scuri: S.bianchi, piani: 4, portico: true },
   15142: { color: '#f7e7ac', scuri: S.marroni, piani: 4, balcone: '#2f3133' },

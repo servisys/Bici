@@ -267,6 +267,7 @@ export async function makeTextures() {
     plaster: metric('intonaco') || texture(canvas(256, plaster)),
     lawn: metric('erba') || texture(grass),
     brick: metric('mattoni', { gain: 1.55, saturation: 0.8 }) || texture(brick), palace: texture(palace), stripes: texture(stripes),
+    piazza: metric('lastre-piazza') || metric('lastre') || texture(stone),
     stone: metric('pietra', { mean: 228, saturation: 0.35, contrast: 0.55 }) || texture(stone),
     tiles: metric('coppi', { mean: 218, saturation: 0.2 }) || texture(tiles),
     ground: {

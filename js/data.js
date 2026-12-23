@@ -76,6 +76,9 @@ export async function loadCity(url) {
   // i tre corpi in mezzo a Piazza Matteotti sono dehors, non edifici.
   // Si saltano senza toglierli, per non cambiare la numerazione.
   city.buildings[15139].h = 16;
+  city.buildings[15332].h = 39.5;           // campanile del Duomo
+  city.buildings[15126].h = 15.5;           // Crédit Agricole
+  city.buildings[15171].h = 15.5;           // lato nord di Piazza San Giacomo
   for (const i of [15114, 15115, 15116]) city.buildings[i].skip = true;
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {

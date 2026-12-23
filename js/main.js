@@ -8,7 +8,7 @@ import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 
-const VERSION = 11;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 12;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -25,8 +25,10 @@ const PLACES = [   // nome, longitudine, latitudine
   ['Parco del Cormor', 13.20800, 46.07300],
   ['Via Mercatovecchio', 13.23450, 46.06390],
   ['Salita al Castello', 13.23583, 46.06382],
+  ['Piazza San Giacomo', 13.23370, 46.06300],
+  ['Via Vittorio Veneto', 13.23630, 46.06275],
 ];
-const CENTRE = ['Piazza Libertà', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza Primo Maggio'];
+const CENTRE = ['Piazza Libertà', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio'];
 
 const $ = id => document.getElementById(id);
 

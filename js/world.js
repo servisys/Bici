@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
 import { landmarkOf, buildLandmark, piazza, arcadeRun } from './landmarks.js';
 import { addPhotos, covered } from './photos.js';
+import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 
 const CHUNK = 250;
 const VIEW = 700;      // raggio dei tasselli visibili
@@ -145,6 +146,7 @@ export class World {
     this.mats = {
       f0: mat(textures.facades[0]), f1: mat(textures.facades[1]), f2: mat(textures.facades[2]),
       f3: mat(textures.facades[3]), f4: mat(textures.facades[4]),
+      ...Object.fromEntries([5, 6, 7, 8, 9, 10].map(n => [`f${n}`, mat(textures.facades[n])])),
       shop: mat(textures.shop), door: mat(textures.door), portico: mat(textures.portico), work: mat(textures.work),
       plaster: metricUV(mat(textures.plaster)), lawn: mat(textures.lawn, { color: '#b9c49a' }), brick: metricUV(mat(textures.brick)), palace: mat(textures.palace), stripes: mat(textures.stripes, { side: THREE.DoubleSide }),
       stone: metricUV(mat(textures.stone)), tiles: metricUV(mat(textures.tiles)),
@@ -180,6 +182,9 @@ export class World {
     c.buildings.forEach((b, i) => {
       if (c.landmarks.get(i) === 'Casa della Contadinanza') c.redHouse = b;
       if (b.skip) return;
+      b.style = MERCATOVECCHIO[i];
+      if (b.style) b.h = altezza(b.style);
+      if (i === 15144) b.h = 16.5;                      // come la sua foto
       b.landmark = landmarkOf(b, c.landmarks.get(i));
       if (b.landmark || Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) fixed.push(b);
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
@@ -336,11 +341,12 @@ export class World {
     const area = Math.abs(THREE.ShapeUtils.area(rings[0]));
     const pitched = !industrial && b.h <= 22 && (church || area < 2500);
     const eaves = pitched ? Math.max(2.6, b.h - 1.6) : Math.max(2.6, b.h);
-    const color = city.redHouse === b ? rgb('#b86a50') : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
+    const style = b.style;
+    const color = style ? rgb(style.color) : city.redHouse === b ? rgb('#b86a50') : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
     const low = color.clone().multiplyScalar(0.78);     // ombra al piede del muro
     const top = hi + eaves;
-    const house = (b.kind === 0 || (b.kind === 2 && !industrial)) && eaves >= 5.5;
-    const upper = M[house ? (dist > 900 && seed % 3 === 0 ? 'f4' : `f${seed % 4}`) : industrial ? 'work' : 'plain'];
+    const house = !!style || ((b.kind === 0 || (b.kind === 2 && !industrial)) && eaves >= 5.5);
+    const upper = M[style ? `f${style.scuri}` : house ? (dist > 900 && seed % 3 === 0 ? 'f4' : `f${seed % 4}`) : industrial ? 'work' : 'plain'];
     const floors = Math.max(1, Math.round((eaves - 3.6) / 3.1)), ground = house ? hi + eaves - floors * ((eaves - 3.6) / floors) : hi;
 
     let passage = false;
@@ -380,7 +386,8 @@ export class World {
           const near = city.nearestRoad(mx, mz, 15, r => r.type <= 4 && r.name > 0);
           // il portico va solo sul lato che guarda la via
           const facing = near && ((near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x)) > 0;
-          if (facing && dist < 650) street = PORTICI.test(city.names[near.road.name]) ? 'portico' : (seed + i) % 4 ? 'shop' : 'door';
+          if (facing && dist < 650) street = (style ? style.portico : PORTICI.test(city.names[near.road.name])) ? 'portico' : (seed + i) % 4 ? 'shop' : 'door';
+          if (facing && style && !covered(this.photos, p, q)) dress(M, style, p, q, len, ground, top);
         }
         if (street === 'portico' && len > 4 && !city.openings(p.x, p.y, q.x, q.y).length && !covered(this.photos, p, q)) {
           // portico vero: colonne e archi sul filo della strada, vetrine arretrate
@@ -391,7 +398,7 @@ export class World {
           M.plain.wall(p, pi, base - 0.6, ground, color);
           M.plain.wall(qi, q, base - 0.6, ground, color);
           M.plain.quad([p.x, ground, p.y], [q.x, ground, q.y], [qi.x, ground, qi.y], [pi.x, ground, pi.y], INSIDE);
-          arcadeRun(M.plain, M.stone, p, q, base, ground - base, 3.4, STONE, color, false);
+          arcadeRun(M.plain, M.stone, p, q, base, ground - base, 3.4, style?.colonne ? rgb(style.colonne) : STONE, color, false);
         } else {
           const G = M[len < 2 ? 'plain' : street === 'portico' ? 'shop' : street];
           pierced(G, p, q, floorAt(p), floorAt(q), ground, color, low, 0, len < 2 ? 0.2 : bays, 1);
@@ -416,7 +423,7 @@ export class World {
     const holes = rings.slice(1);
     if (pitched && !shed) {
       const tint = ROOF_COLORS[seed % ROOF_COLORS.length];
-      roof(M.tiles, M.plain, rings[0], holes, top, tint, { depth: church ? 7 : 3.8, slope: church ? 0.55 : 0.4 });
+      roof(M.tiles, M.plain, rings[0], holes, top, tint, { depth: church ? 7 : 3.8, slope: church ? 0.55 : 0.4, ...(style?.gronda && { eave: style.gronda }) });
       // comignoli
       if (house && dist < 1500)
         for (let i = 0; i < Math.min(3, rings[0].length); i += 2) {
@@ -549,5 +556,27 @@ export class World {
       if (d > VIEW + CHUNK) { this.remove(chunk); this.chunks.delete(k); }
     }
     return wanted.every(w => this.chunks.has(w.k));
+  }
+}
+
+// Balconi, fascia e tenda sul lato che guarda Via Mercatovecchio
+function dress(M, style, p, q, len, ground, top) {
+  const out = new THREE.Vector2(p.y - q.y, q.x - p.x).divideScalar(len), turn = Math.atan2(q.y - p.y, q.x - p.x);
+  const mid = d => p.clone().lerp(q, 0.5).addScaledVector(out, d);
+  const band = (y0, y1, d, color) => {
+    const a = p.clone().addScaledVector(out, d), b = q.clone().addScaledVector(out, d);
+    M.plain.wall(a, b, y0, y1, color);
+  };
+  if (style.fascia) band(top - 1, top - 0.3, 0.14, rgb(style.fascia));
+  if (style.tenda) band(ground - 1.1, ground - 0.2, 0.5, rgb(style.tenda));
+  if (style.balcone && len > 4) {
+    const c = mid(0.45), w = Math.min(len * 0.7, 9), color = rgb(style.balcone);
+    box(M.plain, c.x, ground + 0.1, c.y, w, 0.18, 0.9, rgb('#bdb6a8'), turn);
+    const r = mid(0.85);
+    box(M.plain, r.x, ground + 1.15, r.y, w, 0.08, 0.08, color, turn);
+    for (let k = 0; k <= w / 0.22; k++) {
+      const x = r.clone().addScaledVector(new THREE.Vector2(Math.cos(turn), Math.sin(turn)), -w / 2 + k * 0.22);
+      box(M.plain, x.x, ground + 0.28, x.y, 0.05, 0.9, 0.05, color, turn);
+    }
   }
 }

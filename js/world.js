@@ -4,6 +4,7 @@ import { roggia } from './roggia.js';
 import { bearzi } from './bearzi.js';
 import { Lines } from './linee.js';
 import { cividale } from './cividale.js';
+import { gemona } from './gemona.js';
 import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
 import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
@@ -215,7 +216,7 @@ export class World {
     const flatPhotos = this.photos.filter(e => e !== loggia);
     if (udine) planPortici(c, this.photos, b => !!b.landmark);
     else c.porticos = [];
-    this.addBuildings(fixed, this.scene, !udine ? (c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : undefined) : M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    this.addBuildings(fixed, this.scene, !udine ? (c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : undefined) : M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     if (udine) {
@@ -344,8 +345,8 @@ export class World {
 
   ground(data) {
     // attorno a Piazza Libertà la maglia è fitta, per il piano strada ai piedi del terrapieno
-    const g0 = this.city.gorge?.box, deep = g0 && (data.i + 1) * CHUNK > g0.x0 && data.i * CHUNK < g0.x1 && (data.j + 1) * CHUNK > g0.z0 && data.j * CHUNK < g0.z1;
-    const n = deep ? 125 : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10, step = CHUNK / n, pos = [], uv = [], idx = [];
+    const g0 = this.city.gorge?.box || this.city.fine, deep = g0 && (data.i + 1) * CHUNK > g0.x0 && data.i * CHUNK < g0.x1 && (data.j + 1) * CHUNK > g0.z0 && data.j * CHUNK < g0.z1;
+    const n = deep ? (this.city.gorge ? 125 : 50) : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10, step = CHUNK / n, pos = [], uv = [], idx = [];
     for (let j = 0; j <= n; j++)
       for (let i = 0; i <= n; i++) {
         const x = data.i * CHUNK + i * step, z = data.j * CHUNK + j * step;

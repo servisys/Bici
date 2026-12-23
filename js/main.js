@@ -1,0 +1,321 @@
+// Scena, telecamera, comandi, mappa e giro dei monumenti.
+import * as THREE from '../vendor/three.module.min.js';
+import { loadCity } from './data.js';
+import { World } from './world.js';
+import { Bike } from './bike.js';
+
+const PLACES = [   // nome, longitudine, latitudine
+  ['Piazza Libertà', 13.23545, 46.06310],
+  ['Castello di Udine', 13.23607, 46.06441],
+  ['Duomo', 13.23726, 46.06251],
+  ['Piazza Matteotti', 13.23390, 46.06380],
+  ['Piazza Primo Maggio', 13.23800, 46.06530],
+  ['Porta Manin', 13.23813, 46.06415],
+  ['Teatro Nuovo Giovanni da Udine', 13.24467, 46.06546],
+  ['Porta Aquileia', 13.24465, 46.05787],
+  ['Stazione ferroviaria', 13.24180, 46.05600],
+  ['Tempio Ossario', 13.22781, 46.06099],
+  ['Porta Villalta', 13.22635, 46.06709],
+  ['Parco del Cormor', 13.20800, 46.07300],
+];
+
+const $ = id => document.getElementById(id);
+
+async function start() {
+  const city = await loadCity('data/udine.json');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#bcd9ee');
+  scene.fog = new THREE.Fog('#bcd9ee', 300, 730);
+  scene.add(new THREE.HemisphereLight('#eef6ff', '#8a7b66', 1.9));
+  const sun = new THREE.DirectionalLight('#fff1d6', 1.7);
+  sun.position.set(0.5, 0.8, 0.35);
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(68, 1, 0.3, 1200);
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight;
+    camera.fov = camera.aspect < 1 ? 82 : 68;
+    camera.updateProjectionMatrix();
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  const world = new World(city, scene);
+  const bike = new Bike(city, scene);
+
+  // ---- luoghi di partenza, appoggiati alla strada più vicina
+  const places = PLACES.map(([name, lon, lat]) => {
+    const [x, z] = city.fromLonLat(lon, lat);
+    // prima le strade vere, altrimenti vicoli e vialetti
+    const r = city.nearestRoad(x, z, 90, r => [1, 2, 4].includes(r.type) && r.name > 0)
+      || city.nearestRoad(x, z, 150, r => r.type !== 0 && r.type !== 6);
+    if (!r) return { name, x, z, heading: 0 };
+    // ci si gira dalla parte in cui la strada prosegue più a lungo
+    const ahead = h => {
+      let d = 0;
+      while (d < 60 && city.onRoad(r.x + Math.sin(h) * (d + 3), r.z + Math.cos(h) * (d + 3))) d += 3;
+      return d;
+    };
+    const heading = ahead(r.heading) >= ahead(r.heading + Math.PI) ? r.heading : r.heading + Math.PI;
+    return { name, x: r.x, z: r.z, heading };
+  });
+  for (const [i, p] of places.entries()) $('place').add(new Option(p.name, i));
+
+  const teleport = (x, z, heading) => {
+    bike.place(x, z, heading);
+    camPos = null;
+    world.update(x, z, 6);
+  };
+
+  // ---- comandi
+  const keys = new Set(), touch = new Set();
+  const down = (...codes) => codes.some(c => keys.has(c) || touch.has(c));
+  addEventListener('keydown', e => {
+    if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    if (e.repeat) return;        // tenere premuto non ripete mappa, visuale o ritorno
+    keys.add(e.code);
+    if (e.code === 'KeyM') toggleMap();
+    if (e.code === 'KeyC') firstPerson = !firstPerson;
+    if (e.code === 'KeyR') respawn();
+    if (e.code === 'Escape') { $('bigmap').hidden = true; }
+  });
+  addEventListener('keyup', e => keys.delete(e.code));
+  addEventListener('blur', () => { keys.clear(); touch.clear(); });
+  for (const b of document.querySelectorAll('[data-key]')) {
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); touch.add(b.dataset.key); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      b.addEventListener(ev, () => touch.delete(b.dataset.key));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  let firstPerson = false;
+  const respawn = () => {
+    const r = city.nearestRoad(bike.x, bike.z, 300, r => r.type !== 0 && r.type !== 6);
+    if (r) teleport(r.x, r.z, r.heading);
+  };
+  $('btn-cam').onclick = () => { firstPerson = !firstPerson; };
+  $('btn-road').onclick = respawn;
+  $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
+
+  // ---- mappe 2D: l'immagine di tutta la città è disegnata una volta sola
+  const T = city.terrain;
+  const MW = (T.nx - 1) * T.cell, MH = (T.nz - 1) * T.cell, SCALE = 0.35;
+  const base = document.createElement('canvas');
+  base.width = MW * SCALE; base.height = MH * SCALE;
+  {
+    const g = base.getContext('2d');
+    g.fillStyle = '#e9e6dc'; g.fillRect(0, 0, base.width, base.height);
+    g.setTransform(SCALE, 0, 0, SCALE, -T.x0 * SCALE, -T.z0 * SCALE);
+    const trace = (p, close) => {
+      g.moveTo(p[0], p[1]);
+      for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      if (close) g.closePath();
+    };
+    const fill = (rings, color) => { g.fillStyle = color; g.beginPath(); for (const r of rings) trace(r, true); g.fill('evenodd'); };
+    for (const a of city.areas) if (a.kind !== 'field' && a.kind !== 'paved') fill(a.rings, a.kind === 'water' ? '#8fbcd8' : '#bfd8a8');
+    for (const b of city.buildings) fill([b.rings[0]], '#c9bba9');
+    g.lineCap = g.lineJoin = 'round';
+    const line = (p, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); trace(p); g.stroke(); };
+    for (const w of city.waterways) line(w.pts, w.w, '#8fbcd8');
+    for (const r of city.roads) if (r.type < 5) line(r.pts, r.type < 2 ? 14 : 7, r.type < 2 ? '#e0a44c' : '#ffffff');
+    for (const r of city.rails) line(r.pts, 4, '#777');
+    for (const r of city.boundary) { g.setLineDash([40, 25]); line(r, 12, '#b0407a'); g.setLineDash([]); }
+  }
+  const toMap = (x, z) => [(x - T.x0) * SCALE, (z - T.z0) * SCALE];
+
+  function marker(g, x, y, angle, size) {
+    g.save(); g.translate(x, y); g.rotate(angle);
+    g.fillStyle = '#c8102e'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, -size); g.lineTo(size * 0.7, size * 0.8); g.lineTo(0, size * 0.4); g.lineTo(-size * 0.7, size * 0.8); g.closePath();
+    g.stroke(); g.fill(); g.restore();
+  }
+
+  const mini = $('minimap').getContext('2d');
+  function drawMini() {
+    const size = mini.canvas.width, zoom = 1.4;      // nord in alto
+    const [px, py] = toMap(bike.x, bike.z);
+    mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
+    mini.save();
+    mini.translate(size / 2, size / 2); mini.scale(zoom, zoom); mini.translate(-px, -py);
+    mini.drawImage(base, 0, 0);
+    mini.restore();
+    const target = tour.target();
+    if (target) {
+      let [tx, ty] = toMap(target.x, target.z);
+      tx = (tx - px) * zoom; ty = (ty - py) * zoom;
+      const k = Math.min(1, (size / 2 - 10) / (Math.hypot(tx, ty) || 1));
+      mini.fillStyle = '#ff8a00';
+      mini.beginPath(); mini.arc(size / 2 + tx * k, size / 2 + ty * k, 8, 0, 7); mini.fill();
+    }
+    marker(mini, size / 2, size / 2, Math.PI - bike.heading, 10);
+  }
+
+  const big = $('bigcanvas');
+  function toggleMap() {
+    $('bigmap').hidden = !$('bigmap').hidden;
+    if ($('bigmap').hidden) return;
+    big.width = base.width; big.height = base.height;
+    const g = big.getContext('2d');
+    g.drawImage(base, 0, 0);
+    g.font = 'bold 22px system-ui'; g.lineWidth = 5; g.strokeStyle = '#fff'; g.fillStyle = '#222';
+    for (const p of places) {
+      if (!['Piazza Libertà', 'Stazione ferroviaria', 'Parco del Cormor', 'Porta Villalta'].includes(p.name)) continue;
+      const [x, y] = toMap(p.x, p.z);
+      g.strokeText(p.name, x + 8, y); g.fillText(p.name, x + 8, y);
+    }
+    marker(g, ...toMap(bike.x, bike.z), Math.PI - bike.heading, 22);
+    const [cx, cy] = toMap(bike.x, bike.z), box = $('bigscroll');
+    box.scrollLeft = cx - box.clientWidth / 2;
+    box.scrollTop = cy - box.clientHeight / 2;
+  }
+  $('minimap').onclick = toggleMap;
+  $('closemap').onclick = toggleMap;
+  big.onclick = e => {
+    if (tour.active) return;      // durante il giro a tempo non ci si teletrasporta
+    const r = big.getBoundingClientRect();
+    const x = (e.clientX - r.left) * big.width / r.width / SCALE + T.x0;
+    const z = (e.clientY - r.top) * big.height / r.height / SCALE + T.z0;
+    const q = city.nearestRoad(x, z, 250, r => r.type !== 0);
+    if (!q) return;
+    teleport(q.x, q.z, q.heading);
+    toggleMap();
+  };
+
+  // ---- giro dei monumenti a tempo
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(3, 3, 120, 20, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#ff8a00', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  beam.visible = false;
+  scene.add(beam);
+  const best = () => { try { return +localStorage.getItem('udine-giro') || 0; } catch { return 0; } };
+  const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const tour = {
+    active: false, time: 0, step: 0,
+    stops: [1, 2, 5, 6, 8, 7, 9, 10, 0].map(i => places[i]),
+    target() { return this.active ? this.stops[this.step] : null; },
+    begin() { this.active = true; this.time = 0; this.step = 0; this.show(); },
+    stop() { this.active = false; beam.visible = false; $('mission').hidden = true; },
+    show() {
+      const t = this.target();
+      beam.visible = true;
+      beam.position.set(t.x, city.height(t.x, t.z) + 60, t.z);
+    },
+    update(dt) {
+      if (!this.active) return;
+      this.time += dt;
+      let t = this.target();
+      const d = Math.hypot(t.x - bike.x, t.z - bike.z);
+      if (d < 15) {
+        if (++this.step === this.stops.length) {
+          const record = !best() || this.time < best();
+          if (record) try { localStorage.setItem('udine-giro', this.time); } catch { /* navigazione privata */ }
+          toast(`Giro completato in ${clock(this.time)}${record ? ' · nuovo record!' : ''}`, 8000);
+          return this.stop();
+        }
+        toast(`${t.name} raggiunto!`);
+        this.show();
+        t = this.target();
+      }
+      // freccia relativa alla direzione di marcia
+      const angle = bike.heading - Math.atan2(t.x - bike.x, t.z - bike.z);
+      $('mission').hidden = false;
+      $('arrow').style.transform = `rotate(${angle}rad)`;
+      $('goal').textContent = `${this.step + 1}/${this.stops.length} ${t.name}`;
+      $('goaldist').textContent = `${Math.round(Math.hypot(t.x - bike.x, t.z - bike.z))} m · ${clock(this.time)}`;
+    },
+  };
+
+  let toastTimer;
+  function toast(text, ms = 2500) {
+    $('toast').textContent = text;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
+  }
+
+  // ---- ciclo di gioco
+  let playing = false, camPos = null, last = performance.now(), hudTime = 0;
+  const camTarget = new THREE.Vector3();
+
+  function placeCamera(dt) {
+    const y = bike.object.position.y;
+    const fx = Math.sin(bike.heading), fz = Math.cos(bike.heading);
+    bike.model.root.visible = !firstPerson;
+    if (firstPerson) {
+      camera.position.set(bike.x + fx * 0.15, y + 1.68, bike.z + fz * 0.15);
+      camera.lookAt(bike.x + fx * 20, city.height(bike.x + fx * 20, bike.z + fz * 20) + 1.3, bike.z + fz * 20);
+      camPos = null;
+      return;
+    }
+    // se un muro si mette in mezzo, la telecamera si avvicina
+    let dist = 6;
+    const bx = -fx * 6, bz = -fz * 6;
+    for (const [ax, az, cx, cz] of city.walls.near(bike.x + bx / 2, bike.z + bz / 2, 4)) {
+      const den = bx * (cz - az) - bz * (cx - ax);
+      if (Math.abs(den) < 1e-6) continue;
+      const t = ((ax - bike.x) * (cz - az) - (az - bike.z) * (cx - ax)) / den;
+      const u = ((ax - bike.x) * bz - (az - bike.z) * bx) / den;
+      if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(1.6, t * 6 - 0.4));
+    }
+    const x = bike.x - fx * dist, z = bike.z - fz * dist;
+    const want = new THREE.Vector3(x, Math.max(y, city.height(x, z)) + 2.3 + (6 - dist) * 0.35, z);
+    if (!camPos) camPos = want.clone();
+    camPos.lerp(want, 1 - Math.exp(-dt * 6));
+    camera.position.copy(camPos);
+    camTarget.set(bike.x + fx * 4, y + 1.2, bike.z + fz * 4);
+    camera.lookAt(camTarget);
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (playing && $('bigmap').hidden) {
+      bike.update(dt, {
+        pedal: down('KeyW', 'ArrowUp'),
+        brake: down('KeyS', 'ArrowDown', 'Space'),
+        sprint: down('ShiftLeft', 'ShiftRight'),
+        steer: (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0),
+      });
+      tour.update(dt);
+    }
+    world.update(bike.x, bike.z);
+    placeCamera(dt);
+    renderer.render(scene, camera);
+    if ((hudTime += dt) > 0.1) {
+      hudTime = 0;
+      $('speed').textContent = Math.round(Math.abs(bike.speed) * 3.6);
+      $('km').textContent = (bike.distance / 1000).toFixed(2);
+      $('alt').textContent = Math.round(city.altitude(bike.x, bike.z));
+      const r = city.nearestRoad(bike.x, bike.z, 15, r => r.name > 0);
+      $('street').textContent = r ? city.names[r.road.name] : '';
+      drawMini();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  const go = withTour => {
+    const p = places[withTour ? 0 : +$('place').value];
+    tour.stop();
+    teleport(p.x, p.z, p.heading);
+    if (withTour) tour.begin();
+    $('menu').hidden = true;
+    playing = true;
+    document.activeElement?.blur();
+  };
+  $('free').onclick = () => go(false);
+  $('tour').onclick = () => go(true);
+
+  teleport(places[0].x, places[0].z, places[0].heading);
+  $('loading').hidden = true;
+  $('start').hidden = false;
+  if (best()) $('record').textContent = `Record del giro: ${clock(best())}`;
+  requestAnimationFrame(frame);
+  window.gioco = { city, bike, world, teleport, places };   // utile per le prove
+}
+
+start().catch(e => {
+  console.error(e);
+  $('loading').textContent = `Errore: ${e.message}`;
+});

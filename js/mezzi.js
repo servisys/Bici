@@ -2,6 +2,8 @@
 // della bici: x, z, heading, speed, distance, place(), update(), y.
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
+import { Mesh, rgb } from './geom.js';
+import { carShape, wheel } from './carshape.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 
 const mat = color => new THREE.MeshLambertMaterial({ color });
@@ -54,7 +56,7 @@ export class Walker extends Ride {
       const dx = x - s.a[0], dz = z - s.a[1], along = dx * s.u[0] + dz * s.u[1], out = dx * s.out[0] + dz * s.out[1];
       if (along >= 0 && along <= s.len && out >= -(s.deep || 0) && out < s.reach) return s.top + (s.low - s.top) * Math.max(0, out) / s.reach;
     }
-    return city.height(x, z) + giacomoRise(x, z);
+    return city.raised?.(x, z) ?? city.height(x, z) + giacomoRise(x, z);
   }
 
   onStairs(x, z) {
@@ -200,26 +202,18 @@ export class Car extends Ride {
   constructor(city, scene) {
     super(city, scene);
     Object.assign(this, { eye: 1.3, chase: { dist: 8.5, height: 2.6 }, drives: true });
-    const red = mat('#c8102e'), dark = mat('#1d2025'), glass = mat('#2f4a63'), metal = mat('#c5c9ce');
-    const lamp = new THREE.MeshBasicMaterial({ color: '#fff3c4' }), tail = new THREE.MeshBasicMaterial({ color: '#ff2a1f' });
-    const root = this.model.root;
-    part(root, new THREE.BoxGeometry(1.76, 0.55, 3.9), red, 0, 0.62, 0);
-    part(root, new THREE.BoxGeometry(1.64, 0.55, 2), glass, 0, 1.16, -0.25);
-    part(root, new THREE.BoxGeometry(1.66, 0.1, 1.5), red, 0, 1.48, -0.3);
+    const red = mat('#c8102e'), dark = mat('#1d2025');
+    const root = this.model.root, paint = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const shape = draw => { const M = new Mesh(); draw(M); return M.build(paint); };
+    root.add(shape(M => carShape(M, rgb('#c8102e'), false)));
     this.wheels = [];
-    for (const x of [-0.84, 0.84])
-      for (const z of [-1.3, 1.3]) {
-        const w = new THREE.Group();
-        w.position.set(x, 0.34, z);
-        part(w, new THREE.CylinderGeometry(0.34, 0.34, 0.24, 16), dark, 0, 0, 0).rotation.z = Math.PI / 2;
-        part(w, new THREE.BoxGeometry(0.26, 0.4, 0.08), metal, 0, 0, 0);
+    for (const x of [-0.8, 0.8])
+      for (const z of [-1.32, 1.32]) {
+        const w = shape(M => wheel(M, 0, 0, 0));
+        w.position.set(x, 0.36, z);
         root.add(w);
         this.wheels.push(w);
       }
-    for (const x of [-0.6, 0.6]) {
-      part(root, new THREE.BoxGeometry(0.3, 0.14, 0.04), lamp, x, 0.7, 1.96);
-      part(root, new THREE.BoxGeometry(0.3, 0.12, 0.04), tail, x, 0.72, -1.96);
-    }
     // dall'abitacolo: cofano, plancia e volante (coordinate dell'occhio)
     this.cabin = new THREE.Group();
     const soft = mat('#3a3f47');

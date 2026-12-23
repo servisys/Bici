@@ -10,7 +10,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 28;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 29;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -31,6 +31,7 @@ const PLACES = [   // nome, longitudine, latitudine
   ['Via Vittorio Veneto', 13.23630, 46.06275],
   ['Chiosco in Piazza I Maggio', 13.23806, 46.06632],
   ['Piazzale del Castello', 13.23547, 46.06486, -Math.PI / 2],   // affaccio: posizione e direzione esatte
+  ['Istituto Bearzi', 13.249381, 46.078460, Math.atan2(-30, -52)],   // nel cortile
 ];
 const CENTRE = ['Piazza Libertà', 'Piazzale del Castello', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio', 'Chiosco in Piazza I Maggio'];
 
@@ -74,6 +75,7 @@ async function start() {
 
   const textures = await makeTextures();
   textures.orto = await loadOrto('assets/orto/centro.jpg');
+  textures.orto2 = await loadOrto('assets/orto/bearzi.jpg');
   $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su 10 · foto di facciate: ${photos.length}`;
   const world = new World(city, scene, textures, photos);
   const bike = new Bike(city, scene);

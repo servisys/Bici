@@ -1,3 +1,4 @@
+import { letture } from './cabina.js';
 import { sguardo } from './sguardo.js';
 // Scena, telecamera, comandi, mappa e giro dei monumenti.
 import { segnalino } from './segnalino.js';
@@ -16,7 +17,7 @@ import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 50;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 51;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -125,7 +126,7 @@ async function start() {
   let mezzo = 'bici', ride = bike;
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   const abitacolo = new THREE.Group();
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.frecce.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
   scene.add(camera);
@@ -400,6 +401,7 @@ async function start() {
     pin(viewMode === 2, ride.x, y, ride.z);      // dall'alto il mezzo resta in scala vera: lo indica il segnalino
     cockpit.root.visible = viewMode === 0 && ride === bike;
     MEZZI.auto.ride.cabin.visible = viewMode === 0 && ride === MEZZI.auto.ride;
+    MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 2) {
@@ -478,6 +480,10 @@ async function start() {
     world.far(ride.x, ride.z, high > 0);
     placeCamera(dt);
     occhi.applica(dt, ride, viewMode === 0, ride.flies ? null : city.walls, (x, z) => city.height(x, z));
+    if (ride.yoke && ride.cabin.visible) {
+      const suolo = ride.y - city.height(ride.x, ride.z);
+      ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
+    }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
     sky.position.copy(camera.position);
     const foot = ride.flies ? city.height(ride.x, ride.z) : ride.y;

@@ -1,5 +1,6 @@
 // L'addestratore MB-339 della pattuglia acrobatica: rollio e looping liberi e,
 // a richiesta, tre scie di fumo verde, bianca e rossa.
+import { Cabina } from './cabina.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride, roofs } from './mezzi.js';
 
@@ -198,15 +199,7 @@ export class Frecce extends Ride {
     this.since = 0;
     this.camUp = new THREE.Vector3(0, 1, 0);
     this.camDir = new THREE.Vector3(0, 0, 1);
-    // dal posto del pilota: cruscotto, muso e arco del tettuccio
-    this.cabin = new THREE.Group();
-    const soft = new THREE.MeshLambertMaterial({ color: '#3a414e', emissive: '#14171d' }), nose = new THREE.MeshLambertMaterial({ color: BLUE });
-    const piece = (geometry, material, x, y, z) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); this.cabin.add(m); return m; };
-    piece(new THREE.BoxGeometry(1.3, 0.16, 0.2), soft, 0, -0.57, -0.85);
-    piece(new THREE.BoxGeometry(0.42, 0.09, 0.16), soft, 0, -0.47, -0.86);
-    piece(new THREE.CylinderGeometry(0.05, 0.3, 2.4, 14), nose, 0, -0.85, -2.2).rotation.x = -Math.PI / 2 + 0.06;
-    piece(new THREE.TorusGeometry(0.82, 0.028, 6, 32, Math.PI), soft, 0, -0.45, -1.05).scale.set(1, 1.15, 1);
-    this.cabin.visible = false;
+    this.cabin = new Cabina(true);
   }
 
   place(x, z, heading) {
@@ -224,6 +217,7 @@ export class Frecce extends Ride {
     this.speed = ease(this.speed, want, 0.8, dt);
     this.steer = ease(this.steer, input.steer, 7, dt);
     const stick = input.pitch || 0;
+    this.barra = stick;
     const f = Z.clone().applyQuaternion(q), u = Y.clone().applyQuaternion(q), r = X.clone().negate().applyQuaternion(q);
     this.warn = '';
     // cosa c'è sotto la traiettoria dei prossimi due secondi e mezzo

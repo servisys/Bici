@@ -1,5 +1,6 @@
 // Gli altri mezzi oltre alla bici: a piedi e in elicottero. Stessa interfaccia
 // della bici: x, z, heading, speed, distance, place(), update(), y.
+import { Cabina } from './cabina.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { slide, Skid } from './derapata.js';
@@ -313,6 +314,7 @@ export class Plane extends Ride {
     part(root, new THREE.BoxGeometry(3.8, 0.1, 0.9), white, 0, 1.35, -3.6);
     part(root, new THREE.BoxGeometry(0.12, 1.5, 1), red, 0, 2.1, -3.6);
     this.prop = new THREE.Group();
+    this.cabin = new Cabina(false);
     this.prop.position.set(0, 1.2, 3.98);
     part(this.prop, new THREE.BoxGeometry(2.1, 0.16, 0.06), dark, 0, 0, 0);
     root.add(this.prop);
@@ -341,6 +343,7 @@ export class Plane extends Ride {
     this.steer = ease(this.steer, steer, 3, dt);
     this.heading -= this.steer * 0.55 * dt;
     // cloche: tirando (positivo) si sale, spingendo si scende
+    this.barra = input.pitch || 0;
     this.vy = ease(this.vy, (input.pitch || 0) * (input.sprint ? 22 : 14), 2.5, dt);
     // quanto è alto quello che arriva nei prossimi tre secondi
     let top = -Infinity;

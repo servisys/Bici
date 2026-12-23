@@ -21,6 +21,7 @@ const TARGETS = [
   { id: 'stellini', name: 'Liceo Classico Statale Jacopo Stellini' },
   { id: 'smcastello', name: 'Chiesa di Santa Maria di Castello' },
   { id: 'lippomano', name: 'Loggia del Lippomano' },
+  { id: 'francesco', name: 'Chiesa di San Francesco' },
   { id: 'porta', name: 'Porta Villalta' },
   { id: 'porta', name: 'Porta Aquileia' },
   { id: 'porta', name: 'Porta Manin' },
@@ -248,6 +249,8 @@ export function buildLandmark(id, b, city, M) {
     stellini(M, city, ring, lo, hi);
   } else if (id === 'lippomano') {
     lippomano(M, city, b.rings[0]);
+  } else if (id === 'francesco') {
+    sanFrancesco(M, city, ring, lo, hi);
   } else if (id === 'castello') {
     // Palazzo cinquecentesco chiaro: basamento in pietra e tre piani di finestre
     walls(M.stone, ring, lo - 0.3, hi + 5.5, STONE, 4, 2.7, low(STONE));
@@ -576,4 +579,42 @@ function foliage(mesh, x0, z0, x1, z1, y, rnd) {
     mesh.quad(q[0], q[1], q[2], q[3], col);
     mesh.quad(q[3], q[2], q[1], q[0], col);
   }
+}
+
+// San Francesco: corpo basso sulla pianta, navata alta dietro la facciata e
+// campanile in mattoni. Tutto resta sotto il profilo della foto di Piazza Venerio.
+function sanFrancesco(M, city, ring, lo, hi) {
+  const p = [51.6, 249.6], q = [41.2, 231.1], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [d[1], -d[0]];   // lungo la facciata, verso l'interno
+  const at = (u, v, y) => [p[0] + d[0] * u + n[0] * v, y, p[1] + d[1] * u + n[1] * v];
+  const y0 = Math.min(city.height(...p), city.height(...q)), turn = Math.atan2(d[1], d[0]);
+  const GREY = rgb('#a9a398'), BRICK = rgb('#d9a68c');
+  const block = (mesh, u0, u1, v0, v1, a, b, color) => {
+    const [x, , z] = at((u0 + u1) / 2, (v0 + v1) / 2, 0);
+    box(mesh, x, a, z, u1 - u0, b - a, v1 - v0, color, turn);
+  };
+  walls(M.stone, ring, lo - 0.3, hi + 9.3, GREY, 5, 3);
+  roof(M.tiles, M.plain, ring, [], hi + 9.3, TERRA, { depth: 1.8, slope: 0.25, eave: 0.2 });
+  block(M.stone, 0.8, 6.4, 2.4, 23, y0 + 9, y0 + 12.5, GREY);                // navata laterale sinistra
+  block(M.stone, 6.5, 15.9, 0.4, 53, y0 + 9, y0 + 14.6, GREY);               // navata centrale
+  const eave = y0 + 14.6, top = y0 + 17.2;
+  for (const u of [6.5, 15.9]) {
+    M.tiles.quad(at(u, 0.4, eave), at(u, 53, eave), at(11.2, 53, top), at(11.2, 0.4, top), TERRA, [0, 0, 22, 0, 22, 2.2, 0, 2.2]);
+  }
+  for (const v of [0.4, 53]) M.stone.quad(at(6.5, v, eave), at(15.9, v, eave), at(11.2, v, top), at(11.2, v, top), GREY);
+
+  // campanile: circa 7 m di lato, 31 di altezza, a destra del corpo centrale
+  block(M.brick, 16.2, 23.2, 10, 17, y0, y0 + 25, BRICK);
+  block(M.stone, 16, 23.4, 9.8, 17.2, y0 + 25, y0 + 25.5, STONE);
+  block(M.brick, 16.4, 23, 10.2, 16.8, y0 + 25.5, y0 + 30, BRICK);
+  block(M.stone, 16, 23.4, 9.8, 17.2, y0 + 30, y0 + 30.4, STONE);
+  for (const c of [-0.75, 0.75]) {                                            // bifora su ogni lato
+    block(M.plain, 19.2 + c, 20.2 + c, 10.1, 16.9, y0 + 26.2, y0 + 29, DARK);
+    block(M.plain, 16.3, 23.1, 13 + c, 14 + c, y0 + 26.2, y0 + 29, DARK);
+  }
+  const apex = at(19.7, 13.5, y0 + 32.2);
+  const corner = [[16, 9.8], [23.4, 9.8], [23.4, 17.2], [16, 17.2]].map(([u, v]) => at(u, v, y0 + 30.4));
+  corner.forEach((a, i) => M.tiles.quad(a, corner[(i + 1) % 4], apex, apex, TERRA, [0, 0, 3, 0, 1.5, 1.8, 1.5, 1.8]));
+
+  city.walls.add(p[0], p[1], q[0], q[1], [p[0], p[1], q[0], q[1]]);           // non si attraversa la facciata
 }

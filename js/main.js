@@ -105,25 +105,31 @@ async function start() {
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => { keys.clear(); touch.clear(); });
   for (const b of document.querySelectorAll('[data-key]')) {
-    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); touch.add(b.dataset.key); });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      b.addEventListener(ev, () => touch.delete(b.dataset.key));
+    const release = () => { touch.delete(b.dataset.key); b.classList.remove('on'); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); touch.add(b.dataset.key); b.classList.add('on'); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, release);
+    addEventListener('blur', release);
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
   let firstPerson = true;
-  const finger = { id: null, x: 0, steer: 0 };
-  $('view').addEventListener('pointerdown', e => {
-    if (finger.id !== null) return;
-    finger.id = e.pointerId; finger.x = e.clientX; finger.steer = 0;
-    $('view').setPointerCapture(e.pointerId);
-    $('hint').hidden = true;
+  // levetta dello sterzo
+  const stick = { id: null, steer: 0 };
+  const tilt = e => {
+    if (e.pointerId !== stick.id) return;
+    const r = $('stick').getBoundingClientRect();
+    stick.steer = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width * 0.36)));
+    $('knob').style.transform = `translateX(${stick.steer * r.width * 0.3}px)`;
+  };
+  const center = () => { stick.id = null; stick.steer = 0; $('knob').style.transform = ''; };
+  $('stick').addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (stick.id !== null) return;
+    stick.id = e.pointerId; $('stick').setPointerCapture(e.pointerId); tilt(e);
   });
-  $('view').addEventListener('pointermove', e => {
-    if (e.pointerId === finger.id) finger.steer = Math.max(-1, Math.min(1, (e.clientX - finger.x) / Math.min(120, innerWidth * 0.28)));
-  });
+  $('stick').addEventListener('pointermove', tilt);
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    $('view').addEventListener(ev, e => { if (e.pointerId === finger.id) { finger.id = null; finger.steer = 0; } });
-  addEventListener('blur', () => { finger.id = null; finger.steer = 0; });
+    $('stick').addEventListener(ev, e => { if (e.pointerId === stick.id) center(); });
+  addEventListener('blur', center);
   const respawn = () => {
     const r = city.nearestRoad(bike.x, bike.z, 300, r => r.type !== 0 && r.type !== 6);
     if (r) teleport(r.x, r.z, r.heading);
@@ -309,10 +315,10 @@ async function start() {
     last = now;
     if (playing && $('bigmap').hidden) {
       bike.update(dt, {
-        pedal: down('KeyW', 'ArrowUp') || finger.id !== null,
+        pedal: down('KeyW', 'ArrowUp') || touch.has('ShiftLeft'),
         brake: down('KeyS', 'ArrowDown', 'Space'),
         sprint: down('ShiftLeft', 'ShiftRight'),
-        steer: Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + finger.steer)),
+        steer: Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer)),
       });
       tour.update(dt);
     }
@@ -345,7 +351,6 @@ async function start() {
     $('menu').hidden = true;
     playing = true;
     document.activeElement?.blur();
-    if (matchMedia('(pointer: coarse)').matches) $('hint').hidden = false;
   };
   $('free').onclick = () => go(false);
   $('tour').onclick = () => go(true);

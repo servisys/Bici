@@ -8,8 +8,9 @@ sono solo file statici.
 - **Giro dei monumenti**: 9 tappe contro il tempo, il record resta nel browser.
 
 Comandi: `W/↑` pedala, `Maiusc` scatto, `A D / ← →` sterza, `S/↓/spazio` frena,
-`M` mappa, `C` visuale, `R` torna in strada. Su telefono: **tieni premuto** per
-pedalare e **scorri** per sterzare.
+`M` mappa, `C` visuale, `R` torna in strada. Su telefono c'è un joypad sullo
+schermo: levetta a sinistra per sterzare, pulsanti per pedalare, frenare e
+scattare.
 
 ## Metterlo online con GitHub Pages
 

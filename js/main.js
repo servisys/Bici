@@ -75,6 +75,7 @@ async function start() {
   const down = (...codes) => codes.some(c => keys.has(c) || touch.has(c));
   addEventListener('keydown', e => {
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    if (e.repeat) return;        // tenere premuto non ripete mappa, visuale o ritorno
     keys.add(e.code);
     if (e.code === 'KeyM') toggleMap();
     if (e.code === 'KeyC') firstPerson = !firstPerson;

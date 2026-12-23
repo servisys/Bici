@@ -3,14 +3,13 @@
 genera data/udine.json, il file che il gioco carica.
 
 Uso:  pip install pyarrow shapely numpy pillow
-      python tools/build_udine.py [--cache file.pkl]
+      python tools/build_udine.py
 """
-import argparse, io, json, math, os, pickle, urllib.request
+import io, json, math, os, urllib.request
 import numpy as np
 from PIL import Image
 from shapely import wkb
-from shapely.geometry import box, Point, mapping
-from shapely.ops import transform, unary_union
+from shapely.ops import transform
 from shapely.prepared import prep
 
 RELEASE = '2026-12-16.0'            # le release Overture restano online circa 60 giorni
@@ -120,8 +119,8 @@ def terrain(bounds):
     for _ in range(2):
         p = np.pad(g, 1, mode='edge')
         g = (p[1:-1, 1:-1] * 4 + p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]) / 8
-    base = height(0, 0)
-    return {'x0': x0, 'z0': z0, 'cell': CELL, 'nx': nx, 'nz': nz, 'base': round(float(base), 1),
+    base = round(float(height(0, 0)), 1)
+    return {'x0': x0, 'z0': z0, 'cell': CELL, 'nx': nx, 'nz': nz, 'base': base,
             'h': [int(v) for v in np.round((g - base) * 10).ravel()]}
 
 
@@ -137,7 +136,7 @@ def build(raw):
     boundary = project(wkb.loads(raw['boundary']))
     inside = prep(boundary.buffer(30))
 
-    buildings, landmarks = [], {}
+    buildings = []
     for b in raw['buildings']:
         g = project(wkb.loads(b['geometry']))
         if not inside.contains(g.representative_point()):
@@ -162,9 +161,6 @@ def build(raw):
             if p.area < 8:
                 continue
             buildings.append([round(h * 10), kind, *rings(p)])
-        if name:
-            c = g.centroid
-            landmarks[name] = (round(c.x, 1), round(c.y, 1))
 
     names, index = [''], {'': 0}
     roads, rails = [], []
@@ -228,19 +224,13 @@ def build(raw):
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--cache', help='salva/riusa i dati scaricati in questo file')
-    args = ap.parse_args()
-    if args.cache and os.path.exists(args.cache):
-        raw = pickle.load(open(args.cache, 'rb'))
-    else:
-        raw = download()
-        if args.cache:
-            pickle.dump(raw, open(args.cache, 'wb'))
+    raw = download()
     data = build(raw)
     path = os.path.join(os.path.dirname(__file__), '..', 'data', 'udine.json')
-    with open(path, 'w') as f:
+    # si scrive a parte e poi si rinomina: un errore non lascia il file a metà
+    with open(path + '.tmp', 'w', encoding='utf-8') as f:
         json.dump(data, f, separators=(',', ':'), ensure_ascii=False)
+    os.replace(path + '.tmp', path)
     t = data['terrain']
     print(f"edifici {len(data['buildings'])}  strade {len(data['roads'])}  alberi {len(data['trees'])//2}  "
           f"quota {min(t['h'])/10}..{max(t['h'])/10} m  file {os.path.getsize(path)/1e6:.1f} MB")

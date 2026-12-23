@@ -115,7 +115,7 @@ export class Bike {
     if (input.brake && v > 0.1) a -= 5;
     let next = v + a * dt;
     if (!input.pedal && Math.abs(v) < 0.4 && Math.abs(slope) < 0.03) next = 0;
-    if (input.brake && v <= 0.1) next = -1.4;                    // retromarcia a piedi
+    if (input.brake && v <= 0.1) next = Math.max(-1.4, Math.min(v, 0) - 2.5 * dt); // retromarcia a piedi, graduale
     else if (v < 0 && !input.brake) next = Math.min(0, v + 6 * dt);
     if (input.brake && v > 0.1 && next < 0) next = 0;
     if (!input.brake && v >= 0 && next < 0) next = 0;

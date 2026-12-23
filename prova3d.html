@@ -23,6 +23,7 @@
   .card p, .card li { font-size: 14px; line-height: 1.45; }
   .card ol { padding-left: 20px; }
   .card input { background: #eef0f3; width: 100%; user-select: text; -webkit-user-select: text; }
+  #error { background: #fdecea; border-radius: 10px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
   .primary { background: #c8102e; color: #fff; font-weight: 700; }
   /* joypad, sopra la riga dei loghi Cesium e Google che deve restare visibile */
   #pad > * { position: fixed; z-index: 2; touch-action: none; }
@@ -50,9 +51,10 @@
     <ol>
       <li>Crea l'account su <a href="https://ion.cesium.com/signup" target="_blank" rel="noopener">ion.cesium.com</a> (piano Community).</li>
       <li>In <b>Asset Depot</b> aggiungi "Google Photorealistic 3D Tiles".</li>
-      <li>In <b>Access Tokens</b> crea una chiave nuova, limitata a quell'asset e all'indirizzo <b>https://servisys.github.io</b>.</li>
+      <li>In <b>Access Tokens</b> crea una chiave nuova, limitata a quell'asset e all'indirizzo <b>https://servisys.github.io</b> (scritto così, senza /Bici).</li>
       <li>Incollala qui. Resta salvata solo in questo browser: non scriverla in chat né nel repository.</li>
     </ol>
+    <p id="error" hidden></p>
     <input id="key" type="password" placeholder="Chiave Cesium ion" autocomplete="off">
     <button class="primary">Avvia</button>
     <p><small>Il piano gratuito è per valutazione personale (1.000 caricamenti al mese): non condividere la chiave.</small></p>
@@ -60,6 +62,6 @@
 </div>
 <script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/';</script>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js" integrity="sha384-NjnfFmgGsZtIySUfjWCAj8vyIDsmBcVTfQir26MMRe9pYb7nAJQbnclZdJ0QaMSp" crossorigin="anonymous"></script>
-<script src="js/prova3d.js"></script>
+<script src="js/prova3d.js?v=2"></script>
 </body>
 </html>

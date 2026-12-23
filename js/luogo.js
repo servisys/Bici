@@ -52,6 +52,7 @@ export const LUOGHI = {
     luoghi: [
       ['Piazza della Vittoria', 13.62514, 45.94557, 1.57],
       ['Borgo Castello', 13.62804, 45.94320],
+      ['Castello', 13.62774, 45.94382, 3.12],
       ['Piazza della Transalpina', 13.63450, 45.95523, 1.52],
       ['Corso Verdi', 13.62191, 45.94515],
     ],

@@ -17,6 +17,10 @@ const DARK = '#35302c', STONE = '#d8cfbb', ROOF = '#a5533a', WOOD = '#5c4330';
 export function monumentiPrima(city) {
   // i contorni servono ancora dopo: si salta solo il disegno generico
   for (const i of SALTA[city.luogo] || []) city.buildings[i].skip = true;
+  if (city.luogo === 'gorizia') {                 // il prato attorno al Castello
+    const giro = Array.from({ length: 20 }, (_, k) => [368 + Math.cos(k / 10 * Math.PI) * 62, -33 + Math.sin(k / 10 * Math.PI) * 62]).flat();
+    city.areas.push({ kind: 'green', rings: [giro], box: [306, -95, 430, 29] });
+  }
 }
 
 function wallSeg(city, a, b) {
@@ -180,44 +184,84 @@ function gorizia(city, M, scene) {
   transalpina(city, M);
 }
 
-// Il Castello in cima al colle: il giro delle mura è quello di OpenStreetMap
-const MURA = [334.3, -45.7, 336.1, -40.5, 339.9, -39.4, 348, -11.3, 346.1, -6.7, 349.6, -3.6, 353.9, -4.9, 372.9, -1.4,
-  376.9, 4.6, 384.1, 4.6, 387, -1.1, 385.3, -6.1, 401.5, -19.7, 402.9, -31.3, 399.4, -35.8, 383.7, -48.4, 382.6, -52.9,
-  378.5, -53.2, 365.8, -65.7, 365.9, -69.5, 359.1, -72.6, 354.5, -77.9, 350.3, -72.2, 351.8, -70, 341.4, -49.5, 335.6, -48.2];
-
+// Il Castello in cima al colle, ridisegnato guardando fotografie aeree (usate
+// solo come riferimento). La pianta combacia col giro di mura di OpenStreetMap.
 function castello(city, M) {
-  const PIETRA = '#cfc6b2', TOP = 70;               // quota di gioco del cammino di ronda
-  const merli = (ring, y) => {
-    for (const [a, b] of sides(ring)) {
-      const f = sheet(M, a, b);
-      for (let u = 0.3; u + 0.9 < f.len; u += 1.9) f.quad(M.stone, u, u + 0.9, y, y + 1.1, 0, PIETRA);
+  const PIETRA = '#bfb6a3', CHIARO = '#cdc5b3', BIANCO = '#e4ddcc';
+  // coordinate prese dalla vista dall'alto, portate sulla mappa del gioco
+  const c = Math.cos(-143 * Math.PI / 180) * 0.177, s = Math.sin(-143 * Math.PI / 180) * 0.177;
+  const W = (x, y) => P2(368.8 + (x - 265.4) * c - (y - 223.6) * s, -30.6 + (x - 265.4) * s + (y - 223.6) * c);
+  const giro = ([x, y], r, n = 18) => {
+    const o = W(x, y);
+    return Array.from({ length: n }, (_, k) => P2(o.x + Math.cos(k / n * Math.PI * 2) * r, o.y + Math.sin(k / n * Math.PI * 2) * r));
+  };
+  // il cammino di ronda segue il colle
+  const quota = p => Math.min(76, Math.max(66, city.height(p.x, p.y) + 9));
+  const merli = (f, y0, y1) => {
+    for (let u = 0.3; u + 0.8 < f.len; u += 1.7) {
+      const y = y0 + (y1 - y0) * u / f.len;
+      f.quad(M.stone, u, u + 0.9, y - 0.05, y + 1.1, 0, PIETRA);
     }
   };
-  const mura = oriented(MURA, false);
+
+  const mura = [[108, 147], [248, 78], [275, 85], [400, 180], [422, 195], [432, 230], [440, 340], [458, 380], [420, 395],
+    [290, 375], [120, 360], [110, 335], [92, 290], [95, 175]].map(([x, y]) => W(x, y));
   for (const [a, b] of sides(mura)) {
-    const f = sheet(M, a, b), g = Math.min(city.height(a.x, a.y), city.height(b.x, b.y));
-    f.quad(M.stone, 0, f.len, g - 3, TOP, 0, PIETRA);
+    const f = sheet(M, a, b), qa = quota(a), qb = quota(b), g = Math.min(city.height(a.x, a.y), city.height(b.x, b.y));
+    M.stone.quad(f.at(0, g - 3), f.at(f.len, g - 3), f.at(f.len, qb), f.at(0, qa), rgb(PIETRA), [0, 0, f.len / 2, 0, f.len / 2, 5, 0, 5]);
+    merli(f, qa, qb);
     wallSeg(city, a, b);
   }
-  merli(mura, TOP);
-  const torrione = (x, z, r, top) => {
-    lathe(M.stone, x, z, city.height(x, z) - 4, [[r * 1.12, 0], [r, 6], [r, top - city.height(x, z) + 4]], rgb(PIETRA), 16);
-    const giro = Array.from({ length: 16 }, (_, k) => P2(x + Math.cos(k / 16 * Math.PI * 2) * r, z + Math.sin(k / 16 * Math.PI * 2) * r));
-    merli(giro, top);
-    lathe(M.tiles, x, z, top, [[r - 0.4, 0], [0.1, 2.4]], rgb(ROOF), 16);
-    for (const [a, b] of sides(giro)) wallSeg(city, a, b);
+
+  // le torri rotonde: tre aperte e merlate, una col tetto a cono, una bassa
+  const torre = (centro, r, alza, tipo) => {
+    const o = W(...centro), top = quota(o) + alza, g = city.height(o.x, o.y) - 4, ring = giro(centro, r);
+    lathe(M.stone, o.x, o.y, g, [[r * 1.12, 0], [r, 7], [r, top - g]], rgb(PIETRA), 18);
+    if (tipo === 'cono') {
+      lathe(M.stone, o.x, o.y, top, [[r + 0.25, 0], [r + 0.25, 0.3]], rgb(CHIARO), 18);
+      lathe(M.tiles, o.x, o.y, top + 0.3, [[r + 0.55, 0], [0.1, 2.8]], rgb(ROOF), 18);
+    } else {
+      for (const [a, b] of sides(ring)) merli(sheet(M, a, b), top, top);
+      lathe(M.stone, o.x, o.y, top - 3, [[r - 1.1, 0], [r - 1.1, 3]], rgb(CHIARO), 18);
+      lathe(M.plain, o.x, o.y, top - 3, [[r - 1.1, 0], [0.01, 0.02]], rgb('#8d8474'), 18);
+      lathe(M.stone, o.x, o.y, top, [[r, 0], [r - 1.1, 0.02]], rgb(CHIARO), 18);
+    }
+    for (const [a, b] of sides(ring)) wallSeg(city, a, b);
   };
-  torrione(381, -1, 6.5, TOP + 4);
-  torrione(396, -30, 6.5, TOP + 4);
-  torrione(355, -71, 5.5, TOP + 2);
-  // il palazzo dentro le mura e il torrione più alto
-  const { ring } = shell(city, M, M.stone, 3074, TOP + 8 - city.height(368, -34), PIETRA, finestre(3, 4.5, 0.45, 1.5));
-  roof(M.tiles, M.plain, ring, [], city.height(368, -34) + (TOP + 8 - city.height(368, -34)), rgb(ROOF), { depth: 5, slope: 0.3, eave: 0.3 });
-  torrione(370, -26, 7.5, TOP + 14);
-  for (const [i, h] of [[3073, TOP + 5 - city.height(339, -45)], [3075, 6]]) {
-    const t = shell(city, M, M.stone, i, h, PIETRA, finestre(h - 4, 4, 0.35, 1.2));
-    merli(t.ring, t.y + h);
-    roof(M.plain, M.plain, t.ring, [], t.y + h - 0.3, rgb('#8d8474'), { depth: 0.1, slope: 0, eave: 0 });
+  torre([111, 149], 5.8, 3, 'aperta');
+  torre([250, 80], 4.2, 1.5, 'aperta');
+  torre([422, 195], 5, 4, 'cono');
+  torre([112, 332], 4.6, 2, 'aperta');
+  torre([458, 380], 4, -2, 'aperta');
+
+  // il palazzo: ali coi coppi attorno al cortile stretto
+  const ala = (punti, gronda, color, { tetto = true, win = true } = {}) => {
+    const ring = oriented(punti.flatMap(([x, y]) => { const p = W(x, y); return [p.x, p.y]; }), false);
+    const base = Math.min(...ring.map(p => city.height(p.x, p.y)));
+    for (const [a, b] of sides(ring)) {
+      const f = sheet(M, a, b);
+      f.quad(M.stone, 0, f.len, base - 2, gronda, 0, color);
+      if (win && f.len > 4) {
+        const n = Math.floor(f.len / 3.6);
+        for (let j = 0; j < n; j++) for (const y of [gronda - 3, gronda - 6.6]) f.arch((j + 0.5) * f.len / n, y, 0.4, 1.1, 0.06, DARK);
+      }
+      if (!tetto) merli(f, gronda, gronda);
+      wallSeg(city, a, b);
+    }
+    if (tetto) roof(M.tiles, M.plain, ring, [], gronda, rgb(ROOF), { depth: 4.5, slope: 0.42, eave: 0.4 });
+    else roof(M.plain, M.plain, ring, [], gronda - 0.3, rgb('#8d8474'), { depth: 0.1, slope: 0, eave: 0 });
+  };
+  ala([[137, 188], [207, 101], [216, 128], [198, 222], [134, 215]], 80, CHIARO);
+  ala([[134, 215], [198, 222], [300, 232], [340, 275], [345, 345], [230, 325], [128, 310]], 80.5, CHIARO);
+  ala([[320, 268], [368, 243], [392, 262], [405, 292], [398, 320], [375, 340], [344, 344], [338, 275]], 81, PIETRA);
+  ala([[264, 138], [285, 118], [388, 202], [392, 226], [340, 262], [320, 262], [257, 162]], 79.5, CHIARO);
+  ala([[216, 128], [264, 138], [257, 162], [210, 158]], 77, BIANCO);
+  ala([[172, 140], [206, 103], [216, 128], [200, 168]], 83, PIETRA, { tetto: false });
+
+  // qualche cipresso sul pendio
+  for (const [x, y] of [[478, 250], [486, 272], [480, 318], [50, 255], [42, 222], [150, 415], [178, 420]]) {
+    const o = W(x, y);
+    lathe(M.plain, o.x, o.y, city.height(o.x, o.y) - 0.5, [[0.5, 0], [1.3, 2], [1.1, 6], [0.05, 10]], rgb('#2f4a2c'), 8);
   }
 }
 

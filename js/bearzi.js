@@ -58,6 +58,20 @@ export function bearzi(city, M, scene) {
   }));
 
   const floor = (x, z) => city.height(x, z);
+  // pareti vere, dalle foto del cortile (vedi assets/bearzi/README.md)
+  const loader = new THREE.TextureLoader();
+  const photo = (name, file, { Kind = THREE.MeshLambertMaterial, lift = '#555555', ...opts } = {}) => {
+    const map = loader.load(`assets/bearzi/${file}`);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.anisotropy = 8;
+    const light = Kind === THREE.MeshBasicMaterial ? {} : { emissive: lift, emissiveMap: map };
+    const mesh = new Mesh();
+    own[name] = [mesh, new Kind({ map, vertexColors: true, side: THREE.DoubleSide, ...light, ...opts })];
+    return mesh;
+  };
+  const panel = (mesh, p, q, y0, y1, u0 = 0, u1 = 1) =>
+    mesh.quad([p.x, y0, p.y], [q.x, y0, q.y], [q.x, y1, q.y], [p.x, y1, p.y], W, [u0, 0, u1, 0, u1, 1, u0, 1]);
   // il bianco del Bearzi resta bianco anche sui lati in ombra
   const whiteMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#5a5852' });
   const white = new Mesh();
@@ -198,17 +212,12 @@ export function bearzi(city, M, scene) {
   block([[1050, -1665], [1066.88, -1641.16], [1078.88, -1649.16], [1066, -1666.5], [1062, -1662.5]], 11.4, cream);
   block([[1086, -1680], [1095.88, -1665.16], [1104.88, -1671.16], [1090, -1692], [1080, -1690]], 11.4, cream);
   block([[1050, -1665], [1062, -1662.5], [1066, -1666.5], [1086, -1680], [1080, -1690]], 11.4, cream);
-  // verso il cortile: zoccolo grigio, porte marroni e il finestrone delle scale
+  // verso il cortile: la foto della facciata
   {
-    const a = v(1050, -1665), b = v(1080, -1690), d = b.clone().sub(a).normalize(), out = v(d.y, -d.x);
+    const a = v(1080, -1690), b = v(1050, -1665), d = b.clone().sub(a).normalize(), out = v(-d.y, d.x);
     if (out.y > 0) out.negate();
-    const y = floor(1065, -1678), angle = Math.atan2(d.y, d.x), len = a.distanceTo(b);
-    const at = (t, o = 0.07) => a.clone().addScaledVector(d, t).addScaledVector(out, o);
-    const panel = (t, y0, w, h, color, o) => { const p = at(t, o); box(M.plain, p.x, y + y0, p.y, w, h, 0.07, color, angle); };
-    panel(len / 2, -0.3, len, 1.15, rgb('#a7a6a0'), 0.04);
-    for (const t of [7, 17, 27]) { panel(t, 0, 1.4, 2.6, rgb('#d9d4c4')); panel(t, 0, 1.1, 2.4, WOOD, 0.11); }
-    panel(len - 3.5, 6.2, 2.6, 4, rgb('#d9d4c4')); panel(len - 3.5, 6.35, 2.3, 3.7, rgb('#566470'), 0.11);
-    for (const t of [-0.75, 0, 0.75]) panel(len - 3.5 + t, 6.35, 0.08, 3.7, rgb('#d9d4c4'), 0.16);
+    const y = Math.min(floor(1050, -1665), floor(1080, -1690)) - 0.3;
+    panel(photo('entry', 'ingresso.jpg'), a.clone().addScaledVector(out, 0.08), b.clone().addScaledVector(out, 0.08), y, y + 11.4);
   }
   block([[1067, -1666.5], [1078.9, -1649.15], [1095.9, -1665.15], [1085.5, -1679]], 4.6, lab, { flat: '#8f8d88' });     // terrazza a vetrate
 
@@ -218,94 +227,65 @@ export function bearzi(city, M, scene) {
     const at = (p, d) => p.clone().addScaledVector(back, d);
     const y = Math.min(floor(a.x, a.y), floor(b.x, b.y)) - 0.05, H = 12.8, P = 5.5, DEEP = 5.5;
     const A = at(a, 13), B = at(b, 13), ai = at(a, DEEP), bi = at(b, DEEP);
-    skin(peach, ai, bi, y + P, y + H, 3.65);
     skin(pale, B, A, y - 0.3, y + H, 3.7);
     skin(peach, A, a, y - 0.3, y + H, 3.7);
     skin(peach, b, B, y - 0.3, y + H, 3.7);
     roof(M.tiles, M.plain, ringOf([[ai.x, ai.y], [bi.x, bi.y], [B.x, B.y], [A.x, A.y]]), [], y + H, ROOF, { depth: 4.5, slope: 0.42, eave: 0.7 });
     wallSeg(ai, bi); wallSeg(B, A); wallSeg(A, ai); wallSeg(bi, B);
+    // nelle foto ci sono 13 campate intere; le ultime 4, verso la chiesa, si ripetono
+    const len = a.distanceTo(b), n = 17, bay = len / n, angle = Math.atan2(dir.y, dir.x);
+    const along = d => a.clone().addScaledVector(dir, d);
+    const arches = photo('arches', 'portico-arcate.webp', { alphaTest: 0.5, lift: '#707070' }), upper = photo('upper', 'portico-piani.jpg', { lift: '#808080' });
+    const inner = photo('inner', 'portico-fondo.jpg', { Kind: THREE.MeshBasicMaterial });
+    own.inner[1].color.setRGB(1.05, 1.12, 1.3);
+    for (const [k0, k1, t0] of [[0, 13, 0], [13, 17, 9]]) {
+      const u0 = t0 / 13, u1 = (t0 + k1 - k0) / 13;
+      panel(arches, at(along(k0 * bay), -0.03), at(along(k1 * bay), -0.03), y, y + P, u0, u1);
+      panel(upper, at(along(k0 * bay), DEEP - 0.03), at(along(k1 * bay), DEEP - 0.03), y + P, y + H, u0, u1);
+    }
+    panel(inner, at(a, DEEP - 0.03), at(b, DEEP - 0.03), y, y + P - 0.4, 0, n / 4);
     // sotto il portico si è in ombra: tinte piatte, senza luce
-    const shade = new Mesh(), WALL = rgb('#cfb487'), DADO = rgb('#8f8d88'), BRICK = rgb('#8d4a35'), PAPER = rgb('#d9d6cc'), DOOR = rgb('#2b241d');
-    const GLAZE = rgb('#4a565f'), FRAME = rgb('#a9a69c'), CEIL = rgb('#c2a87c'), COTTO = rgb('#a9714f'), STUCCO = rgb('#efe0ba'), REVEAL = rgb('#c9b58e');
+    const shade = new Mesh(), CEIL = rgb('#a9916a'), COTTO = rgb('#9a684b'), STUCCO = rgb('#b9a884'), REVEAL = rgb('#a8946f');
     const quad = (pts, color) => { shade.quad(...pts, color); shade.quad(...pts.slice().reverse(), color); };
-    const wallAt = (p, q, y0, y1, color) => quad([[p.x, y0, p.y], [q.x, y0, q.y], [q.x, y1, q.y], [p.x, y1, p.y]], color);
-    const len = a.distanceTo(b), n = Math.round(len / 4.6), bay = len / n, angle = Math.atan2(dir.y, dir.x);
-    wallAt(ai, bi, y, y + 1.3, DADO);
-    wallAt(ai, bi, y + 1.3, y + P - 0.4, WALL);
-    const fondo = (d, w, y0, h, color, lift) => {
-      const p = at(a.clone().addScaledVector(dir, d - w / 2), DEEP - lift), q = p.clone().addScaledVector(dir, w);
-      wallAt(p, q, y + y0, y + y0 + h, color);
-    };
-    for (let k = 0; k < n; k++) {                        // fascia mattone con le bacheche, porte e finestre
-      const s = k * bay;
-      fondo(s + bay * 0.5, bay, 1.3, 1.1, BRICK, 0.03);
-      if (k % 3 === 1) {
-        fondo(s + bay * 0.5, 1.7, 0, 3.2, FRAME, 0.05); fondo(s + bay * 0.5, 1.4, 0, 3.05, DOOR, 0.07);
-        for (const t of [-0.35, 0.35]) fondo(s + bay * 0.5 + t, 0.5, 0.9, 1.9, GLAZE, 0.09);
-      } else {
-        fondo(s + bay * 0.34, 1.25, 1.2, 1.9, FRAME, 0.05); fondo(s + bay * 0.34, 1.05, 1.3, 1.7, GLAZE, 0.07);
-        fondo(s + bay * 0.34, 0.06, 1.3, 1.7, FRAME, 0.09);
-        for (const t of [0.66, 0.78]) fondo(s + bay * t, 0.42, 1.45, 0.75 + (k % 2) * 0.1, PAPER, 0.07);
-      }
-    }
     const slab = (lift, color, mesh) => { const q = [a, b, bi, ai].map(p => [p.x, y + lift, p.y]); mesh.quad(...q, color); };
-    slab(P - 0.4, CEIL, shade); slab(P, rgb('#b6b2a8'), M.plain); slab(0.09, COTTO, shade);
-    // arcate a tutto sesto su pilastri quadrati di pietra grigia
-    const R = bay / 2 - 0.36, spring = P - 0.55 - R;
-    for (let k = 0; k < n; k++) {
-      const s = a.clone().addScaledVector(dir, k * bay), point = d => s.clone().addScaledVector(dir, d);
-      const piece = (d0, d1, h0, h1) => {
-        const p = point(d0), q = point(d1);
-        for (const front of [0, 0.5]) {
-          const p2 = at(p, front), q2 = at(q, front);
-          quad([[p2.x, y + h0, p2.y], [q2.x, y + h1, q2.y], [q2.x, y + P, q2.y], [p2.x, y + P, p2.y]], STUCCO);
-        }
-        quad([[p.x, y + h0, p.y], [q.x, y + h1, q.y], [at(q, 0.5).x, y + h1, at(q, 0.5).y], [at(p, 0.5).x, y + h0, at(p, 0.5).y]], REVEAL);
-      };
-      const curve = d => spring + Math.sqrt(Math.max(0, R * R - (d - bay / 2) ** 2));
-      piece(0, bay / 2 - R, spring, spring);
-      for (let i = 0; i < 20; i++) {
-        const d0 = bay / 2 - R * Math.cos(i * Math.PI / 20), d1 = bay / 2 - R * Math.cos((i + 1) * Math.PI / 20);
-        piece(d0, d1, curve(d0), curve(d1));
-      }
-      piece(bay / 2 + R, bay, spring, spring);
+    slab(P - 0.4, CEIL, shade); slab(P, rgb('#b6b2a8'), M.plain); for (let k = 0; k < n; k++) for (let j = 0; j < 2; j++) {        // il pavimento in cotto segue il terreno
+      const q = [[k, j], [k + 1, j], [k + 1, j + 1], [k, j + 1]].map(([i, h]) => at(along(i * bay), h * DEEP / 2));
+      shade.quad(...q.map(p => [p.x, floor(p.x, p.y) + 0.1, p.y]).reverse(), COTTO);
+      shade.quad(...q.map(p => [p.x, floor(p.x, p.y) + 0.1, p.y]), COTTO);
     }
-    plainWall(a, b, y + P - 0.18, y + P + 0.05, rgb('#d8d4c6'));
+    // i vani misurati sulla foto: centro (in campate) e larghezza (in metri)
+    const CENTRE_AT = [0.511, 0.505, 0.489, 0.478, 0.462, 0.44, 0.424, 0.408, 0.391, 0.359, 0.495, 0.625, 0.62];
+    const WIDTH = [2.92, 3.05, 3.15, 3.25, 3.35, 3.43, 3.52, 3.65, 3.7, 3.47, 3.85, 3.4, 3.32];
+    const spring = 3.43, rise = 4.7 - spring;
+    const openings = [...Array(n)].map((_, k) => {
+      const j = k < 13 ? k : k - 4, c = (k + CENTRE_AT[j]) * bay, r = WIDTH[j] / 2 * bay / 4.6;
+      return [c, r];
+    });
+    openings.forEach(([c, r]) => {
+      for (let i = 0; i < 16; i++) {
+        const t0 = i * Math.PI / 16, t1 = (i + 1) * Math.PI / 16;
+        const p = along(c - r * Math.cos(t0)), q = along(c - r * Math.cos(t1)), h0 = spring + rise * Math.sin(t0), h1 = spring + rise * Math.sin(t1);
+        const p2 = at(p, 0.5), q2 = at(q, 0.5);
+        quad([[p2.x, y + h0, p2.y], [q2.x, y + h1, q2.y], [q2.x, y + P, q2.y], [p2.x, y + P, p2.y]], STUCCO);
+        quad([[p.x, y + h0, p.y], [q.x, y + h1, q.y], [q2.x, y + h1, q2.y], [p2.x, y + h0, p2.y]], REVEAL);
+      }
+    });
+    // pilastri di pietra grigia tra un vano e l'altro
     for (let k = 0; k <= n; k++) {
-      const p = a.clone().lerp(b, k / n), mid = at(p, 0.25);
-      box(M.plain, mid.x, y, mid.y, 0.72, spring, 0.52, rgb('#b1b0ac'), angle);
-      box(M.plain, mid.x, y + spring - 0.1, mid.y, 0.8, 0.12, 0.6, rgb('#c6c5c0'), angle);
+      const d0 = k ? openings[k - 1][0] + openings[k - 1][1] : 0, d1 = k < n ? openings[k][0] - openings[k][1] : len;
+      const d = (d0 + d1) / 2, w = Math.max(0.4, d1 - d0), mid = at(along(d), 0.26);
+      box(M.plain, mid.x, y, mid.y, w, spring, 0.52, rgb('#8e8d88'), angle);
+      const q = at(along(d), 0.5);
+      quad([[at(along(d0), 0.5).x, y + spring, at(along(d0), 0.5).y], [at(along(d1), 0.5).x, y + spring, at(along(d1), 0.5).y],
+        [at(along(d1), 0.5).x, y + P, at(along(d1), 0.5).y], [at(along(d0), 0.5).x, y + P, at(along(d0), 0.5).y]], STUCCO);
       wallSeg(v(mid.x - 0.3, mid.y), v(mid.x + 0.3, mid.y)); wallSeg(v(mid.x, mid.y - 0.3), v(mid.x, mid.y + 0.3));
     }
     scene.add(shade.build(new THREE.MeshBasicMaterial({ vertexColors: true })));
-    // gronda scura in legno e pluviali
-    bar(at(a, DEEP - 0.35), at(b, DEEP - 0.35), y + H - 0.22, 0.24, rgb('#5a3d28'));
-    for (let k = 1; k < n; k += 3) {
-      const low = at(a.clone().lerp(b, k / n), -0.08), up = at(a.clone().lerp(b, k / n), DEEP - 0.1);
-      box(M.plain, low.x, y, low.y, 0.13, P - 0.2, 0.13, DARK, angle);
-      box(M.plain, up.x, y + P, up.y, 0.13, H - P - 0.2, 0.13, DARK, angle);
-    }
-    // ringhiera grigia leggera della terrazza, vasi e bandiere
+    // ringhiera grigia leggera della terrazza
     const rail = rgb('#b9bdc0');
     for (const h of [1.05, 0.2]) bar(a, b, y + P + h, 0.06, rail);
-    for (let d = 0; d <= len; d += 0.32) { const p = a.clone().addScaledVector(dir, d); box(M.plain, p.x, y + P, p.y, 0.035, 1.05, 0.035, rail, angle); }
+    for (let d = 0; d <= len; d += 0.32) { const p = along(d); box(M.plain, p.x, y + P, p.y, 0.035, 1.05, 0.035, rail, angle); }
     for (const p of [a, b]) bar(p, at(p, DEEP), y + P + 1.05, 0.06, rail);
-    for (let d = 9; d < len; d += 6.3) {
-      const p = at(a.clone().addScaledVector(dir, d), 0.45);
-      box(M.plain, p.x, y + P, p.y, 0.55, 0.45, 0.45, rgb('#cfc9b8'), angle);
-      lathe(M.plain, p.x, p.y, y + P + 0.45, [[0.12, 0], [0.45, 0.35], [0.38, 0.8], [0.05, 1.15]], rgb('#5d7d3c'), 7, d);
-    }
-    const flag = (d, colors, upright) => {
-      const p = a.clone().addScaledVector(dir, d), q = at(p, -0.55);
-      post(p, y + P + 0.6, 2, POST, 0.05, false);
-      colors.forEach((c, i) => {
-        const o = upright ? q.clone().addScaledVector(dir, i * 0.33) : q;
-        box(M.plain, o.x, y + P + 1.55 + (upright ? 0 : i * 0.25), o.y, upright ? 0.33 : 1, upright ? 0.8 : 0.8 / colors.length, 0.03, rgb(c), angle);
-      });
-    };
-    const IT = ['#2f8f4e', '#f4f4f0', '#c8302a'];
-    flag(len * 0.06, IT, true); flag(len * 0.24, ['#57a83f', '#57a83f'], false); flag(len * 0.6, ['#57a83f', '#57a83f'], false);
-    flag(len * 0.74, ['#1f3f9a', '#1f3f9a'], false); flag(len * 0.78, IT, true); flag(len * 0.84, ['#2c7fc4', '#f0c63a'], false);
   }
 
   // ---- il resto del corpo verso nord, le ali dietro la chiesa e le casette
@@ -359,39 +339,11 @@ export function bearzi(city, M, scene) {
   {
     const p = v(1029, -1749), q = v(1059, -1770), y = floor(1044, -1759.5) - 0.3;
     const r = [[1029, -1749], [1059, -1770], [1044, -1780], [1020, -1762]];
-    const panes = mat('panes', canvasTexture(128, 128, g => {
-      g.fillStyle = '#c9c8c2'; g.fillRect(0, 0, 128, 128);
-      for (let x = 6; x < 128; x += 40) { g.fillStyle = '#56626c'; g.fillRect(x, 12, 36, 104); g.fillStyle = '#aab0b4'; for (let k = 8; k < 36; k += 9) g.fillRect(x + k, 12, 2, 104); }
-    }));
-    ringOf(r).forEach((s, i, all) => {
-      const e = all[(i + 1) % all.length];
-      plainWall(s, e, y, y + 4.6, rgb('#b7b6b0')); skin(panes, s, e, y + 4.6, y + 6.3, 0, 2.6); plainWall(s, e, y + 6.3, y + 9.6, rgb('#e89a4a')); wallSeg(s, e);
-    });
-    roof(white, white, ringOf(r), [], y + 9.6, rgb('#e4e4e0'), { depth: 0, eave: 0 });
-    const map = canvasTexture(2048, 232, (g, w, h) => {
-      const fade = g.createLinearGradient(0, 0, w, 0);
-      [[0, '#d9540f'], [0.3, '#f07c1c'], [0.62, '#f5ae3e'], [1, '#f9efb8']].forEach(s => fade.addColorStop(...s));
-      g.fillStyle = fade; g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(0,0,0,0.08)'; for (let x = 0; x < w; x += 128) g.fillRect(x, 0, 2, h);
-      // un volto stilizzato
-      g.fillStyle = '#5d6c78';
-      g.beginPath(); g.ellipse(150, 92, 56, 62, 0, 0, 7); g.fill();
-      g.fillStyle = '#e2661a'; g.beginPath(); g.ellipse(152, 104, 30, 38, 0, 0, 7); g.fill();
-      g.fillStyle = '#5d6c78'; g.fillRect(132, 92, 14, 7); g.fillRect(160, 92, 14, 7); g.fillRect(140, 122, 26, 6);
-      g.beginPath(); g.moveTo(92, 214); g.lineTo(120, 156); g.lineTo(188, 156); g.lineTo(216, 214); g.fill();
-      g.textBaseline = 'middle'; g.textAlign = 'center';
-      g.font = 'italic bold 112px "Brush Script MT", "Segoe Script", cursive';
-      g.fillText('"io con voi mi trovo bene..."', w / 2 + 20, h * 0.46, w - 620);
-      g.save(); g.translate(w - 90, h / 2); g.rotate(-Math.PI / 2);
-      g.font = 'bold 50px Arial, sans-serif'; g.fillText('PALESTRA', 0, -28); g.fillText('CAVAZZINI', 0, 30);
-      g.restore();
-    });
-    const len = p.distanceTo(q), sign = new THREE.Mesh(new THREE.PlaneGeometry(len - 0.3, 3.3), new THREE.MeshLambertMaterial({ map, emissive: '#555555', emissiveMap: map }));
-    const n = v(-(q.y - p.y), q.x - p.x).divideScalar(len);           // verso il cortile
+    ringOf(r).forEach((c, i, all) => { const e = all[(i + 1) % all.length]; plainWall(c, e, y, y + 10.2, rgb('#b3b1aa')); wallSeg(c, e); });
+    roof(white, white, ringOf(r), [], y + 10.2, rgb('#e4e4e0'), { depth: 0, eave: 0 });
+    const n = v(-(q.y - p.y), q.x - p.x).normalize();                 // verso il cortile
     if (n.y < 0) n.negate();
-    sign.position.set((p.x + q.x) / 2 + n.x * 0.12, y + 7.95, (p.y + q.y) / 2 + n.y * 0.12);
-    sign.rotation.y = Math.atan2(n.x, n.y);
-    scene.add(sign);
+    panel(photo('gym', 'palestra.jpg'), p.clone().addScaledVector(n, 0.1), q.clone().addScaledVector(n, 0.1), y + 0.2, y + 10.2);
   }
 
   // ---- pensilina a pilastri tra il corpo principale e l'ingresso
@@ -432,10 +384,12 @@ export function bearzi(city, M, scene) {
       g.font = 'bold 52px Arial, sans-serif'; g.fillText('G. BEARZI', w / 2, 94);
     });
     const n = v(0.66, 0.75), mid = a.clone().lerp(b, 0.5), d = b.clone().sub(a);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.3), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
-    sign.position.set(mid.x, y + 3.5, mid.y);
-    sign.rotation.y = -Math.atan2(d.y, d.x);
-    scene.add(sign);
+    for (const back of [0, Math.PI]) {                 // leggibile da tutti e due i lati
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.3), new THREE.MeshBasicMaterial({ map }));
+      sign.position.set(mid.x, y + 3.5, mid.y);
+      sign.rotation.y = -Math.atan2(d.y, d.x) + back;
+      scene.add(sign);
+    }
     for (const t of [0.3, 0.7]) post(a.clone().lerp(b, t), y + 2.6, 1.6, GREEN, 0.18, false);
   }
 

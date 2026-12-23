@@ -134,7 +134,7 @@ export function bearzi(city, M, scene) {
         const a = i * Math.PI / 3, b = (i + 1) * Math.PI / 3;
         const P = t => { const p = at(Math.cos(t) * 0.68, 2.33); return [p.x, h + Math.sin(t) * 0.68, p.y]; };
         const o = at(0, 2.33);
-        M.plain.tri([o.x, h, o.y], P(a), P(b), DARK); M.plain.tri([o.x, h, o.y], P(b), P(a), DARK);
+        M.plain.tri([o.x, h, o.y], P(a), P(b), DARK);
       }
     }
     box(M.plain, c.x, y + 24, c.y, 5.4, 0.35, 4.8, EAVE, angle);
@@ -220,7 +220,7 @@ export function bearzi(city, M, scene) {
       wallAt(p, q, y, y + 2.8, k % 3 ? GLAZE : DOOR);
       wallAt(p.clone().lerp(q, 0.48), p.clone().lerp(q, 0.52), y, y + 2.8, DOOR);
     }
-    const slab = (lift, color, mesh) => { const q = [a, b, bi, ai].map(p => [p.x, y + lift, p.y]); mesh.quad(...q, color); mesh.quad(...q.slice().reverse(), color); };
+    const slab = (lift, color, mesh) => { const q = [a, b, bi, ai].map(p => [p.x, y + lift, p.y]); mesh.quad(...q, color); };
     slab(P - 0.4, CEIL, shade); slab(P, rgb('#a59f94'), M.plain); slab(0.09, FLOORC, shade);
     // arcate a tutto sesto, con pilastri
     const R = bay / 2 - 0.32, spring = P - 0.55 - R, STUCCO = rgb('#f3d9a0');
@@ -280,10 +280,10 @@ export function bearzi(city, M, scene) {
       const t0 = k / N, t1 = (k + 1) / N, a0 = c[0].clone().lerp(c[1], t0), a1 = c[0].clone().lerp(c[1], t1), b0 = c[3].clone().lerp(c[2], t0), b1 = c[3].clone().lerp(c[2], t1);
       const color = k > 1 && k < 8 ? BLUE : METAL;
       const quad = [[a0.x, y + arc(t0), a0.y], [a1.x, y + arc(t1), a1.y], [b1.x, y + arc(t1), b1.y], [b0.x, y + arc(t0), b0.y]];
-      M.plain.quad(...quad, color); M.plain.quad(...quad.slice().reverse(), color);
+      M.plain.quad(...quad, color);
       for (const [p0, p1] of [[a0, a1], [b1, b0]]) {
         const s = [[p0.x, y + 7, p0.y], [p1.x, y + 7, p1.y], [p1.x, y + arc(p1 === a1 || p1 === b0 ? t1 : t0), p1.y], [p0.x, y + arc(p0 === a0 || p0 === b1 ? t0 : t1), p0.y]];
-        M.plain.quad(...s, OCHRE); M.plain.quad(...s.slice().reverse(), OCHRE);
+        M.plain.quad(...s, OCHRE);
       }
     }
   }
@@ -314,7 +314,7 @@ export function bearzi(city, M, scene) {
     if (side.y < 0) side.negate();
     const y = floor(1092, -1699);
     const c = [a, b, b.clone().addScaledVector(side, 3.6), a.clone().addScaledVector(side, 3.6)];
-    for (const h of [3.5, 3.85]) { const q = c.map(p => [p.x, y + h, p.y]); M.plain.quad(...q, EAVE); M.plain.quad(...q.slice().reverse(), EAVE); }
+    for (const h of [3.5, 3.85]) { const q = c.map(p => [p.x, y + h, p.y]); M.plain.quad(...q, EAVE); }
     c.forEach((p, i) => plainWall(p, c[(i + 1) % 4], y + 3.5, y + 3.85, EAVE));
     for (let t = 0; t <= 1.001; t += 0.2) for (const d of [0.2, 3.4]) post(a.clone().lerp(b, t).addScaledVector(side, d), y, 3.5, COLUMN, 0.4);
   }

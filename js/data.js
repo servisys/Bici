@@ -1,6 +1,7 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
 import { setTerrace, cutRoads } from './liberta.js';
 import { inSanGiacomo } from './sangiacomo.js';
+import { ospedaleRise } from './ospedale.js';
 
 // parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
 export const PARAPET = [[9, -140], [2, -154], [-2, -168], [-4, -182], [-4, -198], [-2, -214], [2, -230], [8, -240], [14, -245], [21, -242]];
@@ -84,6 +85,7 @@ export async function loadCity(url) {
   city.buildings[15139].h = 16;
   // viale Volontari: i condomini sono alti, nei dati sembrano casette
   city.buildings[16655].h = 26.3; city.buildings[16695].h = 21.6; city.buildings[19760].h = 20; city.buildings[16573].h = 16;
+  city.buildings[5890].skip = true;          // ospedale: lo disegna js/ospedale.js
   // Istituto Bearzi: questi li disegna js/bearzi.js
   for (const i of [19131, 19175, 19179, 19180, 19184, 19059, 19061, 19065, 19057, 19063]) city.buildings[i].skip = true;
   city.buildings[15154].skip = true;        // Lippomano: il portico si disegna lungo la salita
@@ -139,6 +141,9 @@ export async function loadCity(url) {
     return Math.min(y, Math.max(d, y - 14));
   };
   city.terrain = T;
+  // il piano alto e le rampe dell'ospedale
+  const level = city.height;
+  city.height = (x, z) => level(x, z) + ospedaleRise(x, z);
 
   const walls = new Grid(20);
   for (const b of city.buildings.filter(b => !b.skip))

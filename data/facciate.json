@@ -1,0 +1,20 @@
+[
+ {
+  "file": "assets/facciate/san-francesco.webp",
+  "p": [
+   51.6,
+   249.6
+  ],
+  "q": [
+   41.2,
+   231.1
+  ],
+  "h": 18.1,
+  "edificio": 15011,
+  "nome": "Chiesa di San Francesco, lato Piazza Venerio",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ }
+]

@@ -44,3 +44,7 @@ modifiche e mostrare il logo Mapillary.
 | mercatovecchio-pietra26-portico.webp | klimakas | https://www.mapillary.com/app/?pKey=466318344452337&focus=photo |
 | mercatovecchio-rosso26.jpg | klimakas | https://www.mapillary.com/app/?pKey=532434714805354&focus=photo |
 | mercatovecchio-rosso26-portico.webp | klimakas | https://www.mapillary.com/app/?pKey=532434714805354&focus=photo |
+| volontari-condominio-mattoni.jpg (moduli ripetuti) | cartophile | https://www.mapillary.com/app/?pKey=2669473749964772&focus=photo e https://www.mapillary.com/app/?pKey=265194755343187&focus=photo |
+| volontari-condominio-mattoni-fianco.jpg (moduli ripetuti) | cartophile | https://www.mapillary.com/app/?pKey=2669473749964772&focus=photo e https://www.mapillary.com/app/?pKey=265194755343187&focus=photo |
+| volontari-gelateria.jpg (moduli ripetuti) | cartophile | https://www.mapillary.com/app/?pKey=2669473749964772&focus=photo e https://www.mapillary.com/app/?pKey=265194755343187&focus=photo |
+| volontari-gelateria-fianco.jpg (moduli ripetuti) | cartophile | https://www.mapillary.com/app/?pKey=2669473749964772&focus=photo e https://www.mapillary.com/app/?pKey=265194755343187&focus=photo |

@@ -29,10 +29,10 @@ export const LUOGHI = {
     nome: 'Trieste', titolo: 'Trieste in bici', lon: 13.76850, lat: 45.65050,
     testo: 'Pedala a Trieste, dalle Rive a Piazza Unità, al Canal Grande e su a San Giusto. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
-      ['Piazza Unità d’Italia', 13.76792, 45.64983, -2.5],
+      ['Piazza Unità d’Italia', 13.76779, 45.64996, 0.65],
       ['Molo Audace', 13.76780, 45.65131],
-      ['Canal Grande (Ponterosso)', 13.77184, 45.65167],
-      ['Castello di San Giusto', 13.77279, 45.64623],
+      ['Canal Grande (Ponterosso)', 13.77225, 45.65221, 1.17],
+      ['Castello di San Giusto', 13.77279, 45.64623], ['Cattedrale di San Giusto', 13.77187, 45.64647, 1.57],
       ['Piazza Oberdan', 13.77640, 45.65434],
     ],
   },

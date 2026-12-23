@@ -313,6 +313,7 @@ export function piazza(city, M) {
   primoMaggio(city, M);
   torreAronco(city, M);
   salita(city, M);
+  arcoBollani(city, M);
 }
 
 // Liceo classico Stellini, sulla Piazza I Maggio: corpo centrale in pietra chiara
@@ -647,4 +648,22 @@ function torreAronco(city, M) {
   }
   box(M.plain, x, y0 + 25.6, z, 2.5, 0.15, 2.5, DARK, turn);
   lathe(M.plain, x, z, y0 + 23.6, [[0.75, 0], [0.55, 0.25], [0.4, 1], [0.05, 1.3]], BRONZE, 12);
+}
+
+// Arco Bollani: lo spessore in pietra dietro la foto; si passa solo dal vano
+function arcoBollani(city, M) {
+  const p = [20.6, -84.3], q = [23.4, -75.7], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const at = u => [p[0] + (q[0] - p[0]) * u / len, p[1] + (q[1] - p[1]) * u / len];
+  const turn = Math.atan2(q[1] - p[1], q[0] - p[0]), y0 = Math.min(city.height(...p), city.height(...q));
+  const block = (u0, u1, a, b) => {
+    const [x, z] = at((u0 + u1) / 2);
+    box(M.stone, x, a, z, u1 - u0, b - a, 0.8, STONE, turn);
+  };
+  block(0.35, 2.45, y0 - 0.3, y0 + 10.2);
+  block(6.5, 8.65, y0 - 0.3, y0 + 10.2);
+  block(2.45, 6.5, y0 + 6.4, y0 + 10.2);
+  for (const [u0, u1] of [[0, 2.5], [6.45, len]]) {                     // pilastri
+    const s = [...at(u0), ...at(u1)];
+    city.walls.add(...s, s);
+  }
 }

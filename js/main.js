@@ -10,7 +10,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 29;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 30;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -39,7 +39,8 @@ const $ = id => document.getElementById(id);
 
 async function start() {
   const [city, local, street] = await Promise.all([loadCity('data/udine.json'), loadPhotos('data/facciate.json'), loadPhotos('data/mapillary.json')]);
-  const photos = [...local, ...street];
+  // quelle del Bearzi sono scure e storte: lì disegna tutto js/bearzi.js
+  const photos = [...local, ...street].filter(e => !/bearzi-/.test(e.file));
   showCredits(photos, $('photo-credits'));
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });

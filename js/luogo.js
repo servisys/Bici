@@ -25,6 +25,54 @@ export const LUOGHI = {
       ['Viale Europa Unita', 13.38799, 45.67631], ['Viale del Sole (pineta)', 13.40552, 45.67819],
     ],
   },
+  trieste: {
+    nome: 'Trieste', titolo: 'Trieste in bici', lon: 13.76850, lat: 45.65050,
+    testo: 'Pedala a Trieste, dalle Rive a Piazza Unità, al Canal Grande e su a San Giusto. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    luoghi: [
+      ['Piazza Unità d’Italia', 13.76792, 45.64983, -2.5],
+      ['Molo Audace', 13.76780, 45.65131],
+      ['Canal Grande (Ponterosso)', 13.77184, 45.65167],
+      ['Castello di San Giusto', 13.77279, 45.64623],
+      ['Piazza Oberdan', 13.77640, 45.65434],
+    ],
+  },
+  pordenone: {
+    nome: 'Pordenone', titolo: 'Pordenone in bici', lon: 12.66050, lat: 45.95600,
+    testo: 'Pedala a Pordenone, lungo il Corso e fino al Duomo di San Marco. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    luoghi: [
+      ['Corso Vittorio Emanuele', 12.65963, 45.95660],
+      ['Piazza San Marco (Duomo)', 12.66040, 45.95422],
+      ['Piazza Cavour', 12.65859, 45.95884],
+    ],
+  },
+  gorizia: {
+    nome: 'Gorizia', titolo: 'Gorizia in bici', lon: 13.62300, lat: 45.94400,
+    testo: 'Pedala a Gorizia, sotto il Castello e fino alla piazza della Transalpina, sul confine. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    luoghi: [
+      ['Piazza della Vittoria', 13.62552, 45.94532],
+      ['Borgo Castello', 13.62804, 45.94320],
+      ['Piazza della Transalpina', 13.63466, 45.95530],
+      ['Corso Verdi', 13.62191, 45.94515],
+    ],
+  },
+  tolmezzo: {
+    nome: 'Tolmezzo', titolo: 'Tolmezzo in bici', lon: 13.01900, lat: 46.40000,
+    testo: 'Pedala a Tolmezzo, la porta della Carnia, fra le montagne. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    luoghi: [
+      ['Piazza XX Settembre', 13.01554, 46.40612],
+      ['Duomo di San Martino', 13.01417, 46.40607],
+      ['Piazza Centa', 13.01332, 46.40548],
+    ],
+  },
+  tarvisio: {
+    nome: 'Tarvisio', titolo: 'Tarvisio in bici', lon: 13.58200, lat: 46.50500,
+    testo: 'Pedala a Tarvisio, al confine con Austria e Slovenia, fra le Alpi Giulie. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    luoghi: [
+      ['Via Roma', 13.57391, 46.50541],
+      ['Piazza Unità', 13.57802, 46.50539],
+      ['Via Romana', 13.59071, 46.50642],
+    ],
+  },
 };
 const chiesto = new URLSearchParams(location.search).get('luogo');
 export const LUOGO = Object.hasOwn(LUOGHI, chiesto) ? chiesto : 'udine';

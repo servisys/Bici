@@ -8,7 +8,8 @@ sono solo file statici.
 - **Giro dei monumenti**: 9 tappe contro il tempo, il record resta nel browser.
 
 Comandi: `W/↑` pedala, `Maiusc` scatto, `A D / ← →` sterza, `S/↓/spazio` frena,
-`M` mappa, `C` visuale, `R` torna in strada. Su telefono ci sono i pulsanti a schermo.
+`M` mappa, `C` visuale, `R` torna in strada. Su telefono: **tieni premuto** per
+pedalare e **scorri** per sterzare.
 
 ## Metterlo online con GitHub Pages
 
@@ -33,6 +34,9 @@ funziona: il browser blocca il caricamento dei dati.)
 | `js/data.js` | caricamento dati, quota, strade e muri |
 | `js/world.js` | disegno della città |
 | `js/bike.js` | bicicletta, fisica, collisioni |
+| `js/cockpit.js` | visuale dal manubrio |
+| `js/landmarks.js` | monumenti modellati a mano |
+| `js/textures.js`, `js/sky.js`, `js/geom.js` | facciate e suolo, cielo, forme |
 | `js/main.js` | telecamera, comandi, mappe, giro a tempo |
 | `data/udine.json` | la città (generata, circa 1 MB compresso) |
 | `tools/build_udine.py` | rigenera `data/udine.json` |
@@ -41,8 +45,11 @@ funziona: il browser blocca il caricamento dei dati.)
 ## Cosa è reale e cosa no
 
 Posizione e pianta di edifici e strade sono quelle reali; le altezze sono quelle
-del dataset (in parte stimate). Facciate, colori, tetti e alberi sono disegnati
-dal gioco, non sono fotografie. Sui ponti la strada segue il terreno.
+del dataset (in parte stimate, e compresse in centro dove risultavano gonfiate).
+Facciate, colori, tetti, alberi e auto sono disegnati dal gioco, non sono
+fotografie. Loggia del Lionello, Loggia di San Giovanni, Torre dell'Orologio,
+Castello, campanile dell'angelo, Duomo, Tempio Ossario e porte sono modellati a
+mano, in modo semplificato. Sui ponti la strada segue il terreno.
 
 ## Dati e licenze
 

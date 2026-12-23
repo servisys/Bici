@@ -15,8 +15,10 @@
   #hud { position: fixed; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); }
   #speed { font-size: 40px; font-weight: 800; }
   #hud small { color: #555; }
-  #street { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); white-space: nowrap; font-weight: 600; }
-  #street:empty { display: none; }
+  #where { position: fixed; left: max(10px, env(safe-area-inset-left)); top: 96px; color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; max-width: 62vw; }
+  #street { font-size: 20px; font-weight: 700; }
+  #cross { font-size: 13px; }
+  #hint { position: fixed; left: 50%; top: 56%; transform: translateX(-50%); background: #111c; color: #fff; border-radius: 30px; padding: 14px 20px; white-space: nowrap; pointer-events: none; font-size: 15px; }
   #minimap { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top));
     width: 180px; height: 180px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 10px #0004; cursor: pointer; }
   #tools { position: fixed; right: 10px; top: 200px; display: flex; flex-direction: column; gap: 6px; }
@@ -36,19 +38,10 @@
   #bigscroll { width: 100%; height: 100%; overflow: auto; touch-action: pan-x pan-y; }
   #bigcanvas { cursor: crosshair; }
   #mapbar { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
-  .pad { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); display: none; gap: 10px; align-items: flex-end; }
-  .pad button { width: 68px; height: 68px; border-radius: 50%; background: rgba(255,255,255,.75); font-size: 24px; touch-action: none; }
-  #left { left: 14px; } #right { right: 14px; }
   @media (pointer: coarse) {
-    .pad { display: flex; }
-    #right { display: grid; grid-template-columns: auto auto; }
-    #sprint { grid-column: 2; grid-row: 1; }
-    #right [data-key="ArrowDown"] { grid-column: 1; grid-row: 2; }
-    #right [data-key="ArrowUp"] { grid-column: 2; grid-row: 2; }
-    #street { bottom: 178px; }
-    #minimap { width: 130px; height: 130px; }
-    #tools { top: 150px; }
-    #mission { top: auto; bottom: 224px; }
+    #minimap { width: 120px; height: 120px; }
+    #tools { top: 140px; }
+    #mission { top: auto; bottom: max(30px, env(safe-area-inset-bottom)); }
   }
 </style>
 </head>
@@ -57,11 +50,10 @@
 <div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small><span id="km">0.00</span> km · <span id="alt">0</span> m s.l.m.</small></div>
 <canvas id="minimap" width="260" height="260" title="Apri la mappa (M)"></canvas>
 <div id="tools"><button id="btn-cam">Visuale</button><button id="btn-road">Torna in strada</button><button id="btn-menu">Menu</button></div>
-<div id="street" class="panel"></div>
+<div id="where"><div id="street"></div><div id="cross"></div></div>
+<div id="hint" hidden>Tieni premuto per pedalare, scorri per sterzare</div>
 <div id="mission" class="panel" hidden><span id="arrow">↑</span><div><b id="goal"></b><br><small id="goaldist"></small></div></div>
 <div id="toast" class="panel" hidden></div>
-<div id="left" class="pad"><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div>
-<div id="right" class="pad"><button data-key="ArrowDown">✋</button><button data-key="ShiftLeft" id="sprint">⚡</button><button data-key="ArrowUp">▲</button></div>
 <div id="bigmap" hidden>
   <div id="bigscroll"><canvas id="bigcanvas"></canvas></div>
   <div id="mapbar"><span class="panel">Tocca un punto per andarci</span><button id="closemap" class="primary">Chiudi</button></div>
@@ -80,6 +72,7 @@
         <li><b>W / ↑</b> pedala, <b>Maiusc</b> scatto</li>
         <li><b>A D / ← →</b> sterza, <b>S / ↓ / spazio</b> frena e retromarcia</li>
         <li><b>M</b> mappa, <b>C</b> visuale, <b>R</b> torna in strada</li>
+        <li>Sul telefono: <b>tieni premuto</b> per pedalare, <b>scorri</b> per sterzare</li>
       </ul>
     </div>
     <p class="credits">Dati mappa © contributori di <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> e <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL). Altimetria: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. Grafica 3D: three.js.</p>

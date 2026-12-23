@@ -136,7 +136,7 @@ def build(raw):
     boundary = project(wkb.loads(raw['boundary']))
     inside = prep(boundary.buffer(30))
 
-    buildings = []
+    buildings, landmarks = [], {}
     for b in raw['buildings']:
         g = project(wkb.loads(b['geometry']))
         if not inside.contains(g.representative_point()):
@@ -157,9 +157,16 @@ def build(raw):
             kind, h = 4, 14
         elif name == 'Castello di Udine':
             kind = 5
+        # In centro le altezze stimate dei palazzi anonimi risultano gonfiate
+        # (5-8 piani dove in realtà ce ne sono 3-4): si comprimono
+        c = g.centroid
+        if kind == 0 and not name and h > 9 and math.hypot(c.x, c.y) < 1500:
+            h = 9 + (h - 9) * 0.4
         for p in polygons(g.simplify(0.4)):
             if p.area < 8:
                 continue
+            if name:
+                landmarks[len(buildings)] = name
             buildings.append([round(h * 10), kind, *rings(p)])
 
     names, index = [''], {'': 0}
@@ -219,7 +226,7 @@ def build(raw):
     return {
         'origin': [LON0, LAT0], 'names': names, 'buildings': buildings, 'roads': roads,
         'rails': rails, 'areas': areas, 'waterways': waterways,
-        'trees': pack(trees), 'boundary': outline, 'terrain': terrain(boundary.bounds),
+        'trees': pack(trees), 'boundary': outline, 'landmarks': landmarks, 'terrain': terrain(boundary.bounds),
     }
 
 

@@ -61,6 +61,7 @@ export async function loadCity(url) {
       const r = rings.map(unpack);
       return { h: h / 10, kind, rings: r, box: bbox(r[0]) };
     }),
+    landmarks: new Map(Object.entries(raw.landmarks || {}).map(([i, n]) => [+i, n])),
     roads: raw.roads.map(([type, w, name, bridge, pts]) => {
       const p = unpack(pts);
       return { type, w: w / 10, name, bridge, pts: p, box: bbox(p) };

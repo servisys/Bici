@@ -1,0 +1,186 @@
+// Tutte le immagini (facciate, coppi, asfalto, porfido...) sono disegnate qui,
+// così il gioco non scarica fotografie.
+import * as THREE from '../vendor/three.module.min.js';
+
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function canvas(size, draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  return c;
+}
+
+function speckle(g, size, n, alpha, light = true) {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = light && rnd() > 0.5 ? `rgba(255,255,255,${rnd() * alpha})` : `rgba(0,0,0,${rnd() * alpha})`;
+    g.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+}
+
+function texture(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+const rect = (g, color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+
+// Finestra con cornice in pietra, vetro e persiane
+function window_(g, x, y, w, h, shutter, open = true) {
+  rect(g, 'rgba(0,0,0,.18)', x - 7, y + h + 6, w + 14, 6);
+  rect(g, '#e4ded2', x - 7, y - 9, w + 14, h + 18);
+  rect(g, '#cfc8ba', x - 11, y + h + 4, w + 22, 6);
+  const glass = g.createLinearGradient(x, y, x + w, y + h);
+  glass.addColorStop(0, '#7f97ab'); glass.addColorStop(0.45, '#34414f'); glass.addColorStop(1, '#1d242d');
+  rect(g, glass, x, y, w, h);
+  rect(g, '#d9d4c8', x + w / 2 - 1.5, y, 3, h);
+  rect(g, '#d9d4c8', x, y + h * 0.33, w, 3);
+  if (!shutter) return;
+  const sw = open ? w * 0.52 : w / 2;
+  for (const sx of open ? [x - sw - 8, x + w + 8] : [x, x + w / 2]) {
+    rect(g, shutter, sx, y - 2, sw, h + 4);
+    for (let s = y + 4; s < y + h - 2; s += 7) rect(g, 'rgba(0,0,0,.28)', sx + 3, s, sw - 6, 2);
+    rect(g, 'rgba(255,255,255,.12)', sx, y - 2, 2, h + 4);
+  }
+}
+
+function plaster(g, s) {
+  rect(g, '#f6f3ee', 0, 0, s, s);
+  speckle(g, s, 2600, 0.07);
+}
+
+// Un modulo = una campata (circa 3,4 m) per un piano (3,1 m)
+const facade = (shutter, open) => canvas(256, (g, s) => {
+  plaster(g, s);
+  rect(g, 'rgba(0,0,0,.10)', 0, s - 8, s, 3);
+  window_(g, 92, 52, 72, 140, shutter, open);
+});
+
+export function makeTextures() {
+  const modern = canvas(256, (g, s) => {
+    plaster(g, s);
+    rect(g, '#d8d5cf', 40, 50, 176, 130);
+    rect(g, '#2c3844', 48, 58, 160, 122);
+    for (const x of [100, 152]) rect(g, '#cfd2d4', x, 58, 5, 122);
+    rect(g, 'rgba(160,190,215,.35)', 48, 58, 60, 122);
+    rect(g, '#bdb6aa', 48, 58, 160, 30);
+    rect(g, '#d9d7d2', 0, 196, s, 14);                       // balcone
+    for (let x = 8; x < s; x += 18) rect(g, '#6b6f74', x, 152, 4, 46);
+    rect(g, '#6b6f74', 0, 148, s, 6);
+    rect(g, 'rgba(0,0,0,.25)', 0, 210, s, 10);
+  });
+  const shop = canvas(256, (g, s) => {
+    plaster(g, s);
+    rect(g, '#c9c2b4', 0, 0, s, 20);
+    rect(g, '#3b3430', 26, 70, 204, 186);
+    const glass = g.createLinearGradient(0, 80, 0, 256);
+    glass.addColorStop(0, '#2b3640'); glass.addColorStop(1, '#6e8394');
+    rect(g, glass, 36, 80, 118, 160);
+    rect(g, '#1f262d', 166, 80, 54, 176);
+    rect(g, 'rgba(255,230,170,.35)', 46, 180, 90, 50);
+    rect(g, '#d8d0c0', 26, 30, 204, 34);
+    for (let x = 44; x < 210; x += 20) rect(g, '#6d6258', x, 40, 12, 14);   // insegna
+    rect(g, '#b7b0a2', 0, 244, s, 12);
+  });
+  const door = canvas(256, (g, s) => {
+    plaster(g, s);
+    rect(g, '#d8d2c6', 30, 70, 84, 186); rect(g, '#5a3d2b', 40, 82, 64, 174);
+    rect(g, 'rgba(0,0,0,.3)', 70, 82, 3, 174);
+    window_(g, 156, 92, 66, 96, null);
+    for (let x = 164; x < 224; x += 14) rect(g, '#33373b', x, 92, 3, 96);
+    rect(g, '#aaa397', 0, 232, s, 24);
+  });
+  const portico = canvas(256, (g, s) => {
+    plaster(g, s);
+    g.fillStyle = '#2b2723';
+    g.beginPath(); g.moveTo(34, s); g.lineTo(34, 120); g.arc(128, 120, 94, Math.PI, 0); g.lineTo(222, s); g.fill();
+    const inner = g.createLinearGradient(0, 40, 0, s);
+    inner.addColorStop(0, 'rgba(0,0,0,0)'); inner.addColorStop(1, 'rgba(180,160,130,.45)');
+    g.fillStyle = inner; g.fill();
+    g.strokeStyle = '#e6dfd0'; g.lineWidth = 12;
+    g.beginPath(); g.arc(128, 120, 94, Math.PI, 0); g.stroke();
+    for (const x of [14, 222]) { rect(g, '#e6dfd0', x, 112, 20, 144); rect(g, '#cdc5b4', x - 6, 112, 32, 12); }
+    rect(g, '#4d5a66', 96, 150, 64, 106);
+  });
+  const work = canvas(256, (g, s) => {
+    plaster(g, s);
+    for (let x = 0; x < s; x += 22) rect(g, 'rgba(0,0,0,.07)', x, 0, 6, s);
+    rect(g, '#46535f', 28, 50, 200, 46);
+    for (let x = 28; x < 228; x += 40) rect(g, '#c4c8cb', x, 50, 4, 46);
+  });
+  const brick = canvas(256, (g, s) => {
+    rect(g, '#d8c4ae', 0, 0, s, s);
+    for (let y = 0, row = 0; y < s; y += 12, row++)
+      for (let x = -(row % 2) * 16; x < s; x += 32) {
+        const l = 34 + rnd() * 20;
+        rect(g, `hsl(${14 + rnd() * 10},${38 + rnd() * 14}%,${l + 8}%)`, x + 1, y + 1, 30, 10);
+      }
+    speckle(g, s, 900, 0.18);
+  });
+  // Facciata rinascimentale chiara (Castello, palazzi monumentali)
+  const palace = canvas(256, (g, s) => {
+    plaster(g, s);
+    rect(g, '#d5ccba', 0, s - 20, s, 9); rect(g, 'rgba(0,0,0,.15)', 0, s - 11, s, 4);
+    rect(g, '#d9d0bd', 76, 30, 104, 14);
+    window_(g, 92, 58, 72, 150, null);
+  });
+  const stripes = canvas(256, (g, s) => {
+    for (let y = 0, i = 0; y < s; y += 32, i++) rect(g, i % 2 ? '#c98678' : '#efe4da', 0, y, s, 32);
+    for (let y = 0; y < s; y += 32) rect(g, 'rgba(0,0,0,.08)', 0, y, s, 2);
+    speckle(g, s, 1800, 0.08);
+  });
+  const stone = canvas(256, (g, s) => {
+    rect(g, '#e9e4d8', 0, 0, s, s);
+    for (let y = 0, row = 0; y < s; y += 42, row++) {
+      rect(g, 'rgba(0,0,0,.13)', 0, y, s, 2);
+      for (let x = (row % 2) * 40; x < s; x += 85) rect(g, 'rgba(0,0,0,.10)', x, y, 2, 42);
+    }
+    speckle(g, s, 2200, 0.09);
+  });
+  const tiles = canvas(256, (g, s) => {
+    rect(g, '#d6d0cc', 0, 0, s, s);
+    for (let x = 0; x < s; x += 21.34) {
+      const grad = g.createLinearGradient(x, 0, x + 21.34, 0);
+      grad.addColorStop(0, 'rgba(0,0,0,.42)'); grad.addColorStop(0.45, 'rgba(255,255,255,.25)'); grad.addColorStop(1, 'rgba(0,0,0,.3)');
+      rect(g, grad, x, 0, 21.34, s);
+      for (let y = rnd() * 30; y < s; y += 32) {
+        rect(g, 'rgba(0,0,0,.35)', x, y, 21.34, 4);
+        rect(g, `rgba(${rnd() > 0.5 ? '255,220,180' : '60,30,20'},${rnd() * 0.3})`, x, y + 4, 21.34, 28);
+      }
+    }
+    speckle(g, s, 1500, 0.15);
+  });
+
+  // Motivi per il suolo
+  const asphalt = canvas(256, (g, s) => { rect(g, '#46484c', 0, 0, s, s); speckle(g, s, 7000, 0.2); });
+  const cobble = canvas(256, (g, s) => {       // cubetti di porfido
+    rect(g, '#6f665f', 0, 0, s, s);
+    for (let y = 0, row = 0; y < s; y += 16, row++)
+      for (let x = -(row % 2) * 8; x < s; x += 16) {
+        rect(g, `hsl(${8 + rnd() * 28},${8 + rnd() * 12}%,${44 + rnd() * 18}%)`, x + 1, y + 1, 14, 14);
+        rect(g, 'rgba(255,255,255,.12)', x + 2, y + 2, 11, 3);
+      }
+  });
+  const paving = canvas(256, (g, s) => {
+    rect(g, '#bdb6aa', 0, 0, s, s); speckle(g, s, 2500, 0.12);
+    for (let x = 0; x < s; x += 32) { rect(g, 'rgba(0,0,0,.14)', x, 0, 2, s); rect(g, 'rgba(0,0,0,.14)', 0, x, s, 2); }
+  });
+  const soil = canvas(256, (g, s) => { rect(g, '#a7a291', 0, 0, s, s); speckle(g, s, 5000, 0.14); });
+  const grass = canvas(256, (g, s) => {
+    rect(g, '#6f9446', 0, 0, s, s);
+    for (let i = 0; i < 6000; i++) rect(g, `hsla(${70 + rnd() * 45},${35 + rnd() * 25}%,${25 + rnd() * 30}%,.55)`, rnd() * s, rnd() * s, 2, 4);
+  });
+  const gravel = canvas(256, (g, s) => { rect(g, '#bfae8c', 0, 0, s, s); speckle(g, s, 5000, 0.22); });
+
+  return {
+    facades: [facade('#5d7a55', true), facade('#7a5236', true), facade('#56718a', false), facade('#8b8f7a', true), modern].map(texture),
+    shop: texture(shop), door: texture(door), portico: texture(portico), work: texture(work),
+    brick: texture(brick), palace: texture(palace), stripes: texture(stripes), stone: texture(stone),
+    tiles: texture(tiles),
+    ground: { asphalt, cobble, paving, soil, grass, gravel },
+  };
+}

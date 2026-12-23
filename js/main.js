@@ -3,6 +3,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { loadCity } from './data.js';
 import { World } from './world.js';
 import { Bike } from './bike.js';
+import { makeTextures } from './textures.js';
+import { makeSky, HORIZON } from './sky.js';
+import { Cockpit } from './cockpit.js';
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -26,25 +29,39 @@ async function start() {
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#bcd9ee');
-  scene.fog = new THREE.Fog('#bcd9ee', 300, 730);
-  scene.add(new THREE.HemisphereLight('#eef6ff', '#8a7b66', 1.9));
-  const sun = new THREE.DirectionalLight('#fff1d6', 1.7);
-  sun.position.set(0.5, 0.8, 0.35);
-  scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(68, 1, 0.3, 1200);
+  scene.fog = new THREE.Fog(HORIZON, 250, 690);
+  const sky = makeSky();
+  scene.add(sky);
+  scene.add(new THREE.HemisphereLight('#e2edff', '#bba98c', 2.5));
+  // il sole segue il giocatore: le ombre sono calcolate solo nei suoi dintorni
+  const sun = new THREE.DirectionalLight('#ffe6bd', 2.9);
+  const SUN = new THREE.Vector3(0.45, 0.62, 0.64).normalize();
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 500 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.6;
+  scene.add(sun, sun.target);
+  const camera = new THREE.PerspectiveCamera(68, 1, 0.08, 1200);
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
-    camera.fov = camera.aspect < 1 ? 82 : 68;
+    camera.fov = camera.aspect < 1 ? 84 : 68;
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
   resize();
 
-  const world = new World(city, scene);
+  const world = new World(city, scene, makeTextures());
   const bike = new Bike(city, scene);
+  const cockpit = new Cockpit();
+  scene.add(camera);
+  camera.add(cockpit.root);
 
   // ---- luoghi di partenza, appoggiati alla strada più vicina
   const places = PLACES.map(([name, lon, lat]) => {
@@ -90,7 +107,20 @@ async function start() {
       b.addEventListener(ev, () => touch.delete(b.dataset.key));
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
-  let firstPerson = false;
+  let firstPerson = true;
+  const finger = { id: null, x: 0, steer: 0 };
+  $('view').addEventListener('pointerdown', e => {
+    if (finger.id !== null) return;
+    finger.id = e.pointerId; finger.x = e.clientX; finger.steer = 0;
+    $('view').setPointerCapture(e.pointerId);
+    $('hint').hidden = true;
+  });
+  $('view').addEventListener('pointermove', e => {
+    if (e.pointerId === finger.id) finger.steer = Math.max(-1, Math.min(1, (e.clientX - finger.x) / Math.min(120, innerWidth * 0.28)));
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    $('view').addEventListener(ev, e => { if (e.pointerId === finger.id) { finger.id = null; finger.steer = 0; } });
+  addEventListener('blur', () => { finger.id = null; finger.steer = 0; });
   const respawn = () => {
     const r = city.nearestRoad(bike.x, bike.z, 300, r => r.type !== 0 && r.type !== 6);
     if (r) teleport(r.x, r.z, r.heading);
@@ -243,9 +273,12 @@ async function start() {
     const y = bike.object.position.y;
     const fx = Math.sin(bike.heading), fz = Math.cos(bike.heading);
     bike.model.root.visible = !firstPerson;
+    cockpit.root.visible = firstPerson;
     if (firstPerson) {
-      camera.position.set(bike.x + fx * 0.15, y + 1.68, bike.z + fz * 0.15);
-      camera.lookAt(bike.x + fx * 20, city.height(bike.x + fx * 20, bike.z + fz * 20) + 1.3, bike.z + fz * 20);
+      camera.position.set(bike.x, y + 1.62, bike.z);
+      const ahead = city.height(bike.x + fx * 12, bike.z + fz * 12);
+      camera.lookAt(bike.x + fx * 12, ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), bike.z + fz * 12);
+      camera.rotateZ(-bike.lean * 0.35);
       camPos = null;
       return;
     }
@@ -273,15 +306,19 @@ async function start() {
     last = now;
     if (playing && $('bigmap').hidden) {
       bike.update(dt, {
-        pedal: down('KeyW', 'ArrowUp'),
+        pedal: down('KeyW', 'ArrowUp') || finger.id !== null,
         brake: down('KeyS', 'ArrowDown', 'Space'),
         sprint: down('ShiftLeft', 'ShiftRight'),
-        steer: (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0),
+        steer: Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + finger.steer)),
       });
       tour.update(dt);
     }
     world.update(bike.x, bike.z);
     placeCamera(dt);
+    cockpit.update(bike.steer, Math.round(Math.abs(bike.speed) * 3.6), Math.sin(bike.distance * 2.4) * 0.003, camera.aspect);
+    sky.position.copy(camera.position);
+    sun.position.set(bike.x, bike.object.position.y, bike.z).addScaledVector(SUN, 250);
+    sun.target.position.set(bike.x, bike.object.position.y, bike.z);
     renderer.render(scene, camera);
     if ((hudTime += dt) > 0.1) {
       hudTime = 0;
@@ -290,6 +327,8 @@ async function start() {
       $('alt').textContent = Math.round(city.altitude(bike.x, bike.z));
       const r = city.nearestRoad(bike.x, bike.z, 15, r => r.name > 0);
       $('street').textContent = r ? city.names[r.road.name] : '';
+      const cross = r && city.nearestRoad(bike.x, bike.z, 120, o => o.name > 0 && o.name !== r.road.name && o.type <= 4);
+      $('cross').textContent = cross ? `vicino a ${city.names[cross.road.name]}` : '';
       drawMini();
     }
     requestAnimationFrame(frame);
@@ -303,6 +342,7 @@ async function start() {
     $('menu').hidden = true;
     playing = true;
     document.activeElement?.blur();
+    if (matchMedia('(pointer: coarse)').matches) $('hint').hidden = false;
   };
   $('free').onclick = () => go(false);
   $('tour').onclick = () => go(true);
@@ -312,7 +352,7 @@ async function start() {
   $('start').hidden = false;
   if (best()) $('record').textContent = `Record del giro: ${clock(best())}`;
   requestAnimationFrame(frame);
-  window.gioco = { city, bike, world, teleport, places };   // utile per le prove
+  window.gioco = { city, bike, world, teleport, places, renderer, scene, camera, view: v => { firstPerson = v; } };   // utile per le prove
 }
 
 start().catch(e => {

@@ -99,5 +99,8 @@ il Duomo e i palazzi coi portici.
 Trieste, Pordenone, Gorizia, Tolmezzo e Tarvisio sono in prima versione (strade,
 edifici e terreno veri, ancora senza monumenti).
 
+`js/trieste.js` disegna a Trieste Piazza Unità, il Canal Grande, San Giusto e il
+Molo Audace (facciate da foto di Wikimedia Commons, in `assets/trieste/`).
+
 `js/gemona.js` disegna a Gemona il Duomo (facciata da foto di Johann Jaritz,
 CC BY-SA 4.0, in `assets/gemona/`), il campanile, il Castello e le rocce del monte.

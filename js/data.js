@@ -2,6 +2,7 @@
 import { setTerrace, cutRoads } from './liberta.js';
 import { cividaleTerrain, cividaleDeck } from './cividale.js';
 import { gemonaTerrain } from './gemona.js';
+import { triestePrima } from './trieste.js';
 import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 
@@ -138,6 +139,7 @@ export async function loadCity(url, luogo = 'udine') {
   } else {
     if (luogo === 'cividale') cividaleTerrain(city);        // la forra del Natisone
     if (luogo === 'gemona') gemonaTerrain(city);            // l'altura del castello
+    if (luogo === 'trieste') triestePrima(city);
     city.slope0 = city.ground;
   }
   city.altitude = (x, z) => city.height(x, z) + T.base;

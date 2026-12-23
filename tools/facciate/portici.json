@@ -22,5 +22,10 @@
   "assets/mapillary/veneto-stendardo.jpg": [[24, 196, 447, 495]],
   "assets/mapillary/veneto-terrazzo.jpg": [[16, 186, 360, 405]],
   "assets/mapillary/veneto-palazzo-gronda.jpg": [[16, 196, 408, 475], [236, 476, 408, 475], [541, 661, 408, 475]],
-  "assets/mapillary/cavour-aronco.jpg": [[183, 338, 494, 545], [420, 605, 474, 545], [668, 865, 474, 545], [927, 1115, 479, 545], [1187, 1340, 486, 545]]
+  "assets/mapillary/cavour-aronco.jpg": [[183, 338, 494, 545], [420, 605, 474, 545], [668, 865, 474, 545], [927, 1115, 479, 545], [1187, 1340, 486, 545]],
+  "assets/mapillary/mercatovecchio-blu.jpg": [[30, 151, 810, 866], [224, 375, 810, 866], [411, 575, 810, 866], [611, 765, 810, 866]],
+  "assets/mapillary/mercatovecchio-balcone.jpg": [[25, 212, 866, 912], [222, 388, 866, 912]],
+  "assets/mapillary/mercatovecchio-ocra.jpg": [[46, 167, 718, 718], [206, 327, 718, 718]],
+  "assets/mapillary/mercatovecchio-pietra26.jpg": [[78, 129, 616, 616], [160, 265, 616, 616]],
+  "assets/mapillary/mercatovecchio-rosso26.jpg": [[24, 396, 766, 766]]
 }

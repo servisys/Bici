@@ -34,3 +34,13 @@ modifiche e mostrare il logo Mapillary.
 | veneto-palazzo-gronda.jpg | giubar | https://www.mapillary.com/app/?pKey=969791110529746&focus=photo |
 | cavour-aronco.jpg | giubar | https://www.mapillary.com/app/?pKey=1517984101872899&focus=photo |
 | cavour-aronco-portico.webp | giubar | https://www.mapillary.com/app/?pKey=1517984101872899&focus=photo |
+| mercatovecchio-blu.jpg | klimakas | https://www.mapillary.com/app/?pKey=485991812626815&focus=photo |
+| mercatovecchio-blu-portico.webp | klimakas | https://www.mapillary.com/app/?pKey=485991812626815&focus=photo |
+| mercatovecchio-balcone.jpg | klimakas | https://www.mapillary.com/app/?pKey=485991812626815&focus=photo |
+| mercatovecchio-balcone-portico.webp | klimakas | https://www.mapillary.com/app/?pKey=485991812626815&focus=photo |
+| mercatovecchio-ocra.jpg | klimakas | https://www.mapillary.com/app/?pKey=466318344452337&focus=photo |
+| mercatovecchio-ocra-portico.webp | klimakas | https://www.mapillary.com/app/?pKey=466318344452337&focus=photo |
+| mercatovecchio-pietra26.jpg | klimakas | https://www.mapillary.com/app/?pKey=466318344452337&focus=photo |
+| mercatovecchio-pietra26-portico.webp | klimakas | https://www.mapillary.com/app/?pKey=466318344452337&focus=photo |
+| mercatovecchio-rosso26.jpg | klimakas | https://www.mapillary.com/app/?pKey=532434714805354&focus=photo |
+| mercatovecchio-rosso26-portico.webp | klimakas | https://www.mapillary.com/app/?pKey=532434714805354&focus=photo |

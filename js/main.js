@@ -10,7 +10,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 25;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 26;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -84,7 +84,7 @@ async function start() {
     bici: { name: '🚲 Bici', ride: bike, pad: ['PEDALA', 'FRENO', 'SCATTO'] },
     piedi: { name: '🚶 A piedi', ride: new Walker(city, scene), pad: ['AVANTI', 'INDIETRO', 'CORRI'] },
     auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
-    aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },
+    aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },     // la leva è una cloche, i pulsanti la manetta
     elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
@@ -144,14 +144,15 @@ async function start() {
   }
   let viewMode = 0;
   // levetta dello sterzo
-  const stick = { id: null, steer: 0 };
+  const stick = { id: null, steer: 0, pull: 0 };     // pull: leva tirata indietro (solo cloche)
   const tilt = e => {
     if (e.pointerId !== stick.id) return;
     const r = $('stick').getBoundingClientRect();
     stick.steer = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width * 0.36)));
-    $('knob').style.transform = `translateX(${stick.steer * r.width * 0.3}px)`;
+    stick.pull = ride.yoke ? Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height * 0.36))) : 0;
+    $('knob').style.transform = `translate(${stick.steer * r.width * 0.3}px, ${stick.pull * r.height * 0.3}px)`;
   };
-  const center = () => { stick.id = null; stick.steer = 0; $('knob').style.transform = ''; };
+  const center = () => { stick.id = null; stick.steer = 0; stick.pull = 0; $('knob').style.transform = ''; };
   $('stick').addEventListener('pointerdown', e => {
     e.preventDefault();
     if (stick.id !== null) return;
@@ -176,7 +177,9 @@ async function start() {
     for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
     const [go, back, fast] = MEZZI[id].pad;
     $('pedal').textContent = go; $('brake').textContent = back; $('sprint').textContent = fast;
-    $('up').hidden = $('down').hidden = !ride.flies;
+    $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
+    $('stick').classList.toggle('yoke', !!ride.yoke);
+    center();
     $('btn-ride').textContent = MEZZI[id].name;
     $('vehicle').value = id;
     viewMode = ride.flies ? 1 : 0;           // l'elicottero si guida meglio visto da dietro
@@ -190,7 +193,7 @@ async function start() {
   $('btn-ride').onclick = () => {
     const ids = Object.keys(MEZZI);
     choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
-    toast(ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
+    toast(ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e PIANO regolano la velocità' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
   };
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
@@ -354,7 +357,7 @@ async function start() {
     if (viewMode === 0) {
       camera.position.set(ride.x, y + ride.eye, ride.z);
       // in volo si guarda un po' in basso, a terra segue la pendenza
-      const ahead = ride.flies ? y - 1.6 : y + Math.max(-2, Math.min(2, city.height(ride.x + fx * 12, ride.z + fz * 12) - city.height(ride.x, ride.z)));
+      const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6 : y + Math.max(-2, Math.min(2, city.height(ride.x + fx * 12, ride.z + fz * 12) - city.height(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * 12, ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), ride.z + fz * 12);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
@@ -386,13 +389,22 @@ async function start() {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (playing && $('bigmap').hidden) {
-      ride.update(dt, {
+      const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
+      // in aereo W/S e frecce muovono la cloche; la manetta è sui pulsanti, o E e Q
+      const key = (...codes) => codes.some(c => keys.has(c));
+      ride.update(dt, ride.yoke ? {
+        steer,
+        pitch: Math.max(-1, Math.min(1, (key('KeyS', 'ArrowDown') ? 1 : 0) - (key('KeyW', 'ArrowUp') ? 1 : 0) + stick.pull)),
+        pedal: touch.has('KeyW') || key('KeyE', 'Space', 'PageUp'),
+        brake: touch.has('KeyS') || key('KeyQ', 'PageDown'),
+        sprint: down('ShiftLeft', 'ShiftRight'),
+      } : {
+        steer,
         pedal: down('KeyW', 'ArrowUp') || touch.has('ShiftLeft'),
         brake: down('KeyS', 'ArrowDown') || !ride.flies && down('Space'),
         up: down('Space', 'KeyE', 'PageUp'),
         down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
-        steer: Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer)),
       });
       tour.update(dt);
     }

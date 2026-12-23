@@ -299,7 +299,7 @@ function roadOpening(city, wall, x, z) {
 export class Plane extends Ride {
   constructor(city, scene) {
     super(city, scene);
-    Object.assign(this, { eye: 1.2, chase: { dist: 19, height: 4.5 }, flies: true, vy: 0, warn: '' });
+    Object.assign(this, { eye: 1.2, chase: { dist: 19, height: 4.5 }, flies: true, yoke: true, vy: 0, warn: '' });
     this.surface = roofs(city);
     const white = mat('#eef0f3'), red = mat('#c8102e'), dark = mat('#22252a'), glass = mat('#3a5a78');
     const root = this.model.root;
@@ -338,7 +338,8 @@ export class Plane extends Ride {
     }
     this.steer = ease(this.steer, steer, 3, dt);
     this.heading -= this.steer * 0.55 * dt;
-    this.vy = ease(this.vy, ((input.up ? 1 : 0) - (input.down ? 1 : 0)) * (input.sprint ? 20 : 12), 2.5, dt);
+    // cloche: tirando (positivo) si sale, spingendo si scende
+    this.vy = ease(this.vy, (input.pitch || 0) * (input.sprint ? 22 : 14), 2.5, dt);
     // quanto è alto quello che arriva nei prossimi tre secondi
     let top = -Infinity;
     for (let t = 0; t <= 3; t += 0.25)

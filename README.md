@@ -23,6 +23,11 @@ mezzo: bici, piedi, auto, aereo, elicottero, frecce; `da`: nome del luogo di
 partenza, vedi `js/condividi.js`). Per la carta:
 `friuli.html?mezzo=aereo&punto=tarvisio`.
 
+## Statistiche
+
+`statistiche.html` mostra i totali anonimi di partite, città, mezzi, tempo e km.
+Contatore e istruzioni in [statistiche/](statistiche/README.md).
+
 ## Metterlo online con GitHub Pages
 
 Repository → **Settings → Pages** → *Source*: "Deploy from a branch" → scegli il

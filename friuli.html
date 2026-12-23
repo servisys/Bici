@@ -114,7 +114,8 @@
   #tiles button[aria-pressed="true"] { background: #fdecef; border-color: #c8102e; font-weight: 700; }
   #free { font-size: 18px; }
   .nav { display: flex; gap: 8px; }
-  .nav button { flex: 1; background: #eef0f3; font-size: 14px; padding: 9px 6px; }
+  .nav button, .nav a { flex: 1; background: #eef0f3; font-size: 14px; padding: 9px 6px; }
+  .nav a { display: flex; align-items: center; justify-content: center; border-radius: 10px; color: inherit; text-decoration: none; text-align: center; }
   .back { align-self: flex-start; background: #eef0f3; font-weight: 700; }
   .card dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 14px; align-items: center; }
   kbd { font: 700 12px system-ui, sans-serif; background: #eef0f3; border: 1px solid #c9ccd2; border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
@@ -176,7 +177,7 @@
       <button id="share">🔗 Condividi questa scelta</button>
       <a href="index.html">Torna a Udine</a>
     </div>
-      <nav class="nav"><button type="button" data-panel="comandi">🎮 Comandi</button><button type="button" data-panel="crediti">© Crediti e fonti</button></nav>
+      <nav class="nav"><button type="button" data-panel="comandi">🎮 Comandi</button><button type="button" data-panel="crediti">© Crediti e fonti</button><a href="statistiche.html">📊 Statistiche</a></nav>
     </div>
     <div id="p-comandi" hidden>
       <button type="button" class="back" data-panel="home">← Indietro</button>
@@ -189,12 +190,16 @@
       <h3>Mappe e dati</h3>
       <p class="credits">Dati mappa © contributori di <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> e <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL). Copertura del suolo: ESA WorldCover (CC BY 4.0) tramite Overture. Altimetria: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. Grafica 3D: three.js.</p>
       <p class="credits">Nelle città dettagliate i crediti delle foto sono nel menu di ciascuna.</p>
+      <h3>Dati raccolti</h3>
+      <p class="credits">Niente cookie. Per le visite usiamo <a href="https://www.cloudflare.com/web-analytics/" target="_blank" rel="noopener">Cloudflare Web Analytics</a> (pagina vista, provenienza, paese, browser, tipo di dispositivo e tempi di caricamento). Un nostro contatore somma partite, città, mezzo, tempo di gioco e km: non salva indirizzi IP, identificativi o dati personali. I totali sono nelle <a href="statistiche.html">statistiche pubbliche</a>.</p>
       <h3>Il gioco</h3>
       <p class="credits">Xplore è sviluppato da <a href="https://www.layertre.it" target="_blank" rel="noopener">Layer&nbsp;3</a>.</p>
     </div>
   </div>
 </div>
 <script type="module" src="js/home.js"></script>
+<script type="module" src="js/contatore.js"></script>
 <script type="module" src="js/friuli.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "d182992afe624d28bb0a50f09bed78c6"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

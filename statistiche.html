@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Xplore – Statistiche</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body { background: #bcd9ee; font-family: system-ui, sans-serif; color: #1c1e22; padding: 14px; line-height: 1.45; }
+  main { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  section { background: #fff; border-radius: 16px; padding: 16px 18px; }
+  h1 { font-size: 26px; line-height: 1.15; }
+  h2 { font-size: 15px; margin-bottom: 10px; }
+  a { color: inherit; }
+  .nota { color: #666; font-size: 12px; }
+  .numeri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .numeri section { padding: 12px 10px; text-align: center; }
+  .numeri b { display: block; font-size: 26px; }
+  .numeri span { font-size: 12px; color: #555; }
+  .barre { display: grid; grid-template-columns: max-content 1fr max-content; gap: 6px 10px; align-items: center; font-size: 14px; }
+  .barre i { display: block; height: 14px; background: #c8102e; border-radius: 0 4px 4px 0; min-width: 2px; }
+  .barre b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  #giorni { display: flex; align-items: flex-end; gap: 2px; height: 110px; border-bottom: 1px solid #ccd; }
+  #giorni div { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+  #giorni i { display: block; width: 100%; background: #c8102e; border-radius: 4px 4px 0 0; }
+  .assi { display: flex; justify-content: space-between; margin-top: 4px; }
+  #quale { min-height: 1.45em; margin-bottom: 4px; }
+  details { margin-top: 8px; font-size: 13px; }
+  table { border-collapse: collapse; margin-top: 6px; }
+  td, th { padding: 2px 12px 2px 0; text-align: left; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>📊 Statistiche di Xplore</h1>
+    <p><a href="index.html">← Torna al gioco</a></p>
+    <p id="stato" class="nota" role="status">Carico i numeri…</p>
+  </section>
+  <div id="dati" hidden style="display:flex;flex-direction:column;gap:12px">
+    <div class="numeri">
+      <section><b id="partite"></b><span>partite avviate</span></section>
+      <section><b id="ore"></b><span id="ore-nome">ore di gioco</span></section>
+      <section><b id="km"></b><span>km percorsi</span></section>
+    </div>
+    <section><h2>Città più giocate (partite)</h2><div id="citta" class="barre"></div></section>
+    <section><h2>Mezzi più usati (tempo di gioco)</h2><div id="mezzi" class="barre"></div></section>
+    <section><h2>Partite negli ultimi 30 giorni</h2>
+      <p id="quale" class="nota">Tocca una colonna per il dettaglio.</p>
+      <div id="giorni"></div><div class="assi nota"><span id="da"></span><span id="a"></span></div>
+      <details><summary>Vedi come tabella</summary><table><thead><tr><th>Giorno</th><th>Partite</th><th>Minuti</th></tr></thead><tbody id="tabella"></tbody></table></details>
+    </section>
+  </div>
+  <section class="nota">
+    <p>Contiamo solo somme: partite, città, mezzo, tempo e km. Il contatore non usa cookie e non salva indirizzi IP, identificativi o dati personali.
+    Per le visite il sito usa anche <a href="https://www.cloudflare.com/web-analytics/" target="_blank" rel="noopener">Cloudflare Web Analytics</a>, senza cookie.</p>
+    <p>Xplore è sviluppato da <a href="https://www.layertre.it" target="_blank" rel="noopener">Layer&nbsp;3</a>. <span id="dal"></span></p>
+  </section>
+</main>
+<script type="module" src="js/statistiche.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "d182992afe624d28bb0a50f09bed78c6"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>

@@ -83,3 +83,6 @@ Foto aeree del centro: True ortofoto FVG 2017-2020, Regione Autonoma Friuli Vene
 Le correzioni fatte a mano (monumenti, foto, piazze) valgono solo per Udine: in
 `js/data.js` e `js/world.js` sono attive solo quando il luogo è `udine`.
 La copertura del suolo della carta viene da ESA WorldCover (CC BY 4.0).
+
+`js/cividale.js` disegna a Cividale la forra del Natisone col Ponte del Diavolo,
+il Duomo e i palazzi coi portici.

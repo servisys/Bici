@@ -92,7 +92,7 @@ export function prepare(city, chunk) {
   const inRoggia = (x, z) => (city.noWater || []).some(line => line.some((p, i) => i && segDist(x, z, ...line[i - 1], ...p) < 9));
 
   // ---- specchi d'acqua e canali larghi, disegnati nei dati come superfici
-  const ponds = city.areas.filter(a => a.kind === 'water').filter(a => {
+  const ponds = city.areas.filter(a => a.kind === 'water' && !a.own).filter(a => {   // own: la disegna un altro file
     const r = a.rings[0];
     let area = 0;
     for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) area += r[j] * r[i + 1] - r[i] * r[j + 1];

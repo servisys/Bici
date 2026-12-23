@@ -1,5 +1,6 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
 import { setTerrace, cutRoads } from './liberta.js';
+import { cividaleTerrain, cividaleDeck } from './cividale.js';
 import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 
@@ -145,7 +146,10 @@ export async function loadCity(url, luogo = 'udine') {
   if (udine) {
     setTerrace(city);                          // Piazza Libertà rialzata
     cutRoads(city, inSanGiacomo, [-176, -36, -115, 25]);     // e Piazza San Giacomo
-  } else city.slope0 = city.ground;
+  } else {
+    if (luogo === 'cividale') cividaleTerrain(city);        // la forra del Natisone
+    city.slope0 = city.ground;
+  }
   city.altitude = (x, z) => city.height(x, z) + T.base;
   const raised = T.h;
   city.roofBase = (x, z) => {                 // quota del terreno senza il rialzo del colle
@@ -157,6 +161,7 @@ export async function loadCity(url, luogo = 'udine') {
   // il piano alto e le rampe dell'ospedale
   const level = city.height;
   if (udine) city.height = (x, z) => level(x, z) + ospedaleRise(x, z, city.upper);
+  if (luogo === 'cividale') cividaleDeck(city);
   city.track = udine ? ride => ospedaleTrack(city, ride) : () => {};
 
   const walls = new Grid(20);

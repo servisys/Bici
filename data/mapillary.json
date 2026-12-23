@@ -1,0 +1,5 @@
+[
+  {"file": "assets/mapillary/veneto-portici.jpg", "p": [104.5, -1.4], "q": [124.0, 8.2], "h": 14.5, "edificio": 15330, "nome": "Via Vittorio Veneto, casa Ai Portici", "autore": "giubar (Mapillary)", "licenza": "CC BY-SA 4.0", "licenza_url": "https://creativecommons.org/licenses/by-sa/4.0/", "fonte": "https://www.mapillary.com/app/?pKey=1384820315206450&focus=photo"},
+  {"file": "assets/mapillary/veneto-bianco.jpg", "p": [124.0, 8.2], "q": [135.2, 14.8], "h": 15.5, "edificio": 15330, "nome": "Via Vittorio Veneto, casa bianca ad archi", "autore": "giubar (Mapillary)", "licenza": "CC BY-SA 4.0", "licenza_url": "https://creativecommons.org/licenses/by-sa/4.0/", "fonte": "https://www.mapillary.com/app/?pKey=1384820315206450&focus=photo"},
+  {"file": "assets/mapillary/veneto-rosa.jpg", "p": [135.2, 14.8], "q": [141.6, 18.6], "h": 13.5, "edificio": 15330, "nome": "Via Vittorio Veneto, casa con scuri rosa", "autore": "giubar (Mapillary)", "licenza": "CC BY-SA 4.0", "licenza_url": "https://creativecommons.org/licenses/by-sa/4.0/", "fonte": "https://www.mapillary.com/app/?pKey=1384820315206450&focus=photo"}
+]

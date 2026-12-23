@@ -1,5 +1,6 @@
 // Monumenti di Udine modellati a mano, nelle posizioni e piante reali.
 // Sono ricostruzioni semplificate, fatte a occhio su fotografie: non rilievi.
+import { terrace, TOP as PIAZZA } from './liberta.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, lathe, box, rgb } from './geom.js';
 
@@ -120,6 +121,8 @@ export function buildLandmark(id, b, city, M) {
     const y = city.height(p.x, p.y);
     lo = Math.min(lo, y); hi = Math.max(hi, y);
   }
+  if (id === 'giovanni') lo = hi = PIAZZA;      // poggia sul terrapieno
+  if (id === 'orologio') lo = PIAZZA;           // la torre parte dal terrapieno ma sale oltre
   const turn = Math.atan2(ring[1].y - ring[0].y, ring[1].x - ring[0].x);
   const low = c => c.clone().multiplyScalar(0.72);
 
@@ -135,12 +138,12 @@ export function buildLandmark(id, b, city, M) {
   } else if (id === 'orologio') {
     // Torre dell'Orologio: orologio verso la piazza e i due mori in cima
     const r = 3.4;
-    box(M.stone, cx, lo, cz, r * 2, hi - lo + 15, r * 2, WHITE, turn);
-    const y = hi + 15;
+    box(M.stone, cx, lo, cz, r * 2, hi - lo + 23, r * 2, WHITE, turn);
+    const y = hi + 23;
     box(M.plain, cx, y, cz, r * 2 + 0.8, 0.5, r * 2 + 0.8, STONE, turn);
     const dx = -cx, dz = -cz, d = Math.hypot(dx, dz), nx = dx / d, nz = dz / d;
-    disc(M.plain, cx + nx * (r + 0.55), hi + 11.5, cz + nz * (r + 0.55), nx, nz, 1.7, GOLD);
-    disc(M.plain, cx + nx * (r + 0.62), hi + 11.5, cz + nz * (r + 0.62), nx, nz, 1.35, rgb('#27456e'));
+    disc(M.plain, cx + nx * (r + 0.55), hi + 19.5, cz + nz * (r + 0.55), nx, nz, 1.7, GOLD);
+    disc(M.plain, cx + nx * (r + 0.62), hi + 19.5, cz + nz * (r + 0.62), nx, nz, 1.35, rgb('#27456e'));
     box(M.stone, cx, y + 0.5, cz, r * 1.3, 2.2, r * 1.3, WHITE, turn);
     lathe(M.plain, cx, cz, y + 2.7, [[0.6, 0], [0.9, 0.5], [0.75, 1.4], [0.1, 2]], GOLD, 10);   // campana
     for (const s of [-1, 1]) figure(M.plain, cx - nz * s * 2, cz + nx * s * 2, y + 0.5, 3.2, BRONZE);
@@ -226,25 +229,7 @@ function inflate(ring, d) {
 
 // Colonne, statue e fontana di Piazza Libertà (posizioni approssimate)
 export function piazza(city, M) {
-  const at = (x, z) => city.height(x, z);
-  const column = (x, z, h) => {
-    const y = at(x, z);
-    box(M.stone, x, y, z, 2.2, 1.6, 2.2, STONE);
-    lathe(M.plain, x, z, y + 1.6, [[0.55, 0], [0.42, h], [0.75, h + 0.4], [0.75, h + 0.8], [0.01, h + 0.8]], WHITE, 10);
-    return y + 1.6 + h + 0.8;
-  };
-  let y = column(20, -14, 8);                       // colonna con il leone di San Marco
-  box(M.plain, 20, y + 0.3, -14, 2, 0.9, 0.7, BRONZE);
-  box(M.plain, 21, y + 1, -14, 0.8, 0.9, 0.8, BRONZE);
-  y = column(8, -38, 7);                            // colonna della Giustizia
-  figure(M.plain, 8, -38, y, 2.6, WHITE, true);
-  for (const [x, z] of [[26, -36], [29, -30]]) {    // Ercole e Caco
-    box(M.stone, x, at(x, z), z, 1.8, 1.8, 1.8, STONE);
-    figure(M.plain, x, z, at(x, z) + 1.8, 4.2, WHITE);
-  }
-  const fy = at(6, -28);                            // fontana
-  lathe(M.plain, 6, -28, fy, [[3.2, 0], [3.2, 0.7], [2.8, 0.7], [2.8, 0.4], [0.01, 0.4]], STONE, 16);
-  lathe(M.plain, 6, -28, fy + 0.4, [[0.5, 0], [0.3, 1.6], [1.3, 1.9], [0.3, 2.1], [0.2, 2.9], [0.01, 3]], WHITE, 12);
+  terrace(city, M, figure);
   primoMaggio(city, M);
   torreAronco(city, M);
   salita(city, M);

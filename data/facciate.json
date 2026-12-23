@@ -304,5 +304,23 @@
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
   "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/vittorio-veneto-db.jpg",
+  "p": [
+   89.5,
+   -9.8
+  ],
+  "q": [
+   101.8,
+   -2.9
+  ],
+  "h": 14,
+  "edificio": 15330,
+  "nome": "Via Vittorio Veneto, casa con portico (posizione stimata)",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
  }
 ]

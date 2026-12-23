@@ -12,6 +12,9 @@ Comandi: `W/↑` pedala, `Maiusc` scatto, `A D / ← →` sterza, `S/↓/spazio`
 schermo: levetta a sinistra per sterzare, pulsanti per pedalare, frenare e
 scattare.
 
+`prova3d.html` è una prova separata, per uso personale, del 3D fotografico di
+Google tramite Cesium ion: richiede la chiave del proprio account.
+
 ## Metterlo online con GitHub Pages
 
 Repository → **Settings → Pages** → *Source*: "Deploy from a branch" → scegli il

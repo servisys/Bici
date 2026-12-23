@@ -32,3 +32,5 @@ modifiche e mostrare il logo Mapillary.
 | veneto-terrazzo.jpg | giubar | https://www.mapillary.com/app/?pKey=969791110529746&focus=photo |
 | veneto-palazzo-gronda-portico.webp | giubar | https://www.mapillary.com/app/?pKey=969791110529746&focus=photo |
 | veneto-palazzo-gronda.jpg | giubar | https://www.mapillary.com/app/?pKey=969791110529746&focus=photo |
+| cavour-aronco.jpg | giubar | https://www.mapillary.com/app/?pKey=1517984101872899&focus=photo |
+| cavour-aronco-portico.webp | giubar | https://www.mapillary.com/app/?pKey=1517984101872899&focus=photo |

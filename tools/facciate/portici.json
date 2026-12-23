@@ -21,5 +21,6 @@
   "assets/mapillary/veneto-scuri-verdi.jpg": [[20, 98, 495, 495], [122, 198, 495, 495]],
   "assets/mapillary/veneto-stendardo.jpg": [[24, 196, 447, 495]],
   "assets/mapillary/veneto-terrazzo.jpg": [[16, 186, 360, 405]],
-  "assets/mapillary/veneto-palazzo-gronda.jpg": [[16, 196, 408, 475], [236, 476, 408, 475], [541, 661, 408, 475]]
+  "assets/mapillary/veneto-palazzo-gronda.jpg": [[16, 196, 408, 475], [236, 476, 408, 475], [541, 661, 408, 475]],
+  "assets/mapillary/cavour-aronco.jpg": [[183, 338, 494, 545], [420, 605, 474, 545], [668, 865, 474, 545], [927, 1115, 479, 545], [1187, 1340, 486, 545]]
 }

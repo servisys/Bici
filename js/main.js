@@ -8,7 +8,7 @@ import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 
-const VERSION = 15;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 16;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -44,7 +44,7 @@ async function start() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(HORIZON, 250, 690);
+  scene.fog = new THREE.Fog(HORIZON, 330, 690);
   const sky = makeSky();
   scene.add(sky);
   scene.add(new THREE.HemisphereLight('#e2edff', '#bba98c', 2.5));

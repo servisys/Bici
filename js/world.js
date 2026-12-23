@@ -206,7 +206,7 @@ export class World {
       for (let z = -270; z < -130; z += 6) {
         const tx = x + hash(x, z) % 40 / 10 - 2, tz = z + hash(z, x) % 40 / 10 - 2, up = c.ground(tx, tz) - foot;
         const built = c.buildings.some(b => tx > b.box[0] - 4 && tx < b.box[2] + 4 && tz > b.box[1] - 4 && tz < b.box[3] + 4);
-        if (up > 2 && up < 15 && !built && !c.onRoad(tx, tz)) this.cell(Math.floor(tx / CHUNK), Math.floor(tz / CHUNK)).trees.push([tx, tz]);
+        if (up > 2 && up < 30 && !built && !c.onRoad(tx, tz)) this.cell(Math.floor(tx / CHUNK), Math.floor(tz / CHUNK)).trees.push([tx, tz]);
       }
   }
 

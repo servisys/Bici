@@ -15,6 +15,7 @@ const TARGETS = [
   { id: 'castello', name: 'Castello di Udine' },
   { id: 'duomo', name: 'Cattedrale di Santa Maria Annunziata' },
   { id: 'tempio', name: 'Chiesa di San Nicolò al Tempio Ossario' },
+  { id: 'contadinanza', name: 'Casa della Contadinanza' },
   { id: 'angelo', at: [108, -170] },
   { id: 'campanile', at: [135, 33] },
   { id: 'sangiacomo', name: 'Chiesa di San Giacomo' },
@@ -147,9 +148,9 @@ export function buildLandmark(id, b, city, M) {
   } else if (id === 'angelo') {
     angel(M, cx, cz, lo - 0.3, hi, turn);
   } else if (id === 'smcastello') {
-    // Santa Maria di Castello: intonaco chiaro, coppi e un cipresso accanto
-    walls(M.plaster, ring, lo - 0.3, hi + 12, rgb('#efebe0'), 4, 3, low(WHITE));
-    roof(M.tiles, M.plain, ring, [], hi + 12, TERRA, { depth: 6, slope: 0.45 });
+    walls(M.plaster, ring, lo - 0.3, hi + 10, rgb('#efebe0'), 4, 3, low(WHITE));
+    roof(M.tiles, M.plain, ring, [], hi + 10, TERRA, { depth: 5, slope: 0.4 });
+    santaMaria(M, city);
     lathe(M.plain, cx + 4, cz - 14, lo, [[1.2, 0], [2.6, 5], [2.2, 14], [1.1, 21], [0.01, 24]], rgb('#263d29'), 9);
   } else if (id === 'campanile') {
     // Campanile ottagonale del Duomo, in mattoni e mai completato
@@ -204,6 +205,9 @@ export function buildLandmark(id, b, city, M) {
     for (const y of [5.5, 21.2])
       walls(M.plain, inflate(ring, 0.35), hi + y, hi + y + 0.45, STONE, 4, 1);
     roof(M.tiles, M.plain, ring, [], hi + 21.6, TERRA, { depth: 9, slope: 0.38, eave: 0.9 });
+    castello(M, lo, hi);
+  } else if (id === 'contadinanza') {
+    contadinanza(M, city, lo);
   } else if (id === 'duomo') {
     duomo(M, city, ring, lo);
   } else if (id === 'tempio') {
@@ -251,6 +255,7 @@ export function piazza(city, M) {
   sanGiacomo(city, M);
   tettoCampanile(city, M);
   giardinoDuomo(city, M);
+  colle(city, M);
   grazie(city, M);
 }
 
@@ -838,5 +843,241 @@ function grazie(city, M) {
     figure(M.plain, x, z, base + 3, 2.3, WHITE, false);
     const s = [x - 0.7, z, x + 0.7, z];
     city.walls.add(...s, s);
+  }
+}
+
+// Il Castello: tre arcate e balcone verso la città, portico e scalone a due
+// rampe verso il prato, torretta con terrazzino verso un'estremità
+function castello(M, lo, hi) {
+  const face = (p, q) => {
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+    let n = [d[1], -d[0]];
+    if (n[0] * (p[0] - 48) + n[1] * (p[1] + 146) < 0) n = [-n[0], -n[1]];   // verso fuori
+    const P = (u, y, off) => [p[0] + d[0] * u + n[0] * off, y, p[1] + d[1] * u + n[1] * off];
+    const arch = (u, w, y0, ys, color, off) => {
+      M.plain.quad(P(u - w, y0, off), P(u + w, y0, off), P(u + w, ys, off), P(u - w, ys, off), color);
+      for (let k = 0; k < 10; k++) {
+        const a = k / 10 * Math.PI, b = (k + 1) / 10 * Math.PI;
+        M.plain.tri(P(u, ys, off), P(u + Math.cos(a) * w, ys + Math.sin(a) * w, off), P(u + Math.cos(b) * w, ys + Math.sin(b) * w, off), color);
+      }
+    };
+    return { len, P, arch, turn: Math.atan2(d[1], d[0]) };
+  };
+
+  const city = face([25.2, -115.4], [85.2, -152.4]);
+  for (const du of [-4.2, 0, 4.2]) {
+    city.arch(city.len / 2 + du, 1.9, lo, hi + 3.4, STONE, 0.15);
+    city.arch(city.len / 2 + du, 1.35, lo, hi + 3.4, DARK, 0.2);
+    city.arch(city.len / 2 + du, 1.15, hi + 10, du ? hi + 13 : hi + 14, STONE, 0.45);
+    city.arch(city.len / 2 + du, 0.8, hi + 10, du ? hi + 13 : hi + 14, DARK, 0.5);
+  }
+  const b = city.P(city.len / 2, 0, 0.8);
+  box(M.stone, b[0], hi + 9, b[2], 15, 0.4, 1.6, STONE, city.turn);
+  const rail = city.P(city.len / 2, 0, 1.5);
+  box(M.plain, rail[0], hi + 10.3, rail[2], 15, 0.18, 0.2, STONE, city.turn);
+  for (let k = -10; k <= 10; k++) {
+    const c = city.P(city.len / 2 + k * 0.72, 0, 1.5);
+    box(M.plain, c[0], hi + 9.4, c[2], 0.2, 0.9, 0.2, STONE, city.turn);
+  }
+
+  const lawn = face([10.7, -138.6], [71.1, -176.2]);
+  for (let k = -3; k <= 3; k++) {
+    lawn.arch(lawn.len / 2 + k * 5, 2.1, lo, hi + 2.8, STONE, 0.15);
+    lawn.arch(lawn.len / 2 + k * 5, 1.7, lo, hi + 2.8, DARK, 0.2);
+  }
+  for (const s of [-1, 1])                                            // scalone a doppia rampa
+    for (let k = 0; k < 20; k++) {
+      const c = lawn.P(lawn.len / 2 + s * (14 - k * 0.6), 0, 2.2), y = hi + (k + 1) * 0.3;
+      box(M.stone, c[0], lo - 0.3, c[2], 0.62, y - lo + 0.3, 2, STONE, lawn.turn);
+      box(M.plain, c[0] + 0, y + 0.9, c[2], 0.62, 0.15, 0.15, STONE, lawn.turn);
+    }
+  const landing = lawn.P(lawn.len / 2, 0, 2.2);
+  box(M.stone, landing[0], lo - 0.3, landing[2], 4.6, hi + 6 - lo + 0.3, 2, STONE, lawn.turn);
+
+  const x = 25, z = -133, turn = city.turn;                            // torretta
+  box(M.stone, x, hi + 21.6, z, 4, 7, 4, rgb('#e9e2d0'), turn);
+  box(M.plain, x, hi + 28.6, z, 4.8, 0.4, 4.8, STONE, turn);
+  box(M.plain, x, hi + 29, z, 2.6, 2.4, 2.6, rgb('#e9e2d0'), turn);
+  lathe(M.plain, x, z, hi + 31.4, [[1.6, 0], [1.3, 0.8], [0.15, 1.6], [0.07, 6]], LEAD, 10);
+  box(M.plain, x + 0.8, hi + 36.4, z, 1.5, 0.9, 0.06, rgb('#c23a32'), turn);
+}
+
+// Il colle: muri di sostegno con l'edera verso la città, cipressi e cedri, il
+// pozzo sul prato
+function colle(city, M) {
+  let seed = 23;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const free = (x, z, m) => !city.onRoad(x, z) && !city.onRoad(x + m, z) && !city.onRoad(x - m, z) && !city.onRoad(x, z + m) && !city.onRoad(x, z - m)
+    && !city.buildings.some(b => !b.skip && x > b.box[0] - m && x < b.box[2] + m && z > b.box[1] - m && z < b.box[3] + m);
+  // punto a distanza r dall'asse del piazzale, angolo a (lato città: a tra 0 e PI)
+  const around = (a, r) => [55 + Math.cos(a) * (r + 20), -159 + Math.sin(a) * r];
+  for (const r of [42, 58])                                              // terrazze
+    for (let k = 0; k < 70; k++) {
+      const [x0, z0] = around(-0.3 + k * 0.053, r), [x1, z1] = around(-0.3 + (k + 1) * 0.053, r);
+      const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+      if (!free(x, z, 2.5)) continue;
+      const y = Math.min(city.height(x0, z0), city.height(x1, z1)) - 0.8;
+      box(M.stone, x, y, z, Math.hypot(x1 - x0, z1 - z0) + 0.15, 3.2, 0.7, rgb('#b9b2a2'), Math.atan2(z1 - z0, x1 - x0));
+      if (k % 3 === 0) foliage(M.plain, x0, z0, x1, z1, y + 2.6, rnd);
+      city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);
+    }
+  for (let k = 0; k < 55; k++) {                                         // cipressi e cedri
+    const [x, z] = around(-0.4 + rnd() * 3.9, 45 + rnd() * 28);
+    if (!free(x, z, 2.5)) continue;
+    const y = city.height(x, z) - 0.3, h = 9 + rnd() * 6;
+    if (k % 3) lathe(M.plain, x, z, y, [[0.5, 0], [1.5, h * 0.25], [1.2, h * 0.6], [0.5, h * 0.85], [0.01, h]], rgb(k % 2 ? '#263d29' : '#31472c'), 8);
+    else for (let t = 0; t < 4; t++)                                     // cedro a palchi
+      lathe(M.plain, x, z, y + 2 + t * h * 0.17, [[0.01, 0], [4.2 - t * 0.8, 0.4], [0.01, h * 0.24]], rgb('#3d5540'), 9);
+  }
+  const x = 27, z = -196, y = city.height(x, z);                          // pozzo sul prato
+  if (free(x, z, 1.5)) {
+    lathe(M.stone, x, z, y, [[2, 0], [2, 0.3], [1.1, 0.3], [1.1, 1.3], [0.85, 1.3], [0.85, 0.5], [0.01, 0.5]], STONE, 12);
+    const s = [x - 1.2, z, x + 1.2, z];
+    city.walls.add(...s, s);
+  }
+}
+
+// Casa della Contadinanza: due logge sovrapposte di sette arcate verso il
+// Castello, scala esterna sul lato corto, abbaino, ombrelloni e cipressi
+function contadinanza(M, city, lo) {
+  const p = [21.1, -231.1], q = [41.5, -216.9], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [-d[1], d[0]];     // n: fuori dalla loggia
+  const DEPTH = 19, IN = 3.4, y0 = lo, mid = y0 + 4.4, top = y0 + 8.8;
+  const turn = Math.atan2(d[1], d[0]);
+  const xz = (u, v) => new THREE.Vector2(p[0] + d[0] * u + n[0] * v, p[1] + d[1] * u + n[1] * v);   // v > 0 fuori
+  const at = (u, v, y) => { const c = xz(u, v); return [c.x, y, c.y]; };
+  const OCRA = rgb('#d98a4e'), PIETRA = rgb('#ddd5c4'), GRONDA = rgb('#3e2d22'), SCURO = rgb('#3a2c22');
+  const wall = (mesh, u0, v0, u1, v1, a, b, color) => mesh.quad(at(u0, v0, a), at(u1, v1, a), at(u1, v1, b), at(u0, v0, b), color);
+  const win = (u, v, y, w, h) => {
+    M.plain.quad(at(u - w / 2 - 0.12, v, y - 0.12), at(u + w / 2 + 0.12, v, y - 0.12), at(u + w / 2 + 0.12, v, y + h + 0.12), at(u - w / 2 - 0.12, v, y + h + 0.12), PIETRA);
+    M.plain.quad(at(u - w / 2, v + Math.sign(v + IN / 2) * 0.03, y), at(u + w / 2, v + Math.sign(v + IN / 2) * 0.03, y),
+      at(u + w / 2, v + Math.sign(v + IN / 2) * 0.03, y + h), at(u - w / 2, v + Math.sign(v + IN / 2) * 0.03, y + h), SCURO);
+  };
+  wall(M.plaster, 0, -DEPTH, len, -DEPTH, y0 - 0.3, top, OCRA);
+  for (const u of [0, len]) wall(M.plaster, u, -DEPTH, u, -IN, y0 - 0.3, top, OCRA);
+  wall(M.plaster, 0, -IN, len, -IN, y0 - 0.3, top, OCRA);                        // fondo delle logge
+  for (let k = 0; k < 7; k++) {
+    const u = (k + 0.5) * len / 7;
+    for (const y of [y0 + 1.1, mid + 1]) win(u, -IN + 0.05, y, 1, 1.5);
+  }
+  for (const u of [0, len]) {
+    const line = [xz(u, -IN), xz(u, 0)];
+    for (const [a, h] of [[y0, 4.4], [mid, 4.4]]) arcadeRun(M.plaster, M.plaster, line[0], line[1], a, h, IN, PIETRA, OCRA, false);
+  }
+  for (const [a, h] of [[y0, 4.4], [mid, 4.4]]) {
+    arcadeRun(M.plain, M.plaster, xz(0, 0), xz(len, 0), a, h, len / 7, PIETRA, OCRA, false);
+    const c = xz(len, 0);
+    lathe(M.plain, c.x, c.y, a, [[0.42, 0], [0.42, 0.3], [0.24, 0.45], [0.2, h * 0.58], [0.4, h * 0.63]], PIETRA, 8);
+  }
+  for (const y of [mid, top]) M.plain.quad(at(0, -IN, y), at(len, -IN, y), at(len, 0, y), at(0, 0, y), rgb('#8a6a4c'));
+  wall(M.plain, 0, 0.12, len, 0.12, mid, mid + 0.25, PIETRA);
+  for (let k = 0; k <= 3; k++) for (const u of [0, len]) if (k) for (const y of [y0 + 1.2, mid + 1]) {
+    const v = -IN - k * 4.2;                                                     // finestre sui lati corti
+    const off = u ? 0.04 : -0.04;
+    M.plain.quad(at(u + off, v - 0.6, y), at(u + off, v + 0.6, y), at(u + off, v + 0.6, y + 1.6), at(u + off, v - 0.6, y + 1.6), SCURO);
+  }
+  const ring = [xz(0, 0), xz(len, 0), xz(len, -DEPTH), xz(0, -DEPTH)];
+  roof(M.tiles, M.plain, oriented(ring.flatMap(c => [c.x, c.y]), false), [], top, rgb('#b4603f'), { depth: 6, slope: 0.42, eave: 1.1 });
+  const eaves = [at(-1.1, 1.1, top), at(len + 1.1, 1.1, top), at(len + 1.1, -DEPTH - 1.1, top), at(-1.1, -DEPTH - 1.1, top)];
+  eaves.forEach((a, i) => {
+    const b = eaves[(i + 1) % 4];
+    M.plain.quad([a[0], top - 0.25, a[2]], [b[0], top - 0.25, b[2]], b, a, GRONDA);
+  });
+  let c = xz(len * 0.45, -5);                                                    // abbaino e comignolo
+  box(M.plaster, c.x, top + 1, c.y, 1.8, 1.6, 1.6, OCRA, turn);
+  box(M.tiles, c.x, top + 2.6, c.y, 2.3, 0.25, 2.1, rgb('#b4603f'), turn);
+  c = xz(len - 3, -DEPTH + 5);
+  box(M.plaster, c.x, top, c.y, 0.8, 3.6, 0.6, rgb('#efe6d4'), turn);
+
+  for (let k = 0; k < 16; k++) {                                                 // scala esterna sul lato est
+    const v = -13 + k * 0.6, y = y0 + (k + 1) * 0.275;
+    c = xz(len + 0.8, v);
+    box(M.plaster, c.x, y0 - 0.3, c.y, 1.5, y - y0 + 0.3, 0.62, OCRA, turn);
+    box(M.plain, c.x + d[0] * 0.75, y + 0.9, c.y + d[1] * 0.75, 0.15, 0.15, 0.62, PIETRA, turn);
+  }
+  c = xz(len + 0.8, -2.2);
+  box(M.stone, c.x, mid - 0.35, c.y, 1.7, 0.35, 2.4, PIETRA, turn);              // pianerottolo su mensole
+  for (const v of [-2.9, -1.5]) { c = xz(len + 0.35, v); box(M.stone, c.x, mid - 1.3, c.y, 0.7, 0.95, 0.3, PIETRA, turn); }
+  for (const [a, b] of [[xz(0, 0), xz(0, -DEPTH)], [xz(len + 1.6, -13), xz(len + 1.6, -1)], [xz(len, -13), xz(len + 1.6, -13)]]) {
+    const s = [a.x, a.y, b.x, b.y];
+    city.walls.add(...s, s);
+  }
+
+  for (const [u, v] of [[3, 5], [9, 6], [15, 5]]) {                              // ombrelloni e tavolini
+    c = xz(u, v);
+    const y = city.height(c.x, c.y);
+    lathe(M.plain, c.x, c.y, y, [[0.05, 0], [0.04, 2.7], [0.01, 2.75]], GRONDA, 6);
+    lathe(M.plain, c.x, c.y, y + 2.3, [[1.8, 0], [0.9, 0.35], [0.05, 0.6]], rgb('#eee6d2'), 8);
+    lathe(M.plain, c.x, c.y, y, [[0.05, 0.7], [0.55, 0.72], [0.55, 0.77], [0.01, 0.78]], PIETRA, 10);
+    const s = [c.x - 0.5, c.y, c.x + 0.5, c.y];
+    city.walls.add(...s, s);
+  }
+  for (let k = 0; k < 8; k++) {                                                  // vasi davanti alla loggia
+    c = xz(1.5 + k * 3.1, 1.7);
+    const y = city.height(c.x, c.y);
+    lathe(M.plain, c.x, c.y, y, [[0.2, 0], [0.34, 0.5], [0.01, 0.5]], rgb('#a5573a'), 8);
+    lathe(M.plain, c.x, c.y, y + 0.5, [[0.1, 0], [0.4, 0.4], [0.3, 0.8], [0.01, 1]], rgb('#566b3a'), 7);
+  }
+  for (const [u, v, h] of [[-4, -8, 17], [-5, -13, 14], [-2, -21, 15], [3, -23, 12]]) {   // cipressi dietro
+    c = xz(u, v);
+    lathe(M.plain, c.x, c.y, city.height(c.x, c.y) - 0.3, [[0.5, 0], [1.6, h * 0.25], [1.2, h * 0.65], [0.01, h]], rgb('#263d29'), 8);
+  }
+}
+
+// Santa Maria di Castello: facciata bianca a due ordini verso il Castello, e
+// l'arco in mattoni che porta al sagrato
+function santaMaria(M, city) {
+  const p = [80.5, -176.3], q = [86.1, -166.3], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+  let n = [-d[1], d[0]];
+  if (n[0] > 0) n = [-n[0], -n[1]];
+  const y = Math.min(city.height(...p), city.height(...q)), mid = len / 2;
+  const at = (u, h, o) => [p[0] + d[0] * u + n[0] * o, y + h, p[1] + d[1] * u + n[1] * o];
+  const BIANCO = rgb('#f3f1ea'), GRIGIO = rgb('#b9b6ac'), VERDE = rgb('#56705c'), SCURO = rgb('#33363a');
+  const rect = (u0, u1, h0, h1, color, o) => M.plain.quad(at(u0, h0, o), at(u1, h0, o), at(u1, h1, o), at(u0, h1, o), color);
+  const tri = (a, b, c, color, o) => M.plain.tri(at(a[0], a[1], o), at(b[0], b[1], o), at(c[0], c[1], o), color);
+  rect(-0.8, len + 0.8, -0.3, 8, BIANCO, 0.3);
+  for (const u of [-0.5, 2.6, len - 2.6, len + 0.5]) {                           // paraste su piedistalli
+    rect(u - 0.35, u + 0.35, -0.3, 8, GRIGIO, 0.45);
+    rect(u - 0.5, u + 0.5, -0.3, 1.3, GRIGIO, 0.55);
+    rect(u - 0.5, u + 0.5, 7.2, 7.9, GRIGIO, 0.55);
+  }
+  rect(-1.2, len + 1.2, 8, 8.8, GRIGIO, 0.6);
+  rect(mid - 1.35, mid + 1.35, 0, 4.4, GRIGIO, 0.45);                            // portale
+  rect(mid - 0.95, mid + 0.95, 0, 3.7, VERDE, 0.5);
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * Math.PI, b = (k + 1) / 8 * Math.PI;
+    tri([mid, 4.4], [mid + Math.cos(a) * 1.5, 4.4 + Math.sin(a) * 0.8], [mid + Math.cos(b) * 1.5, 4.4 + Math.sin(b) * 0.8], GRIGIO, 0.55);
+  }
+  rect(mid - 0.07, mid + 0.07, 5.6, 7, SCURO, 0.5);
+  rect(mid - 0.45, mid + 0.45, 6.4, 6.54, SCURO, 0.5);
+  for (const u of [1.1, len - 1.1]) { rect(u - 0.65, u + 0.65, 1.9, 4.8, GRIGIO, 0.45); rect(u - 0.45, u + 0.45, 2.1, 4.6, SCURO, 0.5); }
+  rect(1.8, len - 1.8, 8.8, 13, BIANCO, 0.3);                                    // ordine alto, oculo, timpano
+  for (const u of [2.1, len - 2.1]) rect(u - 0.3, u + 0.3, 8.8, 13, GRIGIO, 0.45);
+  for (const [r, color, o] of [[1.15, GRIGIO, 0.45], [0.85, SCURO, 0.5]])
+    for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2, b = (k + 1) / 16 * Math.PI * 2;
+      tri([mid, 10.9], [mid + Math.cos(a) * r, 10.9 + Math.sin(a) * r], [mid + Math.cos(b) * r, 10.9 + Math.sin(b) * r], color, o);
+    }
+  for (const [u, s] of [[1.8, -1], [len - 1.8, 1]]) {                            // raccordi curvi
+    let prev = [u, 12.2];
+    for (let k = 1; k <= 8; k++) {
+      const t = k / 8, next = [u + s * 2.6 * t, 8.8 + 3.4 * (1 - t) * (1 - t)];
+      tri([u, 8.8], prev, next, BIANCO, 0.3);
+      prev = next;
+    }
+  }
+  rect(1.3, len - 1.3, 13, 13.6, GRIGIO, 0.6);
+  tri([1.3, 13.6], [len - 1.3, 13.6], [mid, 15.9], GRIGIO, 0.45);
+  tri([2, 13.75], [len - 2, 13.75], [mid, 15.4], BIANCO, 0.5);
+  rect(mid - 0.06, mid + 0.06, 15.9, 17.3, SCURO, 0.4);
+  rect(mid - 0.4, mid + 0.4, 16.7, 16.82, SCURO, 0.4);
+
+  const a = [73.5, -183.5], turn = Math.atan2(7, 3.6);                           // arco d'accesso al sagrato
+  if (!city.onRoad(...a)) {
+    const g = city.height(...a), c = Math.cos(turn), s = Math.sin(turn), BRICK = rgb('#e2bda4');
+    for (const off of [-2, 2]) box(M.brick, a[0] + c * off, g - 0.5, a[1] + s * off, 1, 4.3, 0.8, BRICK, turn);
+    box(M.brick, a[0], g + 3.8, a[1], 5, 1.1, 0.8, BRICK, turn);
+    for (const [w, h] of [[3.6, 0], [2.4, 0.4], [1.2, 0.8]]) box(M.brick, a[0], g + 4.9 + h, a[1], w, 0.4, 0.8, BRICK, turn);
   }
 }

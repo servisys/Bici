@@ -1,0 +1,82 @@
+// La carta del Friuli (data/friuli.json + friuli.jpg): quote e maglia del
+// terreno, usate sia dalla carta percorribile sia dallo sfondo delle città.
+import * as THREE from '../vendor/three.module.min.js';
+
+export async function loadRegione() {
+  const [data, map] = await Promise.all([
+    fetch('data/friuli.json').then(r => { if (!r.ok) throw new Error('Carta del Friuli non disponibile'); return r.json(); }),
+    new THREE.TextureLoader().loadAsync('data/friuli.jpg'),
+  ]);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.flipY = false;
+  map.anisotropy = 8;
+  const { nx, nz, cell, x0, z0 } = data, h = new Int16Array(nx * nz);
+  for (let j = 0, k = 0; j < nz; j++)
+    for (let i = 0, v = 0; i < nx; i++, k++) h[k] = v += data.h[k];
+  data.h = null;
+  const at = (i, j) => h[Math.max(0, Math.min(nz - 1, j)) * nx + Math.max(0, Math.min(nx - 1, i))];
+  const ground = (x, z) => {
+    const gx = Math.max(0, Math.min(nx - 1.001, (x - x0) / cell)), gz = Math.max(0, Math.min(nz - 1.001, (z - z0) / cell));
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i;
+    const a = h[k], b = h[k + 1], c = h[k + nx], d = h[k + nx + 1];
+    return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  };
+  return { ...data, map, ground, at };
+}
+
+// Un riquadro di terreno di n×n celle a partire dal nodo (i0, j0), una quota
+// ogni "step". Le coordinate sono relative al suo angolo, per non perdere
+// precisione a decine di chilometri dall'origine. Il bordo scende un po'
+// (grembiule), così fra riquadri di finezza diversa non si aprono fessure.
+export function tileGeometry(R, i0, j0, n, step, skirt = 150) {
+  const m = Math.ceil(n / step), pos = [], uv = [], idx = [];
+  const i1 = Math.min(i0 + n, R.nx - 1), j1 = Math.min(j0 + n, R.nz - 1);
+  const vertex = (a, b, drop) => {
+    const i = Math.min(i0 + a * step, i1), j = Math.min(j0 + b * step, j1);
+    pos.push((i - i0) * R.cell, R.at(i, j) - drop, (j - j0) * R.cell);
+    uv.push(i * R.cell / R.tex[0], j * R.cell / R.tex[1]);
+    return pos.length / 3 - 1;
+  };
+  for (let b = 0; b <= m; b++) for (let a = 0; a <= m; a++) vertex(a, b, 0);
+  for (let b = 0; b < m; b++)
+    for (let a = 0; a < m; a++) {
+      const p = b * (m + 1) + a;
+      idx.push(p, p + m + 1, p + 1, p + 1, p + m + 1, p + m + 2);
+    }
+  const normals = idx.length;
+  for (const edge of [a => [a, 0], a => [m, a], a => [m - a, m], a => [0, m - a]]) {
+    let top = null, low = null;
+    for (let a = 0; a <= m; a++) {
+      const [u, v] = edge(a), t = v * (m + 1) + u, l = vertex(u, v, skirt);
+      if (a) idx.push(top, t, low, low, t, l);
+      top = t; low = l;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  // le normali si calcolano solo sulla superficie, senza il grembiule
+  g.setIndex(idx.slice(0, normals));
+  g.computeVertexNormals();
+  g.setIndex(idx);
+  const nrm = g.attributes.normal;
+  for (let k = (m + 1) * (m + 1); k < nrm.count; k++) nrm.setXYZ(k, 0, 1, 0);
+  return g;
+}
+
+export function groundMaterial(R) {
+  const material = new THREE.MeshLambertMaterial({ map: R.map, side: THREE.DoubleSide });
+  // grana minuta: da vicino la carta (un pixel = 30 m) sarebbe tutta sfocata
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = `float grana(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        #define H(o) fract(sin(dot(mod(i + o, 289.0), vec2(127.1, 311.7))) * 43758.5453)
+        return mix(mix(H(vec2(0, 0)), H(vec2(1, 0)), f.x), mix(H(vec2(0, 1)), H(vec2(1, 1)), f.x), f.y); }
+      ` + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec2 m = vMapUv * vec2(${R.tex[0].toFixed(1)}, ${R.tex[1].toFixed(1)});
+        float g = grana(m / 37.0) * 0.5 + grana(m / 9.0) * 0.3 + grana(m / 2.3) * 0.2;
+        diffuseColor.rgb *= 0.78 + 0.45 * g;
+      }`);
+  };
+  return material;
+}

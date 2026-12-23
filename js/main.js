@@ -10,8 +10,10 @@ import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
+import { LUOGHI, LUOGO } from './luogo.js';
+import { orizzonte } from './orizzonte.js';
 
-const VERSION = 36;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 37;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -37,10 +39,25 @@ const PLACES = [   // nome, longitudine, latitudine
 ];
 const CENTRE = ['Piazza Libertà', 'Piazzale del Castello', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio', 'Chiosco in Piazza I Maggio'];
 
+const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
 const $ = id => document.getElementById(id);
 
 async function start() {
-  const [city, local, street] = await Promise.all([loadCity('data/udine.json'), loadPhotos('data/facciate.json'), loadPhotos('data/mapillary.json')]);
+  document.title = luogo.titolo;
+  $('title').textContent = `🚲 ${luogo.titolo}`;
+  $('where-to').value = LUOGO;
+  $('where-to').onchange = e => {
+    const v = e.target.value;
+    location.href = v === 'friuli' ? `friuli.html?da=${LUOGO}` : v === 'udine' ? 'index.html' : `index.html?luogo=${v}`;
+  };
+  $('btn-friuli').onclick = () => { location.href = `friuli.html?da=${LUOGO}&mezzo=${mezzo}`; };
+  if (!udine) {
+    $('intro').textContent = luogo.testo;
+    $('tour').hidden = true;
+    for (const p of document.querySelectorAll('.solo-udine')) p.hidden = true;
+  }
+  const [city, local, street] = await Promise.all([loadCity(`data/${LUOGO}.json`, LUOGO),
+    udine ? loadPhotos('data/facciate.json') : [], udine ? loadPhotos('data/mapillary.json') : []]);
   // quelle del Bearzi sono scure e storte: lì disegna tutto js/bearzi.js
   const photos = [...local, ...street].filter(e => !/bearzi-/.test(e.file));
   showCredits(photos, $('photo-credits'));
@@ -84,8 +101,10 @@ async function start() {
   resize();
 
   const textures = await makeTextures();
-  textures.orto = await loadOrto('assets/orto/centro.jpg');
-  textures.orto2 = await loadOrto('assets/orto/bearzi.jpg');
+  if (udine) {
+    textures.orto = await loadOrto('assets/orto/centro.jpg');
+    textures.orto2 = await loadOrto('assets/orto/bearzi.jpg');
+  }
   $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su 10 · foto di facciate: ${photos.length}`;
   const world = new World(city, scene, textures, photos);
   const bike = new Bike(city, scene);
@@ -107,7 +126,7 @@ async function start() {
   camera.add(cockpit.root);
 
   // ---- luoghi di partenza, appoggiati alla strada più vicina
-  const places = PLACES.map(([name, lon, lat, facing]) => {
+  const places = (udine ? PLACES : luogo.luoghi).map(([name, lon, lat, facing]) => {
     const [x, z] = city.fromLonLat(lon, lat);
     if (facing !== undefined) return { name, x, z, heading: facing };
     // prima le strade vere, altrimenti vicoli e vialetti
@@ -357,6 +376,10 @@ async function start() {
     toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
   }
 
+  // fuori Udine, oltre le case si vedono le montagne e il mare veri
+  let monti = null;
+  if (!udine) orizzonte(city, sky).then(m => { monti = m; }).catch(e => console.warn(e));
+
   // ---- ciclo di gioco
   let playing = false, camPos = null, last = performance.now(), hudTime = 0;
   const camTarget = new THREE.Vector3();
@@ -438,8 +461,8 @@ async function start() {
     // dal colle o dalla visuale alta si guarda lontano: meno foschia e città semplificata all'orizzonte
     const lift = ride.flies ? (ride.y - city.height(ride.x, ride.z) - 4) / 25 : 0;
     const high = viewMode === 2 ? 1 : Math.max(0, Math.min(1, Math.max(lift, (city.height(ride.x, ride.z) - 10) / 12)));
-    scene.fog.near = 330 + 350 * high;
-    scene.fog.far = 690 + 1310 * high;
+    scene.fog.near = (udine ? 330 : 420) + 350 * high;
+    scene.fog.far = (udine ? 690 : 900) + 1310 * high;
     world.far(ride.x, ride.z, high > 0);
     placeCamera(dt);
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
@@ -447,7 +470,7 @@ async function start() {
     const foot = ride.flies ? city.height(ride.x, ride.z) : ride.y;
     sun.position.set(ride.x, foot, ride.z).addScaledVector(SUN, 250);
     sun.target.position.set(ride.x, foot, ride.z);
-    renderer.render(scene, camera);
+    if (!monti?.render(renderer, camera)) renderer.render(scene, camera);
     if ((hudTime += dt) > 0.1) {
       hudTime = 0;
       // vicino a una foto di Mapillary si vedono il logo e il link all'originale
@@ -482,9 +505,13 @@ async function start() {
   $('tour').onclick = () => go(true);
 
   teleport(places[0].x, places[0].z, places[0].heading);
+  // chi arriva dalla carta del Friuli parte subito, con lo stesso mezzo
+  const query = new URLSearchParams(location.search);
+  if (Object.hasOwn(MEZZI, query.get('mezzo'))) $('vehicle').value = query.get('mezzo');
   $('loading').hidden = true;
   $('start').hidden = false;
-  if (best()) $('record').textContent = `Record del giro: ${clock(best())}`;
+  if (udine && best()) $('record').textContent = `Record del giro: ${clock(best())}`;
+  if (query.has('vai')) go(false);
   requestAnimationFrame(frame);
   window.gioco = { city, bike, choose, get ride() { return ride; }, world, teleport, places, renderer, scene, camera, view: v => { viewMode = typeof v === 'number' ? v : v ? 0 : 1; camPos = null; } };   // utile per le prove
 }

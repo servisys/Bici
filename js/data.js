@@ -1,6 +1,6 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
 import { setTerrace, cutRoads } from './liberta.js';
-import { inSanGiacomo } from './sangiacomo.js';
+import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 
 // parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
@@ -55,32 +55,7 @@ export function segmentDistance(px, pz, ax, az, bx, bz) {
   return { d: Math.hypot(px - x, pz - z), x, z };
 }
 
-export async function loadCity(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Impossibile caricare ${url} (${res.status})`);
-  const raw = await res.json();
-  // rogge e binari con ponti, tratti coperti e catenaria (tools/build_linee.py)
-  const linee = await fetch(new URL('linee.json', res.url)).then(r => r.ok ? r.json() : null);
-  const T = raw.terrain;
-
-  const city = {
-    origin: raw.origin,
-    names: raw.names,
-    buildings: raw.buildings.map(([h, kind, ...rings]) => {
-      const r = rings.map(unpack);
-      return { h: h / 10, kind, rings: r, box: bbox(r[0]) };
-    }),
-    landmarks: new Map(Object.entries(raw.landmarks || {}).map(([i, n]) => [+i, n])),
-    roads: raw.roads.map(([type, w, name, bridge, pts]) => {
-      const p = unpack(pts);
-      return { type, w: w / 10, name, bridge, pts: p, box: bbox(p) };
-    }),
-    rails: (linee?.rails ?? raw.rails.map(a => [0, a])).map(([flags, a]) => { const p = unpack(a); return { flags, pts: p, box: bbox(p) }; }),
-    waterways: (linee?.water ?? raw.waterways).map(([w, a]) => { const p = unpack(a); return { w: w / 10, pts: p, box: bbox(p) }; }),
-    areas: [],
-    trees: unpack(raw.trees),
-    boundary: raw.boundary.map(unpack),
-  };
+function correzioniUdine(city) {
   // Correzioni viste dalle foto: il Monte di Pietà è più basso che nei dati;
   // i tre corpi in mezzo a Piazza Matteotti sono dehors, non edifici.
   // Si saltano senza toglierli, per non cambiare la numerazione.
@@ -101,17 +76,49 @@ export async function loadCity(url) {
   city.trees = city.trees.filter((v, i, a) => !nearBelvedere(a[i - i % 2], a[i - i % 2 + 1]));
   // niente alberi sopra il chiosco di Piazza I Maggio
   city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 214, a[i - i % 2 + 1] + 374) > 10);
+}
+
+export async function loadCity(url, luogo = 'udine') {
+  // le correzioni fatte a mano valgono solo per Udine: stanno in quelle coordinate
+  const udine = luogo === 'udine';
+  if (!udine) spegniSanGiacomo();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Impossibile caricare ${url} (${res.status})`);
+  const raw = await res.json();
+  // rogge e binari con ponti, tratti coperti e catenaria (tools/build_linee.py)
+  const linee = await fetch(new URL(udine ? 'linee.json' : `linee-${luogo}.json`, res.url)).then(r => r.ok ? r.json() : null);
+  const T = raw.terrain;
+
+  const city = {
+    origin: raw.origin,
+    names: raw.names,
+    buildings: raw.buildings.map(([h, kind, ...rings]) => {
+      const r = rings.map(unpack);
+      return { h: h / 10, kind, rings: r, box: bbox(r[0]) };
+    }),
+    landmarks: new Map(Object.entries(raw.landmarks || {}).map(([i, n]) => [+i, n])),
+    roads: raw.roads.map(([type, w, name, bridge, pts]) => {
+      const p = unpack(pts);
+      return { type, w: w / 10, name, bridge, pts: p, box: bbox(p) };
+    }),
+    rails: (linee?.rails ?? raw.rails.map(a => [0, a])).map(([flags, a]) => { const p = unpack(a); return { flags, pts: p, box: bbox(p) }; }),
+    waterways: (linee?.water ?? raw.waterways).map(([w, a]) => { const p = unpack(a); return { w: w / 10, pts: p, box: bbox(p) }; }),
+    areas: [],
+    trees: unpack(raw.trees),
+    boundary: raw.boundary.map(unpack),
+    luogo,
+  };
+  if (udine) correzioniUdine(city);
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {
       const r = rings.map(unpack);
       city.areas.push({ kind, rings: r, box: bbox(r[0]) });
     }
-
   // Il modello del terreno (maglia di 25 m) lima il colle del Castello: lo si
   // alza attorno al piazzale, sfumando fino a zero prima di Piazza Libertà.
   const dem = T.h;
   T.h = T.h.slice();
-  for (let j = 0; j < T.nz; j++)
+  for (let j = 0; udine && j < T.nz; j++)
     for (let i = 0; i < T.nx; i++) {
       const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell;
       const d = Math.min(segmentDistance(x, z, 35, -148, 75, -170).d, segmentDistance(x, z, 35, -155, 37, -228).d);
@@ -130,13 +137,15 @@ export async function loadCity(url) {
     return v / 10;
   };
   // la collinetta di Piazza I Maggio, troppo piccola per il modello del terreno
-  city.mound = { x: 145, z: -352, r: 24, h: 5 };
+  city.mound = { x: 145, z: -352, r: udine ? 24 : 0, h: 5 };
   city.height = (x, z) => {
     const m = city.mound, d = Math.hypot(x - m.x, z - m.z);
     return city.ground(x, z) + (d < m.r ? m.h * Math.cos(d / m.r * Math.PI / 2) ** 2 : 0);
   };
-  setTerrace(city);                          // Piazza Libertà rialzata
-  cutRoads(city, inSanGiacomo, [-176, -36, -115, 25]);     // e Piazza San Giacomo
+  if (udine) {
+    setTerrace(city);                          // Piazza Libertà rialzata
+    cutRoads(city, inSanGiacomo, [-176, -36, -115, 25]);     // e Piazza San Giacomo
+  } else city.slope0 = city.ground;
   city.altitude = (x, z) => city.height(x, z) + T.base;
   const raised = T.h;
   city.roofBase = (x, z) => {                 // quota del terreno senza il rialzo del colle
@@ -147,8 +156,8 @@ export async function loadCity(url) {
   city.terrain = T;
   // il piano alto e le rampe dell'ospedale
   const level = city.height;
-  city.height = (x, z) => level(x, z) + ospedaleRise(x, z, city.upper);
-  city.track = ride => ospedaleTrack(city, ride);
+  if (udine) city.height = (x, z) => level(x, z) + ospedaleRise(x, z, city.upper);
+  city.track = udine ? ride => ospedaleTrack(city, ride) : () => {};
 
   const walls = new Grid(20);
   for (const b of city.buildings.filter(b => !b.skip))
@@ -166,13 +175,15 @@ export async function loadCity(url) {
       streets.add(...s.a, s);
     }
   }
-  // Porta Manin: nei dati nessuna strada attraversa la torre, ma si passa sotto.
-  // Un tratto solo per i varchi (senza nome, non è tra le strade disegnate).
-  const arco = [199.99, -114.51, 213.4, -120.3];
-  streets.add(...arco, { a: arco, road: { type: 3, w: 4.4, name: 0 } });
-  for (const [ax, az] of [[201.19, -112.99], [199.47, -116.97]]) {       // spalle dell'arco
-    const s = [ax, az, ax + 9.64, az - 4.16];
-    walls.add(...s, s);
+  if (udine) {
+    // Porta Manin: nei dati nessuna strada attraversa la torre, ma si passa sotto.
+    // Un tratto solo per i varchi (senza nome, non è tra le strade disegnate).
+    const arco = [199.99, -114.51, 213.4, -120.3];
+    streets.add(...arco, { a: arco, road: { type: 3, w: 4.4, name: 0 } });
+    for (const [ax, az] of [[201.19, -112.99], [199.47, -116.97]]) {       // spalle dell'arco
+      const s = [ax, az, ax + 9.64, az - 4.16];
+      walls.add(...s, s);
+    }
   }
   city.walls = walls;
   // dove ci sono due piani, valgono solo i muri di quello su cui si sta

@@ -66,3 +66,20 @@ e [Overture Maps Foundation](https://overturemaps.org), licenza ODbL.
 Altimetria: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
 
 Foto aeree del centro: True ortofoto FVG 2017-2020, Regione Autonoma Friuli Venezia Giulia, IODL 2.0 (elaborate; vedi `assets/orto/`). Il gioco non è ufficiale né approvato dalla Regione.
+
+## Oltre Udine
+
+`index.html?luogo=cividale` (o `gemona`, `grado`) apre quelle città; `friuli.html`
+è la carta stilizzata di tutta la regione, in scala vera, che le collega.
+
+| File | Contenuto |
+|---|---|
+| `js/luogo.js` | elenco delle località e dei loro punti di partenza |
+| `data/<luogo>.json`, `data/linee-<luogo>.json` | la città (`python tools/build_luogo.py cividale`) |
+| `data/friuli.json`, `data/friuli.jpg` | carta della regione (`python tools/build_friuli.py`) |
+| `js/friuli.js`, `js/regione.js` | la regione percorribile |
+| `js/orizzonte.js` | montagne e mare veri attorno alle città |
+
+Le correzioni fatte a mano (monumenti, foto, piazze) valgono solo per Udine: in
+`js/data.js` e `js/world.js` sono attive solo quando il luogo è `udine`.
+La copertura del suolo della carta viene da ESA WorldCover (CC BY 4.0).

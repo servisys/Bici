@@ -19,7 +19,8 @@ KZ = 111132
 CELL = 25                           # passo griglia altimetrica, metri
 
 
-def download():
+def opener():
+    """Restituisce query(percorso, colonne, riquadro, filtro) sulla release Overture."""
     import pyarrow.fs as fs, pyarrow.dataset as ds, pyarrow.compute as pc
     opts = {'anonymous': True, 'region': 'us-west-2'}
     if os.environ.get('HTTPS_PROXY'):
@@ -39,6 +40,13 @@ def download():
         rows = d.to_table(columns=[c for c in cols if c in d.schema.names], filter=f).to_pylist()
         print(path, len(rows), flush=True)
         return rows
+
+    return query
+
+
+def download():
+    import pyarrow.compute as pc
+    query = opener()
 
     areas = query('theme=divisions/type=division_area/', ['names', 'geometry'],
                   (13.234, 46.062, 13.236, 46.064), pc.field('subtype') == 'locality')

@@ -76,7 +76,7 @@
 <canvas id="view"></canvas>
 <div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small><span id="km">0.00</span> km · <span id="alt">0</span> m s.l.m.</small></div>
 <canvas id="minimap" width="260" height="260" title="Apri la mappa (M)"></canvas>
-<div id="tools"><button id="btn-ride">🚲 Bici</button><button id="btn-cam">Visuale</button><button id="btn-road">Torna in strada</button><button id="btn-menu">Menu</button></div>
+<div id="tools"><button id="btn-ride">🚲 Bici</button><button id="btn-cam">Visuale</button><button id="btn-road">Torna in strada</button><button id="btn-friuli">🗺️ Friuli</button><button id="btn-menu">Menu</button></div>
 <div id="where"><div id="street"></div><div id="cross"></div></div>
 <div id="pad">
   <div id="stick"><div id="knob"></div></div>
@@ -96,10 +96,17 @@
 </div>
 <div id="menu">
   <div class="card">
-    <h1>🚲 Udine in bici</h1>
+    <h1 id="title">🚲 Udine in bici</h1>
+    <label><small>Dove</small><select id="where-to">
+      <option value="udine">Udine</option>
+      <option value="cividale">Cividale del Friuli</option>
+      <option value="gemona">Gemona del Friuli</option>
+      <option value="grado">Grado</option>
+      <option value="friuli">Carta di tutto il Friuli</option>
+    </select></label>
     <p id="loading">Carico la città…</p>
     <div id="start" hidden style="display:flex;flex-direction:column;gap:12px">
-      <p>Pedala sulle strade vere del Comune di Udine, tra gli edifici nella loro posizione reale.</p>
+      <p id="intro">Pedala sulle strade vere del Comune di Udine, tra gli edifici nella loro posizione reale.</p>
       <label><small>Mezzo</small><select id="vehicle"></select></label>
       <label><small>Parti da</small><select id="place"></select></label>
       <button id="free" class="primary">Esplora liberamente</button>
@@ -116,9 +123,9 @@
     </div>
     <p class="credits" id="version"></p>
     <p class="credits">Dati mappa © contributori di <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> e <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL). Altimetria: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. Materiali fotografici: <a href="https://ambientcg.com" target="_blank" rel="noopener">ambientCG</a> (CC0). Grafica 3D: three.js.</p>
-    <p class="credits">Foto aeree: True ortofoto FVG 2017-2020, <a href="https://www.regione.fvg.it" target="_blank" rel="noopener">Regione Autonoma Friuli Venezia Giulia</a>, licenza <a href="https://www.dati.gov.it/content/italian-open-data-license-v20" target="_blank" rel="noopener">IODL 2.0</a> (riquadri uniti e ricompressi). Il gioco non è ufficiale né approvato dalla Regione.</p>
-    <p class="credits">Alcune facciate vengono da <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a> (CC BY-SA 4.0), ritagliate e raddrizzate; le texture ricavate hanno la stessa licenza.</p>
-    <p class="credits">Alcune pareti vengono da foto di servisys (tutti i diritti riservati), ritagliate e raddrizzate.</p>
+    <p class="credits solo-udine">Foto aeree: True ortofoto FVG 2017-2020, <a href="https://www.regione.fvg.it" target="_blank" rel="noopener">Regione Autonoma Friuli Venezia Giulia</a>, licenza <a href="https://www.dati.gov.it/content/italian-open-data-license-v20" target="_blank" rel="noopener">IODL 2.0</a> (riquadri uniti e ricompressi). Il gioco non è ufficiale né approvato dalla Regione.</p>
+    <p class="credits solo-udine">Alcune facciate vengono da <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a> (CC BY-SA 4.0), ritagliate e raddrizzate; le texture ricavate hanno la stessa licenza.</p>
+    <p class="credits solo-udine">Alcune pareti vengono da foto di servisys (tutti i diritti riservati), ritagliate e raddrizzate.</p>
     <div id="photo-credits" class="credits" hidden>Foto delle facciate (ritagliate e raddrizzate):<ul></ul></div>
   </div>
 </div>

@@ -24,6 +24,7 @@
   #stick { left: max(18px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%;
     background: #1116; border: 2px solid #fff9; }
   #stick::before { content: "◀          ▶"; white-space: pre; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fffc; font-size: 15px; }
+  #stick.yoke::before { content: "▲\A ◀          ▶\A ▼"; line-height: 3; text-align: center; }
   #knob { position: absolute; left: 36px; top: 36px; width: 56px; height: 56px; border-radius: 50%; background: #fffd; box-shadow: 0 2px 8px #0006; pointer-events: none; }
   #pad button { border-radius: 50%; border: 2px solid #fff9; color: #fff; font-weight: 700; padding: 0; right: max(18px, env(safe-area-inset-right)); }
   #pad button.on { filter: brightness(1.5); transform: scale(.94); }
@@ -100,7 +101,8 @@
         <li><b>W / ↑</b> pedala, <b>Maiusc</b> scatto</li>
         <li><b>A D / ← →</b> sterza, <b>S / ↓ / spazio</b> frena e retromarcia</li>
         <li><b>M</b> mappa, <b>C</b> visuale, <b>R</b> torna in strada, <b>V</b> cambia mezzo</li>
-        <li>In aereo ed elicottero: <b>spazio</b> o <b>E</b> sali, <b>Q</b> scendi</li>
+        <li>In elicottero: <b>spazio</b> o <b>E</b> sali, <b>Q</b> scendi</li>
+        <li>In aereo i comandi sono una cloche: <b>su</b> (W / ↑ o leva avanti) scendi, <b>giù</b> (S / ↓ o leva indietro) sali; <b>E</b> o <b>GAS</b> accelera, <b>Q</b> o <b>PIANO</b> rallenta, <b>Maiusc</b> turbo</li>
         <li>Sul telefono: <b>levetta</b> a sinistra per sterzare, pulsanti a destra per <b>pedalare</b>, <b>frenare</b> e <b>scattare</b></li>
       </ul>
     </div>

@@ -1,12 +1,30 @@
 // La carta del Friuli (data/friuli.json + friuli.jpg): quote e maglia del
 // terreno, usate sia dalla carta percorribile sia dallo sfondo delle città.
 import * as THREE from '../vendor/three.module.min.js';
+import { loadConfini, inMetri, tratteggia } from './confine.js';
 
 export async function loadRegione() {
-  const [data, map] = await Promise.all([
+  let [data, map, confini] = await Promise.all([
     fetch('data/friuli.json').then(r => { if (!r.ok) throw new Error('Carta del Friuli non disponibile'); return r.json(); }),
     new THREE.TextureLoader().loadAsync('data/friuli.jpg'),
+    loadConfini(),
   ]);
+  // i confini si disegnano sulla carta: li vedono la carta, la mappa e lo sfondo
+  const linee = [];
+  if (confini) {
+    const tela = document.createElement('canvas'), img = map.image;
+    tela.width = img.width; tela.height = img.height;
+    const g = tela.getContext('2d'), perM = tela.width / data.tex[0];
+    g.drawImage(img, 0, 0);
+    for (const [chi, spessore, colore] of [['veneto', 1.8, '#6a4a9c'], ['si', 2.6, '#c0282d'], ['at', 2.6, '#c0282d']])
+      for (const l of confini[chi] || []) {
+        const punti = inMetri(l, ...data.origin);
+        linee.push({ punti, spessore, colore });
+        tratteggia(g, punti.map(([x, z]) => [(x - data.x0) * perM, (z - data.z0) * perM]), spessore, colore);
+      }
+    map.dispose();
+    map = new THREE.CanvasTexture(tela);
+  }
   map.colorSpace = THREE.SRGBColorSpace;
   map.flipY = false;
   map.anisotropy = 8;
@@ -21,7 +39,7 @@ export async function loadRegione() {
     const a = h[k], b = h[k + 1], c = h[k + nx], d = h[k + nx + 1];
     return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
   };
-  return { ...data, map, ground, at };
+  return { ...data, map, ground, at, linee };
 }
 
 // Un riquadro di terreno di n×n celle a partire dal nodo (i0, j0), una quota

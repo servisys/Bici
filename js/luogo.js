@@ -47,7 +47,7 @@ export const LUOGHI = {
     ],
   },
   gorizia: {
-    nome: 'Gorizia', titolo: 'Gorizia in bici', lon: 13.62300, lat: 45.94400,
+    nome: 'Gorizia', confine: true, titolo: 'Gorizia in bici', lon: 13.62300, lat: 45.94400,
     testo: 'Pedala a Gorizia, sotto il Castello e fino alla piazza della Transalpina, sul confine. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Piazza della Vittoria', 13.62514, 45.94557, 1.57],

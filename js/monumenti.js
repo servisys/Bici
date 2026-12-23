@@ -6,7 +6,7 @@ import { oriented, lathe, box, roof, rgb } from './geom.js';
 
 const SALTA = {
   pordenone: [2258, 2257, 2253],
-  gorizia: [3040, 3041, 3043],
+  gorizia: [3073, 3074, 3075],
   tolmezzo: [721],
   tarvisio: [297, 326, 327, 328],
 };
@@ -174,39 +174,83 @@ function municipio(city, M) {
   }
 }
 
-function gorizia(city, M) {
-  // il Castello: mura di pietra coi merli
-  const PIETRA = '#cfc3a8';
-  for (const [i, h] of [[3040, 12], [3041, 14], [3043, 9]]) {
-    const { ring, y } = shell(city, M, M.stone, i, h, PIETRA, finestre(h - 4.5, 4.2, 0.35, 1.2));
-    for (const [a, b] of sides(ring)) {
-      const f = sheet(M, a, b);
-      for (let u = 0.3; u + 0.9 < f.len; u += 1.9) f.quad(M.stone, u, u + 0.9, y + h, y + h + 1.1, 0, PIETRA);
-    }
-    roof(M.plain, M.plain, ring, [], y + h - 0.4, rgb('#8d8474'), { depth: 0.1, slope: 0, eave: 0 });
-  }
-  santIgnazio(city, M);
+function gorizia(city, M, scene) {
+  castello(city, M);
+  santIgnazio(city, M, scene);
   transalpina(city, M);
 }
 
-// Sant'Ignazio in piazza della Vittoria: facciata fra due campanili a cipolla
-function santIgnazio(city, M) {
-  const MURO = '#e8dfca', a = P2(201.2, -198), b = P2(196.4, -152);
+// Il Castello in cima al colle: il giro delle mura è quello di OpenStreetMap
+const MURA = [334.3, -45.7, 336.1, -40.5, 339.9, -39.4, 348, -11.3, 346.1, -6.7, 349.6, -3.6, 353.9, -4.9, 372.9, -1.4,
+  376.9, 4.6, 384.1, 4.6, 387, -1.1, 385.3, -6.1, 401.5, -19.7, 402.9, -31.3, 399.4, -35.8, 383.7, -48.4, 382.6, -52.9,
+  378.5, -53.2, 365.8, -65.7, 365.9, -69.5, 359.1, -72.6, 354.5, -77.9, 350.3, -72.2, 351.8, -70, 341.4, -49.5, 335.6, -48.2];
+
+function castello(city, M) {
+  const PIETRA = '#cfc6b2', TOP = 70;               // quota di gioco del cammino di ronda
+  const merli = (ring, y) => {
+    for (const [a, b] of sides(ring)) {
+      const f = sheet(M, a, b);
+      for (let u = 0.3; u + 0.9 < f.len; u += 1.9) f.quad(M.stone, u, u + 0.9, y, y + 1.1, 0, PIETRA);
+    }
+  };
+  const mura = oriented(MURA, false);
+  for (const [a, b] of sides(mura)) {
+    const f = sheet(M, a, b), g = Math.min(city.height(a.x, a.y), city.height(b.x, b.y));
+    f.quad(M.stone, 0, f.len, g - 3, TOP, 0, PIETRA);
+    wallSeg(city, a, b);
+  }
+  merli(mura, TOP);
+  const torrione = (x, z, r, top) => {
+    lathe(M.stone, x, z, city.height(x, z) - 4, [[r * 1.12, 0], [r, 6], [r, top - city.height(x, z) + 4]], rgb(PIETRA), 16);
+    const giro = Array.from({ length: 16 }, (_, k) => P2(x + Math.cos(k / 16 * Math.PI * 2) * r, z + Math.sin(k / 16 * Math.PI * 2) * r));
+    merli(giro, top);
+    lathe(M.tiles, x, z, top, [[r - 0.4, 0], [0.1, 2.4]], rgb(ROOF), 16);
+    for (const [a, b] of sides(giro)) wallSeg(city, a, b);
+  };
+  torrione(381, -1, 6.5, TOP + 4);
+  torrione(396, -30, 6.5, TOP + 4);
+  torrione(355, -71, 5.5, TOP + 2);
+  // il palazzo dentro le mura e il torrione più alto
+  const { ring } = shell(city, M, M.stone, 3074, TOP + 8 - city.height(368, -34), PIETRA, finestre(3, 4.5, 0.45, 1.5));
+  roof(M.tiles, M.plain, ring, [], city.height(368, -34) + (TOP + 8 - city.height(368, -34)), rgb(ROOF), { depth: 5, slope: 0.3, eave: 0.3 });
+  torrione(370, -26, 7.5, TOP + 14);
+  for (const [i, h] of [[3073, TOP + 5 - city.height(339, -45)], [3075, 6]]) {
+    const t = shell(city, M, M.stone, i, h, PIETRA, finestre(h - 4, 4, 0.35, 1.2));
+    merli(t.ring, t.y + h);
+    roof(M.plain, M.plain, t.ring, [], t.y + h - 0.3, rgb('#8d8474'), { depth: 0.1, slope: 0, eave: 0 });
+  }
+}
+
+// facciata con la foto: contorno [u, y] in metri appoggiato sul telo "f" a partire da u0
+function foto(scene, f, u0, y0, W, H, punti, off, file) {
+  const pos = [], uv = [], cont = punti.map(([u, v]) => P2(u, v));
+  for (const t of THREE.ShapeUtils.triangulateShape(cont, []))
+    for (const i of t) {
+      pos.push(...f.at(u0 + cont[i].x, y0 + cont[i].y, off));
+      uv.push(cont[i].x / W, cont[i].y / H);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  const map = new THREE.TextureLoader().load(`assets/${file}.jpg`);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.2, side: THREE.DoubleSide })));
+}
+
+// Sant'Ignazio in piazza della Vittoria: facciata da una foto, campanili a cipolla
+function santIgnazio(city, M, scene) {
+  const MURO = '#cfc8bd', a = P2(201.2, -198), b = P2(196.4, -152);
   const d = b.clone().sub(a).normalize(), n = P2(-d.y, d.x), L = a.distanceTo(b), y = city.height(198, -175);
   const at = (u, off) => a.clone().addScaledVector(d, u).addScaledVector(n, off);
-  const f = sheet(M, at(9, 0.8), at(L - 9, 0.8)), w = f.len;
-  f.quad(M.plain, 0, w, y - 1, y + 17, 0, MURO);
-  f.tri(M.plain, [2, y + 17], [w - 2, y + 17], [w / 2, y + 23], 0, MURO);
-  for (const h of [8.2, 16.4]) f.quad(M.stone, 0, w, y + h, y + h + 0.6, 0.18, STONE);
-  for (let k = 0; k < 6; k++) f.quad(M.stone, k * (w - 0.8) / 5, k * (w - 0.8) / 5 + 0.8, y, y + 16.4, 0.12, STONE);
-  for (const u of [w * 0.2, w / 2, w * 0.8]) {
-    f.arch(u, y, u === w / 2 ? 1.6 : 1.1, u === w / 2 ? 3.6 : 2.6, 0.16, WOOD);
-    f.arch(u, y + 10, 1.1, 3, 0.16, DARK);
-  }
-  f.disc(w / 2, y + 19, 1.2, 0.1, DARK);
-  for (const u of [5, L - 5]) {
-    const c = at(u, -3.6), top = torre(city, M, M.plain, c.x, c.y, 8, 26, MURO, d, { ora: 17 });
-    lathe(M.plain, c.x, c.y, top, [[3.4, 0], [3, 1], [4.2, 3], [3.6, 4.8], [1.2, 6.4], [0.8, 7.6], [1.5, 8.8], [1, 10], [0.15, 11], [0.1, 13]], rgb('#6b4a3a'), 12);
+  const f = sheet(M, a, b);
+  foto(scene, f, L / 2 - 14, y, 28, 31.26,
+    [[0, 0], [0, 30], [9.42, 31.26], [9.43, 22.92], [15.59, 27.12], [23.06, 22.04], [18.35, 28.57], [28, 30], [28, 0]], 0.8, 'gorizia/ignazio');
+  f.quad(M.plain, L / 2 - 14, L / 2 + 14, y - 3, y, 0.8, '#b9b3a8');
+  for (const u of [L / 2 - 9.3, L / 2 + 9.3]) {
+    const c = at(u, -3.6), top = torre(city, M, M.plain, c.x, c.y, 8, 30.4, MURO, d, { ora: 27 });
+    lathe(M.plain, c.x, c.y, top, [[3.4, 0], [3, 1], [4.2, 3], [3.6, 4.8], [1.2, 6.4], [0.8, 7.6], [1.5, 8.8], [1, 10], [0.15, 11], [0.1, 13]], rgb('#6f9a87'), 12);
   }
 }
 
@@ -290,4 +334,4 @@ function tarvisio(city, M) {
 }
 
 const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio };
-export const monumenti = (city, M) => MONUMENTI[city.luogo]?.(city, M);
+export const monumenti = (city, M, scene) => MONUMENTI[city.luogo]?.(city, M, scene);

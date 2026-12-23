@@ -9,7 +9,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 19;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 20;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -29,8 +29,9 @@ const PLACES = [   // nome, longitudine, latitudine
   ['Piazza San Giacomo', 13.23370, 46.06300],
   ['Via Vittorio Veneto', 13.23630, 46.06275],
   ['Chiosco in Piazza I Maggio', 13.23806, 46.06632],
+  ['Piazzale del Castello', 13.23547, 46.06486, -Math.PI / 2],   // affaccio: posizione e direzione esatte
 ];
-const CENTRE = ['Piazza Libertà', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio', 'Chiosco in Piazza I Maggio'];
+const CENTRE = ['Piazza Libertà', 'Piazzale del Castello', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio', 'Chiosco in Piazza I Maggio'];
 
 const $ = id => document.getElementById(id);
 
@@ -59,7 +60,7 @@ async function start() {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
   scene.add(sun, sun.target);
-  const camera = new THREE.PerspectiveCamera(68, 1, 0.08, 1200);
+  const camera = new THREE.PerspectiveCamera(68, 1, 0.08, 2600);
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
@@ -79,8 +80,9 @@ async function start() {
   camera.add(cockpit.root);
 
   // ---- luoghi di partenza, appoggiati alla strada più vicina
-  const places = PLACES.map(([name, lon, lat]) => {
+  const places = PLACES.map(([name, lon, lat, facing]) => {
     const [x, z] = city.fromLonLat(lon, lat);
+    if (facing !== undefined) return { name, x, z, heading: facing };
     // prima le strade vere, altrimenti vicoli e vialetti
     const r = city.nearestRoad(x, z, 90, r => [1, 2, 4].includes(r.type) && r.name > 0)
       || city.nearestRoad(x, z, 150, r => r.type !== 0 && r.type !== 6);
@@ -347,6 +349,11 @@ async function start() {
       tour.update(dt);
     }
     world.update(bike.x, bike.z);
+    // dal colle o dalla visuale alta si guarda lontano: meno foschia e città semplificata all'orizzonte
+    const high = viewMode === 2 ? 1 : Math.max(0, Math.min(1, (city.height(bike.x, bike.z) - 10) / 12));
+    scene.fog.near = 330 + 350 * high;
+    scene.fog.far = 690 + 1310 * high;
+    world.far(bike.x, bike.z, high > 0);
     placeCamera(dt);
     cockpit.update(bike.steer, Math.round(Math.abs(bike.speed) * 3.6), Math.sin(bike.distance * 2.4) * 0.003, camera.aspect);
     sky.position.copy(camera.position);

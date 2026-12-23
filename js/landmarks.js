@@ -1,5 +1,6 @@
 // Monumenti di Udine modellati a mano, nelle posizioni e piante reali.
 // Sono ricostruzioni semplificate, fatte a occhio su fotografie: non rilievi.
+import { PARAPET, nearBelvedere } from './data.js';
 import { terrace, TOP as PIAZZA } from './liberta.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, lathe, box, rgb } from './geom.js';
@@ -239,6 +240,7 @@ export function piazza(city, M) {
   tettoCampanile(city, M);
   giardinoDuomo(city, M);
   colle(city, M);
+  belvedere(city, M);
   grazie(city, M);
 }
 
@@ -979,7 +981,7 @@ function colle(city, M) {
     }
   for (let k = 0; k < 55; k++) {                                         // cipressi e cedri
     const [x, z] = around(-0.4 + rnd() * 3.9, 45 + rnd() * 28);
-    if (!free(x, z, 2.5)) continue;
+    if (!free(x, z, 2.5) || nearBelvedere(x, z)) continue;
     const y = city.height(x, z) - 0.3, h = 9 + rnd() * 6;
     if (k % 3) lathe(M.plain, x, z, y, [[0.5, 0], [1.5, h * 0.25], [1.2, h * 0.6], [0.5, h * 0.85], [0.01, h]], rgb(k % 2 ? '#263d29' : '#31472c'), 8);
     else for (let t = 0; t < 4; t++)                                     // cedro a palchi
@@ -990,6 +992,22 @@ function colle(city, M) {
     lathe(M.stone, x, z, y, [[2, 0], [2, 0.3], [1.1, 0.3], [1.1, 1.3], [0.85, 1.3], [0.85, 0.5], [0.01, 0.5]], STONE, 12);
     const s = [x - 1.2, z, x + 1.2, z];
     city.walls.add(...s, s);
+  }
+}
+
+// Parapetto in pietra del piazzale: ci si affaccia senza cadere dal colle
+function belvedere(city, M) {
+  for (let i = 1; i < PARAPET.length; i++) {
+    const [ax, az] = PARAPET[i - 1], [bx, bz] = PARAPET[i];
+    const len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / 3), turn = Math.atan2(bz - az, bx - ax);
+    for (let k = 0; k < n; k++) {
+      const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n;
+      const x = (x0 + x1) / 2, z = (z0 + z1) / 2, y = Math.min(city.height(x0, z0), city.height(x1, z1)) - 0.6;
+      const top = Math.max(city.height(x0, z0), city.height(x1, z1)) + 0.75;
+      box(M.stone, x, y, z, len / n + 0.05, top - y, 0.45, rgb('#b9b2a2'), turn);
+      box(M.stone, x, top, z, len / n + 0.15, 0.14, 0.6, rgb('#ddd7c8'), turn);
+      city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);
+    }
   }
 }
 

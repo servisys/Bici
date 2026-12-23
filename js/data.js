@@ -4,6 +4,7 @@ import { cividaleTerrain, cividaleDeck } from './cividale.js';
 import { gemonaTerrain } from './gemona.js';
 import { triestePrima } from './trieste.js';
 import { gradoPrima } from './grado.js';
+import { monumentiPrima } from './monumenti.js';
 import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 
@@ -142,6 +143,7 @@ export async function loadCity(url, luogo = 'udine') {
     if (luogo === 'gemona') gemonaTerrain(city);            // l'altura del castello
     if (luogo === 'trieste') triestePrima(city);
     if (luogo === 'grado') gradoPrima(city);
+    monumentiPrima(city);
     city.slope0 = city.ground;
   }
   city.altitude = (x, z) => city.height(x, z) + T.base;

@@ -1,0 +1,293 @@
+// Monumenti di Pordenone, Gorizia, Tolmezzo e Tarvisio, modellati a occhio e
+// senza rilievi: forme e colori sono indicativi. Gli indici degli edifici
+// valgono per i data/*.json attuali.
+import * as THREE from '../vendor/three.module.min.js';
+import { oriented, lathe, box, roof, rgb } from './geom.js';
+
+const SALTA = {
+  pordenone: [2258, 2257, 2253],
+  gorizia: [3040, 3041, 3043],
+  tolmezzo: [721],
+  tarvisio: [297, 326, 327, 328],
+};
+
+const P2 = (x, z) => new THREE.Vector2(x, z);
+const DARK = '#35302c', STONE = '#d8cfbb', ROOF = '#a5533a', WOOD = '#5c4330';
+
+export function monumentiPrima(city) {
+  // i contorni servono ancora dopo: si salta solo il disegno generico
+  for (const i of SALTA[city.luogo] || []) city.buildings[i].skip = true;
+}
+
+function wallSeg(city, a, b) {
+  const s = [a.x, a.y, b.x, b.y];
+  s.open = []; s.solid = true;
+  city.walls.add(...s, s);
+}
+
+// parete da a a b vista da fuori (a a sinistra): u lungo la parete, y in quota
+function sheet(M, a, b) {
+  const len = a.distanceTo(b), d = b.clone().sub(a).divideScalar(len), n = P2(-d.y, d.x);
+  const at = (u, y, off = 0) => [a.x + d.x * u + n.x * off, y, a.y + d.y * u + n.y * off];
+  const quad = (mesh, u0, u1, y0, y1, off, c) => mesh.quad(at(u0, y0, off), at(u1, y0, off), at(u1, y1, off), at(u0, y1, off), rgb(c),
+    [u0 / 2, y0 / 2, u1 / 2, y0 / 2, u1 / 2, y1 / 2, u0 / 2, y1 / 2]);
+  const tri = (mesh, p, q, r, off, c) => mesh.tri(at(...p, off), at(...q, off), at(...r, off), rgb(c));
+  // finestra o porta ad arco: k = 1 tondo, k > 1 a sesto acuto
+  const arch = (u, y, w, h, off, c, k = 1) => {
+    quad(M.plain, u - w, u + w, y, y + h, off, c);
+    for (let i = 0; i < 10; i++) {
+      const p = i => { const t = i / 10 * Math.PI, x = Math.cos(t); return [u + x * w, y + h + (k > 1 ? (1 - Math.abs(x)) * w * k : Math.sin(t) * w)]; };
+      tri(M.plain, [u, y + h], p(i), p(i + 1), off, c);
+    }
+  };
+  const disc = (u, y, r, off, c) => {
+    for (let i = 0; i < 18; i++) {
+      const p = i / 18 * Math.PI * 2, q = (i + 1) / 18 * Math.PI * 2;
+      tri(M.plain, [u, y], [u + Math.cos(p) * r, y + Math.sin(p) * r], [u + Math.cos(q) * r, y + Math.sin(q) * r], off, c);
+    }
+  };
+  return { len, at, quad, tri, arch, disc };
+}
+
+const ringOf = (city, i) => oriented(city.buildings[i].rings[0], false);
+const centro = ring => ring.reduce((c, p) => c.addScaledVector(p, 1 / ring.length), P2(0, 0));
+function inside(ring, x, z) {
+  let n = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if (a.y > z !== b.y > z && x < (b.x - a.x) * (z - a.y) / (b.y - a.y) + a.x) n = !n;
+  }
+  return n;
+}
+// lati del contorno, ciascuno con il "fuori" dalla parte giusta
+function sides(ring) {
+  return ring.map((p, k) => {
+    const q = ring[(k + 1) % ring.length], d = q.clone().sub(p).normalize(), m = p.clone().add(q).multiplyScalar(0.5);
+    return inside(ring, m.x - d.y * 0.2, m.y + d.x * 0.2) ? [q, p] : [p, q];
+  });
+}
+function shell(city, M, mesh, i, h, color, win) {
+  const ring = ringOf(city, i), c = centro(ring), y = city.height(c.x, c.y);
+  for (const [a, b] of sides(ring)) {
+    const f = sheet(M, a, b);
+    if (f.len < 0.05) continue;
+    f.quad(mesh, 0, f.len, y - 2, y + h, 0, color);
+    win?.(f, y);
+    wallSeg(city, a, b);
+  }
+  return { ring, y };
+}
+const finestre = (from, passo, w, h, c = DARK, k = 1) => (f, y) => {
+  if (f.len < 4) return;
+  const n = Math.max(1, Math.floor(f.len / passo));
+  for (let j = 0; j < n; j++) f.arch((j + 0.5) * f.len / n, y + from, w, h, 0.06, c, k);
+};
+
+// corpo a capanna: da p (facciata) lungo il verso e, mezza larghezza w
+function capanna(M, mesh, p, e, len, w, y, gronda, colmo, color, tetto = ROOF) {
+  const s = P2(-e.y, e.x);
+  const V = (u, v) => P2(p.x + e.x * u + s.x * v, p.y + e.y * u + s.y * v);
+  const P = (u, v, h) => { const q = V(u, v); return [q.x, y + h, q.y]; };
+  for (const v of [-w, w]) {
+    const a = V(0, v), b = V(len, v);
+    mesh.quad([a.x, y - 1, a.y], [b.x, y - 1, b.y], [b.x, y + gronda, b.y], [a.x, y + gronda, a.y], rgb(color), [0, 0, len / 2, 0, len / 2, gronda / 2, 0, gronda / 2]);
+    M.tiles.quad(P(-0.3, v * 1.06, gronda - 0.1), P(len + 0.3, v * 1.06, gronda - 0.1), P(len + 0.3, 0, colmo), P(-0.3, 0, colmo), rgb(tetto), [0, 0, len / 2.4, 0, len / 2.4, 3, 0, 3]);
+  }
+  for (const u of [0, len]) {
+    mesh.quad(P(u, -w, -1), P(u, w, -1), P(u, w, gronda), P(u, -w, gronda), rgb(color), [0, 0, w, 0, w, gronda / 2, 0, gronda / 2]);
+    mesh.tri(P(u, -w, gronda), P(u, w, gronda), P(u, 0, colmo), rgb(color));
+  }
+  return V;
+}
+const quadrante = (M, f, u, y, r) => {
+  f.disc(u, y, r * 1.18, 0.1, STONE); f.disc(u, y, r, 0.13, '#ece7d8');
+  f.quad(M.plain, u - 0.07, u + 0.07, y, y + r * 0.8, 0.16, DARK);
+  f.quad(M.plain, u, u + r * 0.55, y - 0.07, y + 0.07, 0.16, DARK);
+};
+// torre quadrata allineata a e, con una cella campanaria in cima
+function torre(city, M, mesh, x, z, lato, h, color, e, { cella = true, ora = 0 } = {}) {
+  const s = P2(-e.y, e.x), y = city.height(x, z), turn = Math.atan2(e.y, e.x);
+  box(mesh, x, y - 2, z, lato, h + 2, lato, rgb(color), turn);
+  box(M.stone, x, y + h, z, lato + 0.5, 0.45, lato + 0.5, rgb(STONE), turn);
+  const c = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([i, j]) => P2(x + (e.x * i + s.x * j) * lato / 2, z + (e.y * i + s.y * j) * lato / 2));
+  for (const [a, b] of sides(c)) {
+    const f = sheet(M, a, b);
+    if (cella) for (const u of [lato * 0.3, lato * 0.7]) f.arch(u, y + h - 5, lato * 0.11, 2.4, 0.07, DARK);
+    if (ora) quadrante(M, f, lato / 2, y + ora, lato * 0.17);
+    wallSeg(city, a, b);
+  }
+  return y + h + 0.45;
+}
+
+function pordenone(city, M) {
+  const BRICK = '#b98261';
+  // Duomo di San Marco: navata verso est, facciata sul lato ovest
+  const { ring, y } = shell(city, M, M.brick, 2258, 10, BRICK, finestre(3, 5, 0.5, 2.4));
+  roof(M.tiles, M.plain, ring, [], y + 10, rgb(ROOF), { depth: 4, slope: 0.4, eave: 0.4 });
+  const e = P2(0.98, 0.2).normalize(), n = P2(10.7, 169.6), so = P2(7, 188.5);
+  const p = n.clone().add(so).multiplyScalar(0.5);
+  capanna(M, M.brick, p, e, 36, 6.4, y, 14, 18.5, BRICK);
+  const s = P2(-e.y, e.x), o = p.clone().addScaledVector(e, -0.15);
+  const f = sheet(M, o.clone().addScaledVector(s, -9.6), o.clone().addScaledVector(s, 9.6));
+  f.quad(M.brick, 0, 19.2, y - 1, y + 10, 0, BRICK);
+  f.tri(M.brick, [3.2, y + 14], [16, y + 14], [9.6, y + 18.5], 0.02, BRICK);
+  f.quad(M.brick, 3.2, 16, y + 10, y + 14, 0.02, BRICK);
+  for (const x of [0, 3.2, 16, 19.2]) f.quad(M.stone, x - 0.25, x + 0.25, y, y + (x % 19.2 ? 14 : 10), 0.12, '#c9b79a');
+  f.quad(M.stone, 7.2, 12, y, y + 5, 0.1, STONE);
+  f.arch(9.6, y + 5, 2.4, 0, 0.1, STONE);
+  f.arch(9.6, y, 1.4, 3.6, 0.16, WOOD);
+  f.disc(9.6, y + 11, 2, 0.1, STONE); f.disc(9.6, y + 11, 1.45, 0.14, DARK);
+  // campanile di San Marco
+  const c = centro(ringOf(city, 2257)), ec = P2(0.87, -0.5).normalize();
+  const top = torre(city, M, M.brick, c.x, c.y, 7, 52, BRICK, ec, { ora: 38 });
+  lathe(M.brick, c.x, c.y, top, [[3.2, 0], [3.2, 6], [3.6, 6.4]], rgb(BRICK), 8, Math.PI / 8);
+  lathe(M.brick, c.x, c.y, top + 6.4, [[3.2, 0], [0.2, 15]], rgb('#a0603f'), 8, Math.PI / 8);
+  lathe(M.plain, c.x, c.y, top + 21, [[0.15, 0], [0.45, 0.5], [0.05, 1], [0.05, 2.4]], rgb('#8a7a3a'), 8);
+  municipio(city, M);
+}
+
+// il Municipio: loggia a sesti acuti verso il corso e torre dell'orologio
+function municipio(city, M) {
+  const BRICK = '#c08566';
+  const { ring, y } = shell(city, M, M.brick, 2253, 10, BRICK, finestre(1, 4.5, 0.6, 1.8));
+  roof(M.tiles, M.plain, ring, [], y + 10, rgb(ROOF), { depth: 4, slope: 0.35, eave: 0.3 });
+  const f = sheet(M, P2(-23.6, 161.4), P2(-42.6, 161.4)), L = f.len;
+  f.quad(M.brick, 0, L, y - 1, y + 11, 0, BRICK);
+  for (const u of [L / 2 - 6, L / 2, L / 2 + 6]) { f.arch(u, y, 2.5, 2.6, 0.06, '#3a2b22', 1.45); }
+  f.quad(M.stone, 0, L, y + 6.6, y + 7, 0.14, STONE);
+  for (const u of [L / 2 - 6, L / 2 + 6]) for (const k of [-1.1, 0, 1.1]) f.arch(u + k, y + 7.6, 0.38, 1.4, 0.07, DARK, 1.6);
+  for (let u = 0.2; u < L - 0.6; u += 1.3) f.quad(M.brick, u, u + 0.7, y + 11, y + 11.9, 0, BRICK);
+  // la torre in mezzo, con l'orologio, la cella dei mori e le due torrette
+  const t = sheet(M, P2(-29.9, 160.6), P2(-36.3, 160.6));
+  t.quad(M.brick, 0, 6.4, y + 7, y + 17, 0, BRICK);
+  for (const [a, b] of [[P2(-29.9, 164), P2(-29.9, 160.6)], [P2(-36.3, 160.6), P2(-36.3, 164)], [P2(-36.3, 164), P2(-29.9, 164)]]) {
+    const g = sheet(M, a, b); g.quad(M.brick, 0, g.len, y + 7, y + 17, 0, BRICK);
+  }
+  quadrante(M, t, 3.2, y + 13, 1.7);
+  t.quad(M.stone, 0, 6.4, y + 17, y + 17.4, 0.15, STONE);
+  for (const u of [1.9, 4.5]) t.arch(u, y + 17.6, 0.8, 1.6, 0, DARK);
+  lathe(M.tiles, -33.1, 162.3, y + 20.6, [[3.6, 0], [0.1, 3]], rgb(ROOF), 4, Math.PI / 4);
+  for (const x of [-31, -35.2]) lathe(M.plain, x, 162.3, y + 19.6, [[0.14, 0], [0.14, 1.4], [0.4, 1.8], [0.05, 2.6]], rgb('#3f3a30'), 8);
+  for (const x of [-29.9, -36.3]) {
+    lathe(M.brick, x, 160.9, y + 11, [[0.75, 0], [0.75, 7.4]], rgb(BRICK), 8);
+    lathe(M.tiles, x, 160.9, y + 18.4, [[0.95, 0], [0.05, 2.6]], rgb(ROOF), 8);
+  }
+}
+
+function gorizia(city, M) {
+  // il Castello: mura di pietra coi merli
+  const PIETRA = '#cfc3a8';
+  for (const [i, h] of [[3040, 12], [3041, 14], [3043, 9]]) {
+    const { ring, y } = shell(city, M, M.stone, i, h, PIETRA, finestre(h - 4.5, 4.2, 0.35, 1.2));
+    for (const [a, b] of sides(ring)) {
+      const f = sheet(M, a, b);
+      for (let u = 0.3; u + 0.9 < f.len; u += 1.9) f.quad(M.stone, u, u + 0.9, y + h, y + h + 1.1, 0, PIETRA);
+    }
+    roof(M.plain, M.plain, ring, [], y + h - 0.4, rgb('#8d8474'), { depth: 0.1, slope: 0, eave: 0 });
+  }
+  santIgnazio(city, M);
+  transalpina(city, M);
+}
+
+// Sant'Ignazio in piazza della Vittoria: facciata fra due campanili a cipolla
+function santIgnazio(city, M) {
+  const MURO = '#e8dfca', a = P2(201.2, -198), b = P2(196.4, -152);
+  const d = b.clone().sub(a).normalize(), n = P2(-d.y, d.x), L = a.distanceTo(b), y = city.height(198, -175);
+  const at = (u, off) => a.clone().addScaledVector(d, u).addScaledVector(n, off);
+  const f = sheet(M, at(9, 0.8), at(L - 9, 0.8)), w = f.len;
+  f.quad(M.plain, 0, w, y - 1, y + 17, 0, MURO);
+  f.tri(M.plain, [2, y + 17], [w - 2, y + 17], [w / 2, y + 23], 0, MURO);
+  for (const h of [8.2, 16.4]) f.quad(M.stone, 0, w, y + h, y + h + 0.6, 0.18, STONE);
+  for (let k = 0; k < 6; k++) f.quad(M.stone, k * (w - 0.8) / 5, k * (w - 0.8) / 5 + 0.8, y, y + 16.4, 0.12, STONE);
+  for (const u of [w * 0.2, w / 2, w * 0.8]) {
+    f.arch(u, y, u === w / 2 ? 1.6 : 1.1, u === w / 2 ? 3.6 : 2.6, 0.16, WOOD);
+    f.arch(u, y + 10, 1.1, 3, 0.16, DARK);
+  }
+  f.disc(w / 2, y + 19, 1.2, 0.1, DARK);
+  for (const u of [5, L - 5]) {
+    const c = at(u, -3.6), top = torre(city, M, M.plain, c.x, c.y, 8, 26, MURO, d, { ora: 17 });
+    lathe(M.plain, c.x, c.y, top, [[3.4, 0], [3, 1], [4.2, 3], [3.6, 4.8], [1.2, 6.4], [0.8, 7.6], [1.5, 8.8], [1, 10], [0.15, 11], [0.1, 13]], rgb('#6b4a3a'), 12);
+  }
+}
+
+// la stazione Transalpina di Nova Gorica e il mosaico tondo sul confine
+function transalpina(city, M) {
+  const MURO = '#ead9bd', TETTO = '#5d5550';
+  const f = sheet(M, P2(954.5, -1301), P2(928.5, -1192)), L = f.len, y = city.height(930, -1245);
+  f.quad(M.plain, 0, L, y - 1, y + 10, 0.6, MURO);
+  f.quad(M.stone, 0, L, y + 4.8, y + 5.3, 0.75, STONE);
+  for (let u = 2.4; u < L - 1; u += 4) { f.arch(u, y + 0.3, 0.9, 2.6, 0.68, DARK); f.arch(u, y + 6, 0.7, 2, 0.68, DARK); }
+  for (let u = 0; u < L; u += 2) f.quad(M.tiles, u, Math.min(u + 2, L), y + 10, y + 11.2, 0.6, TETTO);
+  for (const [u0, u1, h] of [[0, 15, 13.5], [L / 2 - 12, L / 2 + 12, 15.5], [L - 15, L, 13.5]]) {
+    f.quad(M.plain, u0, u1, y - 1, y + h, 1.4, MURO);
+    for (const k of [u0 + 0.5, u1 - 0.5]) f.quad(M.stone, k - 0.5, k + 0.5, y, y + h, 1.5, STONE);
+    f.quad(M.stone, u0, u1, y + h - 0.6, y + h, 1.6, STONE);
+    for (let u = u0 + 3; u < u1 - 1; u += 4.5) { f.arch(u, y + 0.3, 1.1, 3, 1.48, DARK); f.arch(u, y + 6, 0.9, 2.6, 1.48, DARK); }
+    f.tri(M.plain, [u0 + 1, y + h], [u1 - 1, y + h], [(u0 + u1) / 2, y + h + 4.2], 1.4, TETTO);
+  }
+  quadrante(M, { disc: (u, v, r, o, c) => f.disc(u, v, r, o + 1.45, c), quad: (m, a, b, c, d, o, col) => f.quad(m, a, b, c, d, o + 1.45, col) }, L / 2, y + 12.6, 1.3);
+  // la piazza sul confine
+  const [x, z] = [903, -1256], g = city.height(x, z) + 0.07;
+  for (const [r, c] of [[5, '#b9b2a4'], [3.6, '#7f6f62'], [1.4, '#d8cfbb']]) {
+    for (let i = 0; i < 28; i++) {
+      const p = i / 28 * Math.PI * 2, q = (i + 1) / 28 * Math.PI * 2, h = g + (5 - r) * 0.004;
+      M.plain.top([x, h, z], [x + Math.cos(p) * r, h, z + Math.sin(p) * r], [x + Math.cos(q) * r, h, z + Math.sin(q) * r], rgb(c));
+    }
+  }
+}
+
+// Duomo di San Martino: facciata neoclassica verso ovest
+function tolmezzo(city, M) {
+  const MURO = '#e9e0cc', y = city.height(-370, -662);
+  shell(city, M, M.plain, 721, 9, MURO, finestre(3.5, 6, 0.6, 2.2));
+  const e = P2(1, -0.15).normalize(), p = P2(-396.8, -657.6), s = P2(-e.y, e.x);
+  capanna(M, M.plain, p, e, 57, 9.5, y, 12, 16, MURO);
+  const o = p.clone().addScaledVector(e, -0.4);
+  const f = sheet(M, o.clone().addScaledVector(s, -12), o.clone().addScaledVector(s, 12));
+  f.quad(M.plain, 0, 24, y - 1, y + 12, 0, MURO);
+  for (const x of [1, 6.2, 9, 15, 17.8, 23]) f.quad(M.stone, x - 0.55, x + 0.55, y + 0.8, y + 11, 0.2, STONE);
+  f.quad(M.stone, 0, 24, y + 11, y + 12.4, 0.3, STONE);
+  f.tri(M.plain, [4.6, y + 12.4], [19.4, y + 12.4], [12, y + 17], 0.1, MURO);
+  for (const [a, b] of [[4.6, 12], [12, 19.4]]) {
+    const hy = u => y + 12.4 + (1 - Math.abs(u - 12) / 7.4) * 4.6;
+    f.tri(M.stone, [a, hy(a)], [b, hy(b)], [b, hy(b) + 0.5], 0.25, STONE);
+    f.tri(M.stone, [a, hy(a)], [b, hy(b) + 0.5], [a, hy(a) + 0.5], 0.25, STONE);
+  }
+  f.quad(M.stone, 10.2, 13.8, y, y + 5.4, 0.15, STONE);
+  f.quad(M.plain, 10.8, 13.2, y, y + 4.6, 0.25, WOOD);
+  f.disc(12, y + 8.6, 1.4, 0.15, DARK);
+  for (const x of [3.6, 20.4]) { f.arch(x, y, 0.9, 2.6, 0.12, WOOD); f.arch(x, y + 5.4, 0.8, 1.6, 0.12, '#bdb29c'); }
+  for (const x of [4.6, 12, 19.4]) {
+    const [px, , pz] = f.at(x, 0, -0.2);
+    lathe(M.stone, px, pz, y + (x === 12 ? 17.3 : 12.4), [[0.4, 0], [0.3, 0.3], [0.45, 1.3], [0.2, 1.8], [0.28, 2.1], [0.02, 2.4]], rgb(STONE), 8);
+  }
+}
+
+// Santi Pietro e Paolo a Tarvisio: tetto ripido, campanile a cipolla, torri
+function tarvisio(city, M) {
+  const MURO = '#ece6d6', TETTO = '#7d4636';
+  const y = city.height(-248, 6);
+  const e = P2(0.975, 0.222).normalize(), p = P2(-266.8, -0.4);
+  const V = capanna(M, M.plain, p, e, 37, 7.1, y, 8.5, 16, MURO, TETTO);
+  const f = sheet(M, V(-0.05, -7.1), V(-0.05, 7.1));
+  f.arch(7.1, y, 1.4, 3, 0.1, WOOD, 1.3);
+  f.disc(7.1, y + 7.6, 1.2, 0.1, STONE); f.disc(7.1, y + 7.6, 0.85, 0.14, DARK);
+  for (const v of [-7.1, 7.1]) {
+    const g = sheet(M, V(v < 0 ? 37 : 0, v), V(v < 0 ? 0 : 37, v));
+    for (let u = 4; u < 35; u += 6) g.arch(u, y + 2.6, 0.7, 2.8, 0.06, DARK, 1.4);
+  }
+  const c = [V(0, -7.1), V(37, -7.1), V(37, 7.1), V(0, 7.1)];
+  c.forEach((a, k) => wallSeg(city, a, c[(k + 1) % 4]));
+  const t = centro(ringOf(city, 326)), top = torre(city, M, M.plain, t.x, t.y, 7.6, 25, MURO, e, { ora: 17 });
+  lathe(M.plain, t.x, t.y, top, [[3.6, 0], [2.6, 1.2], [3.9, 3.2], [3.2, 5], [1, 6.6], [0.9, 8.2], [1.7, 9.4], [0.9, 10.8], [0.12, 12], [0.1, 14]], rgb('#7a2f28'), 12);
+  // le torri rotonde della fortificazione
+  for (const [i, h] of [[327, 9], [328, 6.5]]) {
+    const ring = ringOf(city, i), o = centro(ring), r = ring.reduce((s, q) => s + q.distanceTo(o), 0) / ring.length, g = city.height(o.x, o.y);
+    lathe(M.stone, o.x, o.y, g - 1, [[r, 0], [r, h + 1]], rgb('#c4b9a2'), 14);
+    lathe(M.tiles, o.x, o.y, g + h, [[r + 0.5, 0], [0.1, r * 1.1]], rgb(TETTO), 14);
+    for (const [a, b] of sides(ring)) wallSeg(city, a, b);
+  }
+}
+
+const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio };
+export const monumenti = (city, M) => MONUMENTI[city.luogo]?.(city, M);

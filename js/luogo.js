@@ -42,6 +42,7 @@ export const LUOGHI = {
     luoghi: [
       ['Corso Vittorio Emanuele', 12.65963, 45.95660],
       ['Piazza San Marco (Duomo)', 12.66040, 45.95422],
+      ['Municipio', 12.65996, 45.95487, 0.25],
       ['Piazza Cavour', 12.65859, 45.95884],
     ],
   },
@@ -49,9 +50,9 @@ export const LUOGHI = {
     nome: 'Gorizia', titolo: 'Gorizia in bici', lon: 13.62300, lat: 45.94400,
     testo: 'Pedala a Gorizia, sotto il Castello e fino alla piazza della Transalpina, sul confine. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
-      ['Piazza della Vittoria', 13.62552, 45.94532],
+      ['Piazza della Vittoria', 13.62514, 45.94557, 1.57],
       ['Borgo Castello', 13.62804, 45.94320],
-      ['Piazza della Transalpina', 13.63466, 45.95530],
+      ['Piazza della Transalpina', 13.63450, 45.95523, 1.52],
       ['Corso Verdi', 13.62191, 45.94515],
     ],
   },
@@ -60,7 +61,7 @@ export const LUOGHI = {
     testo: 'Pedala a Tolmezzo, la porta della Carnia, fra le montagne. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Piazza XX Settembre', 13.01554, 46.40612],
-      ['Duomo di San Martino', 13.01417, 46.40607],
+      ['Duomo di San Martino', 13.01342, 46.40601, 1.26],
       ['Piazza Centa', 13.01332, 46.40548],
     ],
   },
@@ -70,6 +71,7 @@ export const LUOGHI = {
     luoghi: [
       ['Via Roma', 13.57391, 46.50541],
       ['Piazza Unità', 13.57802, 46.50539],
+      ['Santi Pietro e Paolo', 13.57805, 46.50509, 1.4],
       ['Via Romana', 13.59071, 46.50642],
     ],
   },

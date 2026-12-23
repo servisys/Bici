@@ -7,6 +7,7 @@ import { cividale } from './cividale.js';
 import { gemona } from './gemona.js';
 import { trieste } from './trieste.js';
 import { grado } from './grado.js';
+import { monumenti } from './monumenti.js';
 import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
 import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
@@ -218,7 +219,7 @@ export class World {
     const flatPhotos = this.photos.filter(e => e !== loggia);
     if (udine) planPortici(c, this.photos, b => !!b.landmark);
     else c.porticos = [];
-    this.addBuildings(fixed, this.scene, !udine ? (c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : undefined) : M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    this.addBuildings(fixed, this.scene, !udine ? (c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M)) : M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     if (udine) {

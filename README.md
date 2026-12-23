@@ -56,7 +56,7 @@ generici (ambientCG, CC0); finestre, porte, colori, alberi e auto sono disegnati
 dal gioco. Non sono fotografie dei singoli edifici, salvo i tratti elencati in `data/facciate.json` (autore e licenza
 di ogni foto compaiono nel menu). I portici sono assegnati in base al nome della
 via. Loggia del Lionello, Loggia di San Giovanni, Torre dell'Orologio,
-Castello, campanile dell'angelo, Duomo, San Giacomo, Tempio Ossario e porte sono modellati a
+Castello, campanile dell'angelo, Duomo, San Giacomo, Liceo Stellini, Piazza I Maggio, Tempio Ossario e porte sono modellati a
 mano, in modo semplificato. Sui ponti la strada segue il terreno.
 
 ## Dati e licenze

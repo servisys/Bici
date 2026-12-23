@@ -18,6 +18,8 @@ const TARGETS = [
   { id: 'angelo', at: [108, -170] },
   { id: 'campanile', at: [135, 33] },
   { id: 'sangiacomo', name: 'Chiesa di San Giacomo' },
+  { id: 'stellini', name: 'Liceo Classico Statale Jacopo Stellini' },
+  { id: 'smcastello', name: 'Chiesa di Santa Maria di Castello' },
   { id: 'porta', name: 'Porta Villalta' },
   { id: 'porta', name: 'Porta Aquileia' },
   { id: 'porta', name: 'Porta Manin' },
@@ -161,11 +163,12 @@ export function buildLandmark(id, b, city, M) {
     lathe(M.plain, cx, cz, y + 2.7, [[0.6, 0], [0.9, 0.5], [0.75, 1.4], [0.1, 2]], GOLD, 10);   // campana
     for (const s of [-1, 1]) figure(M.plain, cx - nz * s * 2, cz + nx * s * 2, y + 0.5, 3.2, BRONZE);
   } else if (id === 'angelo') {
-    // Campanile di Santa Maria di Castello, con l'angelo dorato
-    const top = tower(M, cx, cz, lo - 0.3, [
-      [4, hi - lo + 16, CREAM, 'niche'], [3.7, 7, WHITE, 'bells'], [3, 2.2, STONE], [2.6, 4, CREAM]], turn);
-    lathe(M.plain, cx, cz, top, [[2.7, 0], [2.7, 0.6], [2.2, 1.9], [1.2, 2.8], [0.35, 3.3], [0.35, 4]], LEAD, 12);
-    figure(M.plain, cx, cz, top + 4, 3.6, GOLD, true);
+    angel(M, cx, cz, lo - 0.3, hi, turn);
+  } else if (id === 'smcastello') {
+    // Santa Maria di Castello: intonaco chiaro, coppi e un cipresso accanto
+    walls(M.plaster, ring, lo - 0.3, hi + 12, rgb('#efebe0'), 4, 3, low(WHITE));
+    roof(M.tiles, M.plain, ring, [], hi + 12, TERRA, { depth: 6, slope: 0.45 });
+    lathe(M.plain, cx + 4, cz - 14, lo, [[1.2, 0], [2.6, 5], [2.2, 14], [1.1, 21], [0.01, 24]], rgb('#263d29'), 9);
   } else if (id === 'campanile') {
     // Campanile ottagonale del Duomo, in mattoni e mai completato
     const top = tower(M, cx, cz, lo - 0.3, [
@@ -240,6 +243,8 @@ export function buildLandmark(id, b, city, M) {
         figure(M.plain, x, z, y + 8, 2.2, WHITE);
       }
     }
+  } else if (id === 'stellini') {
+    stellini(M, city, ring, lo, hi);
   } else if (id === 'castello') {
     // Palazzo cinquecentesco chiaro: basamento in pietra e tre piani di finestre
     walls(M.stone, ring, lo - 0.3, hi + 5.5, STONE, 4, 2.7, low(STONE));
@@ -319,4 +324,176 @@ export function piazza(city, M) {
   const fy = at(6, -28);                            // fontana
   lathe(M.plain, 6, -28, fy, [[3.2, 0], [3.2, 0.7], [2.8, 0.7], [2.8, 0.4], [0.01, 0.4]], STONE, 16);
   lathe(M.plain, 6, -28, fy + 0.4, [[0.5, 0], [0.3, 1.6], [1.3, 1.9], [0.3, 2.1], [0.2, 2.9], [0.01, 3]], WHITE, 12);
+  primoMaggio(city, M);
+}
+
+// Liceo classico Stellini, sulla Piazza I Maggio: corpo centrale in pietra chiara
+// con balcone e frontone curvo, ali gialline, finestre ad arco al piano terra.
+function stellini(M, city, ring, lo, hi) {
+  const PIETRA = rgb('#e6dfce'), GIALLO = rgb('#e3cf9c'), CORNICE = rgb('#f1ecde'), VETRO = rgb('#39424a'), LEGNO = rgb('#4a3526');
+  roof(M.tiles, M.plain, ring, [], hi + 16, TERRA, { depth: 7, slope: 0.4, eave: 0.8 });
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q);
+    if (len < 0.5) continue;
+    const d = q.clone().sub(p).divideScalar(len), out = { x: -d.y, y: d.x };
+    const front = out.x * -0.83 + out.y * 0.56 > 0.8 && len > 10;       // lato verso la piazza
+    const centre = front && len > 18;
+    const P = (t, y, off) => [p.x + d.x * t + out.x * off, hi + y, p.y + d.y * t + out.y * off];
+    const rect = (mesh, t0, t1, y0, y1, color, off) =>
+      mesh.quad(P(t0, y0, off), P(t1, y0, off), P(t1, y1, off), P(t0, y1, off), color);
+    // mezzo disco (o arco ribassato) sopra una finestra o per il frontone
+    const arch = (mesh, t, y, r, rise, color, off) => {
+      for (let k = 0; k < 10; k++) {
+        const a = k / 10 * Math.PI, b = (k + 1) / 10 * Math.PI;
+        mesh.tri(P(t, y, off), P(t + Math.cos(b) * r, y + Math.sin(b) * rise, off), P(t + Math.cos(a) * r, y + Math.sin(a) * rise, off), color);
+        mesh.tri(P(t, y, off), P(t + Math.cos(a) * r, y + Math.sin(a) * rise, off), P(t + Math.cos(b) * r, y + Math.sin(b) * rise, off), color);
+      }
+    };
+    rect(M.stone, 0, len, lo - hi - 0.3, 6.6, PIETRA, 0);                  // piano terra in pietra
+    rect(centre ? M.stone : M.plaster, 0, len, 6.6, 16, centre ? CORNICE : GIALLO, 0);
+    for (const [y, h, off] of [[1.2, 0.35, 0.2], [6.6, 0.55, 0.35], [11.9, 0.3, 0.25], [15.4, 0.6, 0.45]])
+      rect(M.plain, 0, len, y, y + h, CORNICE, off);
+    const bays = Math.max(1, centre ? 5 : front ? 3 : Math.round(len / 3.6)), step = len / bays;
+    for (let k = 0; k < bays; k++) {
+      const t = step * (k + 0.5), w = Math.min(0.75, step * 0.3);
+      // piano terra: ad arco con cornice
+      arch(M.plain, t, 4.6, w + 0.25, w + 0.25, CORNICE, 0.05);
+      rect(M.plain, t - w - 0.25, t + w + 0.25, 2.1, 4.6, CORNICE, 0.05);
+      arch(M.plain, t, 4.6, w, w, VETRO, 0.1);
+      rect(M.plain, t - w, t + w, 2.3, 4.6, VETRO, 0.1);
+      // primo piano: finestre alte con timpano
+      rect(M.plain, t - w - 0.2, t + w + 0.2, 7.5, 10.9, CORNICE, 0.05);
+      rect(M.plain, t - w, t + w, 7.6, 10.7, centre ? LEGNO : VETRO, 0.1);
+      rect(M.plain, t - w - 0.35, t + w + 0.35, 11, 11.3, CORNICE, 0.25);
+      // secondo piano
+      rect(M.plain, t - w - 0.15, t + w + 0.15, 12.55, 14.75, CORNICE, 0.05);
+      rect(M.plain, t - w * 0.85, t + w * 0.85, 12.7, 14.6, VETRO, 0.1);
+      if (centre) arch(M.plain, t, 14.6, w * 0.85, w * 0.6, VETRO, 0.1);
+      for (const x of [-0.05, 0.05]) rect(M.plain, t + x - 0.03, t + x + 0.03, 7.6, 10.7, CORNICE, 0.12);
+    }
+    if (!front) continue;
+    for (let k = 0; k <= bays; k++) {                                     // lesene
+      const t = Math.min(len - 0.25, Math.max(0.25, step * k));
+      rect(M.plain, t - 0.22, t + 0.22, 7.15, 15.4, CORNICE, centre ? 0.3 : 0.15);
+    }
+    if (!centre) continue;
+    // balcone con balaustra sopra l'ingresso
+    const balaustra = (t0, t1, y, off) => {
+      rect(M.plain, t0, t1, y, y + 0.18, CORNICE, off);
+      rect(M.plain, t0, t1, y + 1, y + 1.18, CORNICE, off);
+      for (let t = t0 + 0.2; t < t1; t += 0.45) rect(M.plain, t - 0.09, t + 0.09, y + 0.18, y + 1, CORNICE, off);
+    };
+    const slab = [P(2, 7.15, 0), P(len - 2, 7.15, 0), P(len - 2, 7.15, 1.3), P(2, 7.15, 1.3)];
+    M.plain.quad(...slab, STONE);
+    M.plain.quad(...[...slab].reverse(), STONE);
+    balaustra(2, len - 2, 7.15, 1.3);
+    // frontone curvo e, dietro, la copertura scura
+    rect(M.stone, len * 0.2, len * 0.8, 16, 17.4, CORNICE, 0.3);
+    arch(M.stone, len / 2, 17.4, len * 0.3, 2.9, CORNICE, 0.3);
+    arch(M.plain, len / 2, 17.4, len * 0.22, 2, PIETRA, 0.36);
+    arch(M.plain, len / 2, 17.4, len * 0.36, 4.2, LEAD, -1.5);
+    // scalinata e balaustra davanti
+    for (let s = 0; s < 5; s++) {
+      const y = 0.26 * (5 - s), t0 = len / 2 - 3, t1 = len / 2 + 3, o0 = 1.4 + s * 0.45, o1 = o0 + 0.45;
+      M.plain.quad(P(t0, y, o0), P(t1, y, o0), P(t1, y, o1), P(t0, y, o1), STONE);
+      rect(M.plain, t0, t1, y - 0.26, y, STONE, o1);
+    }
+    balaustra(-12, len / 2 - 3.5, 0.3, 7);
+    balaustra(len / 2 + 3.5, len + 12, 0.3, 7);
+  }
+}
+
+// Campanile del castello, dalle foto: fusto quadrato con due specchiature rosse
+// per lato, cella con bifore, balaustra, tamburo ottagonale con oculi, cupola e angelo.
+function angel(M, x, z, base, hi, turn) {
+  const PIETRA = rgb('#cfcabd'), CHIARO = rgb('#e6e1d4'), ROSSO = rgb('#a9604a');
+  const sides = [0, 1, 2, 3].map(i => {
+    const a = turn + i * Math.PI / 2;
+    return { n: [Math.cos(a), Math.sin(a)], u: [-Math.sin(a), Math.cos(a)] };
+  });
+  const block = (y, h, half, color, mat = 'stone') => box(M[mat], x, y, z, half * 2, h, half * 2, color, turn);
+  // finestra ad arco appoggiata su un lato
+  const arched = (s, half, off, y0, y1, w, color) => {
+    const P = (t, y) => [x + s.n[0] * half + s.u[0] * (off + t), y, z + s.n[1] * half + s.u[1] * (off + t)];
+    const tri = (a, b, c) => { M.plain.tri(a, b, c, color); M.plain.tri(a, c, b, color); };
+    tri(P(-w, y0), P(w, y0), P(w, y1)); tri(P(-w, y0), P(w, y1), P(-w, y1));
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8 * Math.PI, b = (k + 1) / 8 * Math.PI;
+      tri(P(0, y1), P(Math.cos(a) * w, y1 + Math.sin(a) * w), P(Math.cos(b) * w, y1 + Math.sin(b) * w));
+    }
+  };
+  const cornice = (y, half) => { block(y, 0.35, half + 0.25, CHIARO, 'plain'); block(y + 0.35, 0.35, half + 0.55, CHIARO, 'plain'); };
+  let y = base;
+  const shaft = hi - base + 17;
+  block(y, shaft, 3.4, PIETRA);
+  for (const s of sides) for (const o of [-1.35, 1.35]) {
+    arched(s, 3.43, o, y + shaft - 12, y + shaft - 2.4, 0.95, CHIARO);
+    arched(s, 3.46, o, y + shaft - 11.8, y + shaft - 2.4, 0.7, ROSSO);
+  }
+  y += shaft;
+  cornice(y, 3.4); y += 0.7;
+  block(y, 7, 3.2, PIETRA);                                   // cella campanaria
+  for (const s of sides) for (const o of [-1.15, 1.15]) {
+    arched(s, 3.23, o, y + 0.8, y + 4.6, 1, CHIARO);
+    arched(s, 3.26, o, y + 0.9, y + 4.6, 0.75, DARK);
+  }
+  y += 7;
+  cornice(y, 3.2); y += 0.7;
+  for (const s of sides) {                                    // balaustra
+    const at = t => [x + s.n[0] * 3.55 + s.u[0] * t, z + s.n[1] * 3.55 + s.u[1] * t];
+    for (let t = -3.4; t <= 3.41; t += 0.68) { const [px, pz] = at(t); box(M.plain, px, y, pz, 0.2, 1, 0.2, CHIARO, turn); }
+    const [mx, mz] = at(0);
+    box(M.plain, mx, y + 1, mz, 0.3, 0.25, 7.3, CHIARO, turn);
+  }
+  lathe(M.stone, x, z, y, [[2.6, 0], [2.6, 4.6], [3, 4.8], [2.5, 5.1]], PIETRA, 8, turn + Math.PI / 8);
+  for (const s of sides) disc(M.plain, x + s.n[0] * 2.46, y + 2.6, z + s.n[1] * 2.46, s.n[0], s.n[1], 0.6, DARK);
+  y += 5.1;
+  lathe(M.plain, x, z, y, [[2.45, 0], [2.6, 1], [2.3, 2.2], [1.5, 3.1], [0.45, 3.6], [0.35, 4.3], [0.01, 4.4]], LEAD, 16);
+  figure(M.plain, x, z, y + 4.3, 3.8, GOLD, true);
+}
+
+// Piazza I Maggio: vasca ovale con il bordo di sassi e la roccia al centro,
+// collinetta erbosa e panchine di pietra
+function primoMaggio(city, M) {
+  const cx = 179, cz = -317, R = 10.5, SASSO = rgb('#8f8a7e'), ROCCIA = rgb('#4f4a41'), FONDO = rgb('#d8cfb4');
+  const at = (x, z) => city.height(x, z), y = at(cx, cz);
+  // il fondo segue il terreno punto per punto, altrimenti spunta l'acqua disegnata sotto
+  const bed = (i, k) => {
+    const d = R * i / 6, a = k / 40 * Math.PI * 2, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+    return [x, at(x, z) + 0.12, z];
+  };
+  for (let i = 0; i < 6; i++)
+    for (let k = 0; k < 40; k++) {
+      M.plain.tri(bed(i, k), bed(i, k + 1), bed(i + 1, k + 1), FONDO);
+      M.plain.tri(bed(i, k), bed(i + 1, k + 1), bed(i + 1, k), FONDO);
+    }
+  let seed = 5;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 90; i++) {
+    const a = i / 90 * Math.PI * 2, x = cx + Math.cos(a) * R, z = cz + Math.sin(a) * R;
+    box(M.stone, x, at(x, z), z, 0.75, 0.35 + rnd() * 0.45, 0.55 + rnd() * 0.3, SASSO, a + rnd());
+  }
+  for (let i = 0; i < 14; i++) {
+    const x = cx + (rnd() - 0.5) * 3, z = cz + (rnd() - 0.5) * 3, h = 0.5 + rnd() * 1.6;
+    lathe(M.stone, x, z, y, [[0.8, 0], [0.55, h * 0.6], [0.25, h], [0.01, h + 0.15]], ROCCIA, 5, rnd() * 3);
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2 + 0.3, x = cx + Math.cos(a) * 18, z = cz + Math.sin(a) * 18;
+    box(M.stone, x, at(x, z) + 0.4, z, 0.6, 0.18, 2.2, rgb('#e3ddcd'), a);
+    for (const s of [-0.8, 0.8])
+      box(M.stone, x - Math.sin(a) * s, at(x, z), z + Math.cos(a) * s, 0.45, 0.4, 0.3, STONE, a);
+  }
+  // collinetta
+  const m = city.mound, rings = 10, sides = 40;
+  const P = (i, k) => {
+    const d = m.r * i / rings, a = k / sides * Math.PI * 2, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
+    return [x, at(x, z) + 0.04, z];
+  };
+  const uv = (...v) => v.flatMap(p => [p[0] / 2.5, p[2] / 2.5]);
+  for (let i = 0; i < rings; i++)
+    for (let k = 0; k < sides; k++) {
+      const a = P(i, k), b = P(i, k + 1), c = P(i + 1, k + 1), d = P(i + 1, k);
+      M.lawn.tri(a, b, c, rgb('#ffffff'), uv(a, b, c));
+      M.lawn.tri(a, c, d, rgb('#ffffff'), uv(a, c, d));
+    }
 }

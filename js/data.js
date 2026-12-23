@@ -78,7 +78,7 @@ export async function loadCity(url) {
       city.areas.push({ kind, rings: r, box: bbox(r[0]) });
     }
 
-  city.height = (x, z) => {
+  city.ground = (x, z) => {
     const gx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell));
     const gz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * T.nx + i;
@@ -87,6 +87,12 @@ export async function loadCity(url) {
     const v = fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz
                            : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
     return v / 10;
+  };
+  // la collinetta di Piazza I Maggio, troppo piccola per il modello del terreno
+  city.mound = { x: 145, z: -352, r: 24, h: 5 };
+  city.height = (x, z) => {
+    const m = city.mound, d = Math.hypot(x - m.x, z - m.z);
+    return city.ground(x, z) + (d < m.r ? m.h * Math.cos(d / m.r * Math.PI / 2) ** 2 : 0);
   };
   city.altitude = (x, z) => city.height(x, z) + T.base;
   city.terrain = T;

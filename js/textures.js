@@ -234,6 +234,8 @@ export async function makeTextures() {
     loaded: Object.keys(photos).length,     // quante foto di materiali sono arrivate
     facades: [facade('#5d7a55', true), facade('#7a5236', true), facade('#56718a', false), facade('#8b8f7a', true), modern].map(texture),
     shop: texture(shop), door: texture(door), portico: texture(portico), work: texture(work),
+    plaster: metric('intonaco') || texture(canvas(256, plaster)),
+    lawn: metric('erba') || texture(grass),
     brick: metric('mattoni', { gain: 1.55, saturation: 0.8 }) || texture(brick), palace: texture(palace), stripes: texture(stripes),
     stone: metric('pietra', { mean: 228, saturation: 0.35, contrast: 0.55 }) || texture(stone),
     tiles: metric('coppi', { mean: 218, saturation: 0.2 }) || texture(tiles),

@@ -33,8 +33,8 @@ const STRADA = {
   pc: avanti => [['W ↑', avanti], ['A D ← →', 'sterza'], ['S ↓', 'frena, poi retromarcia'], ['Maiusc', 'scatto'], ['Spazio', 'freno a mano: sterzando, derapi']],
   tocco: (avanti, scatto) => [['Levetta', 'sterza'], [avanti, 'va avanti'], ['FRENO', 'frena, poi retromarcia'], [scatto, 'scatto'], ['DERAPA', 'freno a mano: sterzando, derapi']],
 };
-const CLOCHE_PC = lato => [['W ↑', 'scendi'], ['S ↓', 'sali'], ['A D ← →', lato], ['E', 'accelera'], ['Q', 'rallenta'], ['Maiusc', 'turbo'], PIANO_PC];
-const CLOCHE_TOCCO = lato => [['Levetta', `cloche: avanti scendi, indietro sali, di lato ${lato}`], ['GAS', 'accelera'], ['TURBO', 'spinta in più'], PIANO_TOCCO];
+const CLOCHE_PC = lato => [['W ↑', 'scendi'], ['S ↓', 'sali'], ['A D ← →', lato], ['E', 'accelera'], ['Q', 'rallenta'], ['Maiusc', 'velocità massima, anche da solo'], PIANO_PC];
+const CLOCHE_TOCCO = lato => [['Levetta', `cloche: avanti scendi, indietro sali, di lato ${lato}`], ['GAS', 'accelera'], ['TURBO', 'velocità massima, anche da solo'], PIANO_TOCCO];
 const COMANDI = {
   bici: { pc: STRADA.pc('pedala'), tocco: STRADA.tocco('PEDALA', 'SCATTO') },
   auto: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
@@ -49,8 +49,8 @@ const COMANDI = {
     nota: 'Tieni la cloche indietro per il giro della morte.',
   },
   elicottero: {
-    pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Spazio E', 'sali'], ['Q', 'scendi'], ['Maiusc', 'turbo'], PIANO_PC],
-    tocco: [['Levetta', 'gira'], ['AVANTI', 'avanti'], ['INDIETRO', 'indietro'], ['SU', 'sali'], ['GIÙ', 'scendi'], ['TURBO', 'spinta in più'], PIANO_TOCCO],
+    pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Spazio E', 'sali'], ['Q', 'scendi'], ['Maiusc', 'velocità massima, anche da solo'], PIANO_PC],
+    tocco: [['Levetta', 'gira'], ['AVANTI', 'avanti'], ['INDIETRO', 'indietro'], ['SU', 'sali'], ['GIÙ', 'scendi'], ['TURBO', 'velocità massima, anche da solo'], PIANO_TOCCO],
   },
 };
 const SEMPRE = {

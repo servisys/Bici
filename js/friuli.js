@@ -15,6 +15,7 @@ import { Frecce } from './frecce.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
 import { LUOGHI } from './luogo.js';
+import { tratteggia } from './confine.js';
 import { hash, rgb, Mesh } from './geom.js';
 
 const TILE = 64;                 // celle per riquadro (12,8 km)
@@ -284,6 +285,13 @@ async function start() {
     scene.add(sprite);
     return { id, name: l.nome, x, z, sprite };
   });
+  // i nomi di là dal confine
+  for (const [nome, lon, lat] of [['SLOVENIJA · Slovenia', 13.82, 46.03], ['SLOVENIJA · Slovenia', 13.64, 46.36],
+    ['ÖSTERREICH · Austria', 13.05, 46.70], ['ÖSTERREICH · Austria', 13.62, 46.58], ['VENETO', 12.33, 46.02], ['VENETO', 12.82, 45.66]]) {
+    const [x, z] = xy(lon, lat), sprite = label(nome, false);
+    sprite.position.set(x, ground(x, z) + 320, z);
+    scene.add(sprite);
+  }
   const villages = R.places.filter(([n, x, z]) => !towns.some(t => Math.hypot(t.x - x, t.z - z) < 1500))
     .map(([name, x, z]) => ({ name, x, z, sprite: null }));
 
@@ -463,6 +471,7 @@ async function start() {
       }
       g.stroke();
     }
+    for (const l of R.linee) tratteggia(g, l.punti, l.spessore * 1.6 / SCALE, l.colore);
   }
   const toMap = (x, z) => [(x - R.x0) * SCALE, (z - R.z0) * SCALE];
   function marker(g, x, y, angle, size) {

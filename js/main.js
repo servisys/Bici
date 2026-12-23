@@ -1,4 +1,5 @@
 import { VELOCITA } from './velocita.js';
+import { confineCitta, tratteggia } from './confine.js';
 import { Cabina, letture } from './cabina.js';
 import { sguardo } from './sguardo.js';
 // Scena, telecamera, comandi, mappa e giro dei monumenti.
@@ -18,7 +19,7 @@ import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 57;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 58;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -295,6 +296,15 @@ async function start() {
     for (const r of city.rails) line(r.pts, 4, '#777');
     for (const r of city.boundary) { g.setLineDash([40, 25]); line(r, 12, '#b0407a'); g.setLineDash([]); }
   }
+  // città di confine: linea, cartelli e avviso al passaggio
+  let confine = null, inItalia = null;
+  if (luogo.confine) confineCitta(city, scene, luogo).then(c => {
+    if (!(confine = c)) return;
+    const g = base.getContext('2d');
+    g.setTransform(SCALE, 0, 0, SCALE, -T.x0 * SCALE, -T.z0 * SCALE);
+    tratteggia(g, c.linea, 16);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  });
   const toMap = (x, z) => [(x - T.x0) * SCALE, (z - T.z0) * SCALE];
 
   function marker(g, x, y, angle, size) {
@@ -536,6 +546,12 @@ async function start() {
       const cross = r && city.nearestRoad(ride.x, ride.z, 120, o => o.name > 0 && o.name !== r.road.name && o.type <= 4);
       $('cross').textContent = cross ? `vicino a ${city.names[cross.road.name]}` : '';
       drawMini();
+      if (confine) {
+        const qui = confine.inItalia(ride.x, ride.z);
+        if (inItalia !== null && qui !== inItalia && confine.vicino(ride.x, ride.z, 60))
+          toast(qui ? 'Sei in Italia' : 'Sei in Slovenia · Slovenija', 3000);
+        inItalia = qui;
+      }
     }
     requestAnimationFrame(frame);
   }

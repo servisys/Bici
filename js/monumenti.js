@@ -339,7 +339,7 @@ function transalpina(city, M) {
   }
   quadrante(M, { disc: (u, v, r, o, c) => f.disc(u, v, r, o + 1.45, c), quad: (m, a, b, c, d, o, col) => f.quad(m, a, b, c, d, o + 1.45, col) }, L / 2, y + 12.6, 1.3);
   // la piazza sul confine
-  const [x, z] = [903, -1256], g = city.height(x, z) + 0.07;
+  const [x, z] = [916, -1256], g = city.height(x, z) + 0.07;
   for (const [r, c] of [[5, '#b9b2a4'], [3.6, '#7f6f62'], [1.4, '#d8cfbb']]) {
     for (let i = 0; i < 28; i++) {
       const p = i / 28 * Math.PI * 2, q = (i + 1) / 28 * Math.PI * 2, h = g + (5 - r) * 0.004;

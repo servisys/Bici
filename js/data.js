@@ -88,6 +88,17 @@ export async function loadCity(url) {
       city.areas.push({ kind, rings: r, box: bbox(r[0]) });
     }
 
+  // Il modello del terreno (maglia di 25 m) lima il colle del Castello: lo si
+  // alza attorno al piazzale, sfumando fino a zero prima di Piazza Libertà.
+  T.h = T.h.slice();
+  for (let j = 0; j < T.nz; j++)
+    for (let i = 0; i < T.nx; i++) {
+      const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell;
+      const d = Math.min(segmentDistance(x, z, 35, -148, 75, -170).d, segmentDistance(x, z, 35, -155, 37, -228).d);
+      if (d >= 76) continue;
+      const t = Math.min(1, (76 - d) / 40), k = j * T.nx + i;
+      T.h[k] += Math.round((250 - T.h[k]) * t * t * (3 - 2 * t));      // piazzale a circa 25 m
+    }
   city.ground = (x, z) => {
     const gx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell));
     const gz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));

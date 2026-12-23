@@ -4,7 +4,8 @@ from PIL import Image,ImageDraw,ImageStat,ImageOps,ImageEnhance
 UA={'User-Agent':'udine-facades/1.0'}
 def get(u): return urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=120).read()
 import os; ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..'); OUT=os.path.join(ROOT,'assets','materiali'); import os; os.makedirs(OUT,exist_ok=True)
-M={'intonaco':('Plaster002',2.0),'pietra':('Bricks076A',2.0),'mattoni':('Bricks097',1.5),'coppi':('RoofingTiles012A',2.5),'porfido':('PavingStones051',2.0),
+M={   # porfido: sostituito dalla foto vera, vedi pavimento.py
+ 'intonaco':('Plaster002',2.0),'pietra':('Bricks076A',2.0),'mattoni':('Bricks097',1.5),'coppi':('RoofingTiles012A',2.5),
 'lastre':('PavingStones128',2.5),'asfalto':('Asphalt031',2.5),'erba':('Grass004',1.4),'ghiaia':('Gravel022',1.5),'terra':('Ground106',2.5)}
 listing=[]
 for i,(n,(a,est)) in enumerate(M.items()):
@@ -31,4 +32,5 @@ for i,(n,(a,est)) in enumerate(M.items()):
         q-=5
     listing.append({'nome':n,'file':f'assets/materiali/{n}.jpg','metri':round(cm/100,2) if cm else est,'metri_stimati':not cm,'fonte':f'https://ambientcg.com/a/{a}','autore':'ambientCG','licenza':'CC0 1.0'})
     print(n,a,cm,os.path.getsize(f'{OUT}/{n}.jpg')//1024,'KB',im.size)
-json.dump(listing,open(os.path.join(ROOT,'data','materiali.json'),'w'),indent=1)
+listing+=[e for e in json.load(open(os.path.join(ROOT,'data','materiali.json'))) if e['nome']=='porfido']
+json.dump(listing,open(os.path.join(ROOT,'data','materiali.json'),'w'),indent=1,ensure_ascii=False)

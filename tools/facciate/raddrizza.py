@@ -4,7 +4,7 @@
 Uso: python tools/facciate/raddrizza.py FOTO specifica.json
 La specifica: {"out": "assets/facciate/x.webp", "scala": 1.0 (dalle coordinate
 indicate ai pixel della foto), "quad": [alto-sx, basso-sx, basso-dx, alto-dx],
-"px": [larghezza, altezza], "profilo": [punti della sagoma, facoltativo],
+"px": [larghezza, altezza], "margine": pixel, "profilo": [punti della sagoma, facoltativo],
 "togli": [[x0, y0, x1, y1, scostamento]] (strisce coperte copiando di lato)}
 """
 import json, sys
@@ -31,8 +31,13 @@ if 'profilo' in spec:
     rgba.putalpha(mask)
 
 W, H = spec['px']
+quad = [pt(p) for p in spec['quad']]
+m = spec.get('margine', 0)               # se la foto taglia la facciata, si allunga il bordo
+if m:
+    rgba = Image.fromarray(np.pad(np.asarray(rgba), ((m, m), (m, m), (0, 0)), mode='edge'))
+    quad = [(u + m, v + m) for u, v in quad]
 A, b = [], []
-for (x, y), (u, v) in zip([(0, 0), (0, H), (W, H), (W, 0)], map(pt, spec['quad'])):
+for (x, y), (u, v) in zip([(0, 0), (0, H), (W, H), (W, 0)], quad):
     A += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
     b += [u, v]
 coef = np.linalg.solve(np.array(A, float), np.array(b, float))

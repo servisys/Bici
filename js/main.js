@@ -19,7 +19,7 @@ import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 59;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 60;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -552,7 +552,7 @@ async function start() {
       if (confine) {
         const qui = confine.inItalia(ride.x, ride.z);
         if (inItalia !== null && qui !== inItalia && confine.vicino(ride.x, ride.z, 60))
-          toast(qui ? 'Sei in Italia' : 'Sei in Slovenia · Slovenija', 3000);
+          toast(qui ? 'Sei in Italia' : confine.avviso, 3000);
         inItalia = qui;
       }
     }

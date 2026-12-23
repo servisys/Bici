@@ -88,3 +88,5 @@ La copertura del suolo della carta viene da ESA WorldCover (CC BY 4.0).
 
 `js/cividale.js` disegna a Cividale la forra del Natisone col Ponte del Diavolo,
 il Duomo e i palazzi coi portici.
+`js/gemona.js` disegna a Gemona il Duomo (facciata da foto di Johann Jaritz,
+CC BY-SA 4.0, in `assets/gemona/`), il campanile, il Castello e le rocce del monte.

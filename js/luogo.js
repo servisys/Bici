@@ -13,7 +13,7 @@ export const LUOGHI = {
     nome: 'Gemona del Friuli', titolo: 'Gemona in bici', lon: 13.13900, lat: 46.27700,
     testo: 'Pedala sulle strade vere di Gemona, in salita sotto le montagne. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
-      ['Via Bini (centro)', 13.14140, 46.27603], ['Duomo di Gemona', 13.14195, 46.27580],
+      ['Via Bini (centro)', 13.14140, 46.27603], ['Duomo di Gemona', 13.14140, 46.27601, 1.08], ['Sotto il Castello', 13.13969, 46.27555, 2.96],
       ['Piazza del Municipio', 13.14004, 46.27694], ['Stazione', 13.12850, 46.27440],
     ],
   },

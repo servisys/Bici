@@ -3,7 +3,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { loadConfini, inMetri, tratteggia } from './confine.js';
 
-export async function loadRegione() {
+// "tratto" e "alfa" assottigliano e sbiadiscono i confini dipinti sulla carta
+export async function loadRegione({ tratto = 1, alfa = 1 } = {}) {
   let [data, map, confini] = await Promise.all([
     fetch('data/friuli.json').then(r => { if (!r.ok) throw new Error('Carta del Friuli non disponibile'); return r.json(); }),
     new THREE.TextureLoader().loadAsync('data/friuli.jpg'),
@@ -20,7 +21,8 @@ export async function loadRegione() {
       for (const l of confini[chi] || []) {
         const punti = inMetri(l, ...data.origin);
         linee.push({ punti, spessore, colore });
-        tratteggia(g, punti.map(([x, z]) => [(x - data.x0) * perM, (z - data.z0) * perM]), spessore, colore);
+        g.globalAlpha = alfa;
+        tratteggia(g, punti.map(([x, z]) => [(x - data.x0) * perM, (z - data.z0) * perM]), spessore * tratto, colore);
       }
     map.dispose();
     map = new THREE.CanvasTexture(tela);

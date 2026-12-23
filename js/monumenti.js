@@ -7,7 +7,7 @@ import colleGorizia from './colle-gorizia.js';
 
 const SALTA = {
   pordenone: [2258, 2257, 2253],
-  gorizia: [3073, 3074, 3075],
+  gorizia: [3073, 3074, 3075, 4785],
   tolmezzo: [721],
   tarvisio: [298, 327, 328, 329, 1647],
 };
@@ -326,6 +326,15 @@ function santIgnazio(city, M, scene) {
 function transalpina(city, M) {
   const MURO = '#ead9bd', TETTO = '#5d5550';
   const f = sheet(M, P2(954.5, -1301), P2(928.5, -1192)), L = f.len, y = city.height(930, -1245);
+  // il corpo dietro la facciata, al posto del contorno della mappa che la bucava
+  const angolo = (u, o) => { const [x, , z] = f.at(u, 0, o); return P2(x, z); };
+  const pianta = [angolo(0, 0.6), angolo(L, 0.6), angolo(L, -14), angolo(0, -14)];
+  for (const [a, b] of sides(pianta)) wallSeg(city, a, b);
+  for (const [a, b] of [[pianta[1], pianta[2]], [pianta[3], pianta[0]]]) sheet(M, a, b).quad(M.plain, 0, a.distanceTo(b), y - 1, y + 10, 0, MURO);
+  const retro = sheet(M, pianta[2], pianta[3]);
+  retro.quad(M.plain, 0, L, y - 1, y + 10, 0, MURO);
+  for (let u = 2.4; u < L - 1; u += 4) { retro.arch(u, y + 0.3, 0.9, 2.6, 0.08, DARK); retro.arch(u, y + 6, 0.7, 2, 0.08, DARK); }
+  M.plain.quad(...[[0, 0.6], [L, 0.6], [L, -14], [0, -14]].map(([u, o]) => f.at(u, y + 10, o)), rgb(TETTO));
   f.quad(M.plain, 0, L, y - 1, y + 10, 0.6, MURO);
   f.quad(M.stone, 0, L, y + 4.8, y + 5.3, 0.75, STONE);
   for (let u = 2.4; u < L - 1; u += 4) { f.arch(u, y + 0.3, 0.9, 2.6, 0.68, DARK); f.arch(u, y + 6, 0.7, 2, 0.68, DARK); }
@@ -336,6 +345,11 @@ function transalpina(city, M) {
     f.quad(M.stone, u0, u1, y + h - 0.6, y + h, 1.6, STONE);
     for (let u = u0 + 3; u < u1 - 1; u += 4.5) { f.arch(u, y + 0.3, 1.1, 3, 1.48, DARK); f.arch(u, y + 6, 0.9, 2.6, 1.48, DARK); }
     f.tri(M.plain, [u0 + 1, y + h], [u1 - 1, y + h], [(u0 + u1) / 2, y + h + 4.2], 1.4, TETTO);
+    // fianchi e copertura dell'avancorpo
+    for (const u of [u0, u1]) M.plain.quad(f.at(u, y - 1, 0.6), f.at(u, y - 1, 1.4), f.at(u, y + h, 1.4), f.at(u, y + h, 0.6), rgb(MURO));
+    M.plain.quad(f.at(u0, y + h, 1.4), f.at(u1, y + h, 1.4), f.at(u1, y + h, -3), f.at(u0, y + h, -3), rgb(TETTO));
+    for (const u of [u0, u1]) M.plain.quad(f.at(u, y + 10, -3), f.at(u, y + 10, 0.6), f.at(u, y + h, 0.6), f.at(u, y + h, -3), rgb(MURO));
+    M.plain.quad(f.at(u0, y + 10, -3), f.at(u1, y + 10, -3), f.at(u1, y + h, -3), f.at(u0, y + h, -3), rgb(MURO));
   }
   quadrante(M, { disc: (u, v, r, o, c) => f.disc(u, v, r, o + 1.45, c), quad: (m, a, b, c, d, o, col) => f.quad(m, a, b, c, d, o + 1.45, col) }, L / 2, y + 12.6, 1.3);
   // la piazza sul confine

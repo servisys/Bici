@@ -78,7 +78,10 @@ function duomo(city, M, scene) {
   const p = [215.7, 114.1], q = [206.9, 134.9], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
   const d = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], n = [-d[1], d[0]];
   if (n[0] > 0) { n[0] = -n[0]; n[1] = -n[1]; }
-  const y0 = Math.min(city.height(...p), city.height(...q));
+  // il piazzale è in pendenza: la facciata parte dal punto più alto e davanti
+  // una gradinata scende fino al terreno
+  const suolo = [0, 0.25, 0.5, 0.75, 1].map(t => city.height(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t));
+  const y0 = Math.max(...suolo), sotto = Math.min(...suolo);
   const at = (u, y, off = 0) => [p[0] + d[0] * u + n[0] * off, y0 + y, p[1] + d[1] * u + n[1] * off];
   const STONE = rgb('#d8d3c6'), TRIM = rgb('#c4beae'), ROOF = rgb('#a5533a'), DARK = rgb('#33302e');
 
@@ -104,6 +107,17 @@ function duomo(city, M, scene) {
   const front = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.18, side: THREE.DoubleSide }));
   front.castShadow = true;
   scene.add(front);
+  // la gradinata: dove il terreno è più alto resta nascosta
+  const gradini = Math.ceil((y0 - sotto) / 0.32) + 1, PEDATA = 0.42, fondo = sotto - y0 - 1;
+  for (let i = 0; i < gradini; i++) {
+    const y = -0.32 * i, v0 = 0.35 + i * PEDATA + (i ? 0.8 : 0), v1 = 0.35 + (i + 1) * PEDATA + 0.8;
+    M.stone.quad(at(0, y, v0), at(L, y, v0), at(L, y, v1), at(0, y, v1), TRIM, [0, 0, L / 3, 0, L / 3, 0.3, 0, 0.3]);
+    M.stone.quad(at(0, y - 0.32, v1), at(L, y - 0.32, v1), at(L, y, v1), at(0, y, v1), STONE, [0, 0, L / 3, 0, L / 3, 0.1, 0, 0.1]);
+    for (const u of [0, L]) M.stone.quad(at(u, fondo, v0), at(u, fondo, v1), at(u, y, v1), at(u, y, v0), STONE, [0, 0, 0.2, 0, 0.2, 1, 0, 1]);
+  }
+  const [ax, , az] = at(0, 0, 1.2), [bx, , bz] = at(L, 0, 1.15 + gradini * PEDATA), [cx0, , cz0] = at(L, 0, 0.35);
+  wallSeg(city, ax, az, bx, bz);
+  wallSeg(city, bx, bz, cx0, cz0);
   // retro e spessore del profilo
   for (const t of tris) M.stone.tri(...t.map(i => at(pts[i].x * k, pts[i].y, -0.5)), STONE);
   pts.forEach((a, i) => {
@@ -117,7 +131,7 @@ function duomo(city, M, scene) {
 
   // corpo: la pianta vera fino ai tetti bassi, poi le tre navate in asse
   const ring = oriented(city.buildings[DUOMO].rings[0], false), area = THREE.ShapeUtils.area(ring);
-  const base = y0 - 3;
+  const base = sotto - 3;
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length];
     wallSeg(city, a.x, a.y, b.x, b.y);
@@ -270,11 +284,11 @@ function wood(city, M) {
 // le pareti di roccia del monte sopra il paese: dove il pendio è ripido
 // affiora la pietra, a chiazze, con qualche ciuffo di bosco
 function cliffs(city, M) {
-  const ROCK = ['#a9a69c', '#96948b', '#bab5a8', '#828079'].map(rgb), T = city.terrain, S = T.cell / 4;
+  const ROCK = ['#9b9a8b', '#93937f', '#a3a192', '#8d8f7a'].map(rgb), T = city.terrain, S = T.cell / 4;
   const noise = (x, z) => Math.sin(x * 0.043 + Math.sin(z * 0.031) * 2.3) + Math.sin(z * 0.057 - x * 0.019) * 0.8 + (hash(x, z) % 100) / 140 - 0.35;
   const P = (x, z) => {                  // un po' mossa, per non sembrare un lenzuolo
     const h = hash(x * 3 + 7, z * 5 + 11);
-    return [x + (h % 29) / 8 - 1.7, city.ground(x, z) + 0.5 + (h % 23) / 10, z + (h % 31) / 8 - 1.9];
+    return [x + (h % 29) / 12 - 1.2, city.ground(x, z) + 0.7 + (h % 23) / 32, z + (h % 31) / 12 - 1.3];
   };
   for (let z = T.z0; z < T.z0 + (T.nz - 1) * T.cell; z += S)
     for (let x = T.x0; x < T.x0 + (T.nx - 1) * T.cell; x += S) {

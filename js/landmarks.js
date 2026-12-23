@@ -158,6 +158,7 @@ export function buildLandmark(id, b, city, M) {
       [7.4, 8, rgb('#ffffff'), 'bells', 'brick']], turn);
     lathe(M.tiles, cx, cz, top, [[8, 0], [0.2, 2.6]], RED, 8, turn);
   } else if (id === 'porta') {
+    if (Math.hypot(cx - 206.7, cz + 117.1) < 8) { portaManin(M, city, ring, lo); return; }
     // Porte-torri medievali: mattoni, arco, tetto a quattro falde
     const h = Math.min(20, Math.max(14, b.h));
     for (let i = 0; i < ring.length; i++) {
@@ -782,4 +783,40 @@ function giardinoDuomo(city, M) {
     if (city.onRoad((x0 + x1) / 2, (z0 + z1) / 2)) continue;
     foliage(M.plain, x0, z0, x1, z1, city.height(x0, z0) + 0.1, rnd);
   }
+}
+
+// Porta Manin: torre di 23 m con l'arco passante; le due facce sono le foto
+function portaManin(M, city, ring, lo) {
+  const p = [199.9, -119.9], q = [204.2, -110.4], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [d[1], -d[0]];    // lungo la faccia, attraverso
+  const at = (w, v, y) => [p[0] + d[0] * w + n[0] * v, y, p[1] + d[1] * w + n[1] * v];
+  const W0 = 2.9, W1 = 7.2, DEPTH = 10.4, spring = lo + 4.3, crown = lo + 6.5, top = lo + 23;
+  const c = [0, 0];
+  for (const r of ring) { c[0] += r.x / ring.length; c[1] += r.y / ring.length; }
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const mx = (a.x + b.x) / 2 - c[0], mz = (a.y + b.y) / 2 - c[1];
+    const front = Math.abs(mx * n[0] + mz * n[1]) > Math.abs(mx * d[0] + mz * d[1]);   // faccia con l'arco
+    if (!front) { M.brick.wall(a, b, lo - 0.3, top, rgb('#ffffff'), 0, len / 3, 0, 8); continue; }
+    const wa = (a.x - p[0]) * d[0] + (a.y - p[1]) * d[1], wb = (b.x - p[0]) * d[0] + (b.y - p[1]) * d[1];
+    const point = w => a.clone().lerp(b, (w - wa) / (wb - wa));
+    const lowW = Math.min(wa, wb), highW = Math.max(wa, wb);
+    const piece = (w0, w1, y) => {
+      const [s, e] = wa < wb ? [w0, w1] : [w1, w0];
+      M.brick.wall(point(s), point(e), y, top, rgb('#ffffff'), 0, (w1 - w0) / 3, 0, (top - y) / 3);
+    };
+    piece(lowW, W0, lo - 0.3);
+    piece(W0, W1, crown);
+    piece(W1, highW, lo - 0.3);
+  }
+  // spalle e volta del passaggio
+  const mid = (W0 + W1) / 2, r = (W1 - W0) / 2, IN = rgb('#b3a692');
+  const arc = t => [mid - Math.cos(t) * r, spring + Math.sin(t) * (crown - spring)];
+  for (const w of [W0, W1]) M.plain.quad(at(w, 0, lo - 0.3), at(w, DEPTH, lo - 0.3), at(w, DEPTH, spring), at(w, 0, spring), IN);
+  for (let k = 0; k < 10; k++) {
+    const [w0, y0] = arc(k / 10 * Math.PI), [w1, y1] = arc((k + 1) / 10 * Math.PI);
+    M.plain.quad(at(w0, 0, y0), at(w0, DEPTH, y0), at(w1, DEPTH, y1), at(w1, 0, y1), IN);
+    for (const v of [0, DEPTH]) M.brick.quad(at(w0, v, y0), at(w1, v, y1), at(w1, v, crown), at(w0, v, crown), rgb('#ffffff'));
+  }
+  roof(M.tiles, M.plain, ring, [], top, RED, { depth: 6, slope: 0.6, eave: 0.8 });
 }

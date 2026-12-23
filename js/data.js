@@ -121,6 +121,14 @@ export async function loadCity(url) {
       streets.add(...s.a, s);
     }
   }
+  // Porta Manin: nei dati nessuna strada attraversa la torre, ma si passa sotto.
+  // Un tratto solo per i varchi (senza nome, non è tra le strade disegnate).
+  const arco = [199.99, -114.51, 213.4, -120.3];
+  streets.add(...arco, { a: arco, road: { type: 3, w: 4.4, name: 0 } });
+  for (const [ax, az] of [[201.19, -112.99], [199.47, -116.97]]) {       // spalle dell'arco
+    const s = [ax, az, ax + 9.64, az - 4.16];
+    walls.add(...s, s);
+  }
   city.walls = walls;
 
   // Dove una strada attraversa un muro c'è un passaggio (porta, portico, androne):

@@ -2,7 +2,7 @@
 """Come build_udine.py, ma per un riquadro attorno a un centro: genera
 data/<luogo>.json (stesso formato di udine.json).
 
-Uso:  python tools/build_luogo.py cividale [gemona grado]
+Uso:  python tools/build_luogo.py trieste [pordenone gorizia ...]
 """
 import json, math, os, pickle, sys
 import build_udine as U
@@ -12,7 +12,17 @@ LUOGHI = {
     'cividale': ((13.43090, 46.09340), (13.4130, 46.0830, 13.4470, 46.1040)),
     'gemona':   ((13.13900, 46.27700), (13.1180, 46.2640, 13.1540, 46.2900)),
     'grado':    ((13.39500, 45.67850), (13.3640, 45.6680, 13.4200, 45.6920)),
+    # Trieste: solo il centro col lungomare (Rive, Unità, Canal Grande, San Giusto, stazione)
+    'trieste':   ((13.76850, 45.65050), (13.7555, 45.6410, 13.7800, 45.6615)),
+    'pordenone': ((12.66050, 45.95600), (12.6420, 45.9460, 12.6790, 45.9685)),
+    # Gorizia: il riquadro va oltre il confine, così la Transalpina resta intera
+    'gorizia':   ((13.62300, 45.94400), (13.6070, 45.9350, 13.6440, 45.9620)),
+    'tolmezzo':  ((13.01900, 46.40000), (13.0020, 46.3890, 13.0380, 46.4120)),
+    'tarvisio':  ((13.58200, 46.50500), (13.5620, 46.4950, 13.6060, 46.5160)),
 }
+
+# nei capoluoghi i palazzi alti sono veri
+PICCOLI = {'cividale', 'gemona', 'grado', 'tolmezzo', 'tarvisio'}
 
 
 def download(bb, cache):
@@ -40,7 +50,7 @@ def main(nome):
     data = U.build(raw)
     # nei centri piccoli le altezze stimate risultano gonfiate: le case anonime si abbassano
     for i, b in enumerate(data['buildings']):
-        if b[1] == 0 and str(i) not in map(str, data['landmarks']) and b[0] > 90:
+        if nome in PICCOLI and b[1] == 0 and str(i) not in map(str, data['landmarks']) and b[0] > 90:
             b[0] = round(90 + (b[0] - 90) * 0.3)
     data['bbox'] = bb
     path = os.path.join(os.path.dirname(__file__), '..', 'data', nome + '.json')

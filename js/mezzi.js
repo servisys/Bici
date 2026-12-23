@@ -16,7 +16,7 @@ const part = (parent, geometry, material, x, y, z) => {
 };
 const ease = (v, to, rate, dt) => v + (to - v) * Math.min(1, rate * dt);
 
-class Ride {
+export class Ride {
   constructor(city, scene) {
     this.city = city;
     this.object = new THREE.Group();
@@ -108,7 +108,7 @@ export class Walker extends Ride {
 }
 
 // ---- tetti: per volare sopra le case e posarsi
-function roofs(city) {
+export function roofs(city) {
   const CELL = 40, grid = new Map();
   for (const b of city.buildings) {
     if (b.skip) continue;

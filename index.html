@@ -32,6 +32,8 @@
   #pad #brake { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: max(26px, env(safe-area-inset-bottom)); width: 68px; height: 68px; background: #c8102ecc; font-size: 13px; }
   #sprint { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 102px); width: 68px; height: 68px; background: #e06f00cc; font-size: 13px; }
   #pad #up, #pad #down { right: auto; width: 68px; height: 68px; background: #1f5faecc; font-size: 15px; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 146px); }
+  #pad #smoke { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 178px); width: 68px; height: 68px; background: #555c; font-size: 13px; }
+  #pad #smoke.active { background: linear-gradient(90deg, #139a4a 33%, #e8e8e8 33% 66%, #d3202c 66%); color: #111; }
   #pad #up { left: max(18px, env(safe-area-inset-left)); }
   #pad #down { left: calc(max(18px, env(safe-area-inset-left)) + 80px); }
   #minimap { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top));
@@ -63,6 +65,11 @@
     #mapillary { top: 275px; }
     #mission { top: auto; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 190px); }
   }
+  /* telefono di traverso: i comandi in alto si spostano accanto alla mappa, il fumo accanto al turbo */
+  @media (orientation: landscape) and (max-height: 500px) {
+    #tools { top: 10px; right: calc(max(10px, env(safe-area-inset-right)) + 196px); }
+    #pad #smoke { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 102px); right: calc(max(18px, env(safe-area-inset-right)) + 102px); }
+  }
 </style>
 </head>
 <body>
@@ -78,6 +85,7 @@
   <button id="sprint" data-key="ShiftLeft">SCATTO</button>
   <button id="up" data-key="KeyE" hidden>SU</button>
   <button id="down" data-key="KeyQ" hidden>GIÙ</button>
+  <button id="smoke" hidden>FUMO</button>
 </div>
 <div id="mission" class="panel" hidden><span id="arrow">↑</span><div><b id="goal"></b><br><small id="goaldist"></small></div></div>
 <a id="mapillary" href="https://www.mapillary.com" target="_blank" rel="noopener" hidden>foto da <img src="assets/mapillary/logo.svg" alt="Mapillary"></a>

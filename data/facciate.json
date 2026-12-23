@@ -27,13 +27,13 @@
    -93.7,
    -103.5
   ],
-  "h": 15,
+  "h": 16,
   "edificio": 15139,
   "nome": "Palazzo del Monte di Pietà, via Mercatovecchio",
-  "autore": "Johann Jaritz",
-  "licenza": "CC BY-SA 3.0 (ritagliata e raddrizzata)",
-  "licenza_url": "http://creativecommons.org/licenses/by-sa/3.0/",
-  "fonte": "https://commons.wikimedia.org/wiki/File:Udine_Palazzo_del_Monte_di_Pieta_01.jpg"
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
  },
  {
   "file": "assets/facciate/lionello-fronte.webp",
@@ -156,6 +156,24 @@
   "h": 16,
   "edificio": 15144,
   "nome": "Palazzo arancione all'inizio della salita del Castello",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/mercatovecchio-pietra.jpg",
+  "p": [
+   -111.3,
+   -146.0
+  ],
+  "q": [
+   -116.6,
+   -173.2
+  ],
+  "h": 19,
+  "edificio": 15226,
+  "nome": "Palazzo in pietra con balcone, via Mercatovecchio (posizione da confermare)",
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",

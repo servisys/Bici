@@ -1,5 +1,6 @@
 // La carta del Friuli percorribile: stessi mezzi della città, su tutta la
 // regione in scala vera, con un disegno semplificato.
+import { segnalino } from './segnalino.js';
 import { condivisione, sigla } from './condividi.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
@@ -109,6 +110,7 @@ async function start() {
   scene.add(sun);
   const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 90000);
   scene.add(camera);
+  const pin = segnalino(scene);
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
@@ -492,7 +494,7 @@ async function start() {
   function placeCamera(dt) {
     const y = ride.y, fx = Math.sin(ride.heading), fz = Math.cos(ride.heading);
     ride.model.root.visible = viewMode > 0;
-    ride.model.root.scale.setScalar(viewMode === 2 ? (ride.flies ? 2 : 6) : 1);
+    pin(viewMode === 2, ride.x, ride.y, ride.z);
     cockpit.root.visible = viewMode === 0 && ride === bike;
     MEZZI.auto.ride.cabin.visible = viewMode === 0 && ride === MEZZI.auto.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;

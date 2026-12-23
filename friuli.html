@@ -80,7 +80,41 @@
   .brand { align-self: flex-start; font-size: 14px; color: #1c1e22; text-decoration: none; }
   .brand span { text-decoration: underline; }
   #brand { position: fixed; left: 50%; bottom: calc(max(26px, env(safe-area-inset-bottom)) - 20px); transform: translateX(-50%); z-index: 1;
-    font-size: 11px; line-height: 16px; white-space: nowrap; padding: 1px 8px; border-radius: 8px; background: rgba(255,255,255,.72); pointer-events: none; }
+    font-size: 11px; line-height: 16px; white-space: nowrap; padding: 1px 8px; border-radius: 8px; background: rgba(255,255,255,.72); }
+  /* schermata iniziale */
+  .card h1 { font-size: 28px; line-height: 1.1; }
+  .card h2 { font-size: 19px; }
+  .card h3 { font-size: 14px; margin-top: 4px; }
+  .card label small { display: block; font-weight: 700; margin-bottom: 4px; }
+  .card > div { display: flex; flex-direction: column; gap: 12px; flex: none; }
+  .testa .brand { font-size: 12px; align-self: center; }
+  .testa .brand img { height: 26px; width: 26px; margin-right: 5px; }
+  .testa { flex-direction: row !important; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  #tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  #tiles button { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; background: #eef0f3; border: 2px solid transparent; }
+  #tiles span { font-size: 24px; line-height: 1.2; }
+  #tiles button[aria-pressed="true"] { background: #fdecef; border-color: #c8102e; font-weight: 700; }
+  #free { font-size: 18px; }
+  .nav { display: flex; gap: 8px; }
+  .nav button { flex: 1; background: #eef0f3; font-size: 14px; padding: 9px 6px; }
+  .back { align-self: flex-start; background: #eef0f3; font-weight: 700; }
+  .card dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 14px; align-items: center; }
+  kbd { font: 700 12px system-ui, sans-serif; background: #eef0f3; border: 1px solid #c9ccd2; border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
+  #p-crediti p, #p-crediti li, #photo-credits { user-select: text; -webkit-user-select: text; }
+  @media (max-height: 560px) {
+    .card { max-width: 620px; padding: 14px 18px; gap: 8px; }
+    .card > div { gap: 8px; }
+    .card h1 { font-size: 22px; }
+    #intro { display: none; }
+    #tiles { grid-template-columns: repeat(6, 1fr); }
+    #tiles span { font-size: 20px; }
+    #p-home label { display: flex; align-items: center; gap: 10px; }
+    #p-home label small { flex: none; width: 56px; margin: 0; }
+    #p-home select { padding: 6px 10px; }
+    #start > div:has(#tiles) > small { display: none !important; }
+    .card button { padding-top: 7px; padding-bottom: 7px; }
+    .brand img { height: 24px; width: 24px; }
+  }
 </style>
 </head>
 <body>
@@ -100,7 +134,7 @@
   <button id="hand" data-key="Space">DERAPA</button>
 </div>
 <button id="enter" class="primary" hidden></button>
-<div id="brand"><img src="assets/brand/layer3.svg" alt=""><b>Xplore</b> · sviluppato da <b>Layer 3</b></div>
+<button type="button" id="brand"><img src="assets/brand/layer3.svg" alt=""><b>Xplore</b> · sviluppato da <b>Layer 3</b> · <u>© crediti</u></button>
 <div id="toast" class="panel" hidden></div>
 <div id="bigmap" hidden>
   <div id="bigscroll"><canvas id="bigcanvas"></canvas></div>
@@ -108,24 +142,39 @@
 </div>
 <div id="menu">
   <div class="card">
-    <h1>🗺️ Xplore</h1>
-    <a class="brand" href="https://www.layertre.it" target="_blank" rel="noopener"><img src="assets/brand/layer3.svg" alt="">Sviluppato da <span><b>Layer&nbsp;3</b></span></a>
+    <div class="testa">
+      <h1>🗺️ Xplore</h1>
+      <a class="brand" href="https://www.layertre.it" target="_blank" rel="noopener"><img src="assets/brand/layer3.svg" alt="">Sviluppato da <span><b>Layer&nbsp;3</b></span></a>
+    </div>
+    <div id="p-home">
     <p id="loading">Carico la carta…</p>
     <div id="start" hidden style="display:flex;flex-direction:column;gap:12px">
       <p>Tutta la regione in scala vera, con un disegno semplificato: montagne, fiumi, laguna, strade principali e paesi. A Udine, Cividale, Gemona e Grado si entra nella città dettagliata.</p>
-      <label><small>Mezzo</small><select id="vehicle"></select></label>
+      <div><small style="display:block;font-weight:700;margin-bottom:4px">Mezzo</small><div id="tiles"></div><select id="vehicle" hidden></select></div>
       <label><small>Parti da</small><select id="place"></select></label>
       <button id="free" class="primary">Parti</button>
       <button id="share">🔗 Condividi questa scelta</button>
       <a href="index.html">Torna a Udine</a>
-      <ul>
-        <li>Stessi comandi della città, freno a mano compreso (<b>spazio</b> o <b>DERAPA</b>). <b>M</b> apre la mappa: tocca un punto per andarci.</li>
-        <li><b>⏩</b> accelera il tempo (×1, ×3, ×8) per coprire le distanze lunghe.</li>
-      </ul>
     </div>
-    <p class="credits">Dati mappa © contributori di <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> e <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL). Copertura del suolo: ESA WorldCover (CC BY 4.0) tramite Overture. Altimetria: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. Grafica 3D: three.js.</p>
+      <nav class="nav"><button type="button" data-panel="comandi">🎮 Comandi</button><button type="button" data-panel="crediti">© Crediti e fonti</button></nav>
+    </div>
+    <div id="p-comandi" hidden>
+      <button type="button" class="back" data-panel="home">← Indietro</button>
+      <h2>Comandi</h2>
+      <div id="keys" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+    <div id="p-crediti" hidden>
+      <button type="button" class="back" data-panel="home">← Indietro</button>
+      <h2>Crediti e fonti</h2>
+      <h3>Mappe e dati</h3>
+      <p class="credits">Dati mappa © contributori di <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> e <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL). Copertura del suolo: ESA WorldCover (CC BY 4.0) tramite Overture. Altimetria: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. Grafica 3D: three.js.</p>
+      <p class="credits">Nelle città dettagliate i crediti delle foto sono nel menu di ciascuna.</p>
+      <h3>Il gioco</h3>
+      <p class="credits">Xplore è sviluppato da <a href="https://www.layertre.it" target="_blank" rel="noopener">Layer&nbsp;3</a>.</p>
+    </div>
   </div>
 </div>
+<script type="module" src="js/home.js"></script>
 <script type="module" src="js/friuli.js"></script>
 </body>
 </html>

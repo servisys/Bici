@@ -1,4 +1,5 @@
 // Scena, telecamera, comandi, mappa e giro dei monumenti.
+import { segnalino } from './segnalino.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadCity } from './data.js';
 import { World } from './world.js';
@@ -14,7 +15,7 @@ import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 46;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 47;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -123,6 +124,7 @@ async function start() {
   let mezzo = 'bici', ride = bike;
   camera.add(MEZZI.auto.ride.cabin, MEZZI.frecce.ride.cabin);
   scene.add(camera);
+  const pin = segnalino(scene);
   camera.add(cockpit.root);
 
   // ---- luoghi di partenza, appoggiati alla strada più vicina
@@ -390,18 +392,20 @@ async function start() {
     const facing = ride.heading - (viewMode ? (ride.drift || 0) * 0.6 : 0);
     const fx = Math.sin(facing), fz = Math.cos(facing);
     ride.model.root.visible = viewMode > 0;
-    ride.model.root.scale.setScalar(viewMode === 2 ? (ride.flies ? 1.5 : 4) : 1);      // dall'alto il mezzo si deve vedere
+    pin(viewMode === 2, ride.x, y, ride.z);      // dall'alto il mezzo resta in scala vera: lo indica il segnalino
     cockpit.root.visible = viewMode === 0 && ride === bike;
     MEZZI.auto.ride.cabin.visible = viewMode === 0 && ride === MEZZI.auto.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 2) {
       // dall'alto, per vedere tetti, strade e cortili
-      const want = new THREE.Vector3(ride.x - fx * 85, y + 105, ride.z - fz * 85);
+      // a terra più da vicino e più a picco, così i palazzi coprono meno la strada
+      const back = ride.flies ? 85 : 38, up = ride.flies ? 105 : 68;
+      const want = new THREE.Vector3(ride.x - fx * back, y + up, ride.z - fz * back);
       if (!camPos) camPos = want.clone();
       camPos.lerp(want, 1 - Math.exp(-dt * 3));
       camera.position.copy(camPos);
-      camera.lookAt(ride.x + fx * 15, y, ride.z + fz * 15);
+      camera.lookAt(ride.x + fx * (ride.flies ? 15 : 8), y, ride.z + fz * (ride.flies ? 15 : 8));
       return;
     }
     if (viewMode === 0) {

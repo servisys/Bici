@@ -7,7 +7,12 @@ import { segmentDistance } from './data.js';
 export const RISE = 0.48;
 const SHAPE = [[-175, -15.5], [-136, -35], [-115.5, -9.5], [-158, 24.5]];     // bordo del ripiano
 
+// fuori da Udine queste coordinate non vogliono dire niente
+let spento = false;
+export const spegniSanGiacomo = () => { spento = true; };
+
 export function inSanGiacomo(x, z) {
+  if (spento) return false;
   let odd = false;
   for (let i = 0, j = SHAPE.length - 1; i < SHAPE.length; j = i++) {
     const [ax, az] = SHAPE[i], [bx, bz] = SHAPE[j];
@@ -19,6 +24,7 @@ export function inSanGiacomo(x, z) {
 const EDGE = SHAPE.map((p, i) => [p, SHAPE[(i + 1) % SHAPE.length]]);
 // di quanto il piano è più alto della strada (a piedi ci si sale dai gradini)
 export function giacomoRise(x, z) {
+  if (spento) return 0;
   if (inSanGiacomo(x, z)) return RISE;
   if (x < -178 || x > -112 || z < -38 || z > 28) return 0;
   const d = Math.min(...EDGE.map(([a, b]) => segmentDistance(x, z, ...a, ...b).d));

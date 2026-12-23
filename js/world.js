@@ -194,7 +194,7 @@ export class World {
         for (let j = Math.floor((bb[1] - margin) / CHUNK); j <= Math.floor((bb[3] + margin) / CHUNK); j++)
           this.cell(i, j)[list].push(item);
     };
-    const c = this.city;
+    const c = this.city, udine = c.luogo === 'udine';     // monumenti e arredi a mano: solo Udine
     // Ogni edificio sta in un solo tassello. Quelli molto lunghi sporgerebbero
     // da un tassello rimosso mentre sono ancora in vista: restano sempre disegnati,
     // e così i monumenti.
@@ -202,22 +202,25 @@ export class World {
     c.buildings.forEach((b, i) => {
       if (c.landmarks.get(i) === 'Casa della Contadinanza') c.redHouse = b;
       if (b.skip) return;
-      b.style = MERCATOVECCHIO[i];
+      b.style = udine ? MERCATOVECCHIO[i] : undefined;
       if (b.style) b.h = altezza(b.style);
-      if (i === 15144) b.h = 16.5;                      // come la sua foto
-      b.landmark = landmarkOf(b, c.landmarks.get(i));
+      if (udine && i === 15144) b.h = 16.5;                      // come la sua foto
+      b.landmark = udine ? landmarkOf(b, c.landmarks.get(i)) : null;
       if (b.landmark || Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) fixed.push(b);
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
     });
     // la loggia di San Giovanni si costruisce a parte, non come le altre foto
     const loggia = this.photos.find(e => e.portico?.base && e.edificio === 15146);
     const flatPhotos = this.photos.filter(e => e !== loggia);
-    planPortici(c, this.photos, b => !!b.landmark);
-    this.addBuildings(fixed, this.scene, M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    if (udine) planPortici(c, this.photos, b => !!b.landmark);
+    else c.porticos = [];
+    this.addBuildings(fixed, this.scene, !udine ? undefined : M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
-    addChiosco(c, this.scene);
-    streetLife(c, this.scene, this.mats.plain);
+    if (udine) {
+      addChiosco(c, this.scene);
+      streetLife(c, this.scene, this.mats.plain);
+    }
     for (const a of c.areas) put(a.box, 0, 'areas', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     this.lines = new Lines(c, CHUNK, this.textures.ground.gravel?.img);
@@ -227,7 +230,7 @@ export class World {
       this.cell(Math.floor(c.trees[i] / CHUNK), Math.floor(c.trees[i + 1] / CHUNK)).trees.push([c.trees[i], c.trees[i + 1]]);
     // il colle del Castello è boscoso verso Piazza I Maggio, ma nei dati non ha alberi
     const foot = c.ground(180, -300);
-    for (let x = 40; x < 210; x += 6)
+    for (let x = 40; udine && x < 210; x += 6)
       for (let z = -270; z < -130; z += 6) {
         const tx = x + hash(x, z) % 40 / 10 - 2, tz = z + hash(z, x) % 40 / 10 - 2, up = c.ground(tx, tz) - foot;
         const built = c.buildings.some(b => tx > b.box[0] - 4 && tx < b.box[2] + 4 && tz > b.box[1] - 4 && tz < b.box[3] + 4);
@@ -308,7 +311,7 @@ export class World {
       else stroke(r.pts, r.w, gravel);
     }
     // il piazzale di porfido davanti all'ospedale
-    if ((data.i + 1) * CHUNK > -580 && data.i * CHUNK < -440 && (data.j + 1) * CHUNK > -1610 && data.j * CHUNK < -1420) {
+    if (this.city.luogo === 'udine' && (data.i + 1) * CHUNK > -580 && data.i * CHUNK < -440 && (data.j + 1) * CHUNK > -1610 && data.j * CHUNK < -1420) {
       for (const c of [g, h]) c.beginPath();
       trace(PIAZZALE_OSPEDALE, true);
       g.fillStyle = cobble; h.fillStyle = '#0f0'; g.fill(); h.fill();
@@ -631,6 +634,7 @@ export class World {
   }
 
   far(x, z, on, budget = 3) {
+    const ownGround = this.city.luogo === 'udine';
     this.distant ||= new Map();
     // il suolo lontano segue chi vola, sennò le case restano sospese nel vuoto
     if (on && this.horizon && Math.hypot(x - this.horizonAt[0], z - this.horizonAt[1]) > 300) {
@@ -638,7 +642,7 @@ export class World {
       this.horizon.geometry.dispose();
       this.horizon = null;
     }
-    if (on && !this.horizon) this.scene.add(this.horizon = this.farGround(x, z)), this.horizonAt = [x, z];
+    if (on && !this.horizon && ownGround) this.scene.add(this.horizon = this.farGround(x, z)), this.horizonAt = [x, z];
     if (this.horizon) this.horizon.visible = on;
     if (on) {
       const r = 6, ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK);
@@ -665,7 +669,10 @@ export class World {
     for (let i = ci - r; i <= ci + r; i++)
       for (let j = cj - r; j <= cj + r; j++) {
         const d = Math.hypot((i + 0.5) * CHUNK - x, (j + 0.5) * CHUNK - z);
-        if (d < VIEW) wanted.push({ k: `${i},${j}`, i, j, d });
+        // fuori Udine non si disegna oltre il riquadro dei dati: lì c'è il rilievo del Friuli
+        const T = this.city.terrain, out = this.city.luogo !== 'udine'
+          && ((i + 1) * CHUNK < T.x0 || i * CHUNK > T.x0 + (T.nx - 1) * T.cell || (j + 1) * CHUNK < T.z0 || j * CHUNK > T.z0 + (T.nz - 1) * T.cell);
+        if (d < VIEW && !out) wanted.push({ k: `${i},${j}`, i, j, d });
       }
     wanted.sort((a, b) => a.d - b.d);
     for (const w of wanted) {

@@ -1,0 +1,604 @@
+// La carta del Friuli percorribile: stessi mezzi della città, su tutta la
+// regione in scala vera, con un disegno semplificato.
+import * as THREE from '../vendor/three.module.min.js';
+import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
+import { segmentDistance } from './data.js';
+import { spegniSanGiacomo } from './sangiacomo.js';
+import { Bike } from './bike.js';
+import { Walker, Car, Plane, Helicopter } from './mezzi.js';
+import { Frecce } from './frecce.js';
+import { Cockpit } from './cockpit.js';
+import { makeSky, HORIZON } from './sky.js';
+import { LUOGHI } from './luogo.js';
+import { hash, rgb, Mesh } from './geom.js';
+
+const TILE = 64;                 // celle per riquadro (12,8 km)
+const BUCKET = 100;              // griglia di ricerca delle strade, metri
+const ROADS = [                  // autostrada, principale, secondaria, locale
+  { w: 14, color: rgb('#55585e'), line: rgb('#f2f2f2') },
+  { w: 9, color: rgb('#616369'), line: rgb('#f2f2f2') },
+  { w: 8, color: rgb('#6b6c70'), line: rgb('#e8e8e8') },
+  { w: 6, color: rgb('#83817b'), line: null },
+];
+const LIFT = 0.7;                // la strada sta un po' sopra il prato
+const TOWNS = ['udine', 'cividale', 'gemona', 'grado'];
+const EXTRA = [['Tarvisio', 13.5786, 46.5047], ['Tolmezzo', 13.0187, 46.4015], ['San Daniele', 13.0107, 46.1585],
+  ['Palmanova', 13.3100, 45.9054], ['Lignano', 13.1440, 45.6900], ['Aquileia', 13.3676, 45.7690], ['Pordenone', 12.6597, 45.9569]];
+const $ = id => document.getElementById(id);
+
+function unpack(a) {
+  const out = new Float32Array(a.length);
+  for (let i = 0, x = 0, z = 0; i < a.length; i += 2) { x += a[i]; z += a[i + 1]; out[i] = x / 10; out[i + 1] = z / 10; }
+  return out;
+}
+
+async function start() {
+  spegniSanGiacomo();
+  const R = await loadRegione();
+  const xy = (lon, lat) => [(lon - R.origin[0]) * 111320 * Math.cos(R.origin[1] * Math.PI / 180), (R.origin[1] - lat) * 111132];
+  const tileM = TILE * R.cell, tileKey = (x, z) => `${Math.floor((x - R.x0) / tileM)},${Math.floor((z - R.z0) / tileM)}`;
+
+  // ---- strade: per riquadro (disegno) e a caselle (ci si sta sopra)
+  const tiles = new Map(), buckets = new Map();
+  const tile = k => {
+    let t = tiles.get(k);
+    if (!t) tiles.set(k, t = { roads: [], rails: [], houses: [] });
+    return t;
+  };
+  for (const [kind, name, packed] of R.roads) {
+    const p = unpack(packed), road = { type: kind < 2 ? 1 : 2, kind, w: ROADS[kind].w, name };
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const s = [p[i], p[i + 1], p[i + 2], p[i + 3]];
+      tile(tileKey((s[0] + s[2]) / 2, (s[1] + s[3]) / 2)).roads.push([s, road]);
+      for (let a = Math.floor(Math.min(s[0], s[2]) / BUCKET); a <= Math.floor(Math.max(s[0], s[2]) / BUCKET); a++)
+        for (let b = Math.floor(Math.min(s[1], s[3]) / BUCKET); b <= Math.floor(Math.max(s[1], s[3]) / BUCKET); b++) {
+          const k = a * 100000 + b;
+          if (!buckets.has(k)) buckets.set(k, []);
+          buckets.get(k).push([s, road]);
+        }
+    }
+  }
+  for (const packed of R.rails) {
+    const p = unpack(packed);
+    for (let i = 0; i + 3 < p.length; i += 2)
+      tile(tileKey((p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2)).rails.push([p[i], p[i + 1], p[i + 2], p[i + 3]]);
+  }
+  for (const [i, j, n] of R.houses) tile(tileKey(i * 180 + 90, j * 180 + 90)).houses.push([i, j, n]);
+
+  const near = (x, z, r, visit) => {
+    for (let a = Math.floor((x - r) / BUCKET); a <= Math.floor((x + r) / BUCKET); a++)
+      for (let b = Math.floor((z - r) / BUCKET); b <= Math.floor((z + r) / BUCKET); b++)
+        for (const it of buckets.get(a * 100000 + b) || []) visit(it);
+  };
+  const onRoad = (x, z) => {
+    let found = null;
+    near(x, z, 10, ([s, road]) => { if (!found && segmentDistance(x, z, ...s).d < road.w / 2 + 1) found = road; });
+    return found;
+  };
+
+  // ---- quello che i mezzi chiedono a una città
+  const ground = R.ground;
+  const city = {
+    buildings: [], areas: [], names: R.names,
+    terrain: { x0: R.x0, z0: R.z0, nx: R.nx, nz: R.nz, cell: R.cell },
+    ground, height: (x, z) => ground(x, z) + (onRoad(x, z) ? LIFT : 0), altitude: (x, z) => ground(x, z),
+    roofBase: ground, walls: { near: () => [] }, inOpening: () => false, openings: () => [],
+    onRoad,
+    nearestRoad(x, z, max = 30, filter) {
+      let best = null;
+      near(x, z, max, ([s, road]) => {
+        if (filter && !filter(road)) return;
+        const q = segmentDistance(x, z, ...s);
+        if (q.d <= max && (!best || q.d < best.d)) best = { ...q, road, heading: Math.atan2(s[2] - s[0], s[3] - s[1]) };
+      });
+      return best;
+    },
+  };
+
+  // ---- scena
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, logarithmicDepthBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(HORIZON, 3000, 52000);
+  const sky = makeSky();
+  scene.add(sky, new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9));
+  const sun = new THREE.DirectionalLight('#ffdfae', 2.8);
+  sun.position.set(0.45, 0.62, 0.64);
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 90000);
+  scene.add(camera);
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight;
+    camera.fov = camera.aspect < 1 ? 84 : 68;
+    camera.updateProjectionMatrix();
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  // terreno: ogni riquadro ha tre finezze, create quando servono
+  const material = groundMaterial(R), relief = [];
+  for (let j = 0; j * TILE < R.nz - 1; j++)
+    for (let i = 0; i * TILE < R.nx - 1; i++)
+      relief.push({ i, j, x: R.x0 + i * tileM, z: R.z0 + j * tileM, geo: {}, mesh: null, step: 0 });
+  function updateRelief(x, z) {
+    for (const t of relief) {
+      // distanza dal punto più vicino del riquadro
+      const d = Math.hypot(Math.max(t.x - x, 0, x - t.x - tileM), Math.max(t.z - z, 0, z - t.z - tileM));
+      const step = d < 5000 ? 1 : d < 22000 ? 2 : 4;
+      if (step === t.step) continue;
+      t.geo[step] ||= tileGeometry(R, t.i * TILE, t.j * TILE, TILE, step);
+      if (!t.mesh) {
+        t.mesh = new THREE.Mesh(t.geo[step], material);
+        t.mesh.position.set(t.x, 0, t.z);
+        scene.add(t.mesh);
+      } else t.mesh.geometry = t.geo[step];
+      t.step = step;
+    }
+  }
+
+  // strade e ferrovie: strisce appoggiate al terreno, attorno a chi gioca
+  const flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const ribbon = (M, s, width, lift, color, ox, oz) => {
+    const [ax, az, bx, bz] = s, len = Math.hypot(bx - ax, bz - az);
+    if (len < 0.5) return;
+    const n = Math.ceil(len / 40), sx = -(bz - az) / len * width / 2, sz = (bx - ax) / len * width / 2;
+    const ux = (bx - ax) / len * width * 0.25, uz = (bz - az) / len * width * 0.25;      // copre le giunture
+    for (let k = 0; k < n; k++) {
+      const x0 = ax + (bx - ax) * k / n - (k ? 0 : ux), z0 = az + (bz - az) * k / n - (k ? 0 : uz);
+      const x1 = ax + (bx - ax) * (k + 1) / n + (k < n - 1 ? 0 : ux), z1 = az + (bz - az) * (k + 1) / n + (k < n - 1 ? 0 : uz);
+      const P = (x, z) => [x - ox, ground(x, z) + lift, z - oz];
+      M.quad(P(x0 - sx, z0 - sz), P(x1 - sx, z1 - sz), P(x1 + sx, z1 + sz), P(x0 + sx, z0 + sz), color);
+    }
+  };
+  // case: un corpo e un tetto, ripetuti
+  const body = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const top = new THREE.ConeGeometry(0.75, 0.5, 4).rotateY(Math.PI / 4).translate(0, 1.25, 0);
+  const lambert = o => new THREE.MeshLambertMaterial(o);
+  const bodyMat = lambert({ emissive: '#2a241c' }), roofMat = lambert({ flatShading: true });
+  const WALLS = ['#f0d3a4', '#eab08a', '#f7e7c4', '#de9274', '#f1e6d8', '#dcbb98', '#fbf1dd'].map(rgb);
+  const ROOFS = ['#b4603f', '#c2704a', '#a35038', '#99604a'].map(rgb);
+  const dummy = new THREE.Object3D();
+  function houses(t, ox, oz, group) {
+    const list = [];
+    for (const [i, j, n] of t.houses)
+      for (let k = 0; k < Math.min(8, Math.ceil(n / 4)); k++) {
+        const h = hash(i * 31 + k * 977, j * 53 + k * 131);
+        const x = i * 180 + 15 + hash(k * 71 + i, j) % 150, z = j * 180 + 15 + hash(j, k * 113 + i) % 150;
+        if (onRoad(x, z) || onRoad(x + 8, z + 8) || onRoad(x - 8, z - 8)) continue;
+        list.push([x, z, h]);
+      }
+    if (!list.length) return;
+    const walls = new THREE.InstancedMesh(body, bodyMat, list.length), roofs = new THREE.InstancedMesh(top, roofMat, list.length);
+    list.forEach(([x, z, h], k) => {
+      dummy.position.set(x - ox, ground(x, z) - 0.5, z - oz);
+      dummy.rotation.set(0, (h % 16) / 16 * Math.PI, 0);
+      dummy.scale.set(8 + h % 7, 5.5 + h % 4, 8 + h % 5);
+      dummy.updateMatrix();
+      walls.setMatrixAt(k, dummy.matrix);
+      roofs.setMatrixAt(k, dummy.matrix);
+      walls.setColorAt(k, WALLS[h % WALLS.length]);
+      roofs.setColorAt(k, ROOFS[h % ROOFS.length]);
+    });
+    group.add(walls, roofs);
+  }
+
+  const detail = new Map();          // riquadri con strade (e case) disegnate
+  function updateDetail(x, z, budget = 1) {
+    for (const [k, t] of tiles) {
+      const [i, j] = k.split(',').map(Number), ox = R.x0 + i * tileM, oz = R.z0 + j * tileM;
+      const d = Math.hypot(Math.max(ox - x, 0, x - ox - tileM), Math.max(oz - z, 0, z - oz - tileM));
+      let got = detail.get(k);
+      if (d < 9000 && !got && budget > 0) {
+        budget--;
+        const M = new Mesh(), group = new THREE.Group(), fine = new THREE.Group();
+        for (const [s, road] of t.roads) ribbon(M, s, road.w, LIFT - road.kind * 0.03, ROADS[road.kind].color, ox, oz);
+        for (const [s, road] of t.roads) if (ROADS[road.kind].line) ribbon(M, s, 0.3, LIFT + 0.08, ROADS[road.kind].line, ox, oz);
+        for (const s of t.rails) ribbon(M, s, 4, 0.5, rgb('#7d7468'), ox, oz);
+        for (const s of t.rails) ribbon(M, s, 1.5, 0.6, rgb('#3f3a36'), ox, oz);
+        if (!M.empty) group.add(M.build(flat));
+        houses(t, ox, oz, fine);
+        group.add(fine);
+        group.position.set(ox, 0, oz);
+        scene.add(group);
+        detail.set(k, got = { group, fine });
+      }
+      if (!got) continue;
+      if (d > 16000) {
+        scene.remove(got.group);
+        got.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh) o.geometry.dispose(); });
+        detail.delete(k);
+      } else got.fine.visible = d < 4000;
+    }
+  }
+
+  // alberi solo vicino, dove la carta è verde scuro (bosco)
+  const pixels = document.createElement('canvas');
+  pixels.width = R.map.image.width; pixels.height = R.map.image.height;
+  const pg = pixels.getContext('2d', { willReadFrequently: true });
+  pg.drawImage(R.map.image, 0, 0);
+  const perM = pixels.width / R.tex[0];
+  const MAXT = 7000;
+  const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(3.6, 11, 6).translate(0, 6.5, 0), lambert({ color: '#ffffff', flatShading: true }), MAXT);
+  crowns.frustumCulled = false;
+  const GREENS = ['#3f6337', '#4d7340', '#5c7f45', '#35552f'].map(rgb);
+  scene.add(crowns);
+  let treesAt = null;
+  function updateTrees(x, z) {
+    if (treesAt && Math.hypot(x - treesAt[0], z - treesAt[1]) < 250) return;
+    treesAt = [x, z];
+    const STEP = 24, RADIUS = 1100, i0 = Math.floor((x - RADIUS) / STEP), j0 = Math.floor((z - RADIUS) / STEP), span = Math.ceil(RADIUS * 2 / STEP);
+    const px0 = Math.floor((x - RADIUS - R.x0) * perM), pz0 = Math.floor((z - RADIUS - R.z0) * perM), side = Math.ceil(RADIUS * 2 * perM) + 4;
+    const img = pg.getImageData(px0, pz0, side, side).data;
+    let count = 0;
+    for (let a = i0; a < i0 + span; a++)
+      for (let b = j0; b < j0 + span; b++) {
+        const h = hash(a * 13.1, b * 7.7), tx = a * STEP + h % 17, tz = b * STEP + hash(b, a) % 17;
+        const u = Math.floor((tx - R.x0) * perM) - px0, v = Math.floor((tz - R.z0) * perM) - pz0;
+        if (u < 0 || v < 0 || u >= side || v >= side || count >= MAXT || Math.hypot(tx - x, tz - z) > RADIUS) continue;
+        const p = (v * side + u) * 4, r = img[p], g = img[p + 1], bl = img[p + 2];
+        if (!(r < 105 && g > 90 && g < 140 && bl < 95) || onRoad(tx, tz) || onRoad(tx + 4, tz + 4) || onRoad(tx - 4, tz - 4)) continue;
+        dummy.position.set(tx, ground(tx, tz), tz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(0.7 + h % 60 / 100);
+        dummy.updateMatrix();
+        crowns.setMatrixAt(count, dummy.matrix);
+        crowns.setColorAt(count, GREENS[h % GREENS.length]);
+        count++;
+      }
+    crowns.count = count;
+    crowns.instanceMatrix.needsUpdate = true;
+    if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
+  }
+
+  // ---- nomi dei paesi e segnali delle città da visitare
+  function label(text, big) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), font = `bold ${big ? 44 : 34}px system-ui`;
+    g.font = font;
+    c.width = Math.ceil(g.measureText(text).width) + 28; c.height = 62;
+    g.font = font;
+    g.fillStyle = big ? '#c8102e' : 'rgba(255,255,255,.85)';
+    g.beginPath(); g.roundRect(0, 0, c.width, c.height, 16); g.fill();
+    g.fillStyle = big ? '#fff' : '#222';
+    g.textBaseline = 'middle';
+    g.fillText(text, 14, 32);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: !big, fog: false }));
+    const k = 0.00085;
+    s.scale.set(c.width * k, c.height * k, 1);
+    s.center.set(0.5, 0);
+    s.renderOrder = big ? 3 : 2;
+    return s;
+  }
+  const towns = TOWNS.map(id => {
+    const l = LUOGHI[id], [x, z] = xy(l.lon, l.lat), sprite = label(l.nome, true);
+    sprite.position.set(x, ground(x, z) + 180, z);
+    scene.add(sprite);
+    return { id, name: l.nome, x, z, sprite };
+  });
+  const villages = R.places.filter(([n, x, z]) => !towns.some(t => Math.hypot(t.x - x, t.z - z) < 1500))
+    .map(([name, x, z]) => ({ name, x, z, sprite: null }));
+
+  // ---- mezzi
+  const bike = new Bike(city, scene);
+  const cockpit = new Cockpit();
+  camera.add(cockpit.root);
+  const MEZZI = {
+    bici: { name: '🚲 Bici', ride: bike, pad: ['PEDALA', 'FRENO', 'SCATTO'] },
+    piedi: { name: '🚶 A piedi', ride: new Walker(city, scene), pad: ['AVANTI', 'INDIETRO', 'CORRI'] },
+    auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },
+    elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },
+  };
+  for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
+  camera.add(MEZZI.auto.ride.cabin, MEZZI.frecce.ride.cabin);
+  const smoke = () => {
+    if (!ride.acrobatic) return;
+    ride.smoke = !ride.smoke;
+    $('smoke').classList.toggle('active', ride.smoke);
+  };
+  $('smoke').addEventListener('pointerdown', e => { e.preventDefault(); smoke(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) smoke(); });
+  let mezzo = 'bici', ride = bike, viewMode = 0, camPos = null, playing = false, speedUp = 1;
+
+  const places = [
+    ...towns.map(t => ({ name: t.name, x: t.x, z: t.z, id: t.id })),
+    ...EXTRA.map(([name, lon, lat]) => { const [x, z] = xy(lon, lat); return { name, x, z }; }),
+  ];
+  places.forEach((p, i) => $('place').add(new Option(p.name, i)));
+
+  const teleport = (x, z, heading) => {
+    const q = !ride.flies && city.nearestRoad(x, z, 1500, r => r.kind > 0);
+    if (q) { x = q.x; z = q.z; heading ??= q.heading; }
+    ride.place(x, z, heading ?? 0);
+    camPos = null;
+    treesAt = null;
+    updateRelief(x, z);
+    updateDetail(x, z, 9);
+  };
+  // arrivando da una città si parte appena fuori, con le spalle al centro
+  const leave = p => {
+    let best = null;
+    for (let a = 0; a < 16; a++) {
+      const h = a * Math.PI / 8;
+      const q = city.nearestRoad(p.x + Math.sin(h) * 1300, p.z + Math.cos(h) * 1300, 350, r => r.kind > 0 && r.kind < 3);
+      if (q && (!best || q.road.w > best.road.w)) best = q;
+    }
+    if (!best) return teleport(p.x, p.z);
+    const away = Math.atan2(best.x - p.x, best.z - p.z);
+    teleport(best.x, best.z, Math.cos(away - best.heading) >= 0 ? best.heading : best.heading + Math.PI);
+  };
+
+  function choose(id, move = true) {
+    const from = ride;
+    mezzo = id;
+    ride = MEZZI[id].ride;
+    for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
+    const [go, back, fast] = MEZZI[id].pad;
+    $('pedal').textContent = go; $('brake').textContent = back; $('sprint').textContent = fast;
+    $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
+    $('stick').classList.toggle('yoke', !!ride.yoke);
+    $('smoke').hidden = !ride.acrobatic;
+    center();
+    $('btn-ride').textContent = MEZZI[id].name;
+    $('vehicle').value = id;
+    viewMode = ride.flies || ride !== bike ? 1 : 0;
+    camPos = null;
+    if (!move || from === ride) return;
+    teleport(from.x, from.z, from.heading);
+    ride.distance = from.distance;
+  }
+
+  // ---- comandi
+  const keys = new Set(), touch = new Set();
+  const down = (...codes) => codes.some(c => keys.has(c) || touch.has(c));
+  addEventListener('keydown', e => {
+    if (e.code.startsWith('Arrow') || e.code.startsWith('Page') || e.code === 'Space') e.preventDefault();
+    if (e.repeat) return;
+    keys.add(e.code);
+    if (e.code === 'KeyM') toggleMap();
+    if (e.code === 'KeyC') $('btn-cam').click();
+    if (e.code === 'KeyR') respawn();
+    if (e.code === 'KeyV') $('btn-ride').click();
+    if (e.code === 'Escape') $('bigmap').hidden = true;
+  });
+  addEventListener('keyup', e => keys.delete(e.code));
+  addEventListener('blur', () => { keys.clear(); touch.clear(); });
+  for (const b of document.querySelectorAll('[data-key]')) {
+    const release = () => { touch.delete(b.dataset.key); b.classList.remove('on'); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); touch.add(b.dataset.key); b.classList.add('on'); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, release);
+    addEventListener('blur', release);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  const stick = { id: null, steer: 0, pull: 0 };
+  const tilt = e => {
+    if (e.pointerId !== stick.id) return;
+    const r = $('stick').getBoundingClientRect();
+    stick.steer = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width * 0.36)));
+    stick.pull = ride.yoke ? Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height * 0.36))) : 0;
+    $('knob').style.transform = `translate(${stick.steer * r.width * 0.3}px, ${stick.pull * r.height * 0.3}px)`;
+  };
+  function center() { stick.id = null; stick.steer = 0; stick.pull = 0; $('knob').style.transform = ''; }
+  $('stick').addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (stick.id !== null) return;
+    stick.id = e.pointerId; $('stick').setPointerCapture(e.pointerId); tilt(e);
+  });
+  $('stick').addEventListener('pointermove', tilt);
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    $('stick').addEventListener(ev, e => { if (e.pointerId === stick.id) center(); });
+  addEventListener('blur', center);
+  const respawn = () => {
+    const r = city.nearestRoad(ride.x, ride.z, 3000);
+    if (r) teleport(r.x, r.z, r.heading);
+  };
+  $('btn-road').onclick = respawn;
+  $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
+  $('btn-ride').onclick = () => {
+    const ids = Object.keys(MEZZI);
+    choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
+    toast(MEZZI[mezzo].name);
+  };
+  $('btn-fast').onclick = () => {
+    speedUp = speedUp === 1 ? 3 : speedUp === 3 ? 8 : 1;
+    $('btn-fast').textContent = `⏩ ×${speedUp}`;
+    toast(speedUp === 1 ? 'Tempo normale' : `Tempo accelerato ${speedUp} volte`);
+  };
+  $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
+
+  // ---- mappa: la carta con le strade principali, disegnata una volta
+  const SCALE = 2600 / R.tex[0];
+  const base = document.createElement('canvas');
+  base.width = Math.round(R.tex[0] * SCALE); base.height = Math.round(R.tex[1] * SCALE);
+  {
+    const g = base.getContext('2d');
+    g.drawImage(R.map.image, 0, 0, base.width, base.height);
+    g.setTransform(SCALE, 0, 0, SCALE, -R.x0 * SCALE, -R.z0 * SCALE);
+    for (const kind of [3, 2, 1, 0]) {
+      g.strokeStyle = ['#d9822b', '#fff', '#fff', '#eee'][kind];
+      g.lineWidth = [3, 2.2, 1.6, 0.8][kind] / SCALE;
+      g.beginPath();
+      for (const [k, , packed] of R.roads) {
+        if (k !== kind) continue;
+        const p = unpack(packed);
+        g.moveTo(p[0], p[1]);
+        for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      }
+      g.stroke();
+    }
+  }
+  const toMap = (x, z) => [(x - R.x0) * SCALE, (z - R.z0) * SCALE];
+  function marker(g, x, y, angle, size) {
+    g.save(); g.translate(x, y); g.rotate(angle);
+    g.fillStyle = '#c8102e'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, -size); g.lineTo(size * 0.7, size * 0.8); g.lineTo(0, size * 0.4); g.lineTo(-size * 0.7, size * 0.8); g.closePath();
+    g.stroke(); g.fill(); g.restore();
+  }
+  const mini = $('minimap').getContext('2d');
+  function drawMini() {
+    const size = mini.canvas.width, zoom = 3;
+    const [px, py] = toMap(ride.x, ride.z);
+    mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
+    mini.save();
+    mini.translate(size / 2, size / 2); mini.scale(zoom, zoom); mini.translate(-px, -py);
+    mini.drawImage(base, 0, 0);
+    mini.restore();
+    marker(mini, size / 2, size / 2, Math.PI - ride.heading, 10);
+  }
+  const big = $('bigcanvas');
+  function toggleMap() {
+    $('bigmap').hidden = !$('bigmap').hidden;
+    if ($('bigmap').hidden) return;
+    big.width = base.width; big.height = base.height;
+    const g = big.getContext('2d');
+    g.drawImage(base, 0, 0);
+    g.font = 'bold 30px system-ui'; g.lineWidth = 6; g.strokeStyle = '#fff'; g.fillStyle = '#222';
+    for (const p of places) {
+      const [x, y] = toMap(p.x, p.z);
+      g.strokeText(p.name, x + 12, y); g.fillText(p.name, x + 12, y);
+      g.fillStyle = p.id ? '#c8102e' : '#222';
+      g.beginPath(); g.arc(x, y, p.id ? 10 : 6, 0, 7); g.fill();
+      g.fillStyle = '#222';
+    }
+    marker(g, ...toMap(ride.x, ride.z), Math.PI - ride.heading, 26);
+    const [cx, cy] = toMap(ride.x, ride.z), box = $('bigscroll');
+    box.scrollLeft = cx - box.clientWidth / 2;
+    box.scrollTop = cy - box.clientHeight / 2;
+  }
+  $('minimap').onclick = toggleMap;
+  $('closemap').onclick = toggleMap;
+  big.onclick = e => {
+    const r = big.getBoundingClientRect();
+    teleport((e.clientX - r.left) * big.width / r.width / SCALE + R.x0, (e.clientY - r.top) * big.height / r.height / SCALE + R.z0);
+    toggleMap();
+  };
+
+  let toastTimer;
+  function toast(text, ms = 2500) {
+    $('toast').textContent = text;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
+  }
+
+  // ---- ciclo di gioco
+  const camTarget = new THREE.Vector3();
+  function placeCamera(dt) {
+    const y = ride.y, fx = Math.sin(ride.heading), fz = Math.cos(ride.heading);
+    ride.model.root.visible = viewMode > 0;
+    ride.model.root.scale.setScalar(viewMode === 2 ? (ride.flies ? 2 : 6) : 1);
+    cockpit.root.visible = viewMode === 0 && ride === bike;
+    MEZZI.auto.ride.cabin.visible = viewMode === 0 && ride === MEZZI.auto.ride;
+    MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
+    if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
+    if (viewMode === 0) {
+      camera.position.set(ride.x, y + ride.eye, ride.z);
+      const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6
+        : y + Math.max(-2, Math.min(2, ground(ride.x + fx * 12, ride.z + fz * 12) - ground(ride.x, ride.z)));
+      camera.lookAt(ride.x + fx * 12, ahead + 0.7, ride.z + fz * 12);
+      camera.rotateZ(-ride.lean * 0.35);
+      camPos = null;
+      return;
+    }
+    const dist = viewMode === 2 ? 190 : ride.chase.dist, high = viewMode === 2 ? 230 : ride.chase.height;
+    const x = ride.x - fx * dist, z = ride.z - fz * dist;
+    const want = new THREE.Vector3(x, Math.max(y, ground(x, z) + 1) + high, z);
+    // col tempo accelerato la telecamera non deve restare indietro
+    if (!camPos) camPos = want.clone();
+    camPos.lerp(want, 1 - Math.exp(-dt * 6 * speedUp));
+    camera.position.copy(camPos);
+    camTarget.set(ride.x + fx * (viewMode === 2 ? 40 : 4), y + 1.2, ride.z + fz * (viewMode === 2 ? 40 : 4));
+    camera.lookAt(camTarget);
+  }
+
+  let last = performance.now(), hudTime = 1, there = null;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (playing && $('bigmap').hidden) {
+      const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
+      const key = (...codes) => codes.some(c => keys.has(c));
+      const input = ride.yoke ? {
+        steer,
+        pitch: Math.max(-1, Math.min(1, (key('KeyS', 'ArrowDown') ? 1 : 0) - (key('KeyW', 'ArrowUp') ? 1 : 0) + stick.pull)),
+        pedal: touch.has('KeyW') || key('KeyE', 'Space', 'PageUp'),
+        brake: touch.has('KeyS') || key('KeyQ', 'PageDown'),
+        sprint: down('ShiftLeft', 'ShiftRight'),
+      } : {
+        steer,
+        pedal: down('KeyW', 'ArrowUp') || touch.has('ShiftLeft'),
+        brake: down('KeyS', 'ArrowDown') || !ride.flies && down('Space'),
+        up: down('Space', 'KeyE', 'PageUp'),
+        down: down('KeyQ', 'PageDown'),
+        sprint: down('ShiftLeft', 'ShiftRight'),
+      };
+      for (let k = 0; k < speedUp; k++) ride.update(dt, input);
+    }
+    updateRelief(ride.x, ride.z);
+    updateDetail(ride.x, ride.z);
+    updateTrees(ride.x, ride.z);
+    placeCamera(dt);
+    cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
+    sky.position.copy(camera.position);
+    renderer.render(scene, camera);
+    if ((hudTime += dt) > 0.15) {
+      hudTime = 0;
+      $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);
+      $('km').textContent = (ride.distance / 1000).toFixed(2);
+      $('alt').textContent = Math.round(ground(ride.x, ride.z) + (ride.flies ? ride.y - city.height(ride.x, ride.z) : 0));
+      const r = city.nearestRoad(ride.x, ride.z, 30, o => R.names[o.name] !== '');
+      $('street').textContent = r ? R.names[r.road.name] : '';
+      let closest = null;
+      for (const v of villages) {
+        const d = Math.hypot(v.x - ride.x, v.z - ride.z);
+        if (!closest || d < closest.d) closest = { v, d };
+        if (d < 9000 && !v.sprite) {
+          v.sprite = label(v.name, false);
+          v.sprite.position.set(v.x, ground(v.x, v.z) + 70, v.z);
+          scene.add(v.sprite);
+        }
+        if (v.sprite) v.sprite.visible = d < 9000;
+      }
+      there = towns.find(t => Math.hypot(t.x - ride.x, t.z - ride.z) < 1100) || null;
+      $('cross').textContent = there ? `sei a ${there.name}` : closest && closest.d < 4000 ? `vicino a ${closest.v.name}` : '';
+      $('enter').hidden = !there || !playing;
+      if (there) $('enter').textContent = `Entra a ${there.name} ▶`;
+      drawMini();
+    }
+    requestAnimationFrame(frame);
+  }
+  $('enter').onclick = () => {
+    if (there) location.href = `index.html?${there.id === 'udine' ? '' : `luogo=${there.id}&`}mezzo=${mezzo}&vai=1`;
+  };
+
+  const go = start => {
+    choose($('vehicle').value, false);
+    start();
+    $('menu').hidden = true;
+    playing = true;
+    document.activeElement?.blur();
+  };
+  const at = i => () => { const p = places[i]; if (p.id) leave(p); else teleport(p.x, p.z); };
+  $('free').onclick = () => go(at(+$('place').value));
+
+  const query = new URLSearchParams(location.search);
+  if (Object.hasOwn(MEZZI, query.get('mezzo'))) $('vehicle').value = query.get('mezzo');
+  const from = places.findIndex(p => p.id && p.id === query.get('da'));
+  $('place').value = Math.max(0, from);
+  choose($('vehicle').value, false);
+  at(+$('place').value)();
+  $('loading').hidden = true;
+  $('start').hidden = false;
+  if (from >= 0 && query.has('mezzo')) go(at(from));
+  requestAnimationFrame(frame);
+  window.gioco = { city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };
+}
+
+start().catch(e => {
+  console.error(e);
+  $('loading').textContent = `Errore: ${e.message}`;
+});

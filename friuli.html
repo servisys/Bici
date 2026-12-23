@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Il Friuli in bici</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #bcd9ee; font-family: system-ui, sans-serif; color: #1c1e22;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  [hidden] { display: none !important; }
+  #view { width: 100%; height: 100%; display: block; }
+  .panel { background: rgba(255,255,255,.88); border-radius: 12px; padding: 8px 14px; box-shadow: 0 2px 10px #0003; }
+  button, select { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; background: #fff; color: inherit; cursor: pointer; }
+  #hud { position: fixed; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); }
+  #speed { font-size: 40px; font-weight: 800; }
+  #hud small { color: #555; }
+  #where { position: fixed; left: max(10px, env(safe-area-inset-left)); top: 96px; color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; max-width: 62vw; }
+  #street { font-size: 20px; font-weight: 700; }
+  #cross { font-size: 13px; }
+  /* joypad: solo sugli schermi a tocco */
+  #pad { display: none; }
+  #pad > * { position: fixed; z-index: 2; touch-action: none; }
+  #stick { left: max(18px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%;
+    background: #1116; border: 2px solid #fff9; }
+  #stick::before { content: "◀          ▶"; white-space: pre; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fffc; font-size: 15px; }
+  #stick.yoke::before { content: "▲\A ◀          ▶\A ▼"; line-height: 3; text-align: center; }
+  #knob { position: absolute; left: 36px; top: 36px; width: 56px; height: 56px; border-radius: 50%; background: #fffd; box-shadow: 0 2px 8px #0006; pointer-events: none; }
+  #pad button { border-radius: 50%; border: 2px solid #fff9; color: #fff; font-weight: 700; padding: 0; right: max(18px, env(safe-area-inset-right)); }
+  #pad button.on { filter: brightness(1.5); transform: scale(.94); }
+  #pedal { bottom: max(26px, env(safe-area-inset-bottom)); width: 92px; height: 92px; background: #1f8f4ecc; font-size: 16px; }
+  #pad #brake { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: max(26px, env(safe-area-inset-bottom)); width: 68px; height: 68px; background: #c8102ecc; font-size: 13px; }
+  #sprint { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 102px); width: 68px; height: 68px; background: #e06f00cc; font-size: 13px; }
+  #pad #up, #pad #down { right: auto; width: 68px; height: 68px; background: #1f5faecc; font-size: 15px; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 146px); }
+  #pad #up { left: max(18px, env(safe-area-inset-left)); }
+  #pad #down { left: calc(max(18px, env(safe-area-inset-left)) + 80px); }
+  #minimap { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top));
+    width: 180px; height: 180px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 10px #0004; cursor: pointer; }
+  #tools { position: fixed; right: 10px; top: 200px; display: flex; flex-direction: column; gap: 6px; }
+  #tools button { font-size: 13px; padding: 7px 10px; background: rgba(255,255,255,.88); }
+  #mapillary { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 340px; z-index: 2; display: flex; align-items: center; gap: 6px;
+    background: #000a; color: #fff; text-decoration: none; font-size: 11px; padding: 6px 8px; border-radius: 8px; }
+  #mapillary img { height: 14px; width: 61px; }
+  #mission { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+  #arrow { font-size: 28px; color: #e06f00; display: inline-block; }
+  #toast { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); font-size: 20px; font-weight: 700; text-align: center; width: max-content; max-width: 90vw; }
+  #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0007; padding: 14px; z-index: 5; }
+  .card { background: #fff; border-radius: 18px; padding: 22px; max-width: 430px; width: 100%; max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+  .card select { background: #eef0f3; width: 100%; }
+  .primary { background: #c8102e; color: #fff; font-weight: 700; }
+  .secondary { background: #e06f00; color: #fff; font-weight: 700; }
+  .card p, .card li { font-size: 14px; line-height: 1.45; }
+  .card ul { padding-left: 18px; }
+  .credits { color: #666; font-size: 11px !important; }
+  #bigmap { position: fixed; inset: 0; background: #e9e6dc; z-index: 4; }
+  #bigscroll { width: 100%; height: 100%; overflow: auto; touch-action: pan-x pan-y; }
+  #bigcanvas { cursor: crosshair; }
+  #mapbar { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  @media (pointer: coarse) {
+    #pad { display: block; }
+    #minimap { width: 120px; height: 120px; }
+    #tools { top: 140px; }
+    #mapillary { top: 275px; }
+    #mission { top: auto; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 190px); }
+  }
+  #enter { position: fixed; left: 50%; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 250px); transform: translateX(-50%); z-index: 3; font-size: 18px; white-space: nowrap; }
+  #pad #smoke { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 178px); width: 68px; height: 68px; background: #555c; font-size: 13px; }
+  #pad #smoke.active { background: linear-gradient(90deg, #139a4a 33%, #e8e8e8 33% 66%, #d3202c 66%); color: #111; }
+    #pad #smoke { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 102px); right: calc(max(18px, env(safe-area-inset-right)) + 102px); }
+  @media (pointer: coarse) { #tools { top: 140px; } }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small><span id="km">0.00</span> km · <span id="alt">0</span> m s.l.m.</small></div>
+<canvas id="minimap" width="260" height="260" title="Apri la mappa (M)"></canvas>
+<div id="tools"><button id="btn-ride">🚲 Bici</button><button id="btn-fast">⏩ ×1</button><button id="btn-cam">Visuale</button><button id="btn-road">Torna in strada</button><button id="btn-menu">Menu</button></div>
+<div id="where"><div id="street"></div><div id="cross"></div></div>
+<div id="pad">
+  <div id="stick"><div id="knob"></div></div>
+  <button id="pedal" data-key="KeyW">PEDALA</button>
+  <button id="brake" data-key="KeyS">FRENO</button>
+  <button id="sprint" data-key="ShiftLeft">SCATTO</button>
+  <button id="up" data-key="KeyE" hidden>SU</button>
+  <button id="down" data-key="KeyQ" hidden>GIÙ</button>
+  <button id="smoke" hidden>FUMO</button>
+</div>
+<button id="enter" class="primary" hidden></button>
+<div id="toast" class="panel" hidden></div>
+<div id="bigmap" hidden>
+  <div id="bigscroll"><canvas id="bigcanvas"></canvas></div>
+  <div id="mapbar"><span class="panel">Tocca un punto per andarci</span><button id="closemap" class="primary">Chiudi</button></div>
+</div>
+<div id="menu">
+  <div class="card">
+    <h1>🗺️ Il Friuli</h1>
+    <p id="loading">Carico la carta…</p>
+    <div id="start" hidden style="display:flex;flex-direction:column;gap:12px">
+      <p>Tutta la regione in scala vera, con un disegno semplificato: montagne, fiumi, laguna, strade principali e paesi. A Udine, Cividale, Gemona e Grado si entra nella città dettagliata.</p>
+      <label><small>Mezzo</small><select id="vehicle"></select></label>
+      <label><small>Parti da</small><select id="place"></select></label>
+      <button id="free" class="primary">Parti</button>
+      <a href="index.html">Torna a Udine</a>
+      <ul>
+        <li>Stessi comandi della città. <b>M</b> apre la mappa: tocca un punto per andarci.</li>
+        <li><b>⏩</b> accelera il tempo (×1, ×3, ×8) per coprire le distanze lunghe.</li>
+      </ul>
+    </div>
+    <p class="credits">Dati mappa © contributori di <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> e <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL). Copertura del suolo: ESA WorldCover (CC BY 4.0) tramite Overture. Altimetria: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. Grafica 3D: three.js.</p>
+  </div>
+</div>
+<script type="module" src="js/friuli.js"></script>
+</body>
+</html>

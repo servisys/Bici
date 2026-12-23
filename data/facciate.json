@@ -16,5 +16,59 @@
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
   "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/lionello-fronte.jpg",
+  "p": [
+   15.2,
+   -20.2
+  ],
+  "q": [
+   -17.7,
+   -35.8
+  ],
+  "h": 15,
+  "edificio": 15128,
+  "nome": "Loggia del Lionello, fronte sulla piazza",
+  "autore": "Sara.costante13",
+  "licenza": "CC BY-SA 4.0 (ritagliata e raddrizzata)",
+  "licenza_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "fonte": "https://commons.wikimedia.org/wiki/File:La_loggia_del_Lionello_(facciata_frontale).jpg"
+ },
+ {
+  "file": "assets/facciate/lionello-fianco.jpg",
+  "p": [
+   6.6,
+   -2.3
+  ],
+  "q": [
+   15.2,
+   -20.2
+  ],
+  "h": 15,
+  "edificio": 15128,
+  "nome": "Loggia del Lionello, fianco con la scalinata",
+  "autore": "Geobia",
+  "licenza": "CC BY-SA 4.0 (ritagliata e raddrizzata)",
+  "licenza_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "fonte": "https://commons.wikimedia.org/wiki/File:4574UdineLoggiaLionello.jpg"
+ },
+ {
+  "file": "assets/facciate/monte-di-pieta.jpg",
+  "p": [
+   -78.3,
+   -75.3
+  ],
+  "q": [
+   -93.7,
+   -103.5
+  ],
+  "h": 15,
+  "edificio": 15139,
+  "nome": "Palazzo del Monte di Pietà, via Mercatovecchio",
+  "autore": "Johann Jaritz",
+  "licenza": "CC BY-SA 3.0 (ritagliata e raddrizzata)",
+  "licenza_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "fonte": "https://commons.wikimedia.org/wiki/File:Udine_Palazzo_del_Monte_di_Pieta_01.jpg"
  }
 ]

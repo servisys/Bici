@@ -18,7 +18,7 @@
   "fonte": "https://github.com/servisys/Bici"
  },
  {
-  "file": "assets/facciate/monte-di-pieta.jpg",
+  "file": "assets/portici/monte-di-pieta-portico.webp",
   "p": [
    -78.3,
    -75.3
@@ -33,7 +33,38 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/monte-di-pieta.jpg",
+   "luci": [
+    [
+     1.05,
+     6.65,
+     6.58
+    ],
+    [
+     8.3,
+     13.16,
+     6.5
+    ],
+    [
+     14.52,
+     19.14,
+     6.46
+    ],
+    [
+     20.44,
+     25.1,
+     6.52
+    ],
+    [
+     26.42,
+     31.38,
+     6.62
+    ]
+   ]
+  }
  },
  {
   "file": "assets/facciate/lionello-fronte.webp",
@@ -90,7 +121,7 @@
   "fonte": "https://github.com/servisys/Bici"
  },
  {
-  "file": "assets/facciate/aronco.webp",
+  "file": "assets/portici/aronco-portico.webp",
   "p": [
    -64.8,
    28.6
@@ -105,10 +136,41 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/aronco.webp",
+   "luci": [
+    [
+     6.17,
+     9.37,
+     5.62
+    ],
+    [
+     11.62,
+     15.18,
+     5.62
+    ],
+    [
+     17.16,
+     21.02,
+     5.62
+    ],
+    [
+     22.49,
+     26.8,
+     5.62
+    ],
+    [
+     28.36,
+     32.07,
+     5.62
+    ]
+   ]
+  }
  },
  {
-  "file": "assets/facciate/aronco-piazza.webp",
+  "file": "assets/portici/aronco-piazza-portico.webp",
   "p": [
    8.8,
    13.8
@@ -123,10 +185,36 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/aronco-piazza.webp",
+   "luci": [
+    [
+     1.48,
+     3.53,
+     5.4
+    ],
+    [
+     5.27,
+     6.49,
+     4.6
+    ],
+    [
+     7.65,
+     12.19,
+     5.87
+    ],
+    [
+     13.38,
+     17.84,
+     5.82
+    ]
+   ]
+  }
  },
  {
-  "file": "assets/facciate/san-giovanni.webp",
+  "file": "assets/portici/san-giovanni-portico.webp",
   "p": [
    14.0,
    -69.2
@@ -141,7 +229,69 @@
   "autore": "Marchetto da Trieste",
   "licenza": "CC BY-SA 4.0 (ritagliata, statua davanti rimossa)",
   "licenza_url": "https://creativecommons.org/licenses/by-sa/4.0",
-  "fonte": "https://commons.wikimedia.org/wiki/File:Loggia_di_San_Giovanni_(Udine).jpg"
+  "fonte": "https://commons.wikimedia.org/wiki/File:Loggia_di_San_Giovanni_(Udine).jpg",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/san-giovanni.webp",
+   "luci": [
+    [
+     0.36,
+     3.85,
+     7.05
+    ],
+    [
+     4.28,
+     7.85,
+     7.05
+    ],
+    [
+     8.28,
+     11.77,
+     7.05
+    ],
+    [
+     12.24,
+     15.73,
+     7.05
+    ],
+    [
+     16.17,
+     19.48,
+     7.05
+    ],
+    [
+     19.91,
+     23.15,
+     7.05
+    ],
+    [
+     34.39,
+     37.12,
+     7.05
+    ],
+    [
+     37.59,
+     40.54,
+     7.05
+    ],
+    [
+     41.01,
+     43.93,
+     7.05
+    ],
+    [
+     44.4,
+     47.2,
+     7.05
+    ],
+    [
+     47.67,
+     50.45,
+     7.05
+    ]
+   ],
+   "base": 1.14
+  }
  },
  {
   "file": "assets/facciate/palazzo-salita.jpg",
@@ -180,7 +330,7 @@
   "fonte": "https://commons.wikimedia.org/wiki/File:Loggia_di_San_Giovanni_(Udine).jpg"
  },
  {
-  "file": "assets/facciate/mercatovecchio-pietra.jpg",
+  "file": "assets/portici/mercatovecchio-pietra-portico.webp",
   "p": [
    -111.3,
    -146.0
@@ -195,7 +345,33 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/mercatovecchio-pietra.jpg",
+   "luci": [
+    [
+     0.74,
+     6.1,
+     3.66
+    ],
+    [
+     9.08,
+     13.33,
+     3.66
+    ],
+    [
+     16.81,
+     20.78,
+     3.66
+    ],
+    [
+     23.19,
+     26.97,
+     3.66
+    ]
+   ]
+  }
  },
  {
   "file": "assets/facciate/sangiacomo-chiesa.webp",
@@ -216,7 +392,7 @@
   "fonte": "https://github.com/servisys/Bici"
  },
  {
-  "file": "assets/facciate/sangiacomo-nord-a.webp",
+  "file": "assets/portici/sangiacomo-nord-a-portico.webp",
   "p": [
    -177.9,
    -23.3
@@ -231,10 +407,51 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/sangiacomo-nord-a.webp",
+   "luci": [
+    [
+     0.0,
+     2.21,
+     3.57
+    ],
+    [
+     3.92,
+     6.42,
+     3.57
+    ],
+    [
+     7.24,
+     10.7,
+     3.57
+    ],
+    [
+     11.17,
+     14.55,
+     3.57
+    ],
+    [
+     15.8,
+     17.16,
+     3.43
+    ],
+    [
+     18.94,
+     21.33,
+     3.43
+    ],
+    [
+     22.05,
+     26.04,
+     3.43
+    ]
+   ]
+  }
  },
  {
-  "file": "assets/facciate/sangiacomo-nord-b.webp",
+  "file": "assets/portici/sangiacomo-nord-b-portico.webp",
   "p": [
    -151.4,
    -33.4
@@ -249,10 +466,36 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/sangiacomo-nord-b.webp",
+   "luci": [
+    [
+     0.0,
+     1.85,
+     3.43
+    ],
+    [
+     4.92,
+     7.34,
+     3.43
+    ],
+    [
+     10.41,
+     12.83,
+     3.43
+    ],
+    [
+     15.93,
+     18.71,
+     3.43
+    ]
+   ]
+  }
  },
  {
-  "file": "assets/facciate/sangiacomo-est-a.webp",
+  "file": "assets/portici/sangiacomo-est-a-portico.webp",
   "p": [
    -127.2,
    -40.0
@@ -267,10 +510,56 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/sangiacomo-est-a.webp",
+   "luci": [
+    [
+     0.3,
+     2.84,
+     3.07
+    ],
+    [
+     3.54,
+     6.0,
+     3.07
+    ],
+    [
+     6.74,
+     9.11,
+     3.07
+    ],
+    [
+     9.77,
+     11.64,
+     3.07
+    ],
+    [
+     12.31,
+     14.41,
+     3.07
+    ],
+    [
+     15.34,
+     17.71,
+     3.07
+    ],
+    [
+     18.35,
+     20.78,
+     3.07
+    ],
+    [
+     21.28,
+     23.52,
+     3.07
+    ]
+   ]
+  }
  },
  {
-  "file": "assets/facciate/sangiacomo-est-b.webp",
+  "file": "assets/portici/sangiacomo-est-b-portico.webp",
   "p": [
    -115.5,
    -19.6
@@ -285,10 +574,46 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/sangiacomo-est-b.webp",
+   "luci": [
+    [
+     0.23,
+     2.2,
+     3.07
+    ],
+    [
+     2.76,
+     4.69,
+     3.07
+    ],
+    [
+     5.26,
+     7.22,
+     3.07
+    ],
+    [
+     7.79,
+     9.69,
+     3.07
+    ],
+    [
+     10.35,
+     13.28,
+     3.07
+    ],
+    [
+     14.11,
+     17.11,
+     3.07
+    ]
+   ]
+  }
  },
  {
-  "file": "assets/facciate/sangiacomo-sud.webp",
+  "file": "assets/portici/sangiacomo-sud-portico.webp",
   "p": [
    -107.7,
    -2.2
@@ -303,10 +628,106 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/sangiacomo-sud.webp",
+   "luci": [
+    [
+     0.54,
+     3.66,
+     2.85
+    ],
+    [
+     4.85,
+     7.47,
+     2.85
+    ],
+    [
+     11.83,
+     14.64,
+     2.85
+    ],
+    [
+     15.49,
+     17.22,
+     2.85
+    ],
+    [
+     18.11,
+     20.88,
+     2.85
+    ],
+    [
+     21.23,
+     23.12,
+     2.85
+    ],
+    [
+     24.0,
+     26.62,
+     2.85
+    ],
+    [
+     26.81,
+     29.59,
+     2.85
+    ],
+    [
+     29.94,
+     32.56,
+     2.85
+    ],
+    [
+     32.9,
+     35.83,
+     2.85
+    ],
+    [
+     36.52,
+     38.45,
+     2.85
+    ],
+    [
+     38.99,
+     41.61,
+     2.85
+    ],
+    [
+     42.3,
+     44.88,
+     2.85
+    ],
+    [
+     45.23,
+     47.7,
+     2.85
+    ],
+    [
+     48.54,
+     51.16,
+     2.85
+    ],
+    [
+     52.2,
+     55.32,
+     2.85
+    ],
+    [
+     56.36,
+     59.18,
+     2.85
+    ],
+    [
+     60.91,
+     65.07,
+     2.85
+    ]
+   ]
+  }
  },
  {
-  "file": "assets/facciate/vittorio-veneto-db.jpg",
+  "file": "assets/portici/vittorio-veneto-db-portico.webp",
   "p": [
    89.5,
    -9.8
@@ -321,7 +742,28 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/vittorio-veneto-db.jpg",
+   "luci": [
+    [
+     0.04,
+     3.15,
+     2.91
+    ],
+    [
+     4.76,
+     9.87,
+     3.41
+    ],
+    [
+     10.75,
+     13.57,
+     3.07
+    ]
+   ]
+  }
  },
  {
   "file": "assets/facciate/campanile-lato.jpg",
@@ -468,7 +910,7 @@
   "fonte": "https://github.com/servisys/Bici"
  },
  {
-  "file": "assets/facciate/credit-agricole.jpg",
+  "file": "assets/portici/credit-agricole-portico.webp",
   "p": [
    111.7,
    12.3
@@ -483,10 +925,41 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
-  "fonte": "https://github.com/servisys/Bici"
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/credit-agricole.jpg",
+   "luci": [
+    [
+     0.77,
+     2.21,
+     3.29
+    ],
+    [
+     2.43,
+     6.58,
+     3.29
+    ],
+    [
+     8.52,
+     10.29,
+     3.29
+    ],
+    [
+     11.06,
+     15.15,
+     3.29
+    ],
+    [
+     18.47,
+     23.23,
+     3.29
+    ]
+   ]
+  }
  },
  {
-  "file": "assets/facciate/credit-agricole.jpg",
+  "file": "assets/portici/credit-agricole-portico.webp",
   "p": [
    89.4,
    1.25
@@ -501,15 +974,199 @@
   "autore": "servisys",
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici",
+  "portico": {
+   "prof": 3.5,
+   "fondo": "assets/facciate/credit-agricole.jpg",
+   "luci": [
+    [
+     0.77,
+     2.21,
+     3.29
+    ],
+    [
+     2.43,
+     6.58,
+     3.29
+    ],
+    [
+     8.52,
+     10.29,
+     3.29
+    ],
+    [
+     11.06,
+     15.15,
+     3.29
+    ],
+    [
+     18.47,
+     23.23,
+     3.29
+    ]
+   ]
+  }
+ },
+ {
+  "file": "assets/facciate/duomo.webp",
+  "p": [
+   99.7,
+   69.8
+  ],
+  "q": [
+   128.3,
+   102.0
+  ],
+  "h": 24.1,
+  "edificio": 15077,
+  "nome": "Duomo, facciata",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
   "fonte": "https://github.com/servisys/Bici"
  },
-  {"file": "assets/facciate/duomo.webp", "p": [99.7, 69.8], "q": [128.3, 102.0], "h": 24.1, "edificio": 15077, "nome": "Duomo, facciata", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
-  {"file": "assets/facciate/duomo-fianco.jpg", "p": [182.0, 61.6], "q": [169.9, 48.9], "h": 8.6, "edificio": 15077, "nome": "Duomo, fianco su via Vittorio Veneto", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
-  {"file": "assets/facciate/duomo-fianco-se.jpg", "p": [158.8, 81.5], "q": [182.0, 61.6], "h": 8.6, "edificio": 15077, "nome": "Duomo, fianco sud-est", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
-  {"file": "assets/facciate/porta-manin-interna.webp", "p": [199.9, -119.9], "q": [204.2, -110.4], "h": 23, "edificio": 15312, "nome": "Porta Manin, lato via Manin", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
-  {"file": "assets/facciate/porta-manin-esterna.webp", "p": [213.4, -114.2], "q": [209.4, -124.0], "h": 23, "edificio": 15312, "nome": "Porta Manin, lato Piazza I Maggio", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
-  {"file": "assets/facciate/manin-abbazia.jpg", "p": [99.1, -39.2], "q": [85.7, -25.4], "h": 8.5, "edificio": 15330, "nome": "Via Manin, ristorante Abbazia", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
-  {"file": "assets/facciate/manin-bianco.jpg", "p": [97.3, -44.8], "q": [125.3, -58.8], "h": 11.5, "edificio": 15147, "nome": "Via Manin, palazzo bianco", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
-  {"file": "assets/facciate/grazie.webp", "p": [244.7, -450.7], "q": [253.0, -435.6], "h": 20, "edificio": 16184, "nome": "Santuario delle Grazie, pronao", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
-  {"file": "assets/facciate/cio-che-cera.jpg", "p": [173.7, -420.1], "q": [207.7, -434.7], "h": 7.5, "edificio": 16226, "nome": "Largo delle Grazie, Ciò Che C'era", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"}
+ {
+  "file": "assets/facciate/duomo-fianco.jpg",
+  "p": [
+   182.0,
+   61.6
+  ],
+  "q": [
+   169.9,
+   48.9
+  ],
+  "h": 8.6,
+  "edificio": 15077,
+  "nome": "Duomo, fianco su via Vittorio Veneto",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/duomo-fianco-se.jpg",
+  "p": [
+   158.8,
+   81.5
+  ],
+  "q": [
+   182.0,
+   61.6
+  ],
+  "h": 8.6,
+  "edificio": 15077,
+  "nome": "Duomo, fianco sud-est",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/porta-manin-interna.webp",
+  "p": [
+   199.9,
+   -119.9
+  ],
+  "q": [
+   204.2,
+   -110.4
+  ],
+  "h": 23,
+  "edificio": 15312,
+  "nome": "Porta Manin, lato via Manin",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/porta-manin-esterna.webp",
+  "p": [
+   213.4,
+   -114.2
+  ],
+  "q": [
+   209.4,
+   -124.0
+  ],
+  "h": 23,
+  "edificio": 15312,
+  "nome": "Porta Manin, lato Piazza I Maggio",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/manin-abbazia.jpg",
+  "p": [
+   99.1,
+   -39.2
+  ],
+  "q": [
+   85.7,
+   -25.4
+  ],
+  "h": 8.5,
+  "edificio": 15330,
+  "nome": "Via Manin, ristorante Abbazia",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/manin-bianco.jpg",
+  "p": [
+   97.3,
+   -44.8
+  ],
+  "q": [
+   125.3,
+   -58.8
+  ],
+  "h": 11.5,
+  "edificio": 15147,
+  "nome": "Via Manin, palazzo bianco",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/grazie.webp",
+  "p": [
+   244.7,
+   -450.7
+  ],
+  "q": [
+   253.0,
+   -435.6
+  ],
+  "h": 20,
+  "edificio": 16184,
+  "nome": "Santuario delle Grazie, pronao",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/cio-che-cera.jpg",
+  "p": [
+   173.7,
+   -420.1
+  ],
+  "q": [
+   207.7,
+   -434.7
+  ],
+  "h": 7.5,
+  "edificio": 16226,
+  "nome": "Largo delle Grazie, Ciò Che C'era",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ }
 ]

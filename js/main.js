@@ -7,8 +7,9 @@ import { makeTextures } from './textures.js';
 import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
+import { loadOrto } from './orto.js';
 
-const VERSION = 17;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 18;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -69,6 +70,7 @@ async function start() {
   resize();
 
   const textures = await makeTextures();
+  textures.orto = await loadOrto('assets/orto/centro.jpg');
   $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su 10 · foto di facciate: ${photos.length}`;
   const world = new World(city, scene, textures, photos);
   const bike = new Bike(city, scene);
@@ -110,7 +112,7 @@ async function start() {
     if (e.repeat) return;        // tenere premuto non ripete mappa, visuale o ritorno
     keys.add(e.code);
     if (e.code === 'KeyM') toggleMap();
-    if (e.code === 'KeyC') firstPerson = !firstPerson;
+    if (e.code === 'KeyC') $('btn-cam').click();
     if (e.code === 'KeyR') respawn();
     if (e.code === 'Escape') { $('bigmap').hidden = true; }
   });
@@ -123,7 +125,7 @@ async function start() {
     addEventListener('blur', release);
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
-  let firstPerson = true;
+  let viewMode = 0;
   // levetta dello sterzo
   const stick = { id: null, steer: 0 };
   const tilt = e => {
@@ -146,7 +148,7 @@ async function start() {
     const r = city.nearestRoad(bike.x, bike.z, 300, r => r.type !== 0 && r.type !== 6);
     if (r) teleport(r.x, r.z, r.heading);
   };
-  $('btn-cam').onclick = () => { firstPerson = !firstPerson; };
+  $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
   $('btn-road').onclick = respawn;
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
@@ -293,9 +295,19 @@ async function start() {
   function placeCamera(dt) {
     const y = bike.object.position.y;
     const fx = Math.sin(bike.heading), fz = Math.cos(bike.heading);
-    bike.model.root.visible = !firstPerson;
-    cockpit.root.visible = firstPerson;
-    if (firstPerson) {
+    bike.model.root.visible = viewMode > 0;
+    bike.model.root.scale.setScalar(viewMode === 2 ? 4 : 1);      // dall'alto la bici si deve vedere
+    cockpit.root.visible = viewMode === 0;
+    if (viewMode === 2) {
+      // dall'alto, per vedere tetti, strade e cortili
+      const want = new THREE.Vector3(bike.x - fx * 85, y + 105, bike.z - fz * 85);
+      if (!camPos) camPos = want.clone();
+      camPos.lerp(want, 1 - Math.exp(-dt * 3));
+      camera.position.copy(camPos);
+      camera.lookAt(bike.x + fx * 15, y, bike.z + fz * 15);
+      return;
+    }
+    if (viewMode === 0) {
       camera.position.set(bike.x, y + 1.62, bike.z);
       const ahead = city.height(bike.x + fx * 12, bike.z + fz * 12);
       camera.lookAt(bike.x + fx * 12, ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), bike.z + fz * 12);
@@ -372,7 +384,7 @@ async function start() {
   $('start').hidden = false;
   if (best()) $('record').textContent = `Record del giro: ${clock(best())}`;
   requestAnimationFrame(frame);
-  window.gioco = { city, bike, world, teleport, places, renderer, scene, camera, view: v => { firstPerson = v; } };   // utile per le prove
+  window.gioco = { city, bike, world, teleport, places, renderer, scene, camera, view: v => { viewMode = typeof v === 'number' ? v : v ? 0 : 1; camPos = null; } };   // utile per le prove
 }
 
 start().catch(e => {

@@ -4,6 +4,7 @@ import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
 import { landmarkOf, buildLandmark, piazza, arcadeRun } from './landmarks.js';
 import { addPhotos, covered } from './photos.js';
 import { addChiosco } from './chiosco.js';
+import { GLSL as ORTO, ortoRoof } from './orto.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 
 const CHUNK = 250;
@@ -71,15 +72,17 @@ function metricUV(material) {
 
 // Suolo vicino: la maschera dice dove sono asfalto (rosso), porfido (verde) e
 // lastre (blu), e lì si usa la foto a piena risoluzione invece del disegno.
-function groundShader(material, detail, mask) {
+function groundShader(material, detail, mask, orto) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       tMask: mask, tAsphalt: { value: detail.asphalt }, tCobble: { value: detail.cobble },
       tPaving: { value: detail.paving }, tGrass: { value: detail.grass }, tEarth: { value: detail.earth },
     });
+    if (orto) shader.uniforms.tOrto = { value: orto };
     const at = name => `texture2D(t${name}, vGround / ${detail[name.toLowerCase()].userData.metres.toFixed(2)}).rgb`;
     shader.vertexShader = 'varying vec2 vGround;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = position.xz;');
     shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\n'
+      + (orto ? 'uniform sampler2D tOrto;\n' + ORTO : '')
       + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       {
         vec3 m = texture2D(tMask, vMapUv).rgb;
@@ -90,9 +93,14 @@ function groundShader(material, detail, mask) {
         vec3 rest = mix(base * mix(1.0, grain, 0.5), ${at('Grass')}, green);
         diffuseColor.rgb = rest * max(0.0, 1.0 - m.r - m.g - m.b)
           + m.r * ${at('Asphalt')} + m.g * ${at('Cobble')} + m.b * ${at('Paving')};
+        ${orto ? `// cortili, prati e giardini dalla foto; strade e selciati restano i materiali
+        vec2 u = ortoUV(vGround);
+        float open = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
+        float away = smoothstep(18.0, 70.0, length(vViewPosition));   // da vicino la foto sarebbe sfocata
+        diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tOrto, u).rgb, open * ortoIn(u) * away);` : ''}
       }`);
   };
-  material.customProgramCacheKey = () => 'ground';
+  material.customProgramCacheKey = () => orto ? 'ground-orto' : 'ground';
 }
 
 // Platano spoglio: tronco chiaro a chiazze, rami e poche foglie secche
@@ -154,6 +162,8 @@ export class World {
       plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       piazza: metricUV(mat(textures.piazza, { polygonOffset: true, polygonOffsetFactor: -2 })),
     };
+    this.mats.flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // tetti piani
+    if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto);
     this.patterns = null;
     const solid = o => new THREE.MeshLambertMaterial(o);
     this.props = {
@@ -321,7 +331,7 @@ export class World {
     g.computeVertexNormals();
     const material = new THREE.MeshLambertMaterial();
     material.userData.mask = { value: null };
-    if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask);
+    if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);
     const m = new THREE.Mesh(g, material);
     m.receiveShadow = true;
     return m;
@@ -437,7 +447,7 @@ export class World {
           box(M.plain, c.x, top, c.y, 0.6, 1.5, 0.45, CHIMNEY, Math.atan2(q.y - p.y, q.x - p.x));
         }
     } else {
-      roof(M.plain, M.plain, rings[0], holes, top, shed ? ROOF_COLORS[seed % ROOF_COLORS.length] : FLAT, { depth: 0, eave: 0 });
+      roof(M.flat, M.plain, rings[0], holes, top, shed ? ROOF_COLORS[seed % ROOF_COLORS.length] : FLAT, { depth: 0, eave: 0 });
     }
   }
 

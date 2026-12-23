@@ -24,6 +24,7 @@
   .card ol { padding-left: 20px; }
   .card input { background: #eef0f3; width: 100%; user-select: text; -webkit-user-select: text; }
   #error { background: #fdecea; border-radius: 10px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  #rider { position: fixed; z-index: 1; left: 50%; bottom: 17%; width: 76px; transform: translateX(-50%); pointer-events: none; }
   .primary { background: #c8102e; color: #fff; font-weight: 700; }
   /* joypad, sopra la riga dei loghi Cesium e Google che deve restare visibile */
   #pad > * { position: fixed; z-index: 2; touch-action: none; }
@@ -36,9 +37,18 @@
 </head>
 <body>
 <div id="view"></div>
-<div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small></div>
-<div id="tools"><button id="btn-top">Vista dall'alto</button><button id="btn-home">Torna al via</button><button id="btn-quality">Nitidezza: alta</button><button id="btn-key">Cambia chiave</button></div>
+<div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small id="heights"></small></div>
+<div id="tools"><button id="btn-view">Visuale: manubrio</button><button id="btn-top">Vista dall'alto</button><button id="btn-home">Torna al via</button><button id="btn-quality">Nitidezza: alta</button><button id="btn-key">Cambia chiave</button></div>
 <div id="status" class="panel" hidden></div>
+<svg id="rider" viewBox="0 0 80 150" hidden aria-hidden="true">
+  <ellipse cx="40" cy="143" rx="22" ry="5" fill="#0005"/>
+  <rect x="35" y="92" width="10" height="52" rx="5" fill="#15171a"/>
+  <path d="M30 78 L27 118 M50 78 L53 112" stroke="#23262c" stroke-width="10" stroke-linecap="round"/>
+  <path d="M24 40 Q40 26 56 40 L52 82 L28 82 Z" fill="#c8102e"/>
+  <path d="M26 42 L14 70 M54 42 L66 70" stroke="#c8102e" stroke-width="8" stroke-linecap="round"/>
+  <path d="M10 70 L70 70" stroke="#9aa0a6" stroke-width="3"/>
+  <circle cx="40" cy="22" r="13" fill="#f1ece0"/>
+</svg>
 <div id="pad">
   <div id="stick"><div id="knob"></div></div>
   <button id="pedal" data-key="pedal">PEDALA</button>
@@ -62,6 +72,6 @@
 </div>
 <script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/';</script>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js" integrity="sha384-NjnfFmgGsZtIySUfjWCAj8vyIDsmBcVTfQir26MMRe9pYb7nAJQbnclZdJ0QaMSp" crossorigin="anonymous"></script>
-<script src="js/prova3d.js?v=3"></script>
+<script src="js/prova3d.js?v=4"></script>
 </body>
 </html>

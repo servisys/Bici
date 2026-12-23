@@ -3,7 +3,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const STORE = 'cesium-ion-key';
-  const START = { lon: 13.23520, lat: 46.06285, heading: 0.7 };      // Piazza Libertà
+  const START = { lon: 13.23568, lat: 46.06346, heading: 3.6 };      // Piazza Libertà, in mezzo allo slargo
   const EYE = 1.7;
   const load = () => { try { return localStorage.getItem(STORE) || ''; } catch { return ''; } };
   const save = v => { try { v ? localStorage.setItem(STORE, v) : localStorage.removeItem(STORE); } catch {} };
@@ -20,9 +20,9 @@
     return clean(`Risponde: ${server}\nCodice: ${e?.statusCode ?? 'nessuno'}\n${body || 'risposta vuota'}`, key).slice(0, 700);
   }
 
-  const bike = { ...START, speed: 0, ground: null, target: null, eye: null, missed: 0, clear: [30, 30, 30] };
+  const bike = { ...START, speed: 0, ground: null, target: null, eye: null, missed: 0, clear: [30, 30, 30], moved: 0, below: null };
   const held = new Set(), stick = { id: null, steer: 0 };
-  let viewer, tileset, above = false;
+  let viewer, tileset, above = false, behind = false;
 
   async function start(key) {
     $('setup').hidden = true;
@@ -45,6 +45,17 @@
       tileset = await Cesium.Cesium3DTileset.fromUrl(resource, { showCreditsOnScreen: true });
       viewer.scene.primitives.add(tileset);
       viewer.scene.postProcessStages.fxaa.enabled = true;
+      // le foto di Google hanno ombre scure e azzurrine: si schiariscono e si scaldano
+      viewer.scene.postProcessStages.add(new Cesium.PostProcessStage({ fragmentShader: `
+        uniform sampler2D colorTexture;
+        in vec2 v_textureCoordinates;
+        void main() {
+          vec3 c = texture(colorTexture, v_textureCoordinates).rgb;
+          float l = dot(c, vec3(0.3, 0.59, 0.11)), shade = 1.0 - smoothstep(0.15, 0.65, l);
+          float bluish = clamp((c.b - c.r) * 4.0, 0.0, 1.0) * shade;
+          c = mix(c, vec3(l) * vec3(1.06, 1.0, 0.92), bluish * 0.75);
+          out_FragColor = vec4(mix(c, pow(c, vec3(0.7)), shade), 1.0);
+        }` }));
       // limite di memoria prudente per il telefono
       tileset.cacheBytes = 256e6;
       tileset.maximumCacheOverflowBytes = 128e6;
@@ -91,37 +102,59 @@
     return hit?.position ? { distance: Cesium.Cartesian3.distance(origin, hit.position), height: Cesium.Cartographic.fromCartesian(hit.position).height } : null;
   }
 
-  // Quota vista dall'alto: la più bassa fra alcuni punti vicini, per non partire da un tetto o da un albero
-  async function fromAbove() {
-    const points = [[0, 0]];
-    for (let i = 0; i < 8; i++) points.push([Math.sin(i * Math.PI / 4) * 5, Math.cos(i * Math.PI / 4) * 5]);
-    try {
-      const found = await viewer.scene.sampleHeightMostDetailed(points.map(([x, y]) =>
-        Cesium.Cartographic.fromDegrees(bike.lon + x / metresLon(), bike.lat + y / metresLat)));
-      const heights = found.map(p => p?.height).filter(Number.isFinite);
-      return heights.length ? Math.min(...heights) : null;
-    } catch { return null; }
+  // Punto di partenza sicuro: si misurano molti punti attorno, si prende la quota
+  // della strada (le più basse) e il punto in piano più vicino a quello voluto.
+  async function findStreet() {
+    const STEP = 4, N = 6, points = [];
+    for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) points.push({ i, j, lon: START.lon + i * STEP / metresLon(), lat: START.lat + j * STEP / metresLat });
+    let found;
+    try { found = await viewer.scene.sampleHeightMostDetailed(points.map(p => Cesium.Cartographic.fromDegrees(p.lon, p.lat))); }
+    catch { return null; }
+    const height = new Map();
+    points.forEach((p, k) => { if (Number.isFinite(found[k]?.height)) { p.h = found[k].height; height.set(`${p.i},${p.j}`, p.h); } });
+    const sorted = [...height.values()].sort((a, b) => a - b);
+    if (!sorted.length) return null;
+    const street = sorted[Math.floor(sorted.length * 0.1)];
+    const flat = h => h !== undefined && Math.abs(h - street) < 0.9;
+    const open = points.filter(p => flat(p.h) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([x, y]) => flat(height.get(`${p.i + x},${p.j + y}`))));
+    const list = open.length ? open : points.filter(p => flat(p.h));
+    return list.sort((a, b) => Math.hypot(a.i, a.j) - Math.hypot(b.i, b.j))[0] || null;
+  }
+
+  // ci si gira dalla parte con più spazio libero
+  function openHeading() {
+    let best = START.heading, far = 0;
+    for (let k = 0; k < 16; k++) {
+      const h = k * Math.PI / 8, hit = ray(bike.ground + 0.9, h), d = hit ? hit.distance : 60;
+      if (d > far) { far = d; best = h; }
+    }
+    return best;
   }
 
   async function home() {
-    Object.assign(bike, START, { speed: 0, ground: null, target: null, eye: null, missed: 0, clear: [30, 30, 30] });
+    Object.assign(bike, START, { speed: 0, ground: null, target: null, eye: null, missed: 0, clear: [30, 30, 30], moved: 0, below: null });
+    searching = true;
     look(250);        // prima si guarda la zona, così le tessere vengono caricate
     say('Cerco la strada…');
-    const h = await fromAbove();
-    bike.ground = bike.target = bike.eye = h;
-    say(h === null ? 'Qui non trovo superfici 3D: prova "Vista dall\'alto" per vedere se Udine è coperta.' : '');
+    const p = await findStreet();
+    if (p) {
+      bike.lon = p.lon; bike.lat = p.lat;
+      bike.ground = bike.target = bike.eye = p.h;
+      look(1.7);
+      bike.heading = openHeading();
+    }
+    searching = false;
+    say(p ? '' : 'Qui non trovo superfici 3D: prova "Vista dall\'alto" per vedere se Udine è coperta.');
   }
 
   let ticks = 0, searching = false;
   function probe() {
     // un raggio ogni due fotogrammi: ognuno costa un disegno in più
     if (++ticks % 2 || above || searching) return;
-    if (bike.ground === null || bike.missed > 6) {
-      searching = true;
-      fromAbove().then(h => {
-        if (h !== null) { bike.ground = bike.target = bike.eye = h; say(''); }
-        bike.missed = 0; searching = false;
-      });
+    if (bike.ground === null) return;
+    if (bike.missed > 6) {        // sotto il modello non c'è più niente: si riparte dal punto sicuro
+      bike.missed = 0;
+      home();
       return;
     }
     const kind = (ticks / 2) % 3, forward = bike.speed > 0 || held.has('pedal');
@@ -129,7 +162,13 @@
       // dal basso: chiome, portici e tetti restano sopra il punto di partenza del raggio
       const hit = ray(bike.ground + 1.3);
       if (!hit) bike.missed++;
-      else { bike.missed = 0; if (hit.height - bike.ground < 0.6) bike.target = hit.height; }
+      else {
+        bike.missed = 0;
+        bike.below = hit.height;
+        // si sale solo quanto è credibile per la strada percorsa (pendenza massima 18%):
+        // così non ci si arrampica sui muri "sciolti" del modello
+        if (hit.height - bike.ground < 0.12 + 0.18 * bike.moved) { bike.target = hit.height; bike.moved = 0; }
+      }
       if (!forward) bike.clear = [30, 30, 30];
       return;
     }
@@ -141,9 +180,11 @@
   }
 
   function look(height) {
+    const back = behind && height < 10 ? 6 : 0;
     viewer.camera.setView({
-      destination: Cesium.Cartesian3.fromDegrees(bike.lon, bike.lat, (bike.eye ?? 160) + height),
-      orientation: { heading: bike.heading, pitch: height > 10 ? -1.2 : -0.02, roll: 0 },
+      destination: Cesium.Cartesian3.fromDegrees(bike.lon - Math.sin(bike.heading) * back / metresLon(),
+        bike.lat - Math.cos(bike.heading) * back / metresLat, (bike.eye ?? 160) + (back ? 3.8 : height)),
+      orientation: { heading: bike.heading, pitch: height > 10 ? -1.2 : back ? -0.28 : -0.02, roll: 0 },
     });
   }
 
@@ -162,6 +203,7 @@
       if (d > free) { d = free; bike.speed = 0; }          // muro, auto, tronco
       bike.clear = bike.clear.map(c => Math.max(0, c - d));
     }
+    bike.moved = Math.min(4, bike.moved + Math.abs(d));
     bike.lat += Math.cos(bike.heading) * d / metresLat;
     bike.lon += Math.sin(bike.heading) * d / metresLon();
     if (bike.ground !== null) {
@@ -171,6 +213,9 @@
     }
     look(above ? 250 : EYE);
     $('speed').textContent = Math.round(Math.abs(bike.speed) * 3.6);
+    const m = v => v === null ? '?' : v.toFixed(1);
+    $('heights').textContent = `bici ${m(bike.ground)} m · sotto ${m(bike.below)} m`;
+    $('rider').toggleAttribute('hidden', !behind || above);
   }
 
   // ---- comandi
@@ -197,6 +242,10 @@
     sharp = !sharp;
     try { localStorage.setItem(QUALITY, sharp ? 'alta' : 'normale'); } catch {}
     if (tileset) quality();
+  };
+  $('btn-view').onclick = () => {
+    behind = !behind;
+    $('btn-view').textContent = behind ? 'Visuale: dietro' : 'Visuale: manubrio';
   };
   $('btn-home').onclick = () => { if (viewer && tileset) home(); };
   $('btn-key').onclick = () => { save(''); location.reload(); };

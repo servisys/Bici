@@ -6,7 +6,7 @@ La specifica: {"out": "assets/facciate/x.webp", "scala": 1.0 (dalle coordinate
 indicate ai pixel della foto), "quad": [alto-sx, basso-sx, basso-dx, alto-dx],
 "px": [larghezza, altezza], "margine": pixel, "profilo": [punti della sagoma, facoltativo],
 "togli": [[x0, y0, x1, y1, scostamento]] (strisce coperte copiando di lato)}
-Facoltativi: "finestra", "dopo", "buchi" (vedi i commenti nel codice).
+Facoltativi: "gamma", "finestra", "dopo", "buchi" (vedi i commenti nel codice).
 """
 import json, sys
 import numpy as np
@@ -32,6 +32,9 @@ if 'luce' in spec:                      # schiarisce la parte in ombra
     m = np.asarray(m.filter(ImageFilter.GaussianBlur(4 * k)), np.float32)[..., None] / 255
     a = np.asarray(im, np.float32) * (1 + m * (np.array(gain, np.float32) - 1))
     im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+if 'gamma' in spec:                     # foto sovraesposte: ridà corpo ai toni chiari
+    im = im.point([round(255 * (i / 255) ** spec['gamma']) for i in range(256)] * 3)
 
 rgba = im.convert('RGBA')
 if 'profilo' in spec:

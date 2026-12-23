@@ -231,6 +231,7 @@ export async function makeTextures() {
   const detail = name => metric(name);
 
   return {
+    loaded: Object.keys(photos).length,     // quante foto di materiali sono arrivate
     facades: [facade('#5d7a55', true), facade('#7a5236', true), facade('#56718a', false), facade('#8b8f7a', true), modern].map(texture),
     shop: texture(shop), door: texture(door), portico: texture(portico), work: texture(work),
     brick: metric('mattoni', { gain: 1.55, saturation: 0.8 }) || texture(brick), palace: texture(palace), stripes: texture(stripes),

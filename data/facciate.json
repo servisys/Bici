@@ -502,5 +502,8 @@
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
   "fonte": "https://github.com/servisys/Bici"
- }
+ },
+  {"file": "assets/facciate/duomo.webp", "p": [99.7, 69.8], "q": [128.3, 102.0], "h": 24.1, "edificio": 15077, "nome": "Duomo, facciata", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
+  {"file": "assets/facciate/duomo-fianco.jpg", "p": [182.0, 61.6], "q": [169.9, 48.9], "h": 8.6, "edificio": 15077, "nome": "Duomo, fianco su via Vittorio Veneto", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"},
+  {"file": "assets/facciate/duomo-fianco-se.jpg", "p": [158.8, 81.5], "q": [182.0, 61.6], "h": 8.6, "edificio": 15077, "nome": "Duomo, fianco sud-est", "autore": "servisys", "licenza": "tutti i diritti riservati", "licenza_url": "", "fonte": "https://github.com/servisys/Bici"}
 ]

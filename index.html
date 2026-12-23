@@ -34,6 +34,9 @@
     width: 180px; height: 180px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 10px #0004; cursor: pointer; }
   #tools { position: fixed; right: 10px; top: 200px; display: flex; flex-direction: column; gap: 6px; }
   #tools button { font-size: 13px; padding: 7px 10px; background: rgba(255,255,255,.88); }
+  #mapillary { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 340px; z-index: 2; display: flex; align-items: center; gap: 6px;
+    background: #000a; color: #fff; text-decoration: none; font-size: 11px; padding: 6px 8px; border-radius: 8px; }
+  #mapillary img { height: 14px; width: 61px; }
   #mission { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; white-space: nowrap; }
   #arrow { font-size: 28px; color: #e06f00; display: inline-block; }
   #toast { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); font-size: 20px; font-weight: 700; text-align: center; width: max-content; max-width: 90vw; }
@@ -53,6 +56,7 @@
     #pad { display: block; }
     #minimap { width: 120px; height: 120px; }
     #tools { top: 140px; }
+    #mapillary { top: 275px; }
     #mission { top: auto; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 190px); }
   }
 </style>
@@ -70,6 +74,7 @@
   <button id="sprint" data-key="ShiftLeft">SCATTO</button>
 </div>
 <div id="mission" class="panel" hidden><span id="arrow">↑</span><div><b id="goal"></b><br><small id="goaldist"></small></div></div>
+<a id="mapillary" href="https://www.mapillary.com" target="_blank" rel="noopener" hidden>foto da <img src="assets/mapillary/logo.svg" alt="Mapillary"></a>
 <div id="toast" class="panel" hidden></div>
 <div id="bigmap" hidden>
   <div id="bigscroll"><canvas id="bigcanvas"></canvas></div>
@@ -95,6 +100,7 @@
     <p class="credits" id="version"></p>
     <p class="credits">Dati mappa © contributori di <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> e <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL). Altimetria: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. Materiali fotografici: <a href="https://ambientcg.com" target="_blank" rel="noopener">ambientCG</a> (CC0). Grafica 3D: three.js.</p>
     <p class="credits">Foto aeree: True ortofoto FVG 2017-2020, <a href="https://www.regione.fvg.it" target="_blank" rel="noopener">Regione Autonoma Friuli Venezia Giulia</a>, licenza <a href="https://www.dati.gov.it/content/italian-open-data-license-v20" target="_blank" rel="noopener">IODL 2.0</a> (riquadri uniti e ricompressi). Il gioco non è ufficiale né approvato dalla Regione.</p>
+    <p class="credits">Alcune facciate vengono da <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a> (CC BY-SA 4.0), ritagliate e raddrizzate; le texture ricavate hanno la stessa licenza.</p>
     <div id="photo-credits" class="credits" hidden>Foto delle facciate (ritagliate e raddrizzate):<ul></ul></div>
   </div>
 </div>

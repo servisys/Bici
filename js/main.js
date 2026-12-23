@@ -9,7 +9,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 21;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 22;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -36,7 +36,8 @@ const CENTRE = ['Piazza Libertà', 'Piazzale del Castello', 'Via Mercatovecchio'
 const $ = id => document.getElementById(id);
 
 async function start() {
-  const [city, photos] = await Promise.all([loadCity('data/udine.json'), loadPhotos('data/facciate.json')]);
+  const [city, local, street] = await Promise.all([loadCity('data/udine.json'), loadPhotos('data/facciate.json'), loadPhotos('data/mapillary.json')]);
+  const photos = [...local, ...street];
   showCredits(photos, $('photo-credits'));
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
@@ -362,6 +363,10 @@ async function start() {
     renderer.render(scene, camera);
     if ((hudTime += dt) > 0.1) {
       hudTime = 0;
+      // vicino a una foto di Mapillary si vedono il logo e il link all'originale
+      const shot = street.find(e => Math.hypot((e.p[0] + e.q[0]) / 2 - bike.x, (e.p[1] + e.q[1]) / 2 - bike.z) < (viewMode === 2 ? 300 : 120));
+      $('mapillary').hidden = !shot;
+      if (shot && $('mapillary').href !== shot.fonte) $('mapillary').href = shot.fonte;
       $('speed').textContent = Math.round(Math.abs(bike.speed) * 3.6);
       $('km').textContent = (bike.distance / 1000).toFixed(2);
       $('alt').textContent = Math.round(city.altitude(bike.x, bike.z));

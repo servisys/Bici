@@ -32,5 +32,5 @@ for i,(n,(a,est)) in enumerate(M.items()):
         q-=5
     listing.append({'nome':n,'file':f'assets/materiali/{n}.jpg','metri':round(cm/100,2) if cm else est,'metri_stimati':not cm,'fonte':f'https://ambientcg.com/a/{a}','autore':'ambientCG','licenza':'CC0 1.0'})
     print(n,a,cm,os.path.getsize(f'{OUT}/{n}.jpg')//1024,'KB',im.size)
-listing+=[e for e in json.load(open(os.path.join(ROOT,'data','materiali.json'))) if e['nome']=='porfido']
+listing+=[e for e in json.load(open(os.path.join(ROOT,'data','materiali.json'))) if e['nome'] in ('porfido','lastre-piazza')]
 json.dump(listing,open(os.path.join(ROOT,'data','materiali.json'),'w'),indent=1,ensure_ascii=False)

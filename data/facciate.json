@@ -196,5 +196,113 @@
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
   "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/sangiacomo-chiesa.webp",
+  "p": [
+   -185.5,
+   11.3
+  ],
+  "q": [
+   -192.5,
+   -8.3
+  ],
+  "h": 15.3,
+  "edificio": 15118,
+  "nome": "Chiesa di San Giacomo",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/sangiacomo-nord-a.webp",
+  "p": [
+   -177.9,
+   -23.3
+  ],
+  "q": [
+   -151.4,
+   -33.4
+  ],
+  "h": 20,
+  "edificio": 15171,
+  "nome": "Piazza San Giacomo, lato nord (ovest)",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/sangiacomo-nord-b.webp",
+  "p": [
+   -151.4,
+   -33.4
+  ],
+  "q": [
+   -131.9,
+   -42.6
+  ],
+  "h": 20,
+  "edificio": 15171,
+  "nome": "Piazza San Giacomo, lato nord (est)",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/sangiacomo-est-a.webp",
+  "p": [
+   -127.2,
+   -40.0
+  ],
+  "q": [
+   -115.5,
+   -19.6
+  ],
+  "h": 18,
+  "edificio": 15137,
+  "nome": "Piazza San Giacomo, lato est (nord)",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/sangiacomo-est-b.webp",
+  "p": [
+   -115.5,
+   -19.6
+  ],
+  "q": [
+   -105.6,
+   -5.2
+  ],
+  "h": 18,
+  "edificio": 15136,
+  "nome": "Piazza San Giacomo, lato est (Palazzo Bardelli)",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/sangiacomo-sud.webp",
+  "p": [
+   -107.7,
+   -2.2
+  ],
+  "q": [
+   -161.8,
+   35.8
+  ],
+  "h": 17,
+  "edificio": 15120,
+  "nome": "Piazza San Giacomo, lato sud",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
  }
 ]

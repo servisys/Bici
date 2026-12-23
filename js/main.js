@@ -8,7 +8,7 @@ import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 
-const VERSION = 7;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 8;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -163,7 +163,7 @@ async function start() {
     };
     const fill = (rings, color) => { g.fillStyle = color; g.beginPath(); for (const r of rings) trace(r, true); g.fill('evenodd'); };
     for (const a of city.areas) if (a.kind !== 'field' && a.kind !== 'paved') fill(a.rings, a.kind === 'water' ? '#8fbcd8' : '#bfd8a8');
-    for (const b of city.buildings) fill([b.rings[0]], '#c9bba9');
+    for (const b of city.buildings) if (!b.skip) fill([b.rings[0]], '#c9bba9');
     g.lineCap = g.lineJoin = 'round';
     const line = (p, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); trace(p); g.stroke(); };
     for (const w of city.waterways) line(w.pts, w.w, '#8fbcd8');

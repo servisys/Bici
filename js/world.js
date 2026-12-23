@@ -179,6 +179,7 @@ export class World {
     const fixed = [];
     c.buildings.forEach((b, i) => {
       if (c.landmarks.get(i) === 'Casa della Contadinanza') c.redHouse = b;
+      if (b.skip) return;
       b.landmark = landmarkOf(b, c.landmarks.get(i));
       if (b.landmark || Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) fixed.push(b);
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);

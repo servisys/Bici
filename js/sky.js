@@ -23,7 +23,7 @@ export function makeSky() {
         col += vec3(1.0, 0.85, 0.6) * pow(max(dot(d, sun), 0.0), 300.0);
         // montagne verso nord (z negativo)
         float az = atan(d.x, -d.z);
-        float ridge = (0.028 + 0.06 * fbm(vec2(az * 4.0, 1.0)) + 0.012 * noise(vec2(az * 40.0, 3.0))) * smoothstep(2.0, 0.6, abs(az));
+        float ridge = (0.028 + 0.06 * fbm(vec2(az * 4.0, 1.0)) + 0.012 * noise(vec2(az * 40.0, 3.0))) * (1.0 - smoothstep(0.6, 2.0, abs(az)));
         if (d.y < ridge) col = mix(horizon, vec3(0.38, 0.49, 0.62), smoothstep(-0.005, 0.03, d.y));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>

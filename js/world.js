@@ -93,6 +93,45 @@ function groundShader(material, detail, mask) {
   material.customProgramCacheKey = () => 'ground';
 }
 
+// Platano spoglio: tronco chiaro a chiazze, rami e poche foglie secche
+function planeGeometry() {
+  const M = new Mesh();
+  const BARK = ['#cfc8b4', '#a9a18c', '#ddd8c6'].map(rgb), LEAF = ['#8a5a32', '#a2713d', '#73502f'].map(rgb);
+  const limb = (a, b, r0, r1, k) => {
+    const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d);
+    const u = new THREE.Vector3(d[2], 0, -d[0]);
+    if (u.lengthSq() < 1e-6) u.set(1, 0, 0);
+    u.normalize();
+    const v = new THREE.Vector3(...d).divideScalar(l).cross(u);
+    const P = (c, r, t) => [c[0] + (u.x * Math.cos(t) + v.x * Math.sin(t)) * r, c[1] + v.y * Math.sin(t) * r, c[2] + (u.z * Math.cos(t) + v.z * Math.sin(t)) * r];
+    for (let i = 0; i < 6; i++) {
+      const s = i / 6 * Math.PI * 2, e = (i + 1) / 6 * Math.PI * 2;
+      M.quad(P(a, r0, s), P(a, r0, e), P(b, r1, e), P(b, r1, s), BARK[(i + k) % 3]);
+    }
+  };
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  limb([0, 0, 0], [0.1, 4, 0], 0.55, 0.4, 0);
+  limb([0.1, 4, 0], [0, 8.5, 0.2], 0.4, 0.26, 1);
+  limb([0, 8.5, 0.2], [0.3, 13, 0], 0.26, 0.05, 2);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, y = 3.8 + i * 0.85, reach = 4.6 - i * 0.25;
+    const mid = [Math.cos(a) * reach * 0.55, y + 1.8, Math.sin(a) * reach * 0.55];
+    const end = [Math.cos(a) * reach, y + 3.2 + rnd(), Math.sin(a) * reach];
+    limb([0, y, 0], mid, 0.2, 0.11, i);
+    limb(mid, end, 0.11, 0.02, i + 1);
+    for (let k = 0; k < 2; k++) {
+      const twig = mid.map((v, j) => v + (rnd() - 0.5) * 3 + (j === 1 ? 1.5 : 0));
+      limb(mid, twig, 0.06, 0.01, k);
+      for (let f = 0; f < 14; f++) {
+        const c = twig.map(v => v + (rnd() - 0.5) * 1.8);
+        M.tri(c, [c[0] + 0.22, c[1] + 0.06, c[2]], [c[0] + 0.05, c[1] + 0.2, c[2] + 0.12], LEAF[f % 3]);
+      }
+    }
+  }
+  return M.build(new THREE.MeshBasicMaterial()).geometry;
+}
+
 export class World {
   constructor(city, scene, textures, photos = []) {
     this.photos = photos;
@@ -107,7 +146,7 @@ export class World {
       f0: mat(textures.facades[0]), f1: mat(textures.facades[1]), f2: mat(textures.facades[2]),
       f3: mat(textures.facades[3]), f4: mat(textures.facades[4]),
       shop: mat(textures.shop), door: mat(textures.door), portico: mat(textures.portico), work: mat(textures.work),
-      brick: metricUV(mat(textures.brick)), palace: mat(textures.palace), stripes: mat(textures.stripes, { side: THREE.DoubleSide }),
+      plaster: metricUV(mat(textures.plaster)), lawn: mat(textures.lawn, { color: '#b9c49a' }), brick: metricUV(mat(textures.brick)), palace: mat(textures.palace), stripes: mat(textures.stripes, { side: THREE.DoubleSide }),
       stone: metricUV(mat(textures.stone)), tiles: metricUV(mat(textures.tiles)),
       plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     };
@@ -116,6 +155,7 @@ export class World {
     this.props = {
       trunk: [new THREE.CylinderGeometry(0.16, 0.26, 3, 6).translate(0, 1.5, 0), solid({ color: '#5d4633' })],
       crown: [crownGeometry(), solid({ vertexColors: true })],
+      plane: [planeGeometry(), solid({ vertexColors: true, side: THREE.DoubleSide })],
       cypress: [new THREE.ConeGeometry(1.1, 9, 8).translate(0, 5.5, 0), solid({ color: '#2f4f2c', flatShading: true })],
       car: [carGeometry(), solid({ vertexColors: true, side: THREE.DoubleSide })],
       pole: [new THREE.CylinderGeometry(0.06, 0.1, 5.4, 6).translate(0, 2.7, 0), solid({ color: '#2f3438' })],
@@ -138,6 +178,7 @@ export class World {
     // e così i monumenti.
     const fixed = [];
     c.buildings.forEach((b, i) => {
+      if (c.landmarks.get(i) === 'Casa della Contadinanza') c.redHouse = b;
       b.landmark = landmarkOf(b, c.landmarks.get(i));
       if (b.landmark || Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) fixed.push(b);
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
@@ -150,6 +191,14 @@ export class World {
     for (const r of c.rails) put(r.box, 3, 'rails', r);
     for (let i = 0; i < c.trees.length; i += 2)
       this.cell(Math.floor(c.trees[i] / CHUNK), Math.floor(c.trees[i + 1] / CHUNK)).trees.push([c.trees[i], c.trees[i + 1]]);
+    // il colle del Castello è boscoso verso Piazza I Maggio, ma nei dati non ha alberi
+    const foot = c.ground(180, -300);
+    for (let x = 40; x < 210; x += 6)
+      for (let z = -270; z < -130; z += 6) {
+        const tx = x + hash(x, z) % 40 / 10 - 2, tz = z + hash(z, x) % 40 / 10 - 2, up = c.ground(tx, tz) - foot;
+        const built = c.buildings.some(b => tx > b.box[0] - 4 && tx < b.box[2] + 4 && tz > b.box[1] - 4 && tz < b.box[3] + 4);
+        if (up > 2 && up < 15 && !built && !c.onRoad(tx, tz)) this.cell(Math.floor(tx / CHUNK), Math.floor(tz / CHUNK)).trees.push([tx, tz]);
+      }
   }
 
   cell(i, j) {
@@ -248,7 +297,7 @@ export class World {
     for (let j = 0; j <= n; j++)
       for (let i = 0; i <= n; i++) {
         const x = data.i * CHUNK + i * step, z = data.j * CHUNK + j * step;
-        pos.push(x, this.city.height(x, z), z);
+        pos.push(x, this.city.ground(x, z), z);
         uv.push(i / n, j / n);
       }
     for (let j = 0; j < n; j++)
@@ -286,7 +335,7 @@ export class World {
     const area = Math.abs(THREE.ShapeUtils.area(rings[0]));
     const pitched = !industrial && b.h <= 22 && (church || area < 2500);
     const eaves = pitched ? Math.max(2.6, b.h - 1.6) : Math.max(2.6, b.h);
-    const color = church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
+    const color = city.redHouse === b ? rgb('#b86a50') : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
     const low = color.clone().multiplyScalar(0.78);     // ombra al piede del muro
     const top = hi + eaves;
     const house = (b.kind === 0 || (b.kind === 2 && !industrial)) && eaves >= 5.5;
@@ -406,11 +455,12 @@ export class World {
   }
 
   furniture(data, group) {
-    const city = this.city, crowns = [], cypresses = [], cars = [], lamps = [];
+    const city = this.city, crowns = [], cypresses = [], planes = [], cars = [], lamps = [];
     for (const [x, z] of data.trees) {
       const tree = [x, z, hash(z, x) % 6, 0.7 + (hash(x, z) % 60) / 100];
       const hill = Math.hypot(x - this.castle[0], z - this.castle[1]) < 220;
-      (hill && hash(x, z) % 3 === 0 ? cypresses : crowns).push(tree);
+      if (Math.hypot(x - 180, z + 300) < 150 && !hill) planes.push(tree);       // Piazza I Maggio
+      else (hill && hash(x, z) % 3 === 0 ? cypresses : crowns).push(tree);
     }
     const inside = (x, z) => x >= data.i * CHUNK && x < (data.i + 1) * CHUNK && z >= data.j * CHUNK && z < (data.j + 1) * CHUNK;
     for (const r of data.roads) {
@@ -434,6 +484,7 @@ export class World {
     this.instances(group, 'trunk', crowns);
     this.instances(group, 'crown', crowns);
     this.instances(group, 'cypress', cypresses);
+    this.instances(group, 'plane', planes);
     this.instances(group, 'car', cars);
     this.instances(group, 'pole', lamps, false);
     this.instances(group, 'lamp', lamps, false);

@@ -88,5 +88,14 @@
   "fonte": "https://ambientcg.com/a/Ground106",
   "autore": "ambientCG",
   "licenza": "CC0 1.0"
+ },
+ {
+  "nome": "lastre-piazza",
+  "file": "assets/materiali/lastre-piazza.jpg",
+  "metri": 4.0,
+  "metri_stimati": true,
+  "fonte": "https://github.com/servisys/Bici",
+  "autore": "servisys (foto di Udine, Piazza San Giacomo)",
+  "licenza": "tutti i diritti riservati"
  }
 ]

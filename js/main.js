@@ -9,7 +9,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 20;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 21;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -49,9 +49,9 @@ async function start() {
   scene.fog = new THREE.Fog(HORIZON, 330, 690);
   const sky = makeSky();
   scene.add(sky);
-  scene.add(new THREE.HemisphereLight('#e2edff', '#bba98c', 2.5));
+  scene.add(new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9));
   // il sole segue il giocatore: le ombre sono calcolate solo nei suoi dintorni
-  const sun = new THREE.DirectionalLight('#ffe6bd', 2.9);
+  const sun = new THREE.DirectionalLight('#ffdfae', 3.4);
   const SUN = new THREE.Vector3(0.45, 0.62, 0.64).normalize();
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);

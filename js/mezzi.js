@@ -2,6 +2,7 @@
 // della bici: x, z, heading, speed, distance, place(), update(), y.
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
+import { slide, Skid } from './derapata.js';
 import { Mesh, rgb } from './geom.js';
 import { carShape, wheel } from './carshape.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
@@ -198,10 +199,13 @@ export class Helicopter extends Ride {
 }
 
 // ---- in macchina: serve spazio, niente gradini né portici
+// freno a mano: il posteriore si blocca e la sbandata si controlla con lo sterzo
+const DERAPATA = { boost: 1.7, max: 1.25, grip: 1.1, recover: 1.3, decel: 5 };
 export class Car extends Ride {
   constructor(city, scene) {
     super(city, scene);
-    Object.assign(this, { eye: 1.3, chase: { dist: 8.5, height: 2.6 }, drives: true });
+    Object.assign(this, { eye: 1.3, chase: { dist: 8.5, height: 2.6 }, drives: true, skids: true, drift: 0, loose: 0 });
+    this.marks = new Skid(city, scene, [[-0.8, -1.32], [0.8, -1.32]], 0.19);
     const red = mat('#c8102e'), dark = mat('#1d2025');
     const root = this.model.root, paint = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const shape = draw => { const M = new Mesh(); draw(M); return M.build(paint); };
@@ -229,7 +233,8 @@ export class Car extends Ride {
   }
 
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, speed: 0, steer: 0 });
+    Object.assign(this, { x, z, heading, speed: 0, steer: 0, drift: 0, loose: 0 });
+    this.marks.lift();
     this.sync();
   }
 
@@ -238,30 +243,33 @@ export class Car extends Ride {
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const slope = (city.height(this.x + fx * 4, this.z + fz * 4) - city.height(this.x - fx * 4, this.z - fz * 4)) / 8;
     let next = v;
-    if (input.pedal) next = v < 0 ? Math.min(0, v + 9 * dt) : v + (input.sprint ? 6 : 3.2) * (1 - v / (input.sprint ? 30 : 15)) * dt;
+    if (input.hand) next = v;                      // ruote dietro bloccate: gas e freno non contano
+    else if (input.pedal) next = v < 0 ? Math.min(0, v + 9 * dt) : v + (input.sprint ? 6 : 3.2) * (1 - v / (input.sprint ? 30 : 15)) * dt;
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 9 * dt) : Math.max(-4, v - 3 * dt);
     else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (0.6 + 0.004 * v * v) * dt - Math.max(-0.15, Math.min(0.15, slope)) * 3 * dt;
     this.speed = Math.max(-4, Math.min(28, next));
     this.steer = ease(this.steer, input.steer, 8, dt);
     const s = this.speed;
     const yaw = this.steer * Math.min(1.3, 9 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 3) * Math.sign(s);
-    this.heading -= yaw * dt;
+    const travel = slide(this, dt, input, yaw, DERAPATA);
     const px = this.x, pz = this.z;
-    this.x += Math.sin(this.heading) * s * dt;
-    this.z += Math.cos(this.heading) * s * dt;
-    this.collide();
+    this.x += Math.sin(travel) * this.speed * dt;
+    this.z += Math.cos(travel) * this.speed * dt;
+    this.collide(travel);
     if (city.inPortico?.(this.x, this.z) && !city.onRoad(this.x, this.z)) { this.x = px; this.z = pz; this.speed *= -0.2; }
     this.distance += Math.hypot(this.x - px, this.z - pz);
-    for (const w of this.wheels) w.rotation.x += s * dt / 0.34;
+    for (const w of this.wheels) if (!input.hand || w.position.z > 0) w.rotation.x += s * dt / 0.34;
+    if (Math.abs(this.speed) > 1.5 && (input.hand || Math.abs(this.drift) > 0.15)) this.marks.draw(this.x, this.z, this.heading);
+    else this.marks.lift();
     this.wheel.rotation.z = -this.steer * 1.6;
     this.sync(slope);
   }
 
   // due cerchi, muso e coda: dove non ci stanno, la macchina non passa
-  collide() {
+  collide(travel = this.heading) {
     const R = 0.95, city = this.city;
     for (let pass = 0; pass < 2; pass++)
-      for (const end of [1.1, -1.1]) {
+      for (const end of this.loose ? [1.1, -1.1, 0] : [1.1, -1.1]) {     // di traverso anche il centro
         const ox = Math.sin(this.heading) * end, oz = Math.cos(this.heading) * end;
         for (const w of city.walls.near(this.x + ox, this.z + oz, R)) {
           const cx = this.x + ox, cz = this.z + oz, q = segmentDistance(cx, cz, ...w);
@@ -269,7 +277,7 @@ export class Car extends Ride {
           const nx = (cx - q.x) / q.d, nz = (cz - q.z) / q.d;
           this.x += nx * (R - q.d);
           this.z += nz * (R - q.d);
-          this.speed *= 1 - Math.abs(Math.sin(this.heading) * nx + Math.cos(this.heading) * nz) * 0.3;
+          this.speed *= 1 - Math.abs(Math.sin(travel) * nx + Math.cos(travel) * nz) * 0.3;
         }
       }
   }

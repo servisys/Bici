@@ -14,7 +14,7 @@ import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 45;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 46;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -221,6 +221,7 @@ async function start() {
     $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
     $('stick').classList.toggle('yoke', !!ride.yoke);
     $('smoke').hidden = !ride.acrobatic;
+    $('hand').hidden = !ride.skids;
     center();
     $('btn-ride').textContent = MEZZI[id].name;
     $('vehicle').value = id;
@@ -386,7 +387,8 @@ async function start() {
 
   function placeCamera(dt) {
     const y = ride.y;
-    const fx = Math.sin(ride.heading), fz = Math.cos(ride.heading);
+    const facing = ride.heading - (viewMode ? (ride.drift || 0) * 0.6 : 0);
+    const fx = Math.sin(facing), fz = Math.cos(facing);
     ride.model.root.visible = viewMode > 0;
     ride.model.root.scale.setScalar(viewMode === 2 ? (ride.flies ? 1.5 : 4) : 1);      // dall'alto il mezzo si deve vedere
     cockpit.root.visible = viewMode === 0 && ride === bike;
@@ -449,7 +451,8 @@ async function start() {
       } : {
         steer,
         pedal: down('KeyW', 'ArrowUp') || touch.has('ShiftLeft'),
-        brake: down('KeyS', 'ArrowDown') || !ride.flies && down('Space'),
+        brake: down('KeyS', 'ArrowDown') || !ride.flies && !ride.skids && down('Space'),
+        hand: !!ride.skids && down('Space'),
         up: down('Space', 'KeyE', 'PageUp'),
         down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),

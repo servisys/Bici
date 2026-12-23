@@ -3,7 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Xplore – Udine in bici</title>
+<!-- marchio: inizio (scritto da tools/slogan.py) -->
+<title>Xplore – Esplora il Friuli a modo tuo</title>
+<meta name="description" content="Gira il Friuli nel browser: in bici, a piedi, in auto, in aereo, in elicottero o con le Frecce, sulle strade vere.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Xplore">
+<meta property="og:locale" content="it_IT">
+<meta property="og:title" content="Xplore – Esplora il Friuli a modo tuo">
+<meta property="og:description" content="Gira il Friuli nel browser: in bici, a piedi, in auto, in aereo, in elicottero o con le Frecce, sulle strade vere.">
+<meta property="og:image" content="https://xplore.layertre.it/assets/anteprima.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Xplore – Esplora il Friuli a modo tuo">
+<meta name="twitter:description" content="Gira il Friuli nel browser: in bici, a piedi, in auto, in aereo, in elicottero o con le Frecce, sulle strade vere.">
+<meta name="twitter:image" content="https://xplore.layertre.it/assets/anteprima.jpg">
+<!-- marchio: fine -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; background: #bcd9ee; font-family: system-ui, sans-serif; color: #1c1e22;
@@ -101,6 +116,7 @@
   #brand { position: fixed; left: 50%; bottom: calc(max(26px, env(safe-area-inset-bottom)) - 20px); transform: translateX(-50%); z-index: 1;
     font-size: 11px; line-height: 16px; white-space: nowrap; padding: 1px 8px; border-radius: 8px; background: rgba(255,255,255,.72); }
   /* schermata iniziale */
+  .slogan { font-weight: 700; color: #c8102e; margin-top: -8px; }
   .card h1 { font-size: 28px; line-height: 1.1; }
   .card h2 { font-size: 19px; }
   .card h3 { font-size: 14px; margin-top: 4px; }
@@ -169,6 +185,7 @@
       <h1 id="title">🚲 Xplore</h1>
       <a class="brand" href="https://www.layertre.it" target="_blank" rel="noopener"><img src="assets/brand/layer3.svg" alt="">Sviluppato da <span><b>Layer&nbsp;3</b></span></a>
     </div>
+    <p class="slogan">Esplora il Friuli a modo tuo</p>
     <div id="p-home">
     <label><small>Dove</small><select id="where-to">
       <option value="udine">Udine</option>
@@ -184,7 +201,7 @@
     </select></label>
     <p id="loading">Carico la città…</p>
     <div id="start" hidden style="display:flex;flex-direction:column;gap:12px">
-      <p id="intro">Pedala sulle strade vere del Comune di Udine, tra gli edifici nella loro posizione reale.</p>
+      <p id="intro">Le strade vere di Udine, tra gli edifici nella loro posizione reale: in bici, a piedi, in auto o in volo.</p>
       <div><small style="display:block;font-weight:700;margin-bottom:4px">Mezzo</small><div id="tiles"></div><select id="vehicle" hidden></select></div>
       <label><small>Parti da</small><select id="place"></select></label>
       <button id="free" class="primary">Esplora liberamente</button>

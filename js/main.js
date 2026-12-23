@@ -1,3 +1,4 @@
+import { NOME, TITOLO } from './marchio.js';
 import { VELOCITA } from './velocita.js';
 import { confineCitta, tratteggia } from './confine.js';
 import { Cabina, letture } from './cabina.js';
@@ -19,7 +20,7 @@ import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 61;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 62;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -49,7 +50,7 @@ const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
 const $ = id => document.getElementById(id);
 
 async function start() {
-  document.title = `Xplore – ${luogo.titolo}`;
+  document.title = udine ? TITOLO : `${NOME} – ${luogo.titolo}`;
   $('where-to').value = LUOGO;
   $('where-to').onchange = e => {
     const v = e.target.value;

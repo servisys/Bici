@@ -1,5 +1,7 @@
 // Link condivisibili: la scelta fatta nella schermata iniziale (luogo, mezzo, partenza) sta nell'indirizzo.
 // I nomi nel link devono restare stabili: se un luogo cambia nome, aggiungere qui quello vecchio.
+import { TITOLO } from './marchio.js';
+
 const CORTI = {
   'istituto-bearzi': 'bearzi', 'castello-di-udine': 'castello', 'piazzale-del-castello': 'piazzale-castello',
   'salita-al-castello': 'salita-castello', 'chiosco-in-piazza-i-maggio': 'chiosco', 'piazza-primo-maggio': 'primo-maggio',
@@ -30,10 +32,10 @@ export function condivisione(button, selects, dati) {
     timer = setTimeout(() => { button.textContent = label; }, 2500);
   };
   button.onclick = async () => {
-    const url = link(), { mezzo, dove } = dati(), text = `${INVITO[mezzo] || 'Vieni a esplorare'}: ${dove} su Xplore`;
+    const url = link(), { mezzo, dove } = dati(), text = `${INVITO[mezzo] || 'Vieni a esplorare'}: ${dove}. ${TITOLO}`;
     history.replaceState(null, '', url);
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      try { await navigator.share({ title: 'Xplore', text, url }); return; }
+      try { await navigator.share({ title: TITOLO, text, url }); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
     try { await navigator.clipboard.writeText(url); esito('Link copiato ✓'); }

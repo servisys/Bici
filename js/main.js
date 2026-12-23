@@ -3,14 +3,14 @@ import * as THREE from '../vendor/three.module.min.js';
 import { loadCity } from './data.js';
 import { World } from './world.js';
 import { Bike } from './bike.js';
-import { Walker, Helicopter } from './mezzi.js';
+import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { makeTextures } from './textures.js';
 import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 
-const VERSION = 24;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 25;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -83,10 +83,13 @@ async function start() {
   const MEZZI = {
     bici: { name: '🚲 Bici', ride: bike, pad: ['PEDALA', 'FRENO', 'SCATTO'] },
     piedi: { name: '🚶 A piedi', ride: new Walker(city, scene), pad: ['AVANTI', 'INDIETRO', 'CORRI'] },
+    auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },
     elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   let mezzo = 'bici', ride = bike;
+  camera.add(MEZZI.auto.ride.cabin);
   scene.add(camera);
   camera.add(cockpit.root);
 
@@ -180,14 +183,14 @@ async function start() {
     camPos = null;
     if (!move || from === ride) return;
     const r = city.nearestRoad(from.x, from.z, 600, r => r.type !== 0 && r.type !== 6);
-    const near = !ride.flies && r && (from.flies || from.walks && !city.onRoad(from.x, from.z));
+    const near = !ride.flies && r && (from.flies || (from.walks || ride.drives) && !city.onRoad(from.x, from.z));
     if (near) teleport(r.x, r.z, r.heading); else teleport(from.x, from.z, from.heading);
     ride.distance = from.distance;
   }
   $('btn-ride').onclick = () => {
     const ids = Object.keys(MEZZI);
     choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
-    toast(ride.flies ? 'Elicottero: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere' : MEZZI[mezzo].name, 4000);
+    toast(ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
   };
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
@@ -338,6 +341,7 @@ async function start() {
     ride.model.root.visible = viewMode > 0;
     ride.model.root.scale.setScalar(viewMode === 2 ? (ride.flies ? 1.5 : 4) : 1);      // dall'alto il mezzo si deve vedere
     cockpit.root.visible = viewMode === 0 && ride === bike;
+    MEZZI.auto.ride.cabin.visible = viewMode === 0 && ride === MEZZI.auto.ride;
     if (viewMode === 2) {
       // dall'alto, per vedere tetti, strade e cortili
       const want = new THREE.Vector3(ride.x - fx * 85, y + 105, ride.z - fz * 85);
@@ -416,6 +420,7 @@ async function start() {
       $('km').textContent = (ride.distance / 1000).toFixed(2);
       $('alt').textContent = Math.round(city.altitude(ride.x, ride.z) + (ride.flies ? ride.y - city.height(ride.x, ride.z) : 0));
       if (ride.blocked) toast('Edificio davanti: sali per superarlo', 1500);
+      else if (ride.warn) toast(ride.warn, 1500);
       const r = city.nearestRoad(ride.x, ride.z, 15, r => r.name > 0);
       $('street').textContent = r ? city.names[r.road.name] : '';
       const cross = r && city.nearestRoad(ride.x, ride.z, 120, o => o.name > 0 && o.name !== r.road.name && o.type <= 4);

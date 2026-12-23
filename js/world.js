@@ -312,7 +312,8 @@ export class World {
   }
 
   ground(data) {
-    const n = 10, step = CHUNK / n, pos = [], uv = [], idx = [];
+    // attorno a Piazza Libertà la maglia è fitta, per il piano strada ai piedi del terrapieno
+    const n = data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10, step = CHUNK / n, pos = [], uv = [], idx = [];
     for (let j = 0; j <= n; j++)
       for (let i = 0; i <= n; i++) {
         const x = data.i * CHUNK + i * step, z = data.j * CHUNK + j * step;

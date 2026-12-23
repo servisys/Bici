@@ -1,4 +1,5 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
+import { setTerrace } from './liberta.js';
 // Coordinate in metri: x verso est, z verso sud, origine in Piazza Libertà.
 
 function unpack(a) {
@@ -116,6 +117,7 @@ export async function loadCity(url) {
     const m = city.mound, d = Math.hypot(x - m.x, z - m.z);
     return city.ground(x, z) + (d < m.r ? m.h * Math.cos(d / m.r * Math.PI / 2) ** 2 : 0);
   };
+  setTerrace(city);                          // Piazza Libertà rialzata
   city.altitude = (x, z) => city.height(x, z) + T.base;
   city.terrain = T;
 

@@ -204,39 +204,7 @@ export function buildLandmark(id, b, city, M) {
       walls(M.plain, inflate(ring, 0.35), hi + y, hi + y + 0.45, STONE, 4, 1);
     roof(M.tiles, M.plain, ring, [], hi + 21.6, TERRA, { depth: 9, slope: 0.38, eave: 0.9 });
   } else if (id === 'duomo') {
-    walls(M.brick, ring, lo - 0.3, hi + 17, rgb('#f6e6d6'), 5, 5, rgb('#a89a90'));
-    walls(M.plain, inflate(ring, 0.3), hi + 16.4, hi + 17, STONE, 4, 1);
-    roof(M.tiles, M.plain, ring, [], hi + 17, RED, { depth: 12, slope: 0.5 });
-    // finestroni ad arco sui fianchi; portale e rosone sulla facciata a ovest
-    let front = null;
-    for (let i = 0; i < ring.length; i++) {
-      const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q), mx = (p.x + q.x) / 2;
-      if (len > 14 && (!front || mx < front.mx)) front = { p, q, len, mx };
-    }
-    for (let i = 0; i < ring.length; i++) {
-      const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q);
-      if (len < 6) continue;
-      const d = q.clone().sub(p).divideScalar(len), out = { x: -d.y, y: d.x };
-      const opening = (t, w, y0, y1, color, off) => {
-        const P = (u, y) => [p.x + d.x * (t + u) + out.x * off, y, p.y + d.y * (t + u) + out.y * off];
-        M.plain.quad(P(-w, y0), P(w, y0), P(w, y1), P(-w, y1), color);
-        for (let k = 0; k < 8; k++) {
-          const a = k / 8 * Math.PI, c = (k + 1) / 8 * Math.PI;
-          M.plain.tri(P(0, y1), P(Math.cos(a) * w, y1 + Math.sin(a) * w), P(Math.cos(c) * w, y1 + Math.sin(c) * w), color);
-        }
-      };
-      if (front && p === front.p) {
-        opening(len / 2, 2.6, lo, hi + 5, STONE, 0.12);
-        opening(len / 2, 1.7, lo, hi + 4.4, DARK, 0.18);
-        const x = p.x + d.x * len / 2 + out.x * 0.15, z = p.y + d.y * len / 2 + out.y * 0.15;
-        disc(M.plain, x, hi + 11.5, z, out.x, out.y, 2.4, STONE);
-        disc(M.plain, x + out.x * 0.08, hi + 11.5, z + out.y * 0.08, out.x, out.y, 1.8, DARK);
-      } else
-        for (let k = 0, n = Math.floor(len / 7); k < n; k++) {
-          opening((k + 0.5) * len / n, 1.15, hi + 6, hi + 11.5, STONE, 0.1);
-          opening((k + 0.5) * len / n, 0.85, hi + 6.3, hi + 11.3, DARK, 0.15);
-        }
-    }
+    duomo(M, city, ring, lo);
   } else if (id === 'tempio') {
     walls(M.stone, ring, lo - 0.3, hi + 17, rgb('#ffffff'), 5, 3, low(WHITE));
     roof(M.tiles, M.plain, ring, [], hi + 17, TERRA, { depth: 6 });
@@ -281,6 +249,7 @@ export function piazza(city, M) {
   arcoBollani(city, M);
   sanGiacomo(city, M);
   tettoCampanile(city, M);
+  giardinoDuomo(city, M);
 }
 
 // Liceo classico Stellini, sulla Piazza I Maggio: corpo centrale in pietra chiara
@@ -679,12 +648,7 @@ function sanGiacomo(city, M) {
 
   // lampioni neri a due globi
   for (const [lx, lz] of [[-168, -12], [-160, 18], [-140, -26], [-126, -8], [-134, 10]]) {
-    const ly = at(lx, lz);
-    lathe(M.plain, lx, lz, ly, [[0.22, 0], [0.09, 0.5], [0.07, 4.2], [0.01, 4.3]], DARK, 8);
-    box(M.plain, lx, ly + 3.9, lz, 1.2, 0.07, 0.07, DARK, 0.5);
-    for (const s of [-0.55, 0.55])
-      lathe(M.plain, lx + Math.cos(0.5) * s, lz + Math.sin(0.5) * s, ly + 3.5,
-        [[0.01, 0], [0.2, 0.08], [0.25, 0.26], [0.2, 0.44], [0.01, 0.5]], rgb('#f4eedc'), 10);
+    lampione(M, city, lx, lz);
     solid(lx, lz, 0.2);
   }
 
@@ -725,4 +689,97 @@ function tettoCampanile(city, M) {
     const b = pts[(i + 1) % pts.length];
     M.tiles.quad([a[0], y, a[1]], [b[0], y, b[1]], [cx, y + 3, cz], [cx, y + 3, cz], TERRA, [0, 0, 2, 0, 1, 2, 1, 2]);
   });
+}
+
+function lampione(M, city, x, z) {
+  const y = city.height(x, z);
+  lathe(M.plain, x, z, y, [[0.22, 0], [0.09, 0.5], [0.07, 4.2], [0.01, 4.3]], DARK, 8);
+  box(M.plain, x, y + 3.9, z, 1.2, 0.07, 0.07, DARK, 0.5);
+  for (const s of [-0.55, 0.55])
+    lathe(M.plain, x + Math.cos(0.5) * s, z + Math.sin(0.5) * s, y + 3.5,
+      [[0.01, 0], [0.2, 0.08], [0.25, 0.26], [0.2, 0.44], [0.01, 0.5]], rgb('#f4eedc'), 10);
+}
+
+// Duomo: corpo basso giallo sulla pianta, navatelle, navata alta e transetto in
+// mattoni. Davanti restano le foto: tutto sta sotto il loro profilo.
+function duomo(M, city, ring, lo) {
+  const p = [99.7, 69.8], q = [128.3, 102], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [d[1], -d[0]];   // lungo la facciata, verso l'interno
+  const at = (u, v, y) => [p[0] + d[0] * u + n[0] * v, y, p[1] + d[1] * u + n[1] * v];
+  const y0 = Math.min(city.height(...p), city.height(...q)), turn = Math.atan2(d[1], d[0]);
+  const BRICK = rgb('#f2ddc8'), GIALLO = rgb('#e6cd92');
+  const block = (mesh, u0, u1, v0, v1, a, b, color) => {
+    const [x, , z] = at((u0 + u1) / 2, (v0 + v1) / 2, 0);
+    box(mesh, x, a, z, u1 - u0, b - a, v1 - v0, color, turn);
+  };
+  const tiles = (a, b, c, e) => M.tiles.quad(a, b, c, e, TERRA, [0, 0, 16, 0, 16, 3, 0, 3]);
+  walls(M.plain, ring, lo - 0.3, y0 + 8.7, GIALLO, 5, 4);
+  roof(M.tiles, M.plain, ring, [], y0 + 8.7, TERRA, { depth: 1.5, slope: 0.3, eave: 0.3 });
+
+  const V0 = 0.4, V1 = 44, side = y0 + 13, join = y0 + 16.6, eave = y0 + 21.8, top = y0 + 23.4;
+  for (const [out, inner] of [[7.8, 16.9], [35.3, 26.6]]) {               // navatelle
+    block(M.brick, Math.min(out, out + 0.4 * Math.sign(inner - out)), Math.max(out, out + 0.4 * Math.sign(inner - out)), V0, V1, y0 + 8.7, side, BRICK);
+    tiles(at(out, V0, side), at(out, V1, side), at(inner, V1, join), at(inner, V0, join));
+    M.brick.quad(at(out, V1, side), at(inner, V1, side), at(inner, V1, join), at(out, V1, side), BRICK);
+  }
+  block(M.brick, 16.9, 26.6, V0, V1, y0 + 8.7, eave, BRICK);              // navata
+  const mid = 21.75;
+  for (const u of [16.9, 26.6]) tiles(at(u, V0, eave), at(u, V1, eave), at(mid, V1, top), at(mid, V0, top));
+  for (const v of [V0, V1]) M.brick.quad(at(16.9, v, eave), at(26.6, v, eave), at(mid, v, top), at(mid, v, top), BRICK);
+
+  // transetto alto, con il finestrone a semicerchio sulle due testate
+  const T0 = 44, T1 = 56, tEave = y0 + 19, tTop = y0 + 22.5, tMid = (T0 + T1) / 2, U0 = 1, U1 = 44;
+  block(M.brick, U0, U1, T0, T1, y0 + 8.7, tEave, BRICK);
+  for (const v of [T0, T1]) tiles(at(U0, v, tEave), at(U1, v, tEave), at(U1, tMid, tTop), at(U0, tMid, tTop));
+  for (const [u, out] of [[U0, -0.08], [U1, 0.08]]) {
+    M.brick.quad(at(u, T0, tEave), at(u, T1, tEave), at(u, tMid, tTop), at(u, tMid, tTop), BRICK);
+    for (const [r, color, o] of [[4, STONE, out], [3.3, DARK, out * 2]])
+      for (let k = 0; k < 12; k++) {
+        const a = k / 12 * Math.PI, c = (k + 1) / 12 * Math.PI, y = y0 + 12.5;
+        M.plain.tri(at(u + o, tMid, y), at(u + o, tMid + Math.cos(a) * r, y + Math.sin(a) * r),
+          at(u + o, tMid + Math.cos(c) * r, y + Math.sin(c) * r), color);
+      }
+  }
+
+  for (const [v0, v1, h] of [[-2.4, 0, 0.15], [-1.7, 0, 0.3], [-1, 0, 0.45]])   // gradinata
+    block(M.stone, 12, 31, v0, v1, y0 - 0.4, y0 + h, STONE);
+}
+
+// Davanti ai fianchi del Duomo: tassi in vaso, magnolie, lampioni e aiuola
+function giardinoDuomo(city, M) {
+  let seed = 11;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const along = (p, q, off) => t => {
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    return [p[0] + (q[0] - p[0]) * t - (q[1] - p[1]) / len * off, p[1] + (q[1] - p[1]) * t + (q[0] - p[0]) / len * off];
+  };
+  const solid = (x, z) => {
+    const s = [x - 0.4, z, x + 0.4, z];
+    city.walls.add(...s, s);
+  };
+  const se = along([158.8, 81.5], [182, 61.6], 3);                     // fianco sud-est
+  for (let k = 0; k <= 6; k++) {
+    const [x, z] = se(k / 6);
+    if (city.onRoad(x, z)) continue;
+    const y = city.height(x, z);
+    if (k % 3 === 1) lampione(M, city, x, z);
+    else {
+      lathe(M.plain, x, z, y, [[0.3, 0], [0.48, 0.75], [0.52, 0.8], [0.01, 0.8]], DARK, 10);
+      lathe(M.plain, x, z, y + 0.8, [[0.3, 0], [0.4, 0.3], [0.33, 2], [0.01, 2.5]], rgb('#2f4a24'), 8);
+    }
+    solid(x, z);
+  }
+  for (const t of [0.3, 0.75]) {                                       // magnolie
+    const [x, z] = along([158.8, 81.5], [182, 61.6], 5.5)(t);
+    if (city.onRoad(x, z)) continue;
+    lathe(M.plain, x, z, city.height(x, z), [[0.2, 0], [0.14, 2], [0.01, 2.2]], rgb('#4a3a2c'), 8);
+    lathe(M.plain, x, z, city.height(x, z) + 1.8, [[0.1, 0], [1.8, 1], [2, 2.2], [1.3, 3.4], [0.01, 4]], rgb('#2e4b27'), 10);
+    solid(x, z);
+  }
+  const ne = along([182, 61.6], [169.9, 48.9], 1.6);                   // aiuola su via Vittorio Veneto
+  for (let k = 0; k < 7; k++) {
+    const [x0, z0] = ne(k / 7), [x1, z1] = ne((k + 1) / 7);
+    if (city.onRoad((x0 + x1) / 2, (z0 + z1) / 2)) continue;
+    foliage(M.plain, x0, z0, x1, z1, city.height(x0, z0) + 0.1, rnd);
+  }
 }

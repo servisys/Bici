@@ -72,6 +72,11 @@ export async function loadCity(url) {
     trees: unpack(raw.trees),
     boundary: raw.boundary.map(unpack),
   };
+  // Correzioni viste dalle foto: il Monte di Pietà è più basso che nei dati;
+  // i tre corpi in mezzo a Piazza Matteotti sono dehors, non edifici.
+  // Si saltano senza toglierli, per non cambiare la numerazione.
+  city.buildings[15139].h = 16;
+  for (const i of [15114, 15115, 15116]) city.buildings[i].skip = true;
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {
       const r = rings.map(unpack);
@@ -98,7 +103,7 @@ export async function loadCity(url) {
   city.terrain = T;
 
   const walls = new Grid(20);
-  for (const b of city.buildings)
+  for (const b of city.buildings.filter(b => !b.skip))
     for (const r of b.rings)
       for (let i = 0; i < r.length; i += 2) {
         const j = (i + 2) % r.length;

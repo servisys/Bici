@@ -1,5 +1,6 @@
 // La carta del Friuli percorribile: stessi mezzi della città, su tutta la
 // regione in scala vera, con un disegno semplificato.
+import { condivisione, sigla } from './condividi.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
 import { segmentDistance } from './data.js';
@@ -588,7 +589,12 @@ async function start() {
   const query = new URLSearchParams(location.search);
   if (Object.hasOwn(MEZZI, query.get('mezzo'))) $('vehicle').value = query.get('mezzo');
   const from = places.findIndex(p => p.id && p.id === query.get('da'));
-  $('place').value = Math.max(0, from);
+  const punto = places.findIndex(p => sigla(p.name) === query.get('punto'));      // link condiviso
+  $('place').value = Math.max(0, punto >= 0 ? punto : from);
+  condivisione($('share'), [$('vehicle'), $('place')], () => {
+    const p = places[+$('place').value];
+    return { params: { mezzo: $('vehicle').value, punto: sigla(p.name) }, mezzo: $('vehicle').value, dove: `${p.name}, in Friuli` };
+  });
   choose($('vehicle').value, false);
   at(+$('place').value)();
   $('loading').hidden = true;

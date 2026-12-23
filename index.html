@@ -72,6 +72,8 @@
     /* di traverso il logo Mapillary va in basso, tra il centro e il freno */
     #mapillary { top: auto; bottom: 6px; right: auto; left: calc(50% + 70px); }
   }
+  #share { background: #eef0f3; font-weight: 700; }
+  body:has(#menu:not([hidden])) #brand { display: none; }
   /* marchio di chi ha sviluppato il gioco */
   .brand img { height: 34px; width: 34px; vertical-align: middle; margin-right: 8px; }
   #brand img { height: 16px; width: 16px; vertical-align: -3px; margin-right: 5px; }
@@ -122,6 +124,7 @@
       <label><small>Parti da</small><select id="place"></select></label>
       <button id="free" class="primary">Esplora liberamente</button>
       <button id="tour" class="secondary">Giro dei monumenti a tempo</button>
+      <button id="share">🔗 Condividi questa scelta</button>
       <p id="record"></p>
       <ul>
         <li><b>W / ↑</b> pedala, <b>Maiusc</b> scatto</li>

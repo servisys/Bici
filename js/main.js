@@ -1,3 +1,4 @@
+import { sguardo } from './sguardo.js';
 // Scena, telecamera, comandi, mappa e giro dei monumenti.
 import { segnalino } from './segnalino.js';
 import * as THREE from '../vendor/three.module.min.js';
@@ -15,7 +16,7 @@ import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 48;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 49;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -122,10 +123,14 @@ async function start() {
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   let mezzo = 'bici', ride = bike;
-  camera.add(MEZZI.auto.ride.cabin, MEZZI.frecce.ride.cabin);
+  // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
+  const abitacolo = new THREE.Group();
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.frecce.ride.cabin);
+  camera.add(abitacolo);
+  const occhi = sguardo(camera, abitacolo);
   scene.add(camera);
   const pin = segnalino(scene);
-  camera.add(cockpit.root);
+  abitacolo.add(cockpit.root);
 
   // ---- luoghi di partenza, appoggiati alla strada più vicina
   const places = (udine ? PLACES : luogo.luoghi).map(([name, lon, lat, facing]) => {
@@ -472,6 +477,7 @@ async function start() {
     scene.fog.far = (udine ? 690 : 900) + 1310 * high;
     world.far(ride.x, ride.z, high > 0);
     placeCamera(dt);
+    occhi.applica(dt, ride, viewMode === 0, ride.flies ? null : city.walls, (x, z) => city.height(x, z));
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
     sky.position.copy(camera.position);
     const foot = ride.flies ? city.height(ride.x, ride.z) : ride.y;

@@ -52,8 +52,8 @@ const COMANDI = {
   },
 };
 const SEMPRE = {
-  pc: [['M', 'mappa: clicca un punto per andarci'], ['C', 'cambia visuale'], ['R', 'torna in strada'], ['V', 'cambia mezzo']],
-  tocco: [['Mappa tonda', 'aprila e tocca un punto per andarci'], ['In alto a destra', 'mezzo, visuale, torna in strada, menu']],
+  pc: [['M', 'mappa: clicca un punto per andarci'], ['C', 'cambia visuale'], ['R', 'torna in strada'], ['V', 'cambia mezzo'], ['Tasto destro', 'tienilo e muovi il mouse per guardarti attorno']],
+  tocco: [['👁', 'tienilo e trascina il dito per guardarti attorno'], ['Mappa tonda', 'aprila e tocca un punto per andarci'], ['In alto a destra', 'mezzo, visuale, torna in strada, menu']],
 };
 
 function lista(righe) {

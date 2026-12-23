@@ -20,6 +20,7 @@ const TARGETS = [
   { id: 'sangiacomo', name: 'Chiesa di San Giacomo' },
   { id: 'stellini', name: 'Liceo Classico Statale Jacopo Stellini' },
   { id: 'smcastello', name: 'Chiesa di Santa Maria di Castello' },
+  { id: 'lippomano', name: 'Loggia del Lippomano' },
   { id: 'porta', name: 'Porta Villalta' },
   { id: 'porta', name: 'Porta Aquileia' },
   { id: 'porta', name: 'Porta Manin' },
@@ -245,6 +246,8 @@ export function buildLandmark(id, b, city, M) {
     }
   } else if (id === 'stellini') {
     stellini(M, city, ring, lo, hi);
+  } else if (id === 'lippomano') {
+    lippomano(M, city, b.rings[0]);
   } else if (id === 'castello') {
     // Palazzo cinquecentesco chiaro: basamento in pietra e tre piani di finestre
     walls(M.stone, ring, lo - 0.3, hi + 5.5, STONE, 4, 2.7, low(STONE));
@@ -325,6 +328,7 @@ export function piazza(city, M) {
   lathe(M.plain, 6, -28, fy, [[3.2, 0], [3.2, 0.7], [2.8, 0.7], [2.8, 0.4], [0.01, 0.4]], STONE, 16);
   lathe(M.plain, 6, -28, fy + 0.4, [[0.5, 0], [0.3, 1.6], [1.3, 1.9], [0.3, 2.1], [0.2, 2.9], [0.01, 3]], WHITE, 12);
   primoMaggio(city, M);
+  salita(city, M);
 }
 
 // Liceo classico Stellini, sulla Piazza I Maggio: corpo centrale in pietra chiara
@@ -496,4 +500,80 @@ function primoMaggio(city, M) {
       M.lawn.tri(a, b, c, rgb('#ffffff'), uv(a, b, c));
       M.lawn.tri(a, c, d, rgb('#ffffff'), uv(a, c, d));
     }
+}
+
+// Loggia del Lippomano: il porticato che accompagna la salita al Castello, con
+// colonne e archi acuti sui due lati e il tetto in coppi che segue la pendenza.
+function lippomano(M, city, raw) {
+  const v = i => new THREE.Vector2(raw[2 * i], raw[2 * i + 1]);
+  if (raw.length !== 30) return;                  // la pianta nei dati è cambiata
+  const north = [11, 12, 13, 14, 0, 1].map(v), south = [10, 9, 8, 7, 6, 5, 4, 3, 2].map(v);
+  // punto a una frazione t della lunghezza di una spezzata
+  const along = chain => {
+    const len = [0];
+    for (let i = 1; i < chain.length; i++) len.push(len[i - 1] + chain[i].distanceTo(chain[i - 1]));
+    return t => {
+      const d = t * len[len.length - 1];
+      let i = 1;
+      while (i < chain.length - 1 && len[i] < d) i++;
+      return chain[i - 1].clone().lerp(chain[i], (d - len[i - 1]) / (len[i] - len[i - 1] || 1));
+    };
+  };
+  const A = along(north), B = along(south), N = 26, H = 4.4;
+  const floor = p => city.height(p.x, p.y), mid = (p, q) => p.clone().lerp(q, 0.5);
+  for (let i = 0; i < N; i++) {
+    const a0 = A(i / N), a1 = A((i + 1) / N), b0 = B(i / N), b1 = B((i + 1) / N);
+    for (const [p, q] of [[a0, a1], [b0, b1]])
+      arcadeRun(M.plain, M.stone, p, q, floor(mid(p, q)) - 0.05, H, p.distanceTo(q), WHITE, WHITE, true);
+    // falde del tetto e soffitto
+    const e = (p, lift) => [p.x, floor(p) + H + lift, p.y], r0 = mid(a0, b0), r1 = mid(a1, b1);
+    for (const [p, q] of [[a0, a1], [b0, b1]]) {
+      const len = p.distanceTo(q) / 2.4;
+      M.tiles.quad(e(p, 0.1), e(q, 0.1), e(r1, 1.4), e(r0, 1.4), TERRA, [0, 0, len, 0, len, 1.2, 0, 1.2]);
+    }
+    M.plain.quad(e(a0, 0), e(a1, 0), e(b1, 0), e(b0, 0), rgb('#8a7a66'));
+  }
+}
+
+// Salita al Castello: dal lato del colle, muro in pietra con la siepe
+function salita(city, M) {
+  const SIEPE = rgb('#263a1b');
+  let seed = 7;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (const r of city.roads) {
+    if (city.names[r.name] !== 'Salita al Castello') continue;
+    const p = r.pts;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], len = Math.hypot(bx - ax, bz - az);
+      if (len < 1.5 || Math.hypot((ax + bx) / 2 - 55, (az + bz) / 2 + 110) > 70) continue;
+      let nx = -(bz - az) / len, nz = (bx - ax) / len;
+      if (nx * (48 - ax) + nz * (-146 - az) < 0) { nx = -nx; nz = -nz; }      // verso il Castello
+      const off = r.w / 2 + 0.7, steps = Math.ceil(len / 3);
+      for (let k = 0; k < steps; k++) {
+        const at = t => [ax + (bx - ax) * t + nx * off, az + (bz - az) * t + nz * off];
+        const [x0, z0] = at(k / steps), [x1, z1] = at((k + 1) / steps);
+        const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+        if (city.onRoad(x, z)) continue;          // lascia liberi gli incroci
+        const y = city.height(x, z) - 0.3, turn = Math.atan2(z1 - z0, x1 - x0), l = Math.hypot(x1 - x0, z1 - z0) + 0.1;
+        box(M.stone, x, y, z, l, 1.7, 0.5, STONE, turn);
+        box(M.plain, x, y + 1.6, z, l, 0.55, 0.3, SIEPE, turn);      // cuore scuro
+        foliage(M.plain, x0, z0, x1, z1, y + 1.55, rnd);
+        city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);
+      }
+    }
+  }
+}
+
+// fogliame: tanti piccoli rombi di verdi diversi, visibili da entrambi i lati
+function foliage(mesh, x0, z0, x1, z1, y, rnd) {
+  const greens = ['#35501f', '#47662a', '#5a7a33', '#2c441c', '#6b8a3c'].map(rgb);
+  const count = Math.ceil(Math.hypot(x1 - x0, z1 - z0) * 220);
+  for (let k = 0; k < count; k++) {
+    const t = rnd(), cx = x0 + (x1 - x0) * t + (rnd() - 0.5) * 0.65, cz = z0 + (z1 - z0) * t + (rnd() - 0.5) * 0.65;
+    const cy = y + rnd() * 0.85, a = rnd() * Math.PI, r = 0.045 + rnd() * 0.05, dx = Math.cos(a) * r, dz = Math.sin(a) * r;
+    const q = [[cx - dx, cy, cz - dz], [cx, cy - r, cz], [cx + dx, cy, cz + dz], [cx, cy + r, cz]];
+    const col = greens[Math.floor(rnd() * greens.length)];
+    mesh.quad(q[0], q[1], q[2], q[3], col);
+    mesh.quad(q[3], q[2], q[1], q[0], col);
+  }
 }

@@ -8,7 +8,7 @@ import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 
-const VERSION = 5;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 6;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -23,7 +23,10 @@ const PLACES = [   // nome, longitudine, latitudine
   ['Tempio Ossario', 13.22781, 46.06099],
   ['Porta Villalta', 13.22635, 46.06709],
   ['Parco del Cormor', 13.20800, 46.07300],
+  ['Via Mercatovecchio', 13.23450, 46.06390],
+  ['Salita al Castello', 13.23583, 46.06382],
 ];
+const CENTRE = ['Piazza Libertà', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza Primo Maggio'];
 
 const $ = id => document.getElementById(id);
 
@@ -86,7 +89,9 @@ async function start() {
     const heading = ahead(r.heading) >= ahead(r.heading + Math.PI) ? r.heading : r.heading + Math.PI;
     return { name, x: r.x, z: r.z, heading };
   });
-  for (const [i, p] of places.entries()) $('place').add(new Option(p.name, i));
+  // prima i luoghi della zona curata in centro
+  const rank = p => CENTRE.includes(p.name) ? CENTRE.indexOf(p.name) : CENTRE.length;
+  for (const [i, p] of [...places.entries()].sort((a, b) => rank(a[1]) - rank(b[1]))) $('place').add(new Option(p.name, i));
 
   const teleport = (x, z, heading) => {
     bike.place(x, z, heading);

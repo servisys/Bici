@@ -4,6 +4,7 @@ import * as THREE from '../vendor/three.module.min.js';
 const CHUNK = 250;
 const VIEW = 750;      // raggio dei tasselli visibili
 const SHARP = 260;     // entro questo raggio il suolo è ad alta risoluzione
+const HUGE = 90;       // lato oltre il quale un edificio non segue i tasselli
 
 const AREA_COLORS = {
   green: '#7fa65a', wood: '#557f45', field: '#b7ab6c', paved: '#b9b2a6',
@@ -110,8 +111,14 @@ export class World {
           this.cell(i, j)[list].push(item);
     };
     const c = this.city;
-    // gli edifici stanno in un solo tassello: quello del primo vertice
-    for (const b of c.buildings) this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
+    // Ogni edificio sta in un solo tassello. Quelli molto lunghi sporgerebbero
+    // da un tassello rimosso mentre sono ancora in vista: restano sempre disegnati.
+    const huge = [];
+    for (const b of c.buildings) {
+      if (Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) huge.push(b);
+      else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
+    }
+    this.addBuildings(huge, this.scene);
     for (const a of c.areas) put(a.box, 0, 'areas', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     for (const w of c.waterways) put(w.box, 8, 'water', w);
@@ -245,13 +252,17 @@ export class World {
     for (const [i, j, k] of faces) roofs.tri([all[i].x, top, all[i].y], [all[j].x, top, all[j].y], [all[k].x, top, all[k].y], cap);
   }
 
+  addBuildings(list, parent) {
+    const walls = new Mesh(), roofs = new Mesh();
+    for (const b of list) this.building(b, walls, roofs);
+    if (walls.p.length) parent.add(walls.build(this.wallMat), roofs.build(this.roofMat));
+  }
+
   create(data) {
     const group = new THREE.Group();
     const ground = this.ground(data);
     group.add(ground);
-    const walls = new Mesh(), roofs = new Mesh();
-    for (const b of data.buildings) this.building(b, walls, roofs);
-    if (walls.p.length) group.add(walls.build(this.wallMat), roofs.build(this.roofMat));
+    this.addBuildings(data.buildings, group);
     if (data.trees.length) {
       const trunks = new THREE.InstancedMesh(this.trunkGeo, this.trunkMat, data.trees.length);
       const crowns = new THREE.InstancedMesh(this.crownGeo, this.crownMat, data.trees.length);

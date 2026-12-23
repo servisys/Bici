@@ -1,4 +1,5 @@
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
+import { nearBelvedere } from './data.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
 import { landmarkOf, buildLandmark, piazza, arcadeRun } from './landmarks.js';
@@ -216,7 +217,7 @@ export class World {
       for (let z = -270; z < -130; z += 6) {
         const tx = x + hash(x, z) % 40 / 10 - 2, tz = z + hash(z, x) % 40 / 10 - 2, up = c.ground(tx, tz) - foot;
         const built = c.buildings.some(b => tx > b.box[0] - 4 && tx < b.box[2] + 4 && tz > b.box[1] - 4 && tz < b.box[3] + 4);
-        if (up > 2 && up < 30 && !built && !c.onRoad(tx, tz)) this.cell(Math.floor(tx / CHUNK), Math.floor(tz / CHUNK)).trees.push([tx, tz]);
+        if (up > 2 && up < 30 && !built && !c.onRoad(tx, tz) && !nearBelvedere(tx, tz)) this.cell(Math.floor(tx / CHUNK), Math.floor(tz / CHUNK)).trees.push([tx, tz]);
       }
   }
 
@@ -346,7 +347,7 @@ export class World {
     let lo = Infinity, hi = -Infinity;
     for (const p of rings[0]) {
       const y = city.height(p.x, p.y);
-      lo = Math.min(lo, y); hi = Math.max(hi, y);
+      lo = Math.min(lo, y); hi = Math.max(hi, city.roofBase(p.x, p.y));
     }
     const seed = hash(b.rings[0][0], b.rings[0][1]);
     const dist = Math.hypot(b.rings[0][0], b.rings[0][1]);
@@ -534,6 +535,62 @@ export class World {
   }
 
   // Crea/elimina i tasselli attorno a (x, z). "budget" limita il lavoro per fotogramma.
+  // ---- lontano, visto dall'alto: case semplici (muri e tetto) e un suolo unico
+  farCell(cell) {
+    const M = { plain: new Mesh(), flat: new Mesh() };
+    for (const b of cell.buildings) {
+      if (b.skip) continue;
+      const ring = oriented(b.rings[0], false), seed = hash(b.rings[0][0], b.rings[0][1]);
+      let lo = Infinity, hi = -Infinity;
+      for (const p of ring) { lo = Math.min(lo, this.city.ground(p.x, p.y)); hi = Math.max(hi, this.city.roofBase(p.x, p.y)); }
+      const top = hi + Math.max(2.6, b.h - 1), color = WALL_COLORS[seed % WALL_COLORS.length];
+      ring.forEach((p, i) => M.plain.wall(p, ring[(i + 1) % ring.length], lo - 0.3, top, color));
+      for (const t of THREE.ShapeUtils.triangulateShape(ring, []))
+        M.flat.tri(...t.map(k => [ring[k].x, top, ring[k].y]), ROOF_COLORS[seed % ROOF_COLORS.length]);
+    }
+    const group = new THREE.Group();
+    for (const [k, m] of Object.entries(M)) if (!m.empty) group.add(m.build(this.mats[k]));
+    group.traverse(o => { o.castShadow = o.receiveShadow = false; });
+    return group;
+  }
+
+  farGround(x, z) {
+    const step = 25, n = 160, x0 = Math.round(x / step) * step - n * step / 2, z0 = Math.round(z / step) * step - n * step / 2;
+    const pos = [], idx = [];
+    for (let j = 0; j <= n; j++)
+      for (let i = 0; i <= n; i++) pos.push(x0 + i * step, this.city.ground(x0 + i * step, z0 + j * step) - 2.5, z0 + j * step);
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const material = new THREE.MeshLambertMaterial({ color: '#a9a796' });
+    return new THREE.Mesh(g, this.textures.orto ? ortoRoof(material, this.textures.orto) : material);
+  }
+
+  far(x, z, on, budget = 3) {
+    this.distant ||= new Map();
+    if (on && !this.horizon) this.scene.add(this.horizon = this.farGround(x, z));
+    if (this.horizon) this.horizon.visible = on;
+    if (on) {
+      const r = 6, ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK);
+      for (let i = ci - r; i <= ci + r; i++)
+        for (let j = cj - r; j <= cj + r; j++) {
+          const k = `${i},${j}`;
+          if (budget <= 0 || this.distant.has(k) || this.chunks.has(k) || !this.index.has(k)) continue;
+          const group = this.farCell(this.index.get(k));
+          this.distant.set(k, group);
+          this.scene.add(group);
+          budget--;
+        }
+    }
+    for (const [k, group] of this.distant) group.visible = on && !this.chunks.has(k);
+  }
+
   update(x, z, budget = 1) {
     const wanted = [];
     const r = Math.ceil(VIEW / CHUNK);

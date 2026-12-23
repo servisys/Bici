@@ -1,5 +1,9 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
 import { setTerrace } from './liberta.js';
+
+// parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
+export const PARAPET = [[9, -140], [2, -154], [-2, -168], [-4, -182], [-4, -198], [-2, -214], [2, -230], [8, -240], [14, -245], [21, -242]];
+export const nearBelvedere = (x, z) => PARAPET.some((p, i) => i && segmentDistance(x, z, ...PARAPET[i - 1], ...p).d < 34);
 // Coordinate in metri: x verso est, z verso sud, origine in Piazza Libertà.
 
 function unpack(a) {
@@ -82,6 +86,8 @@ export async function loadCity(url) {
   city.buildings[15126].h = 15.5;           // Crédit Agricole
   city.buildings[15171].h = 15.5;           // lato nord di Piazza San Giacomo
   for (const i of [15114, 15115, 15116]) city.buildings[i].skip = true;
+  // niente alberi davanti all'affaccio del Castello
+  city.trees = city.trees.filter((v, i, a) => !nearBelvedere(a[i - i % 2], a[i - i % 2 + 1]));
   // niente alberi sopra il chiosco di Piazza I Maggio
   city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 214, a[i - i % 2 + 1] + 374) > 10);
   for (const [kind, list] of Object.entries(raw.areas))
@@ -92,6 +98,7 @@ export async function loadCity(url) {
 
   // Il modello del terreno (maglia di 25 m) lima il colle del Castello: lo si
   // alza attorno al piazzale, sfumando fino a zero prima di Piazza Libertà.
+  const dem = T.h;
   T.h = T.h.slice();
   for (let j = 0; j < T.nz; j++)
     for (let i = 0; i < T.nx; i++) {
@@ -119,6 +126,12 @@ export async function loadCity(url) {
   };
   setTerrace(city);                          // Piazza Libertà rialzata
   city.altitude = (x, z) => city.height(x, z) + T.base;
+  const raised = T.h;
+  city.roofBase = (x, z) => {                 // quota del terreno senza il rialzo del colle
+    const y = city.height(x, z);
+    T.h = dem; const d = city.slope0(x, z); T.h = raised;
+    return Math.min(y, Math.max(d, y - 14));
+  };
   city.terrain = T;
 
   const walls = new Grid(20);

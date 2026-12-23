@@ -1,5 +1,6 @@
 import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
 import { streetLife } from './vita.js';
+import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
 import { nearBelvedere } from './data.js';
@@ -206,9 +207,13 @@ export class World {
       if (b.landmark || Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) fixed.push(b);
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
     });
+    // la loggia di San Giovanni si costruisce a parte, non come le altre foto
+    const loggia = this.photos.find(e => e.portico?.base && e.edificio === 15146);
+    const flatPhotos = this.photos.filter(e => e !== loggia);
     planPortici(c, this.photos, b => !!b.landmark);
-    this.addBuildings(fixed, this.scene, M => { piazza(c, M); photoPortici(c, this.photos, M, this.scene); });
-    addPhotos(this.photos, c, this.scene);
+    this.addBuildings(fixed, this.scene, M => { piazza(c, M); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    for (const s of c.sheets || []) s.add(this.scene);
+    addPhotos(flatPhotos, c, this.scene);
     addChiosco(c, this.scene);
     streetLife(c, this.scene, this.mats.plain);
     for (const a of c.areas) put(a.box, 0, 'areas', a);

@@ -31,26 +31,55 @@ export function covered(photos, p, q) {
   });
 }
 
+// Gli estremi del piano di una foto, "off" metri davanti alla linea p-q. Se
+// un'altra foto continua da quello spigolo, i due piani si incontrano esattamente.
+function ends(e, photos, off) {
+  const line = f => {
+    const dx = f.q[0] - f.p[0], dz = f.q[1] - f.p[1], len = Math.hypot(dx, dz) || 1;
+    const nx = -dz / len * off, nz = dx / len * off;
+    return { a: [f.p[0] + nx, f.p[1] + nz], b: [f.q[0] + nx, f.q[1] + nz], d: [dx / len, dz / len] };
+  };
+  const me = line(e), near = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]) < 0.6;
+  const meet = (other, fallback) => {
+    const o = line(other), den = me.d[0] * o.d[1] - me.d[1] * o.d[0];
+    if (Math.abs(den) < 0.2) return fallback;        // quasi allineate: niente spigolo
+    const t = ((o.a[0] - me.a[0]) * o.d[1] - (o.a[1] - me.a[1]) * o.d[0]) / den;
+    const x = [me.a[0] + me.d[0] * t, me.a[1] + me.d[1] * t];
+    return Math.hypot(x[0] - fallback[0], x[1] - fallback[1]) < 2.5 ? x : fallback;
+  };
+  const before = photos.find(f => f !== e && near(f.q, e.p)), after = photos.find(f => f !== e && near(f.p, e.q));
+  return [before ? meet(before, me.a) : me.a, after ? meet(after, me.b) : me.b];
+}
+
+// fin dove arrivano gli archi bucati di una foto, in metri da terra
+export const arches = e => e.portico?.luci?.length ? Math.max(...e.portico.luci.map(l => l[2])) + 0.6 : /\/lionello-/.test(e.file) ? 6.6 : 0;
+
 export function addPhotos(photos, city, scene) {
   const loader = new THREE.TextureLoader();
   for (const e of photos) {
     const [px, pz] = e.p, [qx, qz] = e.q;
-    const len = Math.hypot(qx - px, qz - pz);
-    if (len < 0.5) continue;
-    // davanti al muro e alla gronda, che sporge di 45 cm
-    const off = 0.6;
-    const nx = -(qz - pz) / len * off, nz = (qx - px) / len * off;
+    if (Math.hypot(qx - px, qz - pz) < 0.5) continue;
     const yp = city.height(px, pz), yq = city.height(qx, qz), top = Math.min(yp, yq) + e.h;
     loader.load(e.file, map => {
       map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 8;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute([
-        px + nx, yp, pz + nz, qx + nx, yq, qz + nz, qx + nx, top, qz + nz, px + nx, top, pz + nz], 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-      g.setIndex([0, 1, 2, 0, 2, 3]);
       // la luce è già nella foto
-      scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: 0.5 })));
+      const plane = (off, height, material) => {
+        const [a, b] = ends(e, photos, off), v = Math.min(1, height / e.h);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([
+          a[0], yp, a[1], b[0], yq, b[1], b[0], yq + (top - yq) * v, b[1], a[0], yp + (top - yp) * v, a[1]], 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, v, 0, v], 2));
+        g.setIndex([0, 1, 2, 0, 2, 3]);
+        scene.add(new THREE.Mesh(g, material));
+      };
+      // davanti al muro e alla gronda, che sporge di 45 cm
+      plane(0.6, e.h, new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: 0.5 }));
+      // dietro gli archi qualche copia in ombra: muro e colonne hanno spessore
+      const deep = arches(e);
+      if (!deep) return;
+      const shade = new THREE.MeshBasicMaterial({ map, color: '#b4aa9a', toneMapped: false, alphaTest: 0.5, side: THREE.DoubleSide });
+      for (let k = 1; k <= 4; k++) plane(0.6 - k * 0.09, deep, shade);
     });
   }
 }

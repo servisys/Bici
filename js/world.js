@@ -1,5 +1,7 @@
 import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
 import { streetLife } from './vita.js';
+import { roggia } from './roggia.js';
+import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
@@ -28,11 +30,8 @@ const CAR_COLORS = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78', '#cfd
 const STONE = rgb('#e3dccd'), INSIDE = rgb('#6e6255');
 
 function carGeometry() {
-  const M = new Mesh(), w = rgb('#ffffff'), glass = rgb('#66798a'), dark = rgb('#15161a');
-  box(M, 0, 0.32, 0, 1.75, 0.55, 4.1, w);
-  box(M, 0, 0.87, -0.25, 1.62, 0.5, 2.2, glass);
-  box(M, 0, 1.37, -0.3, 1.55, 0.08, 1.75, w);
-  for (const x of [-0.82, 0.82]) for (const z of [-1.35, 1.35]) box(M, x, 0.02, z, 0.22, 0.62, 0.66, dark);
+  const M = new Mesh();
+  carShape(M, rgb('#ffffff'));
   return M.build(new THREE.MeshBasicMaterial()).geometry;
 }
 
@@ -211,7 +210,7 @@ export class World {
     const loggia = this.photos.find(e => e.portico?.base && e.edificio === 15146);
     const flatPhotos = this.photos.filter(e => e !== loggia);
     planPortici(c, this.photos, b => !!b.landmark);
-    this.addBuildings(fixed, this.scene, M => { piazza(c, M); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    this.addBuildings(fixed, this.scene, M => { piazza(c, M); roggia(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     addChiosco(c, this.scene);
@@ -293,7 +292,9 @@ export class World {
     // marciapiedi e cordoli
     for (const r of roads)
       if (r.type >= 1 && r.type <= 2 && !porphyry(r) && centre(r) < 2600) {
-        stroke(r.pts, r.w + 4.2, '#b5afa4'); stroke(r.pts, r.w + 3.9, paving); stroke(r.pts, r.w + 0.5, '#d9d5cb');
+        // in viale Volontari il marciapiede è in porfido
+        const porfido = this.city.names[r.name] === 'Viale Volontari della Libertà';
+        stroke(r.pts, r.w + 4.2, '#b5afa4'); stroke(r.pts, r.w + 3.9, porfido ? cobble : paving); stroke(r.pts, r.w + 0.5, '#d9d5cb');
       }
     for (const r of roads) {
       if (porphyry(r)) { stroke(r.pts, r.w + 0.8, '#cbc4b6'); stroke(r.pts, r.w, cobble); }
@@ -538,7 +539,7 @@ export class World {
           if (!inside(bx, bz)) continue;
           // parcheggio sul lato destro, ai margini della carreggiata (non in centro storico)
           const x = bx - uz * (r.w / 2 + 0.55), z = bz + ux * (r.w / 2 + 0.55);
-          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z))
+          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null)
             cars.push([x, z, heading, 1, CAR_COLORS[h % CAR_COLORS.length]]);
           const lx = bx + uz * (r.w / 2 + 1), lz = bz - ux * (r.w / 2 + 1);
           if (h % 5 === 0 && !city.onRoad(lx, lz)) lamps.push([lx, lz, heading, 1]);

@@ -1,3 +1,5 @@
+import { streetLife } from './vita.js';
+import { weather, contactMaterial, contact, sills } from './patina.js';
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
 import { nearBelvedere } from './data.js';
 import * as THREE from '../vendor/three.module.min.js';
@@ -93,7 +95,7 @@ function groundShader(material, detail, mask, orto) {
         float grain = clamp(dot(${at('Earth')}, vec3(0.33)) / 0.09, 0.6, 1.5);
         vec3 rest = mix(base * mix(1.0, grain, 0.5), ${at('Grass')}, green);
         diffuseColor.rgb = rest * max(0.0, 1.0 - m.r - m.g - m.b)
-          + m.r * ${at('Asphalt')} + m.g * ${at('Cobble')} + m.b * ${at('Paving')};
+          + m.r * ${at('Asphalt')} + m.g * mix(vec3(0.17), ${at('Cobble')}, 0.7) * vec3(1.14, 0.97, 0.86) + m.b * ${at('Paving')};
         ${orto ? `// cortili, prati e giardini dalla foto; strade e selciati restano i materiali
         vec2 u = ortoUV(vGround);
         float open = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
@@ -163,6 +165,8 @@ export class World {
       plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       piazza: metricUV(mat(textures.piazza, { polygonOffset: true, polygonOffsetFactor: -2 })),
     };
+    for (const k of ['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'plaster', 'shop', 'door']) weather(this.mats[k]);
+    this.mats.shade = contactMaterial();
     this.mats.flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // tetti piani
     if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto);
     this.patterns = null;
@@ -205,6 +209,7 @@ export class World {
     this.addBuildings(fixed, this.scene, M => piazza(c, M));
     addPhotos(this.photos, c, this.scene);
     addChiosco(c, this.scene);
+    streetLife(c, this.scene, this.mats.plain);
     for (const a of c.areas) put(a.box, 0, 'areas', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     for (const w of c.waterways) put(w.box, 8, 'water', w);
@@ -418,7 +423,17 @@ export class World {
           const G = M[len < 2 ? 'plain' : street === 'portico' ? 'shop' : street];
           pierced(G, p, q, floorAt(p), floorAt(q), ground, color, low, 0, len < 2 ? 0.2 : bays, 1);
         }
-        upper.wall(p, q, ground, top, color, 0, len < 2 ? 0.1 : bays, 0, floors);
+        // il muro si scurisce sotto la gronda
+        const dark = color.clone().multiplyScalar(0.55), under = Math.min(0.8, (top - ground) / 3), u1 = len < 2 ? 0.1 : bays;
+        const vCut = floors * (top - under - ground) / (top - ground);
+        upper.wall(p, q, ground, top - under, color, 0, u1, 0, vCut);
+        upper.wall(p, q, top - under, top, dark, 0, u1, vCut, floors, color);
+        if (k === 0 && dist < 450) {
+          contact(M.shade, city, p, q, WHITE);
+          const mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2, windows = style ? style.scuri !== 4 && style.scuri < 9 : seed % 4 >= 0;
+          const near = len > 3.2 && windows && !covered(this.photos, p, q) && city.nearestRoad(mx, mz, 14, r => r.type <= 4);
+          if (near && (near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x) > 0) sills(M.plain, p, q, ground, top, bays, floors, CORNICE);
+        }
         // marcapiano e cornicione
         if (len > 2 && dist < 1200) {
           const out = new THREE.Vector2(p.y - q.y, q.x - p.x).divideScalar(len).multiplyScalar(0.12);

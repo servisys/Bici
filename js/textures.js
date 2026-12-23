@@ -37,6 +37,10 @@ function window_(g, x, y, w, h, shutter, open = true) {
   const glass = g.createLinearGradient(x, y, x + w, y + h);
   glass.addColorStop(0, '#7f97ab'); glass.addColorStop(0.45, '#34414f'); glass.addColorStop(1, '#1d242d');
   rect(g, glass, x, y, w, h);
+  const deep = g.createLinearGradient(0, y, 0, y + h * 0.3);      // ombra dell'architrave: la finestra è incassata
+  deep.addColorStop(0, 'rgba(0,0,0,.55)'); deep.addColorStop(1, 'rgba(0,0,0,0)');
+  rect(g, deep, x, y, w, h * 0.3);
+  rect(g, 'rgba(0,0,0,.35)', x, y, 6, h);
   rect(g, '#d9d4c8', x + w / 2 - 1.5, y, 3, h);
   rect(g, '#d9d4c8', x, y + h * 0.33, w, 3);
   if (!shutter) return;

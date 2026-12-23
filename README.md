@@ -19,7 +19,7 @@ Google tramite Cesium ion: richiede la chiave del proprio account.
 
 Repository → **Settings → Pages** → *Source*: "Deploy from a branch" → scegli il
 branch e la cartella `/ (root)` → **Save**. Dopo un paio di minuti il gioco è su
-`https://servisys.github.io/Bici/`.
+`https://xplore.layertre.it`.
 
 Con il piano GitHub Free, Pages funziona solo sui repository **pubblici**.
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Il Friuli in bici</title>
+<title>Xplore – Il Friuli</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; background: #bcd9ee; font-family: system-ui, sans-serif; color: #1c1e22;
@@ -71,6 +71,13 @@
   @media (orientation: landscape) and (max-height: 500px) {
     #tools { top: 10px; right: calc(max(10px, env(safe-area-inset-right)) + 136px); }
   }
+  /* marchio di chi ha sviluppato il gioco */
+  .brand img { height: 34px; width: 34px; vertical-align: middle; margin-right: 8px; }
+  #brand img { height: 16px; width: 16px; vertical-align: -3px; margin-right: 5px; }
+  .brand { align-self: flex-start; font-size: 14px; color: #1c1e22; text-decoration: none; }
+  .brand span { text-decoration: underline; }
+  #brand { position: fixed; left: 50%; bottom: calc(max(26px, env(safe-area-inset-bottom)) - 20px); transform: translateX(-50%); z-index: 1;
+    font-size: 11px; line-height: 16px; white-space: nowrap; padding: 1px 8px; border-radius: 8px; background: rgba(255,255,255,.72); pointer-events: none; }
 </style>
 </head>
 <body>
@@ -89,6 +96,7 @@
   <button id="smoke" hidden>FUMO</button>
 </div>
 <button id="enter" class="primary" hidden></button>
+<div id="brand"><img src="assets/brand/layer3.svg" alt=""><b>Xplore</b> · sviluppato da <b>Layer 3</b></div>
 <div id="toast" class="panel" hidden></div>
 <div id="bigmap" hidden>
   <div id="bigscroll"><canvas id="bigcanvas"></canvas></div>
@@ -96,7 +104,8 @@
 </div>
 <div id="menu">
   <div class="card">
-    <h1>🗺️ Il Friuli</h1>
+    <h1>🗺️ Xplore</h1>
+    <a class="brand" href="https://www.layertre.it" target="_blank" rel="noopener"><img src="assets/brand/layer3.svg" alt="">Sviluppato da <span><b>Layer&nbsp;3</b></span></a>
     <p id="loading">Carico la carta…</p>
     <div id="start" hidden style="display:flex;flex-direction:column;gap:12px">
       <p>Tutta la regione in scala vera, con un disegno semplificato: montagne, fiumi, laguna, strade principali e paesi. A Udine, Cividale, Gemona e Grado si entra nella città dettagliata.</p>

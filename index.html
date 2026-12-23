@@ -35,6 +35,11 @@
   #pad #smoke { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 178px); width: 68px; height: 68px; background: #555c; font-size: 13px; }
   #pad #smoke.active { background: linear-gradient(90deg, #139a4a 33%, #e8e8e8 33% 66%, #d3202c 66%); color: #111; }
   #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #6b2fa0cc; font-size: 12px; }
+  /* guardarsi attorno: sta a sinistra, sopra la leva; in elicottero accanto a SU e GIÙ */
+  #look { left: max(18px, env(safe-area-inset-left)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 156px); width: 60px; height: 60px;
+    border-radius: 50%; border: 2px solid #fff9; background: #1116; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  #look.on { background: #111b; transform: scale(1.1); }
+  #pad #up:not([hidden]) ~ #look { left: calc(max(18px, env(safe-area-inset-left)) + 160px); }
   #pad #up { left: max(18px, env(safe-area-inset-left)); }
   #pad #down { left: calc(max(18px, env(safe-area-inset-left)) + 80px); }
   #minimap { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top));
@@ -70,8 +75,8 @@
   @media (orientation: landscape) and (max-height: 500px) {
     #tools { top: 10px; right: calc(max(10px, env(safe-area-inset-right)) + 196px); }
     #pad #smoke { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 102px); right: calc(max(18px, env(safe-area-inset-right)) + 102px); }
-    /* di traverso il logo Mapillary va in basso, tra il centro e il freno */
-    #mapillary { top: auto; bottom: 6px; right: auto; left: calc(50% + 70px); }
+    /* di traverso il logo Mapillary va in basso, sotto la leva */
+    #mapillary { top: auto; bottom: 1px; right: auto; left: max(18px, env(safe-area-inset-left)); }
   }
   #share { background: #eef0f3; font-weight: 700; }
   body:has(#menu:not([hidden])) #brand { display: none; }
@@ -133,6 +138,7 @@
   <button id="down" data-key="KeyQ" hidden>GIÙ</button>
   <button id="smoke" hidden>FUMO</button>
   <button id="hand" data-key="Space">DERAPA</button>
+  <div id="look" role="button" aria-label="Guardati attorno: tieni e trascina">👁</div>
 </div>
 <div id="mission" class="panel" hidden><span id="arrow">↑</span><div><b id="goal"></b><br><small id="goaldist"></small></div></div>
 <a id="mapillary" href="https://www.mapillary.com" target="_blank" rel="noopener" hidden>foto da <img src="assets/mapillary/logo.svg" alt="Mapillary"></a>

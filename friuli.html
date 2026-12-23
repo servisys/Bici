@@ -33,6 +33,11 @@
   #sprint { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 102px); width: 68px; height: 68px; background: #e06f00cc; font-size: 13px; }
   #pad #up, #pad #down { right: auto; width: 68px; height: 68px; background: #1f5faecc; font-size: 15px; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 146px); }
   #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #6b2fa0cc; font-size: 12px; }
+  /* guardarsi attorno: sta a sinistra, sopra la leva; in elicottero accanto a SU e GIÙ */
+  #look { left: max(18px, env(safe-area-inset-left)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 156px); width: 60px; height: 60px;
+    border-radius: 50%; border: 2px solid #fff9; background: #1116; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  #look.on { background: #111b; transform: scale(1.1); }
+  #pad #up:not([hidden]) ~ #look { left: calc(max(18px, env(safe-area-inset-left)) + 160px); }
   #pad #up { left: max(18px, env(safe-area-inset-left)); }
   #pad #down { left: calc(max(18px, env(safe-area-inset-left)) + 80px); }
   #minimap { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top));
@@ -132,6 +137,7 @@
   <button id="down" data-key="KeyQ" hidden>GIÙ</button>
   <button id="smoke" hidden>FUMO</button>
   <button id="hand" data-key="Space">DERAPA</button>
+  <div id="look" role="button" aria-label="Guardati attorno: tieni e trascina">👁</div>
 </div>
 <button id="enter" class="primary" hidden></button>
 <button type="button" id="brand"><img src="assets/brand/layer3.svg" alt=""><b>Xplore</b> · sviluppato da <b>Layer 3</b> · <u>© crediti</u></button>
@@ -149,7 +155,7 @@
     <div id="p-home">
     <p id="loading">Carico la carta…</p>
     <div id="start" hidden style="display:flex;flex-direction:column;gap:12px">
-      <p>Tutta la regione in scala vera, con un disegno semplificato: montagne, fiumi, laguna, strade principali e paesi. A Udine, Cividale, Gemona e Grado si entra nella città dettagliata.</p>
+      <p>Tutta la regione in scala vera, con un disegno semplificato: montagne, fiumi, laguna, strade principali e paesi. A Udine, Trieste, Pordenone, Gorizia, Cividale, Gemona, Grado, Tolmezzo e Tarvisio si entra nella città dettagliata.</p>
       <div><small style="display:block;font-weight:700;margin-bottom:4px">Mezzo</small><div id="tiles"></div><select id="vehicle" hidden></select></div>
       <label><small>Parti da</small><select id="place"></select></label>
       <button id="free" class="primary">Parti</button>

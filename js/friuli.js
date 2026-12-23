@@ -1,3 +1,4 @@
+import { sguardo } from './sguardo.js';
 // La carta del Friuli percorribile: stessi mezzi della città, su tutta la
 // regione in scala vera, con un disegno semplificato.
 import { segnalino } from './segnalino.js';
@@ -287,7 +288,8 @@ async function start() {
   // ---- mezzi
   const bike = new Bike(city, scene);
   const cockpit = new Cockpit();
-  camera.add(cockpit.root);
+  const abitacolo = new THREE.Group();
+  abitacolo.add(cockpit.root);
   const MEZZI = {
     bici: { name: '🚲 Bici', ride: bike, pad: ['PEDALA', 'FRENO', 'SCATTO'] },
     piedi: { name: '🚶 A piedi', ride: new Walker(city, scene), pad: ['AVANTI', 'INDIETRO', 'CORRI'] },
@@ -297,7 +299,10 @@ async function start() {
     frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
-  camera.add(MEZZI.auto.ride.cabin, MEZZI.frecce.ride.cabin);
+  // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.frecce.ride.cabin);
+  camera.add(abitacolo);
+  const occhi = sguardo(camera, abitacolo);
   const smoke = () => {
     if (!ride.acrobatic) return;
     ride.smoke = !ride.smoke;
@@ -547,6 +552,7 @@ async function start() {
     updateDetail(ride.x, ride.z);
     updateTrees(ride.x, ride.z);
     placeCamera(dt);
+    occhi.applica(dt, ride, viewMode === 0, null, ground);
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
     sky.position.copy(camera.position);
     renderer.render(scene, camera);

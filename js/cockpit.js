@@ -87,7 +87,7 @@ export class Cockpit {
     this.bars.rotation.y = -steer * 0.35;
     // in verticale lo schermo è stretto: manubrio più piccolo e più in basso
     this.bars.scale.setScalar(aspect < 1 ? 0.76 : 1);
-    this.bars.position.y = (aspect < 1 ? -0.38 : -0.3) + bob;
+    this.bars.position.y = (aspect < 1 ? -0.33 : -0.3) + bob;
     this.draw(kmh);
   }
 }

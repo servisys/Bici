@@ -139,14 +139,13 @@ export class Bike {
     this.sync(slope);
   }
 
-  // Impedisce di attraversare i muri, tranne dove passa una strada
+  // I muri sono solidi, tranne nei passaggi dove una strada li attraversa
   collide() {
-    if (this.city.onRoad(this.x, this.z)) return;
     const R = 0.55;
     for (let pass = 0; pass < 2; pass++)
       for (const w of this.city.walls.near(this.x, this.z, R)) {
         const q = segmentDistance(this.x, this.z, ...w);
-        if (q.d >= R || q.d < 1e-4) continue;
+        if (q.d >= R || q.d < 1e-4 || this.city.inOpening(w, q.x, q.z)) continue;
         const nx = (this.x - q.x) / q.d, nz = (this.z - q.z) / q.d;
         this.x = q.x + nx * R;
         this.z = q.z + nz * R;

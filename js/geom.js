@@ -37,11 +37,12 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
   }
 }
 
-// Orienta l'anello in modo che le facce dei muri guardino all'esterno
+// Orienta l'anello in modo che le facce dei muri guardino all'esterno (per il
+// contorno) o verso il cortile (per i buchi)
 export function oriented(ring, hole) {
   const pts = [];
   for (let i = 0; i < ring.length; i += 2) pts.push(new THREE.Vector2(ring[i], ring[i + 1]));
-  if (THREE.ShapeUtils.isClockWise(pts) !== hole) pts.reverse();
+  if (THREE.ShapeUtils.isClockWise(pts) === hole) pts.reverse();
   return pts;
 }
 
@@ -121,6 +122,6 @@ export function box(mesh, x, y, z, w, h, d, color, angle = 0) {
     .map(([u, v]) => new THREE.Vector2(x + u * c - v * s, z + u * s + v * c));
   const ring = oriented(pts.flatMap(p => [p.x, p.y]), false);
   for (let i = 0; i < 4; i++) mesh.wall(ring[i], ring[(i + 1) % 4], y, y + h, color);
-  mesh.quad(...ring.map(p => [p.x, y + h, p.y]).reverse(), color);
-  mesh.quad(...ring.map(p => [p.x, y, p.y]), color);
+  mesh.quad(...ring.map(p => [p.x, y + h, p.y]), color);
+  mesh.quad(...ring.map(p => [p.x, y, p.y]).reverse(), color);
 }

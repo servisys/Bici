@@ -109,6 +109,38 @@ export async function loadCity(url) {
   }
   city.walls = walls;
 
+  // Dove una strada attraversa un muro c'è un passaggio (porta, portico, androne):
+  // restituisce i tratti aperti del muro a-b, come frazioni della sua lunghezza
+  city.openings = (ax, az, bx, bz) => {
+    const wx = bx - ax, wz = bz - az, len = Math.hypot(wx, wz);
+    if (len < 0.3) return [];
+    const found = [];
+    for (const s of streets.near((ax + bx) / 2, (az + bz) / 2, len / 2 + 1)) {
+      if (s.road.type === 6) continue;            // le scalinate no
+      const [cx, cz, dx, dz] = s.a, rx = dx - cx, rz = dz - cz;
+      const den = wx * rz - wz * rx;
+      if (Math.abs(den) < 1e-6) continue;
+      const t = ((cx - ax) * rz - (cz - az) * rx) / den, u = ((cx - ax) * wz - (cz - az) * wx) / den;
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const sin = Math.max(0.5, Math.abs(den) / (len * Math.hypot(rx, rz)));
+      const half = Math.max(1.1, Math.min(3, s.road.w / 2)) / sin / len;
+      found.push([Math.max(0, t - half), Math.min(1, t + half)]);
+    }
+    found.sort((a, b) => a[0] - b[0]);
+    const out = [];
+    for (const f of found)
+      if (out.length && f[0] <= out[out.length - 1][1]) out[out.length - 1][1] = Math.max(out[out.length - 1][1], f[1]);
+      else out.push(f);
+    return out;
+  };
+  city.inOpening = (wall, x, z) => {
+    wall.open ||= city.openings(...wall);
+    if (!wall.open.length) return false;
+    const [ax, az, bx, bz] = wall;
+    const t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2);
+    return wall.open.some(([a, b]) => t > a && t < b);
+  };
+
   // Strada più vicina a un punto, entro "max" metri
   city.nearestRoad = (x, z, max = 30, filter) => {
     let best = null;

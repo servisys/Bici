@@ -99,6 +99,9 @@ il Duomo e i palazzi coi portici.
 Trieste, Pordenone, Gorizia, Tolmezzo e Tarvisio sono in prima versione (strade,
 edifici e terreno veri, ancora senza monumenti).
 
+`js/grado.js` disegna a Grado la basilica di Sant’Eufemia, il campanile con
+l’angelo, il battistero e Santa Maria delle Grazie.
+
 `js/trieste.js` disegna a Trieste Piazza Unità, il Canal Grande, San Giusto e il
 Molo Audace (facciate da foto di Wikimedia Commons, in `assets/trieste/`).
 

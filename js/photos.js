@@ -37,8 +37,8 @@ export function addPhotos(photos, city, scene) {
     const [px, pz] = e.p, [qx, qz] = e.q;
     const len = Math.hypot(qx - px, qz - pz);
     if (len < 0.5) continue;
-    // poco davanti al muro; di più dove c'è un modello a mano con colonne
-    const off = city.buildings[e.edificio]?.landmark ? 0.6 : 0.18;
+    // davanti al muro e alla gronda, che sporge di 45 cm
+    const off = 0.6;
     const nx = -(qz - pz) / len * off, nz = (qx - px) / len * off;
     const yp = city.height(px, pz), yq = city.height(qx, qz), top = Math.min(yp, yq) + e.h;
     loader.load(e.file, map => {

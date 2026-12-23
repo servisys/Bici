@@ -116,18 +116,6 @@ export async function loadCity(url, luogo = 'udine') {
       const r = rings.map(unpack);
       city.areas.push({ kind, rings: r, box: bbox(r[0]) });
     }
-  // Il modello del terreno (maglia di 25 m) lima il colle del Castello: lo si
-  // alza attorno al piazzale, sfumando fino a zero prima di Piazza Libertà.
-  const dem = T.h;
-  T.h = T.h.slice();
-  for (let j = 0; udine && j < T.nz; j++)
-    for (let i = 0; i < T.nx; i++) {
-      const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell;
-      const d = Math.min(segmentDistance(x, z, 35, -148, 75, -170).d, segmentDistance(x, z, 35, -155, 37, -228).d);
-      if (d >= 76) continue;
-      const t = Math.min(1, (76 - d) / 40), k = j * T.nx + i;
-      T.h[k] += Math.round((250 - T.h[k]) * t * t * (3 - 2 * t));      // piazzale a circa 25 m
-    }
   city.ground = (x, z) => {
     const gx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell));
     const gz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));
@@ -153,11 +141,9 @@ export async function loadCity(url, luogo = 'udine') {
     city.slope0 = city.ground;
   }
   city.altitude = (x, z) => city.height(x, z) + T.base;
-  const raised = T.h;
-  city.roofBase = (x, z) => {                 // quota del terreno senza il rialzo del colle
+  city.roofBase = (x, z) => {                 // quota del terreno senza terrapieni
     const y = city.height(x, z);
-    T.h = dem; const d = city.slope0(x, z); T.h = raised;
-    return Math.min(y, Math.max(d, y - 14));
+    return Math.min(y, Math.max(city.slope0(x, z), y - 14));
   };
   city.terrain = T;
   // il piano alto e le rampe dell'ospedale

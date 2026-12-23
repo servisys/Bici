@@ -45,6 +45,13 @@
   }
   /* in verticale il logo Mapillary va sotto il nome della via, lontano dagli strumenti di volo */
   @media (pointer: coarse) and (orientation: portrait) { body #mapillary { top: 150px; right: auto; left: max(10px, env(safe-area-inset-left)); } }
+  /* interruttore "Piano": acceso resta verde */
+  #pad #slow { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 178px); width: 60px; height: 60px; background: #555c; font-size: 12px; }
+  #pad #slow.yoke { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: max(26px, env(safe-area-inset-bottom)); width: 68px; height: 68px; font-size: 13px; }
+  #pad #slow[aria-pressed="true"] { background: #1f8f4e; border-color: #fff; }
+  @media (orientation: landscape) and (max-height: 500px) { #pad #slow { right: calc(max(18px, env(safe-area-inset-right)) + 122px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 162px); } #pad #slow.yoke { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: max(26px, env(safe-area-inset-bottom)); } }
+  #btn-slow[aria-pressed="true"] { background: #bfe8cf !important; font-weight: 700; }
+  @media (pointer: coarse) { #btn-slow { display: none; } }
   #pad #up { left: max(18px, env(safe-area-inset-left)); }
   #pad #down { left: calc(max(18px, env(safe-area-inset-left)) + 80px); }
   #minimap { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top));
@@ -132,7 +139,7 @@
 <canvas id="view"></canvas>
 <div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small><span id="km">0.00</span> km · <span id="alt">0</span> m s.l.m.</small></div>
 <canvas id="minimap" width="260" height="260" title="Apri la mappa (M)"></canvas>
-<div id="tools"><button id="btn-ride">🚲 Bici</button><button id="btn-fast">⏩ ×1</button><button id="btn-cam">Visuale</button><button id="btn-road">Torna in strada</button><button id="btn-menu">Menu</button></div>
+<div id="tools"><button id="btn-ride">🚲 Bici</button><button id="btn-fast">⏩ ×1</button><button id="btn-slow" hidden>🐢 Piano: no</button><button id="btn-cam">Visuale</button><button id="btn-road">Torna in strada</button><button id="btn-menu">Menu</button></div>
 <div id="where"><div id="street"></div><div id="cross"></div></div>
 <div id="pad">
   <div id="stick"><div id="knob"></div></div>
@@ -142,6 +149,7 @@
   <button id="up" data-key="KeyE" hidden>SU</button>
   <button id="down" data-key="KeyQ" hidden>GIÙ</button>
   <button id="smoke" hidden>FUMO</button>
+  <button id="slow" hidden>PIANO</button>
   <button id="hand" data-key="Space">DERAPA</button>
   <div id="look" role="button" aria-label="Guardati attorno: tieni e trascina">👁️</div>
 </div>

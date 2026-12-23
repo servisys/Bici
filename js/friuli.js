@@ -1,4 +1,5 @@
-import { letture } from './cabina.js';
+import { VELOCITA } from './velocita.js';
+import { Cabina, letture } from './cabina.js';
 import { sguardo } from './sguardo.js';
 // La carta del Friuli percorribile: stessi mezzi della città, su tutta la
 // regione in scala vera, con un disegno semplificato.
@@ -295,9 +296,9 @@ async function start() {
     bici: { name: '🚲 Bici', ride: bike, pad: ['PEDALA', 'FRENO', 'SCATTO'] },
     piedi: { name: '🚶 A piedi', ride: new Walker(city, scene), pad: ['AVANTI', 'INDIETRO', 'CORRI'] },
     auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
-    aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },
+    aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },
     elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
-    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },
+    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
@@ -341,6 +342,23 @@ async function start() {
     teleport(best.x, best.z, Math.cos(away - best.heading) >= 0 ? best.heading : best.heading + Math.PI);
   };
 
+  // "Piano": andatura tranquilla per i mezzi veloci; resta com'è finché non la si tocca di nuovo
+  const andatura = () => {
+    for (const b of [$('slow'), $('btn-slow')]) b.setAttribute('aria-pressed', piano);
+    $('btn-slow').textContent = piano ? '🐢 Piano: sì' : '🐢 Piano: no';
+  };
+  let piano = localStorage.getItem('piano') === '1';
+  const rallenta = () => {
+    if (!VELOCITA[mezzo]) return;
+    piano = !piano;
+    localStorage.setItem('piano', piano ? '1' : '0');
+    andatura();
+    toast(piano ? 'Piano: andatura tranquilla' : 'Velocità vere');
+  };
+  $('slow').addEventListener('pointerdown', e => { e.preventDefault(); rallenta(); });
+  $('btn-slow').onclick = () => { rallenta(); $('btn-slow').blur(); };
+  addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat && $('menu').hidden) rallenta(); });
+  andatura();
   function choose(id, move = true) {
     const from = ride;
     mezzo = id;
@@ -352,6 +370,11 @@ async function start() {
     $('stick').classList.toggle('yoke', !!ride.yoke);
     $('smoke').hidden = !ride.acrobatic;
     $('hand').hidden = !ride.skids;
+    $('slow').hidden = $('btn-slow').hidden = !VELOCITA[id];
+    // in volo a cloche l'interruttore prende il posto del vecchio PIANO da tenere premuto
+    $('slow').classList.toggle('yoke', !!ride.yoke);
+    $('brake').hidden = !!ride.yoke;
+    for (const m of Object.values(MEZZI)) m.ride.slow = piano;
     center();
     $('btn-ride').textContent = MEZZI[id].name;
     $('vehicle').value = id;
@@ -497,7 +520,11 @@ async function start() {
 
   // ---- ciclo di gioco
   const camTarget = new THREE.Vector3();
+  let prima = null;
   function placeCamera(dt) {
+    // in volo la telecamera si sposta insieme al mezzo, sennò a velocità vera resterebbe indietro
+    if (camPos && prima && ride.flies) { camPos.x += ride.x - prima[0]; camPos.y += ride.y - prima[1]; camPos.z += ride.z - prima[2]; }
+    prima = [ride.x, ride.y, ride.z];
     const y = ride.y, fx = Math.sin(ride.heading), fz = Math.cos(ride.heading);
     ride.model.root.visible = viewMode > 0;
     pin(viewMode === 2, ride.x, ride.y, ride.z);
@@ -520,7 +547,7 @@ async function start() {
     const want = new THREE.Vector3(x, Math.max(y, ground(x, z) + 1) + high, z);
     // col tempo accelerato la telecamera non deve restare indietro
     if (!camPos) camPos = want.clone();
-    camPos.lerp(want, 1 - Math.exp(-dt * 6 * speedUp));
+    camPos.lerp(want, 1 - Math.exp(-dt * 6 * speedUp));      // (in volo è già stata spostata col mezzo)
     camera.position.copy(camPos);
     camTarget.set(ride.x + fx * (viewMode === 2 ? 40 : 4), y + 1.2, ride.z + fz * (viewMode === 2 ? 40 : 4));
     camera.lookAt(camTarget);
@@ -533,14 +560,15 @@ async function start() {
     if (playing && $('bigmap').hidden) {
       const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
       const key = (...codes) => codes.some(c => keys.has(c));
+      ride.slow = piano;
       const input = ride.yoke ? {
-        steer,
+        steer, slow: piano,
         pitch: Math.max(-1, Math.min(1, (key('KeyS', 'ArrowDown') ? 1 : 0) - (key('KeyW', 'ArrowUp') ? 1 : 0) + stick.pull)),
         pedal: touch.has('KeyW') || key('KeyE', 'Space', 'PageUp'),
         brake: touch.has('KeyS') || key('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
       } : {
-        steer,
+        steer, slow: piano,
         pedal: down('KeyW', 'ArrowUp') || touch.has('ShiftLeft'),
         brake: down('KeyS', 'ArrowDown') || !ride.flies && !ride.skids && down('Space'),
         hand: !!ride.skids && down('Space'),
@@ -554,6 +582,7 @@ async function start() {
     updateDetail(ride.x, ride.z);
     updateTrees(ride.x, ride.z);
     placeCamera(dt);
+    if (viewMode === 0 && ride.yoke) camera.rotateX(-Cabina.chino(innerWidth, innerHeight));
     occhi.applica(dt, ride, viewMode === 0, null, ground);
     if (ride.yoke && ride.cabin.visible) {
       const suolo = ride.y - ground(ride.x, ride.z);

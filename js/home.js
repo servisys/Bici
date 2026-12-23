@@ -27,15 +27,17 @@ select.addEventListener('change', segna);
 new MutationObserver(segna).observe($('start'), { attributes: true });
 
 // ---- comandi: [tasto o pulsante, cosa fa]
+const PIANO_PC = ['P', 'Piano sì o no: andatura tranquilla invece delle velocità vere'];
+const PIANO_TOCCO = ['PIANO', 'acceso o spento: andatura tranquilla invece delle velocità vere'];
 const STRADA = {
   pc: avanti => [['W ↑', avanti], ['A D ← →', 'sterza'], ['S ↓', 'frena, poi retromarcia'], ['Maiusc', 'scatto'], ['Spazio', 'freno a mano: sterzando, derapi']],
   tocco: (avanti, scatto) => [['Levetta', 'sterza'], [avanti, 'va avanti'], ['FRENO', 'frena, poi retromarcia'], [scatto, 'scatto'], ['DERAPA', 'freno a mano: sterzando, derapi']],
 };
-const CLOCHE_PC = lato => [['W ↑', 'scendi'], ['S ↓', 'sali'], ['A D ← →', lato], ['E', 'accelera'], ['Q', 'rallenta'], ['Maiusc', 'turbo']];
-const CLOCHE_TOCCO = lato => [['Levetta', `cloche: avanti scendi, indietro sali, di lato ${lato}`], ['GAS', 'accelera'], ['PIANO', 'rallenta'], ['TURBO', 'spinta in più']];
+const CLOCHE_PC = lato => [['W ↑', 'scendi'], ['S ↓', 'sali'], ['A D ← →', lato], ['E', 'accelera'], ['Q', 'rallenta'], ['Maiusc', 'turbo'], PIANO_PC];
+const CLOCHE_TOCCO = lato => [['Levetta', `cloche: avanti scendi, indietro sali, di lato ${lato}`], ['GAS', 'accelera'], ['TURBO', 'spinta in più'], PIANO_TOCCO];
 const COMANDI = {
   bici: { pc: STRADA.pc('pedala'), tocco: STRADA.tocco('PEDALA', 'SCATTO') },
-  auto: { pc: STRADA.pc('accelera'), tocco: STRADA.tocco('GAS', 'SPRINT') },
+  auto: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
   piedi: {
     pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Maiusc', 'corri']],
     tocco: [['Levetta', 'gira'], ['AVANTI', 'cammina'], ['INDIETRO', 'torna indietro'], ['CORRI', 'corri']],
@@ -47,8 +49,8 @@ const COMANDI = {
     nota: 'Tieni la cloche indietro per il giro della morte.',
   },
   elicottero: {
-    pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Spazio E', 'sali'], ['Q', 'scendi'], ['Maiusc', 'turbo']],
-    tocco: [['Levetta', 'gira'], ['AVANTI', 'avanti'], ['INDIETRO', 'indietro'], ['SU', 'sali'], ['GIÙ', 'scendi'], ['TURBO', 'spinta in più']],
+    pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Spazio E', 'sali'], ['Q', 'scendi'], ['Maiusc', 'turbo'], PIANO_PC],
+    tocco: [['Levetta', 'gira'], ['AVANTI', 'avanti'], ['INDIETRO', 'indietro'], ['SU', 'sali'], ['GIÙ', 'scendi'], ['TURBO', 'spinta in più'], PIANO_TOCCO],
   },
 };
 const SEMPRE = {

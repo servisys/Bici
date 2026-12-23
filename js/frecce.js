@@ -1,5 +1,6 @@
 // L'addestratore MB-339 della pattuglia acrobatica: rollio e looping liberi e,
 // a richiesta, tre scie di fumo verde, bianca e rossa.
+import { VELOCITA } from './velocita.js';
 import { Cabina } from './cabina.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride, roofs } from './mezzi.js';
@@ -203,7 +204,7 @@ export class Frecce extends Ride {
   }
 
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, speed: 70, steer: 0, vy: 0, lean: 0, warn: '' });
+    Object.assign(this, { x, z, heading, speed: VELOCITA.frecce[this.slow ? 'piano' : 'vera'][0], steer: 0, vy: 0, lean: 0, warn: '' });
     this.q.setFromAxisAngle(Y, heading);
     this.object.position.set(x, this.city.height(x, z) + 130, z);
     this.camDir.set(Math.sin(heading), 0, Math.cos(heading));
@@ -213,7 +214,8 @@ export class Frecce extends Ride {
 
   update(dt, input) {
     const city = this.city, T = city.terrain, pos = this.object.position, q = this.q;
-    const want = input.pedal ? (input.sprint ? 135 : 105) : input.brake ? 45 : 75;
+    const [crociera, gas, turbo, freno] = VELOCITA.frecce[input.slow ? 'piano' : 'vera'];
+    const want = input.pedal ? (input.sprint ? turbo : gas) : input.brake ? freno : crociera;
     this.speed = ease(this.speed, want, 0.8, dt);
     this.steer = ease(this.steer, input.steer, 7, dt);
     const stick = input.pitch || 0;
@@ -222,7 +224,8 @@ export class Frecce extends Ride {
     this.warn = '';
     // cosa c'è sotto la traiettoria dei prossimi due secondi e mezzo
     let floor = -Infinity, low = false;
-    for (let t = 0; t <= 2.5; t += 0.25) {
+    const passo = Math.min(0.25, 20 / Math.max(1, this.speed));      // un campione almeno ogni 20 m
+    for (let t = 0; t <= 2.5; t += passo) {
       const under = this.surface(pos.x + f.x * this.speed * t, pos.z + f.z * this.speed * t);
       floor = Math.max(floor, under);
       if (pos.y + f.y * this.speed * t < under + 14) low = true;
@@ -247,7 +250,8 @@ export class Frecce extends Ride {
     let turn = Math.max(-1, Math.min(1, r.y)) * 0.75;
     // oltre il bordo del Comune non c'è niente: si vira verso casa
     const cx = T.x0 + (T.nx - 1) * T.cell / 2, cz = T.z0 + (T.nz - 1) * T.cell / 2;
-    if (Math.abs(pos.x - cx) > (T.nx - 1) * T.cell / 2 - 600 || Math.abs(pos.z - cz) > (T.nz - 1) * T.cell / 2 - 600) {
+    const margine = Math.max(600, this.speed * 4);      // più si corre, prima si comincia a virare
+    if (Math.abs(pos.x - cx) > (T.nx - 1) * T.cell / 2 - margine || Math.abs(pos.z - cz) > (T.nz - 1) * T.cell / 2 - margine) {
       const off = Math.atan2(cx - pos.x, cz - pos.z) - Math.atan2(f.x, f.z), e = Math.atan2(Math.sin(off), Math.cos(off));
       if (Math.abs(e) > 0.3) { turn = Math.sign(e) * 0.8; this.warn = 'Fine della mappa: si torna verso la città'; }
     }
@@ -267,8 +271,9 @@ export class Frecce extends Ride {
     // le scie partono dalla coda: verde a sinistra, bianca al centro, rossa a destra
     this.since += this.speed * dt;
     if (!this.smoke) this.since = 0;
-    for (; this.since >= GAP; this.since -= GAP) {       // più sbuffi per fotogramma: la scia resta continua
-      const back = this.since - GAP;
+    const salto = Math.max(GAP, this.speed * 0.025);      // veloci, gli sbuffi si distanziano: la scia resta lunga
+    for (; this.since >= salto; this.since -= salto) {       // più sbuffi per fotogramma: la scia resta continua
+      const back = this.since - salto;
       this.trail.puff([2.6, 0, -2.6].map(x => new THREE.Vector3(x, 1.6, -6.4).applyQuaternion(q).add(pos).addScaledVector(f, -back)));
     }
   }

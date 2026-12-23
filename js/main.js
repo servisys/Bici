@@ -1,4 +1,5 @@
-import { letture } from './cabina.js';
+import { VELOCITA } from './velocita.js';
+import { Cabina, letture } from './cabina.js';
 import { sguardo } from './sguardo.js';
 // Scena, telecamera, comandi, mappa e giro dei monumenti.
 import { segnalino } from './segnalino.js';
@@ -118,9 +119,9 @@ async function start() {
     bici: { name: '🚲 Bici', ride: bike, pad: ['PEDALA', 'FRENO', 'SCATTO'] },
     piedi: { name: '🚶 A piedi', ride: new Walker(city, scene), pad: ['AVANTI', 'INDIETRO', 'CORRI'] },
     auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
-    aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },     // la leva è una cloche, i pulsanti la manetta
+    aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },     // la leva è una cloche, i pulsanti la manetta
     elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
-    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'PIANO', 'TURBO'] },
+    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   let mezzo = 'bici', ride = bike;
@@ -218,6 +219,23 @@ async function start() {
   $('smoke').addEventListener('pointerdown', e => { e.preventDefault(); smoke(); });
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) smoke(); });
 
+  // "Piano": andatura tranquilla per i mezzi veloci; resta com'è finché non la si tocca di nuovo
+  const andatura = () => {
+    for (const b of [$('slow'), $('btn-slow')]) b.setAttribute('aria-pressed', piano);
+    $('btn-slow').textContent = piano ? '🐢 Piano: sì' : '🐢 Piano: no';
+  };
+  let piano = localStorage.getItem('piano') === '1';
+  const rallenta = () => {
+    if (!VELOCITA[mezzo]) return;
+    piano = !piano;
+    localStorage.setItem('piano', piano ? '1' : '0');
+    andatura();
+    toast(piano ? 'Piano: andatura tranquilla' : 'Velocità vere');
+  };
+  $('slow').addEventListener('pointerdown', e => { e.preventDefault(); rallenta(); });
+  $('btn-slow').onclick = () => { rallenta(); $('btn-slow').blur(); };
+  addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat && $('menu').hidden) rallenta(); });
+  andatura();
   // cambiando mezzo si resta dove si è; chi torna a terra va sulla strada più vicina
   function choose(id, move = true) {
     const from = ride;
@@ -230,6 +248,11 @@ async function start() {
     $('stick').classList.toggle('yoke', !!ride.yoke);
     $('smoke').hidden = !ride.acrobatic;
     $('hand').hidden = !ride.skids;
+    $('slow').hidden = $('btn-slow').hidden = !VELOCITA[id];
+    // in volo a cloche l'interruttore prende il posto del vecchio PIANO da tenere premuto
+    $('slow').classList.toggle('yoke', !!ride.yoke);
+    $('brake').hidden = !!ride.yoke;
+    for (const m of Object.values(MEZZI)) m.ride.slow = piano;
     center();
     $('btn-ride').textContent = MEZZI[id].name;
     $('vehicle').value = id;
@@ -244,7 +267,7 @@ async function start() {
   $('btn-ride').onclick = () => {
     const ids = Object.keys(MEZZI);
     choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
-    toast(ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e PIANO regolano la velocità' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
+    toast(ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e TURBO accelerano, il pulsante PIANO dà l’andatura tranquilla' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
   };
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
@@ -393,7 +416,11 @@ async function start() {
   let playing = false, camPos = null, last = performance.now(), hudTime = 0;
   const camTarget = new THREE.Vector3();
 
+  let prima = null;
   function placeCamera(dt) {
+    // in volo la telecamera si sposta insieme al mezzo, sennò a velocità vera resterebbe indietro
+    if (camPos && prima && ride.flies) { camPos.x += ride.x - prima[0]; camPos.y += ride.y - prima[1]; camPos.z += ride.z - prima[2]; }
+    prima = [ride.x, ride.y, ride.z];
     const y = ride.y;
     const facing = ride.heading - (viewMode ? (ride.drift || 0) * 0.6 : 0);
     const fx = Math.sin(facing), fz = Math.cos(facing);
@@ -453,14 +480,15 @@ async function start() {
       const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
       // in aereo W/S e frecce muovono la cloche; la manetta è sui pulsanti, o E e Q
       const key = (...codes) => codes.some(c => keys.has(c));
+      ride.slow = piano;
       ride.update(dt, ride.yoke ? {
-        steer,
+        steer, slow: piano,
         pitch: Math.max(-1, Math.min(1, (key('KeyS', 'ArrowDown') ? 1 : 0) - (key('KeyW', 'ArrowUp') ? 1 : 0) + stick.pull)),
         pedal: touch.has('KeyW') || key('KeyE', 'Space', 'PageUp'),
         brake: touch.has('KeyS') || key('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
       } : {
-        steer,
+        steer, slow: piano,
         pedal: down('KeyW', 'ArrowUp') || touch.has('ShiftLeft'),
         brake: down('KeyS', 'ArrowDown') || !ride.flies && !ride.skids && down('Space'),
         hand: !!ride.skids && down('Space'),
@@ -471,7 +499,8 @@ async function start() {
       tour.update(dt);
     }
     city.track(ride);
-    world.update(ride.x, ride.z);
+    const veloce = ride.flies && ride.speed > 90, avanti = veloce ? ride.speed * 1.5 : 0;
+    world.update(ride.x + Math.sin(ride.heading) * avanti, ride.z + Math.cos(ride.heading) * avanti, 1, veloce);
     // dal colle o dalla visuale alta si guarda lontano: meno foschia e città semplificata all'orizzonte
     const lift = ride.flies ? (ride.y - city.height(ride.x, ride.z) - 4) / 25 : 0;
     const high = viewMode === 2 ? 1 : Math.max(0, Math.min(1, Math.max(lift, (city.height(ride.x, ride.z) - 10) / 12)));
@@ -479,6 +508,7 @@ async function start() {
     scene.fog.far = (udine ? 690 : 900) + 1310 * high;
     world.far(ride.x, ride.z, high > 0);
     placeCamera(dt);
+    if (viewMode === 0 && ride.yoke) camera.rotateX(-Cabina.chino(innerWidth, innerHeight));
     occhi.applica(dt, ride, viewMode === 0, ride.flies ? null : city.walls, (x, z) => city.height(x, z));
     if (ride.yoke && ride.cabin.visible) {
       const suolo = ride.y - city.height(ride.x, ride.z);

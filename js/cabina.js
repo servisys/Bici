@@ -4,7 +4,7 @@
 // cruscotto resta leggibile e sopra i comandi anche sul telefono in verticale.
 import * as THREE from '../vendor/three.module.min.js';
 
-const LAR = 1200, ALT = 480;                       // disegno del cruscotto
+const LAR = 1200, ALT = 440, STRETTO = 450;                       // disegno del cruscotto
 const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.25, side: THREE.DoubleSide, ...extra });
 const piatto = extra => new THREE.MeshBasicMaterial({ fog: false, toneMapped: false, ...extra });
 const tocco = () => matchMedia('(pointer: coarse)').matches;
@@ -42,9 +42,9 @@ function finestrella(g, x, y, l, h, testo, colore = '#ffd23f') {
 
 function velocita(g, x, y, r, kmh) {
   quadrante(g, x, y, r, 'km/h');
-  scala(g, x, y, r, 40, 5, -2.5, 5, i => i % 2 ? false : i * 100);
-  lancetta(g, x, y, -2.5 + 5 * Math.min(800, kmh) / 800, r - 22, 7);
-  finestrella(g, x, y + r * 0.42, r * 0.66, r * 0.28, Math.round(kmh), '#fff');
+  scala(g, x, y, r, 50, 5, -2.36, 4.72, i => i % 2 ? false : i * 100);
+  lancetta(g, x, y, -2.36 + 4.72 * Math.min(1000, kmh) / 1000, r - 22, 9);
+  finestrella(g, x, y + r * 0.34, r * 0.6, r * 0.26, Math.round(kmh), '#fff');     // sopra la lancetta: la cifra si legge sempre
 }
 function orizzonte(g, x, y, r, becco, rollio) {
   quadrante(g, x, y, r);
@@ -67,50 +67,49 @@ function orizzonte(g, x, y, r, becco, rollio) {
   g.beginPath(); g.moveTo(x - r * 0.55, y); g.lineTo(x - r * 0.18, y); g.lineTo(x, y + r * 0.14); g.lineTo(x + r * 0.18, y); g.lineTo(x + r * 0.55, y); g.stroke();
   g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill();
 }
-function altimetro(g, x, y, r, quota, suolo) {
+function altimetro(g, x, y, r, quota) {
   quadrante(g, x, y, r);
-  g.fillStyle = '#9fb0c2'; g.font = '800 24px system-ui'; g.textAlign = 'center';
-  g.fillText('ALT  m s.l.m.', x, y - r * 0.3);
+  g.fillStyle = '#9fb0c2'; g.font = '800 30px system-ui'; g.textAlign = 'center';
+  g.fillText('ALT m', x, y - r * 0.3);
   scala(g, x, y, r, 50, 5, 0, Math.PI * 2, i => i === 10 ? false : i);
-  finestrella(g, x, y + r * 0.34, r * 1.0, r * 0.32, String(Math.max(0, Math.round(quota))).padStart(4, ' '));
-  g.fillStyle = suolo < 40 ? '#ff6a5c' : '#8fe3a6'; g.font = '700 23px system-ui'; g.textAlign = 'center';
-  g.fillText(`dal suolo ${Math.round(suolo)} m`, x, y + r * 0.64);
-  lancetta(g, x, y, quota / 10000 * Math.PI * 2, r * 0.45, 11, '#c9d3de');    // migliaia
-  lancetta(g, x, y, quota / 1000 * Math.PI * 2, r - 26, 6);                   // centinaia
+  lancetta(g, x, y, quota / 10000 * Math.PI * 2, r * 0.45, 13, '#c9d3de');    // migliaia
+  lancetta(g, x, y, quota / 1000 * Math.PI * 2, r - 26, 7);                   // centinaia
+  finestrella(g, x, y + r * 0.3, r * 0.9, r * 0.3, String(Math.max(0, Math.round(quota))));      // sopra le lancette
 }
-function bussola(g, x, y, r, gradi) {
-  quadrante(g, x, y, r);
-  g.save(); g.translate(x, y); g.rotate(-gradi * Math.PI / 180);
-  scala(g, 0, 0, r, 36, 3, 0, Math.PI * 2, i => i === 12 ? false : ['N', 3, 6, 'E', 12, 15, 'S', 21, 24, 'O', 30, 33][i]);
-  g.restore();
-  lancetta(g, x, y, 0, r * 0.5, 6, '#ffd23f');
-  finestrella(g, x, y + r * 0.36, r * 0.75, r * 0.3, `${String(Math.round(gradi) % 360).padStart(3, '0')}°`, '#fff');
+// le letture secondarie sono solo scritte: grandi e senza quadrante
+function riquadro(g, x, y, l, testo, colore = '#eef3f8', fondo = '#0b0d10') {
+  g.fillStyle = fondo; g.beginPath(); g.roundRect(x - l / 2, y - 33, l, 66, 12); g.fill();
+  g.fillStyle = colore; g.font = '800 44px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(testo, x, y + 2); g.textBaseline = 'alphabetic';
 }
-function variometro(g, x, y, r, vy) {
-  quadrante(g, x, y, r, 'm/s');
-  scala(g, x, y, r, 12, 3, -Math.PI * 1.5 + 0.5, Math.PI * 2 - 1, i => [-40, -20, 0, 20, 40][i]);
-  lancetta(g, x, y, -Math.PI / 2 + Math.max(-40, Math.min(40, vy)) / 40 * (Math.PI - 0.5), r - 24, 5);
-}
+const PUNTI = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
 
-function disegna(g, v, jet) {
-  g.clearRect(0, 0, LAR, ALT);
+function disegna(g, v, jet, stretto) {
+  const alto = stretto ? STRETTO : ALT;
+  g.clearRect(0, 0, LAR, alto);
   // lamiera del cruscotto, con gli angoli in alto arrotondati
-  g.beginPath(); g.roundRect(4, 4, LAR - 8, ALT - 8, [120, 120, 24, 24]); g.fillStyle = jet ? '#2b3038' : '#3b3a38'; g.fill();
+  g.beginPath(); g.roundRect(4, 4, LAR - 8, alto - 8, [120, 120, 24, 24]); g.fillStyle = jet ? '#2b3038' : '#3b3a38'; g.fill();
   g.strokeStyle = '#111418'; g.lineWidth = 8; g.stroke();
-  g.fillStyle = '#737c88';
-  for (const x of [40, LAR - 40]) for (const y of [120, 250, 440]) { g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
-  velocita(g, 240, 170, 140, v.kmh);
-  orizzonte(g, 570, 170, 150, v.becco, v.rollio);
-  altimetro(g, 940, 208, 196, v.quota, v.suolo);
-  variometro(g, 395, 385, 82, v.vy);
-  bussola(g, 650, 390, 82, v.rotta);
-  // spie: fumo per le Frecce, avviso di quota bassa per tutti
-  const spia = (x, y, testo, accesa, colore) => {
-    g.fillStyle = accesa ? colore : '#1a1d22'; g.beginPath(); g.roundRect(x - 62, y - 24, 124, 48, 10); g.fill();
-    g.fillStyle = accesa ? '#111' : '#6d7681'; g.font = '800 24px system-ui'; g.textAlign = 'center'; g.fillText(testo, x, y + 9);
-  };
-  if (jet) spia(125, 375, 'FUMO', v.fumo, '#7dffa0');
-  spia(125, 433, 'QUOTA', v.basso, '#ffb02e');
+  // telefono in verticale: solo i tre strumenti che contano, grandi
+  if (stretto) {
+    velocita(g, 195, 190, 170, v.kmh);
+    orizzonte(g, 578, 190, 170, v.becco, v.rollio);
+    altimetro(g, 985, 190, 180, v.quota);
+    riquadro(g, 985, 408, 370, `suolo ${Math.round(v.suolo)} m`, v.suolo < 40 ? '#ff6a5c' : '#8fe3a6');
+    riquadro(g, 195, 408, 190, 'QUOTA', v.basso ? '#111' : '#6d7681', v.basso ? '#ffb02e' : '#1a1d22');
+    return;
+  }
+  velocita(g, 215, 190, 160, v.kmh);
+  orizzonte(g, 575, 190, 160, v.becco, v.rollio);
+  altimetro(g, 960, 200, 180, v.quota);
+  const y = 392;
+  // fumo per le Frecce, avviso di quota bassa per tutti
+  if (jet) riquadro(g, 115, y, 170, 'FUMO', v.fumo ? '#111' : '#6d7681', v.fumo ? '#7dffa0' : '#1a1d22');
+  riquadro(g, jet ? 300 : 215, y, 180, 'QUOTA', v.basso ? '#111' : '#6d7681', v.basso ? '#ffb02e' : '#1a1d22');
+  const salita = Math.round(v.vy);
+  riquadro(g, 495, y, 170, `${salita > 0 ? '▲' : salita < 0 ? '▼' : '–'} ${Math.abs(salita)} m/s`);
+  riquadro(g, 690, y, 200, `${PUNTI[Math.round(v.rotta / 45) % 8]} ${Math.round(v.rotta) % 360}°`, '#ffd23f');
+  riquadro(g, 990, y, 370, `suolo ${Math.round(v.suolo)} m`, v.suolo < 40 ? '#ff6a5c' : '#8fe3a6');
 }
 
 // ---------- l'abitacolo
@@ -138,10 +137,13 @@ export class Cabina extends THREE.Group {
     const punto = (x, y, d) => new THREE.Vector3(x * 2 * d * t / H, -y * 2 * d * t / H, -d);
     const px = d => 2 * d * t / H;
     const piccolo = tocco(), alto = H > W;
-    const largo = piccolo ? (alto ? Math.min(W - 16, 420) : Math.min(W - 440, 340)) : Math.min(W * 0.56, H * 0.95, 760);
-    const altoP = largo * ALT / LAR;
+    const largo = piccolo ? (alto ? Math.min(W * 0.8, 360) : Math.min(W - 470, 290)) : Math.min(W * 0.4, H * 0.68, 540);
+    this.stretto = alto;
+    const righe = alto ? STRETTO : ALT;
+    if (this.tela.height !== righe) { this.tela.height = righe; this.foto.dispose(); }
+    const altoP = largo * righe / LAR;
     // sul telefono in verticale il cruscotto sta sopra leva e pulsanti
-    const sotto = piccolo ? (alto ? Math.min(212, H * 0.32) : 34) : 62;
+    const sotto = piccolo ? (alto ? Math.min(204, H * 0.31) : 26) : 34;
     const cima = H / 2 - sotto - altoP;                                  // bordo alto del cruscotto, dal centro
     const aggiungi = (geo, mat, ordine) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = ordine; this.add(m); return m; };
 
@@ -155,15 +157,14 @@ export class Cabina extends THREE.Group {
       m.position.z = -d;
       return m;
     };
-    const meta = largo / 2, fondo = H / 2 + 4;
+    const meta = largo / 2;
     // palpebra antiriflesso e, sotto il cruscotto, la console
     sagoma([[-meta - 22, cima + 22], [-meta * 0.8, cima - 8], [-meta * 0.4, cima - 17], [0, cima - 20], [meta * 0.4, cima - 17], [meta * 0.8, cima - 8], [meta + 22, cima + 22], [meta, cima + 24], [meta * 0.6, cima + 4], [0, cima - 2], [-meta * 0.6, cima + 4], [-meta, cima + 24]],
       D - 0.012, piatto({ color: '#101216' }), 5);
-    sagoma([[-meta - 10, cima + altoP * 0.3], [meta + 10, cima + altoP * 0.3], [meta + 46, fondo], [-meta - 46, fondo]], D + 0.02, piatto({ color: jet ? '#1d2128' : '#2a2927' }), 1);
 
     // muso: visto da dietro, si stringe andando avanti
-    const lungo = jet ? 3.6 : 2.6, base = Math.min(meta * (jet ? 0.62 : 0.72), W * 0.27);
-    const punta = Math.max(H * 0.015, cima - H * (jet ? 0.21 : 0.13));
+    const lungo = jet ? 3.6 : 2.6, base = Math.min(meta * (jet ? 0.55 : 0.7), W * 0.27);
+    const punta = Math.max(H * 0.015, cima - (alto ? H * 0.05 : H * (jet ? 0.09 : 0.08)));
     const N = 12, M = 16, pos = [], col = [], idx = [], c = new THREE.Color();
     for (let i = 0; i <= N; i++) {
       const u = i / N, d = 1 + (lungo - 1) * u, y = cima + 40 + (punta - cima - 40) * Math.pow(u, 0.8);
@@ -221,7 +222,7 @@ export class Cabina extends THREE.Group {
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (mezzoW * 2 * px(1.05)) + 0.5, p.getY(i) / (H * px(1.05)) + 0.5);
 
     // fiancate con le console degli interruttori: si vedono guardandosi di lato o indietro
-    const bordo = punto(0, cima + 40, D).y, x = (meta + 40) * px(D);
+    const bordo = punto(0, cima + 40, D).y, x = Math.max(meta + 40, W * 0.5) * px(D);
     for (const s of [-1, 1]) {
       const sponda = aggiungi(new THREE.BoxGeometry(0.035, 0.035, 1.1), lambert(jet ? '#1c3f8f' : '#c9cdd4'), 3);
       sponda.position.set(s * (x + 0.1), bordo, 0.15);
@@ -243,7 +244,12 @@ export class Cabina extends THREE.Group {
     tasto.position.set(8 * q, l + 2 * q, 8 * q);
     for (const m of [asta, impugnatura, tasto]) { m.renderOrder = 6; this.cloche.add(m); }
     this.add(this.cloche);
+    // si disegna per ultimo, così i nomi dei paesi non passano sopra il cruscotto
+    this.traverse(o => { if (o.material) { o.material.transparent = true; o.renderOrder += 10; } });
   }
+
+  // sguardo un po' in basso, perché sopra il cruscotto si veda il terreno (in radianti)
+  static chino(W, H) { return H > W ? 0.22 : tocco() ? 0.12 : 0.08; }
 
   // valori: { kmh, quota, suolo, vy, rotta, becco, rollio, leva, barra, fumo, basso }
   aggiorna(dt, camera, W, H, v) {
@@ -253,7 +259,7 @@ export class Cabina extends THREE.Group {
     if (this.elica) this.elica.rotation.z += dt * 23;
     if ((this.attesa -= dt) > 0) return;
     this.attesa = 1 / 15;                          // gli strumenti bastano 15 volte al secondo
-    disegna(this.g, v, this.jet);
+    disegna(this.g, v, this.jet, this.stretto);
     this.foto.needsUpdate = true;
   }
 }

@@ -106,6 +106,9 @@ l’angelo, il battistero e Santa Maria delle Grazie.
 Sant’Ignazio e la Transalpina a Gorizia, il Duomo di Tolmezzo e la chiesa con le
 torri di Tarvisio.
 
+Il colle del Castello di Gorizia ha un terreno fine a 5 m (`js/colle-gorizia.js`,
+generato dal LiDAR con `tools/colle.py`).
+
 `js/trieste.js` disegna a Trieste Piazza Unità, il Canal Grande, San Giusto e il
 Molo Audace (facciate da foto di Wikimedia Commons, in `assets/trieste/`).
 

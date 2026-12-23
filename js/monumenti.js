@@ -3,6 +3,7 @@
 // valgono per i data/*.json attuali.
 import * as THREE from '../vendor/three.module.min.js';
 import { oriented, lathe, box, roof, rgb } from './geom.js';
+import colleGorizia from './colle-gorizia.js';
 
 const SALTA = {
   pordenone: [2258, 2257, 2253],
@@ -14,10 +15,30 @@ const SALTA = {
 const P2 = (x, z) => new THREE.Vector2(x, z);
 const DARK = '#35302c', STONE = '#d8cfbb', ROOF = '#a5533a', WOOD = '#5c4330';
 
+// Sovrappone al terreno (maglia di 25 m) una griglia fine del rilievo, sfumata
+// sui bordi. Stessa triangolazione della maglia disegnata, così coincidono.
+function terrenoFine(city, C) {
+  const base = city.ground, x1 = C.x0 + (C.nx - 1) * C.passo, z1 = C.z0 + (C.nz - 1) * C.passo;
+  const h = C.q.map((q, k) => {
+    const x = C.x0 + k % C.nx * C.passo, z = C.z0 + Math.floor(k / C.nx) * C.passo;
+    const peso = Math.max(0, Math.min(x - C.x0, x1 - x, z - C.z0, z1 - z, 20)) / 20;
+    return base(x, z) * (1 - peso) + q * peso;
+  });
+  city.fine = { x0: C.x0, x1, z0: C.z0, z1 };
+  city.ground = (x, z) => {
+    if (x <= C.x0 || x >= x1 || z <= C.z0 || z >= z1) return base(x, z);
+    const gx = (x - C.x0) / C.passo, gz = (z - C.z0) / C.passo;
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * C.nx + i;
+    const a = h[k], b = h[k + 1], c = h[k + C.nx], d = h[k + C.nx + 1];
+    return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  };
+}
+
 export function monumentiPrima(city) {
   // i contorni servono ancora dopo: si salta solo il disegno generico
   for (const i of SALTA[city.luogo] || []) city.buildings[i].skip = true;
-  if (city.luogo === 'gorizia') {                 // il prato attorno al Castello
+  if (city.luogo === 'gorizia') {                 // il colle del Castello e il suo prato
+    terrenoFine(city, colleGorizia);
     const giro = Array.from({ length: 20 }, (_, k) => [368 + Math.cos(k / 10 * Math.PI) * 62, -33 + Math.sin(k / 10 * Math.PI) * 62]).flat();
     city.areas.push({ kind: 'green', rings: [giro], box: [306, -95, 430, 29] });
   }
@@ -195,8 +216,11 @@ function castello(city, M) {
     const o = W(x, y);
     return Array.from({ length: n }, (_, k) => P2(o.x + Math.cos(k / n * Math.PI * 2) * r, o.y + Math.sin(k / n * Math.PI * 2) * r));
   };
-  // il cammino di ronda segue il colle
-  const quota = p => Math.min(76, Math.max(66, city.height(p.x, p.y) + 9));
+  // il cammino di ronda: sopra il terrapieno interno e almeno 7 m sopra l'esterno
+  const quota = p => {
+    const d = P2(368, -30).sub(p).setLength(5);
+    return Math.min(78, Math.max(city.height(p.x + d.x, p.y + d.y) + 2.5, city.height(p.x, p.y) + 7));
+  };
   const merli = (f, y0, y1) => {
     for (let u = 0.3; u + 0.8 < f.len; u += 1.7) {
       const y = y0 + (y1 - y0) * u / f.len;
@@ -215,7 +239,7 @@ function castello(city, M) {
 
   // le torri rotonde: tre aperte e merlate, una col tetto a cono, una bassa
   const torre = (centro, r, alza, tipo) => {
-    const o = W(...centro), top = quota(o) + alza, g = city.height(o.x, o.y) - 4, ring = giro(centro, r);
+    const o = W(...centro), top = alza > 30 ? alza : quota(o) + alza, g = city.height(o.x, o.y) - 4, ring = giro(centro, r);
     lathe(M.stone, o.x, o.y, g, [[r * 1.12, 0], [r, 7], [r, top - g]], rgb(PIETRA), 18);
     if (tipo === 'cono') {
       lathe(M.stone, o.x, o.y, top, [[r + 0.25, 0], [r + 0.25, 0.3]], rgb(CHIARO), 18);
@@ -230,7 +254,7 @@ function castello(city, M) {
   };
   torre([111, 149], 5.8, 3, 'aperta');
   torre([250, 80], 4.2, 1.5, 'aperta');
-  torre([422, 195], 5, 4, 'cono');
+  torre([422, 195], 5.5, 74.5, 'cono');    // la torre dell'orologio, cima a 77
   torre([112, 332], 4.6, 2, 'aperta');
   torre([458, 380], 4, -2, 'aperta');
 
@@ -251,11 +275,11 @@ function castello(city, M) {
     if (tetto) roof(M.tiles, M.plain, ring, [], gronda, rgb(ROOF), { depth: 4.5, slope: 0.42, eave: 0.4 });
     else roof(M.plain, M.plain, ring, [], gronda - 0.3, rgb('#8d8474'), { depth: 0.1, slope: 0, eave: 0 });
   };
-  ala([[137, 188], [207, 101], [216, 128], [198, 222], [134, 215]], 80, CHIARO);
-  ala([[134, 215], [198, 222], [300, 232], [340, 275], [345, 345], [230, 325], [128, 310]], 80.5, CHIARO);
-  ala([[320, 268], [368, 243], [392, 262], [405, 292], [398, 320], [375, 340], [344, 344], [338, 275]], 81, PIETRA);
-  ala([[264, 138], [285, 118], [388, 202], [392, 226], [340, 262], [320, 262], [257, 162]], 79.5, CHIARO);
-  ala([[216, 128], [264, 138], [257, 162], [210, 158]], 77, BIANCO);
+  ala([[137, 188], [207, 101], [216, 128], [198, 222], [134, 215]], 81.5, CHIARO);
+  ala([[134, 215], [198, 222], [300, 232], [340, 275], [345, 345], [230, 325], [128, 310]], 84, CHIARO);
+  ala([[320, 268], [368, 243], [392, 262], [405, 292], [398, 320], [375, 340], [344, 344], [338, 275]], 84.5, PIETRA);
+  ala([[264, 138], [285, 118], [388, 202], [392, 226], [340, 262], [320, 262], [257, 162]], 82.4, CHIARO);
+  ala([[216, 128], [264, 138], [257, 162], [210, 158]], 82, BIANCO);
   ala([[172, 140], [206, 103], [216, 128], [200, 168]], 83, PIETRA, { tetto: false });
 
   // qualche cipresso sul pendio

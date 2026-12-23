@@ -5,6 +5,17 @@ import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
 import { LUOGHI, LUOGO } from './luogo.js';
 
+// Dentro il riquadro della città il suolo lo disegna già la città, con quote
+// più precise: il rilievo grossolano della carta va sotto, sennò spunta davanti.
+function affonda(mesh, T, margine) {
+  const p = mesh.geometry.attributes.position, m = mesh.position;
+  const x1 = T.x0 + (T.nx - 1) * T.cell, z1 = T.z0 + (T.nz - 1) * T.cell, tetto = -40 - m.y;
+  for (let k = 0; k < p.count; k++) {
+    const x = m.x + p.getX(k), z = m.z + p.getZ(k);
+    if (x > T.x0 - margine && x < x1 + margine && z > T.z0 - margine && z < z1 + margine && p.getY(k) > tetto) p.setY(k, tetto);
+  }
+}
+
 export async function orizzonte(city, sky) {
   const R = await loadRegione(), T = city.terrain;
   const here = LUOGHI[LUOGO], udine = R.origin;
@@ -26,6 +37,7 @@ export async function orizzonte(city, sky) {
       const mesh = new THREE.Mesh(tileGeometry(R, i, j, N, d < 14000 ? 1 : d < 28000 ? 2 : 4), material);
       // le quote della carta sono sul mare, quelle della città partono da T.base
       mesh.position.set(R.x0 + i * R.cell - ox, -T.base - 6, R.z0 + j * R.cell - oz);
+      affonda(mesh, T, R.cell);
       scene.add(mesh);
     }
   const far = new THREE.PerspectiveCamera(68, 1, 20, 90000);

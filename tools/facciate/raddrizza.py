@@ -25,6 +25,14 @@ for x0, y0, x1, y1, dx in spec.get('togli', []):
     ImageDraw.Draw(mask).rectangle((2, 0, patch.width - 3, patch.height), fill=255)
     im.paste(patch, box[:2], mask.filter(ImageFilter.GaussianBlur(1.5)))
 
+if 'luce' in spec:                      # schiarisce la parte in ombra
+    poly, gain = spec['luce']['poligono'], spec['luce']['guadagno']
+    m = Image.new('L', im.size, 0)
+    ImageDraw.Draw(m).polygon([pt(p) for p in poly], fill=255)
+    m = np.asarray(m.filter(ImageFilter.GaussianBlur(4 * k)), np.float32)[..., None] / 255
+    a = np.asarray(im, np.float32) * (1 + m * (np.array(gain, np.float32) - 1))
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
 rgba = im.convert('RGBA')
 if 'profilo' in spec:
     mask = Image.new('L', im.size, 0)
@@ -44,6 +52,10 @@ if 'finestra' in spec:                  # quad è un riferimento: si prende [u0,
         b += [u, v]
     G = np.append(np.linalg.solve(np.array(A, float), np.array(b, float)), 1).reshape(3, 3)
     u0, v0, u1, v1 = spec['finestra']
+    if 'base' in spec:                  # punti della linea di terra (in salita) sulla foto
+        pts = [np.linalg.solve(G, [u * k + m, v * k + m, 1]) for u, v in spec['base']]
+        terra = sorted((p[0] / p[2], p[1] / p[2]) for p in pts)
+        v1 = max(v for _, v in terra)
     quad = [(p[0] / p[2], p[1] / p[2]) for p in (G @ np.array([x, y, 1]) for x, y in [(u0, v0), (u0, v1), (u1, v1), (u1, v0)])]
 
 A, b = [], []
@@ -52,6 +64,18 @@ for (x, y), (u, v) in zip([(0, 0), (0, H), (W, H), (W, 0)], quad):
     b += [u, v]
 coef = np.linalg.solve(np.array(A, float), np.array(b, float))
 out = rgba.transform((W, H), Image.PERSPECTIVE, list(coef), Image.BICUBIC)
+if 'base' in spec:
+    # ogni colonna va dalla gronda alla sua linea di terra: nel gioco il bordo
+    # in basso segue la pendenza della strada
+    a = np.asarray(out, np.float32)
+    u = u0 + (np.arange(W) + .5) / W * (u1 - u0)
+    g = (np.interp(u, *zip(*terra)) - v0) / (v1 - v0) * H
+    ys = np.arange(H)[:, None] / (H - 1) * (g - 1)
+    y0i = np.clip(ys.astype(int), 0, H - 2)
+    t = (ys - y0i)[..., None]
+    x = np.arange(W)[None, :]
+    out = Image.fromarray((a[y0i, x] * (1 - t) + a[y0i + 1, x] * t).astype(np.uint8), 'RGBA')
+
 # ritocchi sulla facciata raddrizzata: [x0, y0, x1, y1, "specchio"] copia il lato
 # simmetrico, [x0, y0, x1, y1, dx, dy] copia un pezzo vicino
 for x0, y0, x1, y1, *come in spec.get('dopo', []):

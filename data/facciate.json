@@ -124,5 +124,41 @@
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
   "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/san-giovanni.webp",
+  "p": [
+   14.1,
+   -69.4
+  ],
+  "q": [
+   54.5,
+   -36.9
+  ],
+  "h": 16.1,
+  "edificio": 15146,
+  "nome": "Loggia di San Giovanni",
+  "autore": "Marchetto da Trieste",
+  "licenza": "CC BY-SA 4.0 (ritagliata, statua davanti rimossa)",
+  "licenza_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "fonte": "https://commons.wikimedia.org/wiki/File:Loggia_di_San_Giovanni_(Udine).jpg"
+ },
+ {
+  "file": "assets/facciate/palazzo-salita.jpg",
+  "p": [
+   -8.0,
+   -51.0
+  ],
+  "q": [
+   6.5,
+   -68.8
+  ],
+  "h": 16,
+  "edificio": 15144,
+  "nome": "Palazzo arancione all'inizio della salita del Castello",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
  }
 ]

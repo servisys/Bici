@@ -67,7 +67,10 @@
   #pad #smoke { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 178px); width: 68px; height: 68px; background: #555c; font-size: 13px; }
   #pad #smoke.active { background: linear-gradient(90deg, #139a4a 33%, #e8e8e8 33% 66%, #d3202c 66%); color: #111; }
     #pad #smoke { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 102px); right: calc(max(18px, env(safe-area-inset-right)) + 102px); }
-  @media (pointer: coarse) { #tools { top: 140px; } }
+  /* telefono di traverso: i comandi in alto si spostano accanto alla mappa, sennò coprono i pedali */
+  @media (orientation: landscape) and (max-height: 500px) {
+    #tools { top: 10px; right: calc(max(10px, env(safe-area-inset-right)) + 136px); }
+  }
 </style>
 </head>
 <body>

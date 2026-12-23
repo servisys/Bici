@@ -322,5 +322,185 @@
   "licenza": "tutti i diritti riservati",
   "licenza_url": "",
   "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/campanile-lato.jpg",
+  "p": [
+   135.9,
+   23.6
+  ],
+  "q": [
+   129.3,
+   25.5
+  ],
+  "h": 40,
+  "edificio": 15332,
+  "nome": "Campanile del Duomo",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/campanile-lato.jpg",
+  "p": [
+   129.3,
+   25.5
+  ],
+  "q": [
+   126.2,
+   32.0
+  ],
+  "h": 40,
+  "edificio": 15332,
+  "nome": "Campanile del Duomo",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/campanile-lato.jpg",
+  "p": [
+   126.2,
+   32.0
+  ],
+  "q": [
+   128.1,
+   38.8
+  ],
+  "h": 40,
+  "edificio": 15332,
+  "nome": "Campanile del Duomo",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/campanile-lato.jpg",
+  "p": [
+   128.1,
+   38.8
+  ],
+  "q": [
+   134.2,
+   41.9
+  ],
+  "h": 40,
+  "edificio": 15332,
+  "nome": "Campanile del Duomo",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/campanile-lato.jpg",
+  "p": [
+   134.2,
+   41.9
+  ],
+  "q": [
+   141.3,
+   39.7
+  ],
+  "h": 40,
+  "edificio": 15332,
+  "nome": "Campanile del Duomo",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/campanile-lato.jpg",
+  "p": [
+   141.3,
+   39.7
+  ],
+  "q": [
+   144.3,
+   33.5
+  ],
+  "h": 40,
+  "edificio": 15332,
+  "nome": "Campanile del Duomo",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/campanile-lato.jpg",
+  "p": [
+   144.3,
+   33.5
+  ],
+  "q": [
+   142.2,
+   26.6
+  ],
+  "h": 40,
+  "edificio": 15332,
+  "nome": "Campanile del Duomo",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/campanile-lato.jpg",
+  "p": [
+   142.2,
+   26.6
+  ],
+  "q": [
+   135.9,
+   23.6
+  ],
+  "h": 40,
+  "edificio": 15332,
+  "nome": "Campanile del Duomo",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/credit-agricole.jpg",
+  "p": [
+   111.7,
+   12.3
+  ],
+  "q": [
+   89.4,
+   1.25
+  ],
+  "h": 16,
+  "edificio": 15126,
+  "nome": "Via Vittorio Veneto, palazzo Crédit Agricole (est)",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
+ },
+ {
+  "file": "assets/facciate/credit-agricole.jpg",
+  "p": [
+   89.4,
+   1.25
+  ],
+  "q": [
+   67.1,
+   -9.8
+  ],
+  "h": 16,
+  "edificio": 15126,
+  "nome": "Via Vittorio Veneto, palazzo Crédit Agricole (ovest)",
+  "autore": "servisys",
+  "licenza": "tutti i diritti riservati",
+  "licenza_url": "",
+  "fonte": "https://github.com/servisys/Bici"
  }
 ]

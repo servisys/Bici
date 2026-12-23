@@ -34,6 +34,7 @@
   #pad #up, #pad #down { right: auto; width: 68px; height: 68px; background: #1f5faecc; font-size: 15px; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 146px); }
   #pad #smoke { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 178px); width: 68px; height: 68px; background: #555c; font-size: 13px; }
   #pad #smoke.active { background: linear-gradient(90deg, #139a4a 33%, #e8e8e8 33% 66%, #d3202c 66%); color: #111; }
+  #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #6b2fa0cc; font-size: 12px; }
   #pad #up { left: max(18px, env(safe-area-inset-left)); }
   #pad #down { left: calc(max(18px, env(safe-area-inset-left)) + 80px); }
   #minimap { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top));
@@ -97,6 +98,7 @@
   <button id="up" data-key="KeyE" hidden>SU</button>
   <button id="down" data-key="KeyQ" hidden>GIÙ</button>
   <button id="smoke" hidden>FUMO</button>
+  <button id="hand" data-key="Space">DERAPA</button>
 </div>
 <div id="mission" class="panel" hidden><span id="arrow">↑</span><div><b id="goal"></b><br><small id="goaldist"></small></div></div>
 <a id="mapillary" href="https://www.mapillary.com" target="_blank" rel="noopener" hidden>foto da <img src="assets/mapillary/logo.svg" alt="Mapillary"></a>
@@ -128,7 +130,8 @@
       <p id="record"></p>
       <ul>
         <li><b>W / ↑</b> pedala, <b>Maiusc</b> scatto</li>
-        <li><b>A D / ← →</b> sterza, <b>S / ↓ / spazio</b> frena e retromarcia</li>
+        <li><b>A D / ← →</b> sterza, <b>S / ↓</b> frena e retromarcia</li>
+        <li>In bici e in auto: <b>spazio</b> (sul telefono <b>DERAPA</b>) è il freno a mano; tienilo mentre sterzi per derapare. A piedi frena</li>
         <li><b>M</b> mappa, <b>C</b> visuale, <b>R</b> torna in strada, <b>V</b> cambia mezzo</li>
         <li>In elicottero: <b>spazio</b> o <b>E</b> sali, <b>Q</b> scendi</li>
         <li>In aereo i comandi sono una cloche: <b>su</b> (W / ↑ o leva avanti) scendi, <b>giù</b> (S / ↓ o leva indietro) sali; <b>E</b> o <b>GAS</b> accelera, <b>Q</b> o <b>PIANO</b> rallenta, <b>Maiusc</b> turbo</li>

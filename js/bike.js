@@ -1,10 +1,13 @@
 // La bicicletta: modello 3D, fisica e collisioni.
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
+import { slide, Skid } from './derapata.js';
 
 const MASS = 85, G = 9.81;
 const CRAWL = 2.5;      // velocità minima pedalando (9 km/h): in salita si rallenta, non ci si ferma
 const Y = new THREE.Vector3(0, 1, 0);
+// inchiodata e sgommata della ruota dietro: si sbanda poco e si riprende presto, senza cadere
+const SGOMMATA = { boost: 1.7, max: 0.85, grip: 1.5, recover: 2.2, decel: 6 };
 
 function tube(mat, radius) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 6), mat);
@@ -92,12 +95,15 @@ export class Bike {
     this.x = 0; this.z = 0; this.heading = 0; this.speed = 0;
     this.steer = 0; this.distance = 0; this.crank = 0; this.lean = 0;
     this.eye = 1.62; this.chase = { dist: 6, height: 2.3 };
+    this.skids = true; this.drift = 0; this.loose = 0;
+    this.marks = new Skid(city, scene, [[0, -0.55]], 0.07);
   }
 
   get y() { return this.object.position.y; }
 
   place(x, z, heading) {
-    this.x = x; this.z = z; this.heading = heading; this.speed = 0; this.steer = 0; this.lean = 0;
+    this.x = x; this.z = z; this.heading = heading; this.speed = 0; this.steer = 0; this.lean = 0; this.drift = 0; this.loose = 0;
+    this.marks.lift();
     this.sync();
   }
 
@@ -109,45 +115,48 @@ export class Bike {
       (city.height(this.x + fx * 4, this.z + fz * 4) - city.height(this.x - fx * 4, this.z - fz * 4)) / 8));
 
     let a = -G * slope;
-    if (input.pedal) {
+    if (input.pedal && !input.hand) {
       const power = input.sprint ? 450 : 160;
       a += Math.min(input.sprint ? 2.6 : 1.6, power / (MASS * Math.max(Math.abs(v), 1)));
     }
     a -= 0.24 * v * Math.abs(v) / MASS;                          // aria
     const rolling = (road ? 0.006 : 0.035) * G;                  // fuori strada si fatica
     if (Math.abs(v) > 0.05) a -= rolling * Math.sign(v);
-    if (input.brake && v > 0.1) a -= 5;
+    if (input.brake && !input.hand && v > 0.1) a -= 5;
     let next = v + a * dt;
     if (!input.pedal && Math.abs(v) < 0.4 && Math.abs(slope) < 0.03) next = 0;
-    if (input.brake && v <= 0.1) next = Math.max(-1.4, Math.min(v, 0) - 2.5 * dt); // retromarcia a piedi, graduale
+    if (input.brake && !input.hand && v <= 0.1) next = Math.max(-1.4, Math.min(v, 0) - 2.5 * dt); // retromarcia a piedi, graduale
     else if (v < 0 && !input.brake) next = Math.min(0, v + 6 * dt);
     if (input.brake && v > 0.1 && next < 0) next = 0;
     if (!input.brake && v >= 0 && next < 0) next = 0;
     // finché si pedala non ci si ferma, qualunque sia la salita
     const crawl = input.sprint ? CRAWL * 1.4 : CRAWL;
-    if (input.pedal && !input.brake && next < crawl) next = Math.min(crawl, Math.max(v, 0) + 2 * dt);
+    if (input.pedal && !input.brake && !input.hand && next < crawl) next = Math.min(crawl, Math.max(v, 0) + 2 * dt);
     this.speed = Math.max(-1.4, Math.min(16.7, next));
 
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 7);
     const s = this.speed;
     // sterzata limitata dalla velocità, come in bici
     const yaw = this.steer * Math.min(1.7, 6 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 2) * Math.sign(s);
-    this.heading -= yaw * dt;
-    this.lean += (Math.atan(s * yaw / G) * 0.9 - this.lean) * Math.min(1, dt * 6);
+    const travel = slide(this, dt, input, yaw, SGOMMATA);
+    const tilt = this.loose ? this.steer * 0.3 : Math.atan(s * yaw / G) * 0.9;
+    this.lean += (tilt - this.lean) * Math.min(1, dt * 6);
 
     const px = this.x, pz = this.z;
-    this.x += Math.sin(this.heading) * s * dt;
-    this.z += Math.cos(this.heading) * s * dt;
-    this.collide();
+    this.x += Math.sin(travel) * this.speed * dt;
+    this.z += Math.cos(travel) * this.speed * dt;
+    this.collide(travel);
     this.distance += Math.hypot(this.x - px, this.z - pz);
-    if (input.pedal) this.crank -= dt * Math.min(9, 2 + Math.abs(s) * 0.9);
+    if (Math.abs(this.speed) > 1.5 && (input.hand || Math.abs(this.drift) > 0.15)) this.marks.draw(this.x, this.z, this.heading);
+    else this.marks.lift();
+    if (input.pedal && !input.hand) this.crank -= dt * Math.min(9, 2 + Math.abs(s) * 0.9);
     this.model.pedal(this.crank);
-    for (const w of this.model.wheels) w.rotation.x += s * dt / 0.34;
+    for (const [i, w] of this.model.wheels.entries()) if (i || !input.hand) w.rotation.x += s * dt / 0.34;     // dietro è bloccata
     this.sync(slope);
   }
 
   // I muri sono solidi, tranne nei passaggi dove una strada li attraversa
-  collide() {
+  collide(travel = this.heading) {
     const R = 0.55;
     for (let pass = 0; pass < 2; pass++)
       for (const w of this.city.walls.near(this.x, this.z, R)) {
@@ -156,7 +165,7 @@ export class Bike {
         const nx = (this.x - q.x) / q.d, nz = (this.z - q.z) / q.d;
         this.x = q.x + nx * R;
         this.z = q.z + nz * R;
-        const impact = Math.abs(Math.sin(this.heading) * nx + Math.cos(this.heading) * nz);
+        const impact = Math.abs(Math.sin(travel) * nx + Math.cos(travel) * nz);
         this.speed *= 1 - impact * 0.25;
       }
   }

@@ -343,6 +343,7 @@ async function start() {
     $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
     $('stick').classList.toggle('yoke', !!ride.yoke);
     $('smoke').hidden = !ride.acrobatic;
+    $('hand').hidden = !ride.skids;
     center();
     $('btn-ride').textContent = MEZZI[id].name;
     $('vehicle').value = id;
@@ -532,7 +533,8 @@ async function start() {
       } : {
         steer,
         pedal: down('KeyW', 'ArrowUp') || touch.has('ShiftLeft'),
-        brake: down('KeyS', 'ArrowDown') || !ride.flies && down('Space'),
+        brake: down('KeyS', 'ArrowDown') || !ride.flies && !ride.skids && down('Space'),
+        hand: !!ride.skids && down('Space'),
         up: down('Space', 'KeyE', 'PageUp'),
         down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),

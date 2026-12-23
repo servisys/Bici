@@ -109,6 +109,35 @@ const facade = (shutter, open) => canvas(256, (g, s) => {
   window_(g, 92, 52, 72, 140, shutter, open);
 });
 
+// finestra ad arco con cornice chiara
+const arched = () => canvas(256, (g, s) => {
+  plaster(g, s);
+  const frame = (x, y, w, h, color) => {
+    g.fillStyle = color;
+    g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y + w / 2);
+    g.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); g.lineTo(x + w, y + h); g.fill();
+  };
+  frame(78, 34, 100, 174, '#efe8d8');
+  frame(90, 46, 76, 156, '#26303a');
+  rect(g, '#d8d0c0', 126, 60, 4, 142);
+  rect(g, '#d8d0c0', 90, 118, 76, 4);
+  rect(g, '#cfc6b3', 70, 204, 116, 12);
+});
+
+// pietra: finestre alte tra colonnine
+const stoneBay = () => canvas(256, (g, s) => {
+  plaster(g, s);
+  for (let y = 0; y < s; y += 32) rect(g, 'rgba(0,0,0,.12)', 0, y, s, 2);
+  rect(g, '#26303a', 66, 34, 124, 190);
+  rect(g, '#d9d4c8', 122, 34, 12, 190);
+  for (const x of [30, 204]) {
+    rect(g, '#e6e1d5', x, 30, 22, 198);
+    rect(g, 'rgba(0,0,0,.25)', x + 16, 30, 6, 198);
+    rect(g, '#efeade', x - 6, 18, 34, 14);
+  }
+  rect(g, '#d9d4c8', 0, 228, s, 14);
+});
+
 export async function makeTextures() {
   photos = await loadMaterials();
   const modern = canvas(256, (g, s) => {
@@ -232,7 +261,8 @@ export async function makeTextures() {
 
   return {
     loaded: Object.keys(photos).length,     // quante foto di materiali sono arrivate
-    facades: [facade('#5d7a55', true), facade('#7a5236', true), facade('#56718a', false), facade('#8b8f7a', true), modern].map(texture),
+    facades: [facade('#5d7a55', true), facade('#7a5236', true), facade('#56718a', false), facade('#8b8f7a', true), modern,
+      facade('#1f2023', true), facade('#8fa6bd', true), facade('#e9e6dc', true), facade('#5f9a8c', true), arched(), stoneBay()].map(texture),
     shop: texture(shop), door: texture(door), portico: texture(portico), work: texture(work),
     plaster: metric('intonaco') || texture(canvas(256, plaster)),
     lawn: metric('erba') || texture(grass),

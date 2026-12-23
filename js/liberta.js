@@ -98,7 +98,7 @@ export function terrace(city, M, figure) {
   };
   const pts = SHAPE.map(([x, z]) => new THREE.Vector2(x, z));
   for (const tri of THREE.ShapeUtils.triangulateShape(pts, []))
-    M.stone.tri(...tri.map(i => [pts[i].x, TOP, pts[i].y]), GRAVEL);
+    M.stone.top(...tri.map(i => [pts[i].x, TOP, pts[i].y]), GRAVEL);
 
   // muro di sostegno con copertina; verso la salita diventa parapetto
   SHAPE.forEach((p, i) => {

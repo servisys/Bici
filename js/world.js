@@ -607,7 +607,7 @@ export class World {
       const top = hi + Math.max(2.6, b.h - 1), color = WALL_COLORS[seed % WALL_COLORS.length];
       ring.forEach((p, i) => M.plain.wall(p, ring[(i + 1) % ring.length], lo - 0.3, top, color));
       for (const t of THREE.ShapeUtils.triangulateShape(ring, []))
-        M.flat.tri(...t.map(k => [ring[k].x, top, ring[k].y]), ROOF_COLORS[seed % ROOF_COLORS.length]);
+        M.flat.top(...t.map(k => [ring[k].x, top, ring[k].y]), ROOF_COLORS[seed % ROOF_COLORS.length]);
     }
     const group = new THREE.Group();
     for (const [k, m] of Object.entries(M)) if (!m.empty) group.add(m.build(this.mats[k]));

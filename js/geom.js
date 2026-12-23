@@ -15,6 +15,13 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
     }
     this.uv.push(...uv);
   }
+  // Triangolo di un piano (tetto, terrazza) con la faccia in su: il verso conta per le ombre,
+  // se guarda in giù il piano risulta tutto in ombra di sé stesso
+  top(a, b, c, color, uv = [0, 0, 0, 0, 0, 0]) {
+    if ((b[2] - a[2]) * (c[0] - a[0]) < (b[0] - a[0]) * (c[2] - a[2]))
+      return this.tri(a, c, b, color, [uv[0], uv[1], uv[4], uv[5], uv[2], uv[3]]);
+    this.tri(a, b, c, color, uv);
+  }
   // Parete verticale da p a q ({x,y} = piano x,z), da y0 a y1; "low" scurisce la base
   wall(p, q, y0, y1, color, u0 = 0, u1 = 1, v0 = 0, v1 = 1, low = color) {
     const a = [p.x, y0, p.y], b = [q.x, y0, q.y], c = [q.x, y1, q.y], d = [p.x, y1, p.y];
@@ -84,7 +91,7 @@ export function roof(mesh, plain, outer, holes, top, color, { depth = 3.6, slope
   const flat = (ring, hs, y) => {
     const all = ring.concat(...hs);
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(ring, hs))
-      mesh.tri([all[i].x, y, all[i].y], [all[j].x, y, all[j].y], [all[k].x, y, all[k].y], color,
+      mesh.top([all[i].x, y, all[i].y], [all[j].x, y, all[j].y], [all[k].x, y, all[k].y], color,
         [all[i].x / 2.4, all[i].y / 2.4, all[j].x / 2.4, all[j].y / 2.4, all[k].x / 2.4, all[k].y / 2.4]);
   };
   let inner = null, d = depth;

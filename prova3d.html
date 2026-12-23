@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Prova 3D di Google · Udine</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css" integrity="sha384-ghEeMdcWWzRv/BPeUcX835vcKDGrxvROXisl/Btpv3GeekBUXTSPVcFJpI1Tcrgp" crossorigin="anonymous">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body, #view { width: 100%; height: 100%; overflow: hidden; font-family: system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  body { background: #20242a; }
+  [hidden] { display: none !important; }
+  .panel { position: fixed; background: #fffe; border-radius: 12px; padding: 8px 14px; color: #1c1e22; }
+  #hud { left: 10px; top: max(10px, env(safe-area-inset-top)); z-index: 2; }
+  #speed { font-size: 32px; font-weight: 800; }
+  #tools { position: fixed; right: 10px; top: max(10px, env(safe-area-inset-top)); z-index: 2; display: flex; flex-direction: column; gap: 6px; }
+  button, input { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; background: #fff; color: #1c1e22; }
+  #status { left: 50%; top: 40%; transform: translateX(-50%); z-index: 3; width: min(90vw, 420px); text-align: center; }
+  #setup { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 14px; background: #20242a; }
+  .card { background: #fff; border-radius: 18px; padding: 20px; max-width: 440px; max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+  .card p, .card li { font-size: 14px; line-height: 1.45; }
+  .card ol { padding-left: 20px; }
+  .card input { background: #eef0f3; width: 100%; user-select: text; -webkit-user-select: text; }
+  .primary { background: #c8102e; color: #fff; font-weight: 700; }
+  /* joypad, sopra la riga dei loghi Cesium e Google che deve restare visibile */
+  #pad > * { position: fixed; z-index: 2; touch-action: none; }
+  #stick { left: 18px; bottom: calc(56px + env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; background: #1116; border: 2px solid #fff9; }
+  #knob { position: absolute; left: 36px; top: 36px; width: 56px; height: 56px; border-radius: 50%; background: #fffd; pointer-events: none; }
+  #pad button { right: 18px; border-radius: 50%; border: 2px solid #fff9; color: #fff; font-weight: 700; font-size: 13px; padding: 0; }
+  #pedal { bottom: calc(56px + env(safe-area-inset-bottom)); width: 92px; height: 92px; background: #1f8f4ecc; }
+  #pad #brake { right: 120px; bottom: calc(56px + env(safe-area-inset-bottom)); width: 68px; height: 68px; background: #c8102ecc; }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small></div>
+<div id="tools"><button id="btn-top">Vista dall'alto</button><button id="btn-home">Torna al via</button><button id="btn-key">Cambia chiave</button></div>
+<div id="status" class="panel" hidden></div>
+<div id="pad">
+  <div id="stick"><div id="knob"></div></div>
+  <button id="pedal" data-key="pedal">PEDALA</button>
+  <button id="brake" data-key="brake">FRENO</button>
+</div>
+<div id="setup">
+  <form class="card" id="form">
+    <h2>Prova: Udine con il 3D di Google</h2>
+    <p>Pagina di prova per uso personale, separata dal gioco. Serve una chiave di un tuo account gratuito Cesium ion.</p>
+    <ol>
+      <li>Crea l'account su <a href="https://ion.cesium.com/signup" target="_blank" rel="noopener">ion.cesium.com</a> (piano Community).</li>
+      <li>In <b>Asset Depot</b> aggiungi "Google Photorealistic 3D Tiles".</li>
+      <li>In <b>Access Tokens</b> crea una chiave nuova, limitata a quell'asset e all'indirizzo <b>https://servisys.github.io</b>.</li>
+      <li>Incollala qui. Resta salvata solo in questo browser: non scriverla in chat né nel repository.</li>
+    </ol>
+    <input id="key" type="password" placeholder="Chiave Cesium ion" autocomplete="off">
+    <button class="primary">Avvia</button>
+    <p><small>Il piano gratuito è per valutazione personale (1.000 caricamenti al mese): non condividere la chiave.</small></p>
+  </form>
+</div>
+<script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/';</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js" integrity="sha384-NjnfFmgGsZtIySUfjWCAj8vyIDsmBcVTfQir26MMRe9pYb7nAJQbnclZdJ0QaMSp" crossorigin="anonymous"></script>
+<script src="js/prova3d.js"></script>
+</body>
+</html>

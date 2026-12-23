@@ -101,7 +101,8 @@ export function loggiaSanGiovanni(city, e, M, scene) {
   });
   if (rear.length > 2)
     for (const t of THREE.ShapeUtils.triangulateShape(rear.map(p => new THREE.Vector2(...p)), []))
-      outer.tri(...t.map(i => V(rear[i][0], rear[i][1], roofY)), ROOF);
+      { const [a, b, c] = t.map(i => V(rear[i][0], rear[i][1], roofY));
+      (b[2] - a[2]) * (c[0] - a[0]) < (b[0] - a[0]) * (c[2] - a[2]) ? outer.tri(a, c, b, ROOF) : outer.tri(a, b, c, ROOF); }
   quad(outer, 0, BACK + 0.05, LEN, BACK + 0.05, FLOOR + 7.9, roofY, PLASTER);
   // il corpo della cappella, dietro la parte alta della foto
   const c0 = 24, c1 = 33.5, top = FLOOR + 12;

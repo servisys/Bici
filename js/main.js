@@ -12,8 +12,9 @@ import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
+import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 44;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 45;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -47,7 +48,7 @@ async function start() {
   $('where-to').value = LUOGO;
   $('where-to').onchange = e => {
     const v = e.target.value;
-    location.href = v === 'friuli' ? `friuli.html?da=${LUOGO}` : v === 'udine' ? 'index.html' : `index.html?luogo=${v}`;
+    location.href = v === 'friuli' ? `friuli.html?da=${LUOGO}` : `index.html?luogo=${v}&mezzo=${$('vehicle').value || 'bici'}`;
   };
   $('btn-friuli').onclick = () => { location.href = `friuli.html?da=${LUOGO}&mezzo=${mezzo}`; };
   if (!udine) {
@@ -104,7 +105,7 @@ async function start() {
     textures.orto = await loadOrto('assets/orto/centro.jpg');
     textures.orto2 = await loadOrto('assets/orto/bearzi.jpg');
   }
-  $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su 10 · foto di facciate: ${photos.length}`;
+  $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su ${textures.total} · foto di facciate: ${photos.length}`;
   const world = new World(city, scene, textures, photos);
   const bike = new Bike(city, scene);
   const cockpit = new Cockpit();
@@ -503,10 +504,19 @@ async function start() {
   $('free').onclick = () => go(false);
   $('tour').onclick = () => go(true);
 
-  teleport(places[0].x, places[0].z, places[0].heading);
-  // chi arriva dalla carta del Friuli parte subito, con lo stesso mezzo
+  // chi apre un link condiviso trova già scelti mezzo e partenza, e li vede dietro il menu;
+  // chi arriva dalla carta del Friuli (vai=1) parte subito, con lo stesso mezzo
   const query = new URLSearchParams(location.search);
   if (Object.hasOwn(MEZZI, query.get('mezzo'))) $('vehicle').value = query.get('mezzo');
+  const da = places.findIndex(p => sigla(p.name) === query.get('da'));
+  if (da >= 0) $('place').value = da;
+  choose($('vehicle').value, false);
+  const start0 = places[+$('place').value];
+  teleport(start0.x, start0.z, start0.heading);
+  condivisione($('share'), [$('vehicle'), $('place')], () => {
+    const p = places[+$('place').value];
+    return { params: { luogo: LUOGO, mezzo: $('vehicle').value, da: sigla(p.name) }, mezzo: $('vehicle').value, dove: `${p.name}, ${luogo.nome}` };
+  });
   $('loading').hidden = true;
   $('start').hidden = false;
   if (udine && best()) $('record').textContent = `Record del giro: ${clock(best())}`;

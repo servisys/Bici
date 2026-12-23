@@ -15,6 +15,14 @@ scattare.
 `prova3d.html` è una prova separata, per uso personale, del 3D fotografico di
 Google tramite Cesium ion: richiede la chiave del proprio account.
 
+## Link condivisibili
+
+Il pulsante **Condividi** in home crea un link con la scelta fatta:
+`?luogo=udine&mezzo=bici&da=bearzi` (luogo: udine, cividale, gemona, grado;
+mezzo: bici, piedi, auto, aereo, elicottero, frecce; `da`: nome del luogo di
+partenza, vedi `js/condividi.js`). Per la carta:
+`friuli.html?mezzo=aereo&punto=tarvisio`.
+
 ## Metterlo online con GitHub Pages
 
 Repository → **Settings → Pages** → *Source*: "Deploy from a branch" → scegli il

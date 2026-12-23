@@ -53,12 +53,15 @@ function window_(g, x, y, w, h, shutter, open = true) {
 }
 
 let photos = {};      // nome -> { img, metres }
+let listed = 0;       // quante ne elenca data/materiali.json
 
 async function loadMaterials() {
   try {
     const res = await fetch('data/materiali.json');
     if (!res.ok) return {};
-    const all = await Promise.all((await res.json()).map(async m => {
+    const list = await res.json();
+    listed = list.length;
+    const all = await Promise.all(list.map(async m => {
       const img = new Image();
       img.src = m.file;
       try { await img.decode(); } catch { return null; }
@@ -265,6 +268,7 @@ export async function makeTextures() {
 
   return {
     loaded: Object.keys(photos).length,     // quante foto di materiali sono arrivate
+    total: listed,
     facades: [facade('#5d7a55', true), facade('#7a5236', true), facade('#56718a', false), facade('#8b8f7a', true), modern,
       facade('#1f2023', true), facade('#8fa6bd', true), facade('#e9e6dc', true), facade('#5f9a8c', true), arched(), stoneBay()].map(texture),
     shop: texture(shop), door: texture(door), portico: texture(portico), work: texture(work),

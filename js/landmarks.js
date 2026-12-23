@@ -3,6 +3,7 @@
 import { giacomoPiazza, RISE } from './sangiacomo.js';
 import { PARAPET, nearBelvedere } from './data.js';
 import { terrace, TOP as PIAZZA } from './liberta.js';
+import { sheet } from './sheet.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, lathe, box, rgb } from './geom.js';
 
@@ -123,20 +124,14 @@ export function buildLandmark(id, b, city, M) {
     const y = city.height(p.x, p.y);
     lo = Math.min(lo, y); hi = Math.max(hi, y);
   }
-  if (id === 'giovanni') lo = hi = PIAZZA;      // poggia sul terrapieno
   if (id === 'orologio') lo = PIAZZA;           // la torre parte dal terrapieno ma sale oltre
   const turn = Math.atan2(ring[1].y - ring[0].y, ring[1].x - ring[0].x);
   const low = c => c.clone().multiplyScalar(0.72);
 
   if (id === 'lionello') {
-    lionello(M, ring, lo);
+    (city.sheets ||= []).push(lionello(M, city, ring, lo));
   } else if (id === 'giovanni') {
-    // Loggia rinascimentale bianca con archi a tutto sesto
-    walls(M.stone, ring, lo - 0.3, hi + 0.2, STONE, 4, 1.5);
-    roof(M.stone, M.plain, ring, [], hi + 0.2, STONE, { depth: 0, eave: 0 });
-    arcade(M.plain, M.stone, ring, hi + 0.2, 7.2, 4.2, WHITE, WHITE, false);
-    walls(M.stone, ring, hi + 7.4, hi + 9, WHITE, 3, 1.6);
-    roof(M.tiles, M.plain, ring, [], hi + 9, RED, { depth: 4, eave: 0.5 });
+    // niente modello: la loggia è tutta in sangiovanni.js, attorno alla foto
   } else if (id === 'orologio') {
     // Torre dell'Orologio: orologio verso la piazza e i due mori in cima
     const r = 3.4;
@@ -604,36 +599,52 @@ function sanFrancesco(M, city, ring, lo, hi) {
 }
 
 // Loggia del Lionello: i tre lati verso fuori sono foto con gli archi bucati.
-// Qui c'è quello che si vede attraverso: pavimento a scacchi, colonne, muro a
-// fasce e soffitto a travi. Sul retro, senza foto, il muro a fasce intero.
-function lionello(M, ring, lo) {
+// Qui c'è quello che si vede attraverso: pavimento in pietra alla quota della
+// balaustra, soffitto a travi, colonne in fila con quelle della facciata e, sul
+// fondo, il muro a fasce chiare.
+function lionello(M, city, ring, lo) {
   // angoli della pianta: A e B sul retro, D e C sulla fronte
   const near = (x, z) => ring.reduce((m, p) => Math.hypot(p.x - x, p.y - z) < Math.hypot(m.x - x, m.y - z) ? p : m);
   const A = near(-26.3, -17.9), B = near(6.6, -2.3), D = near(-17.7, -35.8);
   const at = (u, v) => new THREE.Vector2(A.x + (B.x - A.x) * u + (D.x - A.x) * v, A.y + (B.y - A.y) * u + (D.y - A.y) * v);
-  const flat = (mesh, u0, u1, v0, v1, y, color) =>
-    mesh.quad(...[at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)].map(p => [p.x, y, p.y]), color);
-  const floor = lo + 2.2, ceil = lo + 7.2, top = lo + 14.8;
+  const inner = sheet(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const V = (u, v, y) => { const p = at(u, v); return [p.x, y, p.y]; };
+  const flat = (u0, u1, v0, v1, y, color) => inner.quad(V(u0, v0, y), V(u1, v0, y), V(u1, v1, y), V(u0, v1, y), color);
+  const side = (u0, v0, u1, v1, y0, y1, color) => inner.quad(V(u0, v0, y0), V(u1, v1, y0), V(u1, v1, y1), V(u0, v0, y1), color);
+  const floor = lo + 1.6, ceil = lo + 6.7, top = lo + 14.8;
 
-  const cols = 30, rows = 18, TILE = [rgb('#b8604c'), rgb('#e9e2d4')];
-  for (let i = 0; i < cols; i++)
-    for (let j = 0; j < rows; j++)
-      flat(M.plain, i / cols, (i + 1) / cols, j / rows, (j + 1) / rows, floor, TILE[(i + j) % 2]);
-  flat(M.plain, 0, 1, 0, 1, ceil, rgb('#4a3424'));
-  for (let i = 1; i < 24; i++) {                                     // travi
-    const a = at(i / 24, 0), b = at(i / 24, 1);
-    box(M.plain, (a.x + b.x) / 2, ceil - 0.3, (a.y + b.y) / 2, a.distanceTo(b), 0.3, 0.28,
-      rgb('#2d1e14'), Math.atan2(b.y - a.y, b.x - a.x));
+  const PIETRA = [rgb('#bdb3a4'), rgb('#b2a899')];
+  for (let i = 0; i < 30; i++)
+    for (let j = 0; j < 16; j++) flat(i / 30, (i + 1) / 30, j / 16, (j + 1) / 16, floor, PIETRA[(i + j) % 2]);
+  flat(0, 1, 0, 1, ceil, rgb('#7d6248'));
+  for (let i = 1; i < 30; i++) {                                     // travi
+    flat(i / 30 - 0.004, i / 30 + 0.004, 0, 1, ceil - 0.25, rgb('#54402f'));
+    side(i / 30 - 0.004, 0, i / 30 - 0.004, 1, ceil - 0.25, ceil, rgb('#634c39'));
+    side(i / 30 + 0.004, 0, i / 30 + 0.004, 1, ceil - 0.25, ceil, rgb('#634c39'));
   }
-  const inner = [at(0.14, 0), at(0.86, 0), at(0.86, 0.6), at(0.14, 0.6)];
-  walls(M.stripes, inner, floor, ceil, rgb('#ffffff'), 4, 4);
+  // muro di fondo a fasce bianche e rosa, con le porte
+  const BANDS = [rgb('#cfc6b6'), rgb('#bfa593')], BACK = 0.1;
+  for (let k = 0, y = floor; y < ceil - 0.01; k++, y += 0.34) side(0, BACK, 1, BACK, y, Math.min(ceil, y + 0.34), BANDS[k % 2]);
+  for (const u of [0.18, 0.39, 0.61, 0.82]) {
+    side(u - 0.025, BACK + 0.004, u + 0.025, BACK + 0.004, floor, floor + 2.7, rgb('#d8d0c0'));
+    side(u - 0.018, BACK + 0.008, u + 0.018, BACK + 0.008, floor, floor + 2.5, rgb('#3d3128'));
+  }
+  // colonne interne, allineate a quelle della facciata lunga
   const column = p => lathe(M.plain, p.x, p.y, floor,
-    [[0.38, 0], [0.3, 0.25], [0.22, 0.4], [0.2, 3.9], [0.36, 4.3], [0.36, ceil - floor]], WHITE, 10);
-  for (let k = 0; k <= 6; k++) column(at(0.14 + 0.72 * k / 6, 0.8));
-  for (const v of [0.25, 0.55, 0.8]) { column(at(0.07, v)); column(at(0.93, v)); }
+    [[0.34, 0], [0.34, 0.2], [0.2, 0.35], [0.17, ceil - floor - 0.7], [0.34, ceil - floor - 0.35], [0.36, ceil - floor]], rgb('#d9d3c6'), 12);
+  for (let k = 1; k < 10; k++) column(at(k / 10, 0.52));
 
-  walls(M.stripes, [A, B], lo - 0.3, top, rgb('#ffffff'), 4, 4);
-  flat(M.stone, 0, 1, 0, 1, top, STONE);
+  // zoccolo fino a terra, retro e tetto
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  corners.forEach(([u, v], i) => {
+    const [u1, v1] = corners[(i + 1) % 4], a = at(u, v), b = at(u1, v1);
+    M.stone.wall(a, b, lo - 1.2, floor, STONE);
+    city.walls.add(a.x, a.y, b.x, b.y, [a.x, a.y, b.x, b.y]);
+  });
+  walls(M.stripes, [A, B], floor, top, rgb('#e8e2d6'), 4, 4);
+  const roofAt = p => [p.x, top, p.y];
+  M.stone.quad(roofAt(at(0, 0)), roofAt(at(1, 0)), roofAt(at(1, 1)), roofAt(at(0, 1)), STONE);
+  return inner;
 }
 
 // La torre d'angolo di Palazzo D'Aronco, dietro la foto, con la campana

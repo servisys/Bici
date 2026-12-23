@@ -52,7 +52,7 @@ export class Walker extends Ride {
     const city = this.city;
     for (const s of city.stairs || []) {
       const dx = x - s.a[0], dz = z - s.a[1], along = dx * s.u[0] + dz * s.u[1], out = dx * s.out[0] + dz * s.out[1];
-      if (along >= 0 && along <= s.len && out >= 0 && out < s.reach) return s.top + (s.low - s.top) * out / s.reach;
+      if (along >= 0 && along <= s.len && out >= -(s.deep || 0) && out < s.reach) return s.top + (s.low - s.top) * Math.max(0, out) / s.reach;
     }
     return city.height(x, z) + giacomoRise(x, z);
   }
@@ -60,7 +60,7 @@ export class Walker extends Ride {
   onStairs(x, z) {
     return (this.city.stairs || []).some(s => {
       const dx = x - s.a[0], dz = z - s.a[1], along = dx * s.u[0] + dz * s.u[1], out = dx * s.out[0] + dz * s.out[1];
-      return along > 0.02 && along < s.len - 0.02 && out > -0.6 && out < s.reach + 0.1;
+      return along > 0.02 && along < s.len - 0.02 && out > -Math.max(0.6, s.deep || 0) && out < s.reach + 0.1;
     });
   }
 
@@ -97,7 +97,7 @@ export class Walker extends Ride {
       for (const w of city.walls.near(this.x, this.z, R)) {
         if (w.step) continue;                                   // un gradino si sale
         const q = segmentDistance(this.x, this.z, ...w);
-        if (q.d >= R || q.d < 1e-4 || city.inOpening(w, q.x, q.z) || this.onStairs(q.x, q.z)) continue;
+        if (q.d >= R || q.d < 1e-4 || city.inOpening(w, q.x, q.z) || !w.keep && this.onStairs(q.x, q.z)) continue;
         if (!w.solid && city.onRoad(q.x, q.z)?.type === 6) continue;     // scalinate pubbliche
         this.x = q.x + (this.x - q.x) / q.d * R;
         this.z = q.z + (this.z - q.z) / q.d * R;

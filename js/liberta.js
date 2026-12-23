@@ -3,6 +3,8 @@
 // foto del posto; la bici ci gira attorno e non ci sale.
 import * as THREE from '../vendor/three.module.min.js';
 import { box, lathe, rgb } from './geom.js';
+import { inLoggia } from './sangiovanni.js';
+import { segmentDistance } from './data.js';
 
 export const TOP = 3.1;                       // quota del piano rialzato
 // contorno: lato ovest (salita), dietro la loggia, est, lato sud (strada)
@@ -28,20 +30,39 @@ function southZ(x) {
   return az + clamp((x - ax) / (bx - ax)) * (bz - az);
 }
 
+// La Loggia del Lionello poggia in piano: il terreno attorno va alla stessa quota
+const LIONELLO = [[-26.3, -17.9], [6.6, -2.3], [15.2, -20.2], [-17.7, -35.8]], LEVEL = 1.4;
+function lionelloGround(x, z, y) {
+  let odd = false, d = Infinity;
+  for (let i = 0, j = LIONELLO.length - 1; i < LIONELLO.length; j = i++) {
+    const [ax, az] = LIONELLO[i], [bx, bz] = LIONELLO[j];
+    if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) odd = !odd;
+    d = Math.min(d, segmentDistance(x, z, ax, az, bx, bz).d);
+  }
+  const w = odd ? 1 : clamp((11 - d) / 9);
+  return y * (1 - w) + LEVEL * w;
+}
+
 // Spiana la strada davanti, alza il piano della piazza e toglie le vie che la attraversavano.
 // Va chiamata prima di costruire la griglia delle strade.
 export function setTerrace(city) {
   const base = city.ground, height = city.height;
   city.slope0 = base;
   city.ground = (x, z) => {
-    if (x < -14 || x > 68 || z < -76 || z > 8) return base(x, z);
+    if (x < -42 || x > 68 || z < -76 || z > 14) return base(x, z);
     if (inside(x, z)) return street(x) - 0.1;
+    // lungo il lato ovest il colle sbucava dal pavimento: il terreno lì sta sotto (lo copre il palazzo accanto)
+    if (WEST.some((a, i) => i && segmentDistance(x, z, ...WEST[i - 1], ...a).d < 3)) return Math.min(base(x, z), street(x) - 0.1);
+    return lionelloGround(x, z, x < -14 || z > 8 ? base(x, z) : around(x, z));
+  };
+  const around = (x, z) => {
+    if (inLoggia(x, z)) return Math.min(base(x, z), street(x) - 0.1);     // il colle non entra sotto la loggia
     const d = z - southZ(x);
     if (d < 0) return base(x, z);
     const w = clamp((18 - d) / 10) * clamp((x + 14) / 10) * clamp((68 - x) / 9);
     return base(x, z) * (1 - w) + street(x) * w;
   };
-  city.height = (x, z) => x > -14 && x < 68 && z > -76 && z < 0 && inside(x, z) ? TOP : height(x, z);
+  city.height = (x, z) => x > -14 && x < 68 && z > -76 && z < 0 && (inside(x, z) || inLoggia(x, z)) ? TOP : height(x, z);
 
   cutRoads(city, inside, [-4, -70, 63, -18]);
 }

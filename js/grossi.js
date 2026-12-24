@@ -339,7 +339,7 @@ export class Treno extends Ride {
     // basta un tocco di lato: la scelta resta fino allo scambio
     if (Math.abs(input.steer) > 0.4) this.scelta = Math.sign(input.steer);
     let s = this.s + v * dt;
-    while (s > this.fine) if (this.scambiato(), !this.allunga(this.scelta)) { s = this.fine; if (v > 1) this.message = 'Fine del binario: premi FRENO per tornare indietro'; v = 0; break; }
+    while (s > this.fine) if (this.scambiato(), !this.allunga(this.scelta)) { s = this.fine; if (v > 1) this.message = document.body.classList.contains('nuovi') ? 'Fine del binario: molla e tira indietro la levetta per tornare' : 'Fine del binario: premi FRENO per tornare indietro'; v = 0; break; }
     this.distance += s - this.s;
     this.s = s;
     this.speed = v;

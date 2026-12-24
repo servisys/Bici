@@ -46,7 +46,7 @@ export const LUOGHI = {
     nome: 'Talmassons', titolo: 'Talmassons', lon: 13.11600, lat: 45.92940,
     testo: 'Il Comune di Talmassons, fra campi e risorgive: il capoluogo, Flambro, Flumignano e Sant’Andrat del Cormor. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
-      ['Piazza e chiesa di Talmassons', 13.11643, 45.92889, -2.66],
+      ['Piazza e chiesa di Talmassons', 13.11658, 45.92882, -2.55],
       ['Municipio di Talmassons', 13.11559, 45.93027, -1.35],
       ['Osservatorio astronomico', 13.11366, 45.93607, -1.11],
       ['Flambro (chiesa)', 13.09122, 45.93491, -1.23],

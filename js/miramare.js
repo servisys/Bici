@@ -44,7 +44,7 @@ export function miramarePrima(city) {
   terrenoFine(city, { x0, z0, passo, nx, nz, q });
   // il mare è grande e la sua lastra d'acqua farebbe onde oblique: basta il
   // colore sul terreno
-  for (const a of city.areas) if (a.kind === 'water' && (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) > 2e5) a.own = true;
+  for (const a of city.areas) if (a.kind === 'water') a.own = true;
 }
 
 export function miramare(city, M) {

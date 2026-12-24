@@ -21,7 +21,7 @@ MARGINE = 200     # metri oltre l'ultima strada
 PASSO = 20        # metri per casella del reticolo di calcolo
 
 
-def area(nome):
+def area(nome, margine=MARGINE, chiusura=300):
     d = json.load(open(os.path.join(RADICE, 'data', f'{nome}.json')))
     lon0, lat0 = d['origin']
     kx = 111320 * math.cos(math.radians(lat0))
@@ -47,8 +47,8 @@ def area(nome):
         penna.line([((x - x0) / PASSO, (z - z0) / PASSO) for x, z in l], fill=1)
     strade = np.array(carta, bool)
     # il margine, poi si chiudono le rientranze e i vuoti fra una strada e l'altra
-    largo = ndimage.distance_transform_edt(~strade) * PASSO <= MARGINE + 300
-    forma = ndimage.distance_transform_edt(largo) * PASSO > 300
+    largo = ndimage.distance_transform_edt(~strade) * PASSO <= margine + chiusura
+    forma = ndimage.distance_transform_edt(largo) * PASSO > chiusura
     forma = ndimage.binary_fill_holes(forma)
     anelli = []
     for c in find_contours(np.pad(forma, 1).astype(float), 0.5):
@@ -62,9 +62,12 @@ def area(nome):
 
 
 aree = {n: area(n) for n in LUOGHI}
+# più stretto: dove finisce il suolo disegnato dalla città e cominciano i campi della carta
+suoli = {n: area(n, 60, 100) for n in LUOGHI}
 with open(os.path.join(RADICE, 'js', 'aree.js'), 'w') as f:
     f.write('// Contorni delle città (lon, lat, lon, lat…), generati da tools/build_aree.py.\n')
     f.write('export const AREE = ' + json.dumps(aree, separators=(',', ':')) + ';\n')
+    f.write('export const SUOLI = ' + json.dumps(suoli, separators=(',', ':')) + ';\n')
 
 forme = {n: unary_union([Polygon(list(zip(a[::2], a[1::2]))) for a in v]) for n, v in aree.items()}
 for n, v in aree.items():

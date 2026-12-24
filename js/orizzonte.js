@@ -2,7 +2,7 @@
 // riquadro della città, preso dalla carta stilizzata. Si disegna prima della
 // scena, con una telecamera sua che arriva a decine di chilometri.
 import * as THREE from '../vendor/three.module.min.js';
-import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
+import { tileGeometry, groundMaterial } from './regione.js';
 import { LUOGHI, LUOGO } from './luogo.js';
 
 // Dentro il riquadro della città il suolo lo disegna già la città, con quote
@@ -16,9 +16,8 @@ function affonda(mesh, T, margine) {
   }
 }
 
-export async function orizzonte(city, sky) {
-  // sui monti lontani il confine si vede di scorcio: sottile e leggero
-  const R = await loadRegione({ tratto: 0.3, alfa: 0.5 }), T = city.terrain;
+export function orizzonte(R, city, sky) {
+  const T = city.terrain;
   const here = LUOGHI[LUOGO], udine = R.origin;
   // origine della città in coordinate della carta
   const ox = (here.lon - udine[0]) * 111320 * Math.cos(udine[1] * Math.PI / 180), oz = (udine[1] - here.lat) * 111132;

@@ -288,6 +288,13 @@ export class World {
     return c;
   }
 
+  // arriva la carta del Friuli: si ridisegna il suolo, anche quello lontano
+  circonda(dintorni) {
+    this.dintorni = dintorni;
+    for (const c of this.chunks.values()) c.sharp = null;
+    if (this.horizon) this.horizonAt = [1e9, 1e9];
+  }
+
   // ---- suolo: ogni tassello è un'immagine disegnata al volo
   paint(data, size) {
     const canvas = document.createElement('canvas');
@@ -310,6 +317,7 @@ export class World {
     const code = style => style === asphalt ? '#f00' : style === cobble ? '#0f0' : style === paving ? '#00f' : '#000';
     g.setTransform(s, 0, 0, s, -data.i * CHUNK * s, -data.j * CHUNK * s);
     g.fillStyle = this.city.prato ? grass : soil; g.fillRect(data.i * CHUNK, data.j * CHUNK, CHUNK, CHUNK);
+    this.dintorni?.disegna(g);
 
     const trace = (pts, close) => {
       for (const c of [g, h]) {
@@ -703,7 +711,20 @@ export class World {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const material = new THREE.MeshLambertMaterial({ color: '#a9a796' });
+    // fuori città anche da lontano si vede la carta del Friuli
+    const lato = n * step, tela = document.createElement('canvas');
+    tela.width = tela.height = 1024;
+    const c = tela.getContext('2d'), s = tela.width / lato;
+    c.fillStyle = '#a9a796'; c.fillRect(0, 0, tela.width, tela.height);
+    c.setTransform(s, 0, 0, s, -x0 * s, -z0 * s);
+    this.dintorni?.disegna(c);
+    const map = new THREE.CanvasTexture(tela);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.flipY = false;
+    const uv = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) uv.push(i / n, j / n);
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const material = new THREE.MeshLambertMaterial({ map });
     return new THREE.Mesh(g, this.textures.orto ? ortoRoof(material, this.textures.orto, this.textures.orto2) : material);
   }
 
@@ -714,6 +735,8 @@ export class World {
     if (on && this.horizon && Math.hypot(x - this.horizonAt[0], z - this.horizonAt[1]) > 300) {
       this.scene.remove(this.horizon);
       this.horizon.geometry.dispose();
+      this.horizon.material.map.dispose();
+      this.horizon.material.dispose();
       this.horizon = null;
     }
     if (on && !this.horizon && ownGround) this.scene.add(this.horizon = this.farGround(x, z)), this.horizonAt = [x, z];

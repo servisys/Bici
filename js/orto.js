@@ -1,11 +1,11 @@
 // Ortofoto vista dall'alto, stesa su tetti, cortili e prati (mai sui muri).
-// Ogni luogo ha i suoi riquadri e si caricano solo quelli del luogo aperto.
+// Ogni luogo ha il suo elenco di riquadri: si caricano solo quelli vicini al
+// giocatore e gli altri si scaricano, per non riempire la memoria dell'iPhone.
 // Se un'immagine manca il gioco resta com'era.
 import * as THREE from '../vendor/three.module.min.js';
 
 // x, z: angolo di nord-ovest in metri dall'origine; side: lato est-ovest (e nord-sud,
-// se "lato" non dice altro). Se due riquadri
-// si sovrappongono vince quello scritto dopo (di solito il più nitido).
+// se "lato" non dice altro).
 export const RIQUADRI = {
   udine: [
     { url: 'assets/orto/centro.jpg', x: -384, z: -640, side: 1024 },
@@ -18,37 +18,79 @@ export const RIQUADRI = {
   ],
 };
 const SFUMA = 24;          // metri di passaggio graduale sul bordo di un riquadro
+const POSTI = 3;           // quante immagini al massimo stanno in memoria insieme
+const CARICA = 700, SCARICA = 1000;      // distanza in metri dal riquadro
 
-export async function loadOrto(luogo) {
-  const caricati = await Promise.all((RIQUADRI[luogo] || []).map(r => new Promise(done => new THREE.TextureLoader().load(r.url, t => {
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.flipY = false;
-    t.anisotropy = 8;
-    done({ ...r, t });
-  }, undefined, () => done(null)))));
-  const buoni = caricati.filter(Boolean);
-  return buoni.length ? buoni : null;
+const distanza = (r, x, z) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.side), Math.max(r.z - z, 0, z - r.z - (r.lato ?? r.side)));
+
+// I "posti" sono le texture dello shader, condivise fra tutti i materiali:
+// cambiando il loro contenuto il suolo e i tetti si aggiornano da soli.
+export function loadOrto(luogo) {
+  const elenco = RIQUADRI[luogo];
+  if (!elenco) return null;
+  const vuota = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  vuota.needsUpdate = true;
+  const NESSUNO = () => new THREE.Vector4(-1e7, -1e7, 1, 1);
+  const posti = Array.from({ length: Math.min(POSTI, elenco.length) }, () => ({ r: null, t: { value: vuota }, q: { value: NESSUNO() } }));
+  const rotti = new Set(), loader = new THREE.TextureLoader();
+  const libera = p => {
+    if (p.t.value !== vuota) p.t.value.dispose();
+    p.r = null; p.t.value = vuota; p.q.value.copy(NESSUNO());
+  };
+  return {
+    posti,
+    key: `orto${posti.length}`,
+    uniforms: Object.fromEntries(posti.flatMap((p, i) => [[`tOrto${i}`, p.t], [`qOrto${i}`, p.q]])),
+    update(x, z) {
+      for (const p of posti) if (p.r && distanza(p.r, x, z) > SCARICA) libera(p);
+      const vicini = elenco.filter(r => !rotti.has(r) && distanza(r, x, z) < CARICA)
+        .sort((a, b) => distanza(a, x, z) - distanza(b, x, z) || a.side - b.side).slice(0, posti.length);
+      for (const r of vicini) {
+        if (posti.some(p => p.r === r)) continue;
+        // un posto vuoto, oppure quello con la foto che ora serve di meno
+        const p = posti.find(p => !p.r) || posti.find(p => !vicini.includes(p.r));
+        if (!p) break;
+        libera(p);
+        p.r = r;
+        loader.load(r.url, t => {
+          if (p.r !== r) { t.dispose(); return; }        // nel frattempo ci si è allontanati
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.flipY = false;
+          t.anisotropy = 8;
+          p.t.value = t;
+          p.q.value.set(r.x, r.z, r.side, r.lato ?? r.side);
+        }, undefined, () => { rotti.add(r); if (p.r === r) p.r = null; });
+      }
+    },
+  };
 }
 
-// GLSL: ortoSample(p) dà il colore del punto p (x,z) e in "a" quanto è coperto
+// GLSL: ortoSample(p) dà il colore del punto p (x,z) e in "a" quanto è coperto.
+// Dove due riquadri si sovrappongono vince il più piccolo, cioè il più nitido.
 export function ortoGLSL(orto) {
-  const n = v => v.toFixed(3);
-  return orto.map((_, i) => `uniform sampler2D tOrto${i};\n`).join('') + `
+  return orto.posti.map((_, i) => `uniform sampler2D tOrto${i};\nuniform vec4 qOrto${i};\n`).join('') + `
   vec4 ortoUno(sampler2D t, vec2 p, vec4 q) {
     vec2 u = (p - q.xy) / q.zw, b = min(u, 1.0 - u) * q.zw;
-    return vec4(texture2D(t, u).rgb, clamp(min(b.x, b.y) / ${n(SFUMA)}, 0.0, 1.0));
+    return vec4(texture2D(t, u).rgb, clamp(min(b.x, b.y) / ${SFUMA.toFixed(1)}, 0.0, 1.0));
+  }
+  void ortoSopra(inout vec4 o, inout float nitido, vec4 a, float lato) {
+    if (a.a <= 0.0) return;
+    bool sopra = lato <= nitido;
+    float su = sopra ? a.a : a.a * (1.0 - o.a), tot = a.a + o.a * (1.0 - a.a);
+    o = vec4(mix(o.rgb, a.rgb, su / tot), tot);
+    nitido = min(nitido, lato);
   }
   vec4 ortoSample(vec2 p) {
-    vec4 o = vec4(0.0), a;
-    ${orto.map((r, i) => `a = ortoUno(tOrto${i}, p, vec4(${n(r.x)}, ${n(r.z)}, ${n(r.side)}, ${n(r.lato ?? r.side)}));
-    o = vec4(mix(o.rgb, a.rgb, a.a / max(a.a + o.a * (1.0 - a.a), 0.001)), a.a + o.a * (1.0 - a.a));`).join('\n    ')}
+    vec4 o = vec4(0.0);
+    float nitido = 1e9;
+    ${orto.posti.map((_, i) => `ortoSopra(o, nitido, ortoUno(tOrto${i}, p, qOrto${i}), qOrto${i}.z);`).join('\n    ')}
     return o;
   }
 `;
 }
 
-export const ortoUniforms = orto => Object.fromEntries(orto.map((r, i) => [`tOrto${i}`, { value: r.t }]));
-export const ortoKey = orto => 'orto' + orto.map(r => r.url).join();
+export const ortoUniforms = orto => orto.uniforms;
+export const ortoKey = orto => orto.key;
 
 // Per i tetti: dentro i riquadri il colore viene dalla foto, fuori resta quello di prima
 export function ortoRoof(material, orto) {

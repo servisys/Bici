@@ -17,6 +17,7 @@ export function sigla(nome) {
 const INVITO = {
   bici: 'Prova ad andare in bici', piedi: 'Prova a fare due passi', auto: 'Prova a guidare',
   aereo: 'Prova a volare in aereo', elicottero: 'Prova a volare in elicottero', frecce: 'Prova a volare con le Frecce',
+  babbo: 'Prova a girare con Babbo Natale in Lambretta',
 };
 
 // dati() -> { params: {…}, mezzo, dove }. Il pulsante apre la condivisione del telefono, sul PC copia il link.

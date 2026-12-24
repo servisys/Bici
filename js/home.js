@@ -38,6 +38,7 @@ const CLOCHE_TOCCO = lato => [['Levetta', `cloche: avanti scendi, indietro sali,
 const COMANDI = {
   bici: { pc: STRADA.pc('pedala'), tocco: STRADA.tocco('PEDALA', 'SCATTO') },
   auto: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
+  babbo: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
   piedi: {
     pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Maiusc', 'corri']],
     tocco: [['Levetta', 'gira'], ['AVANTI', 'cammina'], ['INDIETRO', 'torna indietro'], ['CORRI', 'corri']],

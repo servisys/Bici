@@ -22,7 +22,9 @@ import { orizzonte } from './orizzonte.js';
 import { atmosfera } from './meteo.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 84;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
+
+const VERSION = 85;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -173,8 +175,8 @@ async function start() {
   const down = (...codes) => codes.some(c => keys.has(c) || touch.has(c));
   addEventListener('keydown', e => {
     if (e.code.startsWith('Arrow') || e.code.startsWith('Page') || e.code === 'Space') e.preventDefault();
+    keys.add(e.code);            // anche ripetuto: un tasto tenuto durante il passaggio vale ancora
     if (e.repeat) return;        // tenere premuto non ripete mappa, visuale o ritorno
-    keys.add(e.code);
     if (e.code === 'KeyM') toggleMap();
     if (e.code === 'KeyC') $('btn-cam').click();
     if (e.code === 'KeyR') respawn();
@@ -492,10 +494,26 @@ async function start() {
     camera.lookAt(camTarget);
   }
 
+  // ---- usciti dai limiti della città si torna sulla carta, nello stesso punto
+  const lonLat = (x, z) => [city.origin[0] + x / (111320 * Math.cos(city.origin[1] * Math.PI / 180)), city.origin[1] - z / 111132];
+  let fondo = null, controllo = 0;
+  function uscita(dt) {
+    if (!city.aperta || (controllo += dt) < 0.2) return;
+    controllo = 0;
+    const [lon, lat] = lonLat(ride.x, ride.z), d = profondita(LUOGO, lon, lat), prima = fondo;
+    fondo = d;
+    if (prima === null || d >= prima) return;                  // solo andando verso fuori
+    // in volo c'è più margine per virare, ma prima della fine del terreno si esce comunque
+    const bordo = Math.min(ride.x - T.x0, T.x0 + MW - ride.x, ride.z - T.z0, T.z0 + MH - ride.z);
+    const fuori = ride.flies ? d < -150 || bordo < 150 : d < 60 || d < 150 && !city.onRoad(ride.x, ride.z);
+    if (fuori) passa('friuli', { ...stato(ride, mezzo, lon, lat, ride.y - city.height(ride.x, ride.z)), vista: viewMode, turbo: ARRIVO?.turbo });
+  }
+
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (playing && $('bigmap').hidden) {
+    city.aperta = DISPONIBILE && !tour.active;
+    if (playing && $('bigmap').hidden && !inPartenza()) {
       const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
       // in aereo W/S e frecce muovono la cloche; la manetta è sui pulsanti, o E e Q
       const key = (...codes) => codes.some(c => keys.has(c));
@@ -519,6 +537,7 @@ async function start() {
         sprint: down('ShiftLeft', 'ShiftRight'),
       });
       tour.update(dt);
+      uscita(dt);
     }
     city.track(ride);
     const veloce = ride.flies && ride.speed > 90, avanti = veloce ? ride.speed * 1.5 : 0;
@@ -599,11 +618,28 @@ async function start() {
   $('start').hidden = false;
   if (udine && best()) $('record').textContent = `Record del giro: ${clock(best())}`;
   if (query.has('vai')) go(false);
+  // arrivando dalla carta si riparte dallo stesso punto, a terra sulla strada più vicina
+  if (ARRIVO) {
+    let [x, z] = city.fromLonLat(ARRIVO.lon, ARRIVO.lat), heading = ARRIVO.heading;
+    choose(ARRIVO.mezzo, false);
+    if (!ride.flies) {
+      const r = city.nearestRoad(x, z, 150, r => r.type !== 0 && r.type !== 6);
+      if (r) { x = r.x; z = r.z; heading = verso(r.heading, heading); }
+    }
+    teleport(x, z, heading);
+    riprendi(ride, ARRIVO, city.height(x, z));
+    viewMode = ARRIVO.vista ?? viewMode;
+    $('menu').hidden = true;
+    playing = true;
+    toast(`Sei entrato a ${luogo.nome}`);
+    scopri();
+  }
   requestAnimationFrame(frame);
   window.gioco = { city, bike, choose, get ride() { return ride; }, world, teleport, places, renderer, scene, camera, view: v => { viewMode = typeof v === 'number' ? v : v ? 0 : 1; camPos = null; } };   // utile per le prove
 }
 
 start().catch(e => {
   console.error(e);
+  document.documentElement.classList.remove('arrivo');
   $('loading').textContent = `Errore: ${e.message}`;
 });

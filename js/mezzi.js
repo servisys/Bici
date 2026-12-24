@@ -350,7 +350,7 @@ export class Plane extends Ride {
     // oltre il bordo del Comune non c'è niente: si vira verso casa
     const cx = T.x0 + (T.nx - 1) * T.cell / 2, cz = T.z0 + (T.nz - 1) * T.cell / 2;
     const margine = Math.max(600, this.speed * 6);      // più si corre, prima si comincia a virare
-    if (Math.abs(this.x - cx) > (T.nx - 1) * T.cell / 2 - margine || Math.abs(this.z - cz) > (T.nz - 1) * T.cell / 2 - margine) {
+    if (!city.aperta && (Math.abs(this.x - cx) > (T.nx - 1) * T.cell / 2 - margine || Math.abs(this.z - cz) > (T.nz - 1) * T.cell / 2 - margine)) {
       const off = Math.atan2(cx - this.x, cz - this.z) - this.heading, e = Math.atan2(Math.sin(off), Math.cos(off));
       if (Math.abs(e) > 0.3) { steer = e > 0 ? -1 : 1; this.warn = 'Fine della mappa: si torna verso la città'; }
     }

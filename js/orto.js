@@ -22,6 +22,10 @@ export const RIQUADRI = {
     { url: 'assets/orto/talmassons.jpg', x: -535.0, z: -534.5, side: 1023.6, lato: 1024.6 },
     { url: 'assets/orto/ariis.jpg', x: -2911.3, z: 5811.1, side: 1022.0, lato: 1024.6 },
     { url: 'assets/orto/mulino-braida.jpg', x: -3313.9, z: 1344.7, side: 511.0, lato: 511.2 },
+    { url: 'assets/orto/talmassons-osservatorio-astronomico.jpg', x: -437.2, z: -997.3, side: 512 },
+    { url: 'assets/orto/talmassons-flambro-chiesa.jpg', x: -2174.7, z: -868.3, side: 512 },
+    { url: 'assets/orto/talmassons-flumignano-chiesa.jpg', x: 1866.3, z: 540.8, side: 512 },
+    { url: 'assets/orto/talmassons-sant-andrat-del-cormor-chiesa.jpg', x: 2848.1, z: 984.2, side: 512 },
   ],
   lauzacco: [
     { url: 'assets/orto/lauzacco-layer-3.jpg', x: -619.1, z: -319.9, side: 1024 },

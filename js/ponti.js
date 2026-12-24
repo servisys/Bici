@@ -204,6 +204,7 @@ export function ponti(city, M) {
   for (const p of city.ponti) {
     const piano = p.type >= 4 ? rgb('#b9b1a0') : rgb('#585a5f'), fianco = rgb('#a9a498'), bianco = rgb('#d9d6cc');
     let percorsi = 9;
+    const primo = p.nodi[0], ultimo = p.nodi.at(-1), corto = Math.hypot(ultimo.x - primo.x, ultimo.z - primo.z) < 9;
     for (let i = 0; i + 1 < p.nodi.length; i++) {
       const u = p.nodi[i], v = p.nodi[i + 1], l = Math.hypot(v.x - u.x, v.z - u.z);
       if (l < 0.05) continue;
@@ -223,6 +224,7 @@ export function ponti(city, M) {
         for (const [h, g] of [[0.95, 0.12], [0.5, 0.07]])
           M.plain.quad(Q(u, e, u.y + h), Q(v, e, v.y + h), Q(v, e, v.y + h + g), Q(u, e, u.y + h + g), bianco);
         box(M.plain, u.x + nx * e, u.y, u.z + nz * e, 0.14, 1.07, 0.14, bianco, Math.atan2(v.z - u.z, v.x - u.x));
+        if (corto) continue;                       // sui ponticelli niente muri, chiuderebbero il passo
         wallSeg(city, P(u.x + nx * o, u.z + nz * o), P(v.x + nx * o, v.z + nz * o));
       }
       percorsi += l;

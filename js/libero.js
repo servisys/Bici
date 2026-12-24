@@ -2,6 +2,7 @@
 // (su si scende, giù si sale); le correnti calde, segnate da fiocchi che salgono, tengono su.
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride, roofs } from './mezzi.js';
+import { omino, inCaduta, appeso, sdraiato } from './omino.js';
 
 const G = 9.81, ZERO = new THREE.Vector3();
 const TIPI = {
@@ -33,25 +34,6 @@ function telo(parent, material, tri) {
   g.computeVertexNormals();
   return pezzo(parent, g, material);
 }
-function pilota(parent, y, sdraiato) {
-  const p = new THREE.Group(), tuta = stoffa('#1d2b45'), casco = stoffa('#e8e8e8');
-  p.position.y = y;
-  parent.add(p);
-  if (sdraiato) {                                     // a pancia in giù nell’imbrago
-    asta(p, tuta, [0, 0, -0.55], [0, 0.05, 0.4], 0.2);
-    for (const s of [-1, 1]) { asta(p, tuta, [s * 0.1, 0, -0.5], [s * 0.14, -0.02, -1.35], 0.09); asta(p, tuta, [s * 0.2, 0, 0.3], [s * 0.5, -0.45, 0.75], 0.06); }
-    pezzo(p, new THREE.SphereGeometry(0.17, 12, 10), casco, 0, 0.12, 0.62);
-  } else {                                            // seduto, con le gambe avanti
-    asta(p, tuta, [0, 0, 0], [0, 0.6, -0.12], 0.2);
-    for (const s of [-1, 1]) {
-      asta(p, tuta, [s * 0.12, 0, 0], [s * 0.14, 0.05, 0.55], 0.09);
-      asta(p, tuta, [s * 0.14, 0.05, 0.55], [s * 0.14, -0.4, 0.8], 0.08);
-      asta(p, tuta, [s * 0.22, 0.5, -0.1], [s * 0.34, 0.85, 0.08], 0.055);
-    }
-    pezzo(p, new THREE.SphereGeometry(0.18, 12, 10), casco, 0, 0.87, -0.14);
-  }
-  return p;
-}
 // una vela a spicchi colorati, ad arco: parapendio e paracadute
 function vela(parent, larga, corda, freccia, y, spicchi, colori) {
   const punto = (u, v) => {                           // u da -1 a 1 (apertura), v da 0 (bordo d’attacco) a 1
@@ -69,7 +51,7 @@ function vela(parent, larga, corda, freccia, y, spicchi, colori) {
   const filo = stoffa('#dfe3e6');
   for (let i = 0; i <= 8; i++) {
     const u = -0.95 + i * 1.9 / 8;
-    for (const v of [0.2, 0.7]) asta(parent, filo, punto(u, v), [u < 0 ? -0.2 : 0.2, 0.55, 0], 0.008);
+    for (const v of [0.2, 0.7]) asta(parent, filo, punto(u, v), [u < 0 ? -0.17 : 0.17, 1.02, -0.06], 0.008);
   }
 }
 function modello(tipo) {
@@ -86,9 +68,7 @@ function modello(tipo) {
     asta(root, tubo, [-0.7, 0.55, 0.7], [0.7, 0.55, 0.7], 0.025);
     asta(root, tubo, muso, coda, 0.035);
     asta(root, stoffa('#dfe3e6'), [0, 1.95, 0], [0, 0.95, 0], 0.01);
-    pilota(root, 0.85, true);
   } else {
-    pilota(root, 0.5, false);
     if (tipo === 'parapendio') vela(root, 11, 2.7, 2.2, 7.4, 14, ['#1456a0', '#1456a0', '#eef0f2', '#ffb12b']);
     else vela(root, 6.5, 2.6, 0.7, 4.6, 9, ['#c8102e', '#eef0f2', '#139a4a']);
   }
@@ -128,18 +108,14 @@ export class Libero extends Ride {
     const T = TIPI[tipo];
     Object.assign(this, { tipo, eye: tipo === 'deltaplano' ? 1.1 : 1.5, chase: { ...T.chase }, flies: true, yoke: true, veleggia: true, vy: 0, warn: '', message: null, fase: 'volo' });
     this.surface = roofs(city);
-    this.model.root.add(modello(tipo));
+    const ala = modello(tipo);
+    this.model.root.add(ala);
+    this.pilota = omino(tipo === 'deltaplano' ? { tuta: '#3b4252', fascia: '#e8432e', zaino: '#1f4e96' } : tipo === 'parapendio' ? { tuta: '#a3222b', fascia: '#eef0f2', zaino: '#1f4e96' } : {});
+    this.pilota.paracadute(tipo === 'paracadute');
+    this.model.root.add(this.pilota.root);
     this.cabin = presa(tipo);
     if (tipo === 'paracadute') {
-      this.aperta = this.model.root.children[0];
-      // in caduta libera: braccia e gambe larghe, pancia a terra
-      this.caduta = new THREE.Group();
-      this.model.root.add(this.caduta);
-      const tuta = stoffa('#1d2b45');
-      asta(this.caduta, tuta, [0, 1, -0.3], [0, 1, 0.45], 0.2);
-      for (const s of [-1, 1]) { asta(this.caduta, tuta, [s * 0.15, 1, 0.3], [s * 0.75, 1.15, 0.75], 0.07); asta(this.caduta, tuta, [s * 0.1, 1, -0.3], [s * 0.45, 1.2, -1.05], 0.09); }
-      pezzo(this.caduta, new THREE.SphereGeometry(0.18, 12, 10), stoffa('#e8e8e8'), 0, 1.12, 0.65);
-      pezzo(this.caduta, new THREE.BoxGeometry(0.34, 0.16, 0.5), stoffa('#c8102e'), 0, 1.22, 0.05);
+      this.aperta = ala;                                // la vela: in caduta non c’è
       // l’aereo da cui si è saltati, che se ne va
       this.aereo = new THREE.Group();
       const bianco = stoffa('#eef0f3');
@@ -159,6 +135,14 @@ export class Libero extends Ride {
     this.t = 0;
   }
 
+  // la posa del pilota
+  muovi() {
+    const pitch = this.barra || 0;
+    if (this.tipo === 'deltaplano') sdraiato(this.pilota, this.t, pitch, this.steer);
+    else if (this.fase === 'caduta') inCaduta(this.pilota, this.t, -pitch, this.steer);
+    else appeso(this.pilota, this.t, Math.max(0, pitch), this.steer);
+  }
+
   // si parte già in quota
   place(x, z, heading) {
     const T = TIPI[this.tipo];
@@ -175,8 +159,8 @@ export class Libero extends Ride {
   }
 
   vesti() {
-    if (!this.caduta) return;
-    this.caduta.visible = this.fase === 'caduta';
+    this.muovi();
+    if (!this.aperta) return;
     this.aperta.visible = this.fase !== 'caduta';
     Object.assign(this.chase, this.fase === 'caduta' ? { dist: 3.5, height: 10 } : TIPI.paracadute.chase);
   }
@@ -239,6 +223,7 @@ export class Libero extends Ride {
       this.aereo.position.x += Math.sin(this.aereo.rotation.y) * 60 * dt;
       this.aereo.position.z += Math.cos(this.aereo.rotation.y) * 60 * dt;
     }
+    this.muovi();
     this.soffia();
     this.strumento(y - this.city.height(this.x, this.z));
   }

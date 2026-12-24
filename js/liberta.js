@@ -87,6 +87,80 @@ export function cutRoads(city, inside, box) {
 
 const STONE = rgb('#b9b1a0'), COPING = rgb('#ddd7c8'), GRAVEL = rgb('#d8d2c4'), WHITE = rgb('#f2efe6'), IRON = rgb('#1c1d1f'), RISER = rgb('#8d8676');
 
+// Il lato verso la salita: gradini continui a quote orizzontali, che si stringono man mano che la
+// strada sale; dove è più alta di un metro e mezzo, muro con parapetto
+function latoSalita(city, M) {
+  const PASSO = 0.4, ALZ = 0.17, PED = 0.32, MURO = 1.5, CIGLIO = 1.3;
+  const fuori = WEST.slice(1).map((q, i) => {
+    const p = WEST[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    let n = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
+    if (inside((p[0] + q[0]) / 2 + n[0] * 0.3, (p[1] + q[1]) / 2 + n[1] * 0.3)) n = [-n[0], -n[1]];
+    return n;
+  });
+  const nodo = i => {                       // normale nei vertici: media dei due lati
+    const a = fuori[Math.max(0, i - 1)], b = fuori[Math.min(fuori.length - 1, i)], l = Math.hypot(a[0] + b[0], a[1] + b[1]);
+    return [(a[0] + b[0]) / l, (a[1] + b[1]) / l];
+  };
+  const punti = [];
+  WEST.slice(1).forEach((q, i) => {
+    const p = WEST[i], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / PASSO), na = nodo(i), nb = nodo(i + 1);
+    for (let k = i ? 1 : 0; k <= n; k++) {
+      const t = k / n, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t;
+      const nx = na[0] + (nb[0] - na[0]) * t, nz = na[1] + (nb[1] - na[1]) * t, l = Math.hypot(nx, nz);
+      punti.push({ x, z, n: [nx / l, nz / l], r: city.height(x + nx / l * 0.5, z + nz / l * 0.5) + 0.06 });
+    }
+  });
+  for (let i = 1; i < punti.length; i++) punti[i].r = Math.max(punti[i].r, punti[i - 1].r);
+  const P = (p, d, y) => [p.x + p.n[0] * d, y, p.z + p.n[1] * d];      // d > 0 verso la strada
+  // faccia verticale girata verso (vx, vz): una sola, altrimenti le ombre la rigano
+  const faccia = (mesh, a, b, c, d, color, [vx, vz]) => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    let nx = u[1] * w[2] - u[2] * w[1], nz = u[0] * w[1] - u[1] * w[0];
+    if (Math.abs(nx) + Math.abs(nz) < 1e-9) {                       // lato di altezza nulla in a: si usa b-c
+      const t = [c[0] - b[0], c[1] - b[1], c[2] - b[2]];
+      nx = u[1] * t[2] - u[2] * t[1]; nz = u[0] * t[1] - u[1] * t[0];
+    }
+    if (nx * vx + nz * vz >= 0) mesh.quad(a, b, c, d, color); else mesh.quad(d, c, b, a, color);
+  };
+  const dentro = p => [-p.n[0], -p.n[1]];
+  const piano = (a, b, c, d, color) => { M.plain.top(a, b, c, color); M.plain.top(a, c, d, color); };
+  const fondo = p => street(p.x) - 0.6;
+  for (let i = 1; i < punti.length; i++) {
+    const a = punti[i - 1], b = punti[i], alto = b.r - TOP > MURO, eraAlto = a.r - TOP > MURO;
+    if (alto) {
+      // muro arretrato (il terreno non sbuca nella piazza), fascia in cima e parapetto sul ciglio
+      faccia(M.stone, P(a, -CIGLIO, TOP - 0.1), P(b, -CIGLIO, TOP - 0.1), P(b, -CIGLIO, b.r), P(a, -CIGLIO, a.r), STONE, dentro(a));
+      faccia(M.stone, P(a, 0, fondo(a)), P(b, 0, fondo(b)), P(b, 0, b.r), P(a, 0, a.r), STONE, a.n);
+      piano(P(a, -CIGLIO, a.r), P(b, -CIGLIO, b.r), P(b, 0, b.r), P(a, 0, a.r), COPING);
+      for (const d of [0.05, -0.35]) faccia(M.stone, P(a, d, a.r), P(b, d, b.r), P(b, d, b.r + 0.85), P(a, d, a.r + 0.85), STONE, d > 0 ? a.n : dentro(a));
+      piano(P(a, -0.42, a.r + 0.86), P(b, -0.42, b.r + 0.86), P(b, 0.12, b.r + 0.86), P(a, 0.12, a.r + 0.86), COPING);
+      if (!eraAlto) faccia(M.stone, P(a, -CIGLIO, TOP - 0.1), P(a, 0, TOP - 0.1), P(a, 0, a.r + 0.85), P(a, -CIGLIO, a.r + 0.85), STONE, [a.x - b.x, a.z - b.z]);
+      continue;
+    }
+    faccia(M.stone, P(a, 0, fondo(a)), P(b, 0, fondo(b)), P(b, 0, Math.max(TOP, b.r)), P(a, 0, Math.max(TOP, a.r)), STONE, a.n);
+    if (Math.max(a.r, b.r) > TOP) {
+      // ciglio alla quota della strada, poi un gradino per ogni quota scendendo nella piazza
+      const da = p => -Math.max(0, p.r - TOP) / ALZ * PED;
+      piano(P(a, -PED, Math.max(TOP, a.r)), P(b, -PED, Math.max(TOP, b.r)), P(b, 0, Math.max(TOP, b.r)), P(a, 0, Math.max(TOP, a.r)), COPING);
+      for (let y = TOP; y < b.r; y += ALZ) {
+        const fondoA = -PED + da(a) + (y - TOP) / ALZ * PED, fondoB = -PED + da(b) + (y - TOP) / ALZ * PED;
+        const ia = Math.min(-PED, fondoA), ib = Math.min(-PED, fondoB), ya = Math.min(y, a.r), yb = Math.min(y, b.r);
+        if (y > TOP) piano(P(a, ia, ya), P(b, ib, yb), P(b, -PED, yb), P(a, -PED, ya), COPING);
+        faccia(M.plain, P(a, ia - 0.001, Math.max(TOP, ya - ALZ)), P(b, ib - 0.001, Math.max(TOP, yb - ALZ)), P(b, ib - 0.001, yb), P(a, ia - 0.001, ya), RISER, dentro(a));
+      }
+    }
+    // dove la strada è più bassa della piazza i gradini scendono verso la strada
+    for (let k = 1; TOP - k * ALZ > Math.min(a.r, b.r) - ALZ; k++) {
+      const y = TOP - k * ALZ, ya = Math.max(y, a.r - 0.04), yb = Math.max(y, b.r - 0.04);
+      if (a.r > TOP && b.r > TOP) break;
+      piano(P(a, (k - 1) * PED, ya), P(b, (k - 1) * PED, yb), P(b, k * PED, yb), P(a, k * PED, ya), COPING);
+      faccia(M.plain, P(a, k * PED, Math.min(ya, a.r - 0.3)), P(b, k * PED, Math.min(yb, b.r - 0.3)), P(b, k * PED, yb), P(a, k * PED, ya), RISER, a.n);
+    }
+  }
+  const primo = punti.find(p => p.r - TOP > MURO);
+  if (primo) box(M.stone, primo.x, TOP - 0.1, primo.z, 0.6, primo.r + 1.1 - TOP, 0.6, COPING, Math.atan2(primo.n[1], primo.n[0]));
+}
+
 export function terrace(city, M, figure) {
   const V = (p, y) => [p[0], y, p[1]];
   const solid = (p, q) => {
@@ -106,41 +180,13 @@ export function terrace(city, M, figure) {
     for (let k = 0; k < n; k++) {
       const a = at(k / n), b = at((k + 1) / n), m = at((k + 0.5) / n);
       solid(a, b);
-      // verso la salita: dove il dislivello è piccolo, gradini bassi; dove la strada è più alta, muro e parapetto
-      let fuori, strada;
-      if (west) {
-        fuori = [-(q[1] - p[1]) / len, (q[0] - p[0]) / len];
-        if (inside(m[0] + fuori[0] * 0.3, m[1] + fuori[1] * 0.3)) fuori = [-fuori[0], -fuori[1]];
-        // la quota più alta sul bordo, perché il terreno non buchi i gradini
-        strada = Math.max(...[a, m, b].map(([x, z]) => city.height(x + fuori[0] * 0.3, z + fuori[1] * 0.3))) + 0.08;
-      }
-      const bassi = west && strada - TOP <= 1.3;
-      const top = !west ? TOP + 0.12 : bassi ? Math.max(strada, street(m[0])) : strada + 0.85;
-      // se la strada è più alta, il fronte del muro arretra di poco più di una maglia del terreno,
-      // che altrimenti sbucherebbe nella piazza, e sopra resta una fascia di pietra
-      const ciglio = west && strada > TOP + 0.35 ? 1.3 : 0;
-      const dentro = c => ciglio ? [c[0] - fuori[0] * ciglio, c[1] - fuori[1] * ciglio] : c;
-      // il ciglio segue la pendenza della strada, senza scalini tra un pezzo e l'altro
-      const quota = c => ciglio ? city.height(c[0] + fuori[0] * 0.3, c[1] + fuori[1] * 0.3) + 0.08 + (bassi ? 0 : 0.85) : top;
-      const basso = c => V(dentro(c), street(c[0]) - 0.6), alto = c => V(dentro(c), quota(c));
-      M.stone.quad(basso(a), basso(b), alto(b), alto(a), STONE);
-      if (ciglio && bassi) M.stone.top(V(a, quota(a)), V(b, quota(b)), alto(b), COPING), M.stone.top(V(a, quota(a)), alto(b), alto(a), COPING);
-      if (ciglio && !bassi) M.stone.quad(V(a, TOP), V(b, TOP), V(b, quota(b)), V(a, quota(a)), STONE), M.stone.top(V(a, quota(a)), V(b, quota(b)), alto(b), COPING), M.stone.top(V(a, quota(a)), alto(b), alto(a), COPING);
-      if (!bassi) { box(M.stone, m[0], top, m[1], len / n + 0.02, 0.16, 0.5, COPING, turn); continue; }
-      // alzate di 17 cm: verso la strada se la piazza è più alta, verso la piazza se è più alta la strada
-      const su = strada > TOP, salto = Math.abs(strada - TOP), quanti = salto < 0.25 ? 0 : Math.ceil(salto / 0.17), verso = su ? -1 : 1;
-      for (let i = 0; i < quanti; i++) {
-        const d = verso * (0.16 + i * 0.32) - ciglio, y = su ? strada - i * salto / quanti : TOP - (i + 1) * salto / (quanti + 1);
-        const x = m[0] + fuori[0] * d, z = m[1] + fuori[1] * d, base = su ? TOP - 0.1 : strada - 0.4;
-        box(M.stone, x, base, z, len / n + 0.06, y - base - 0.05, 0.32, RISER, turn);
-        box(M.plain, x, y - 0.06, z, len / n + 0.1, 0.07, 0.35, COPING, turn);
-      }
-    }
-    if (west) {
-      const h = city.height(...p);
-      if (h - TOP > 1.3) box(M.stone, p[0], street(p[0]), p[1], 0.7, h + 1.35 - street(p[0]), 0.7, COPING, turn);
+      if (west) continue;
+      const top = TOP + 0.12;
+      M.stone.quad(V(a, street(a[0]) - 0.6), V(b, street(b[0]) - 0.6), V(b, top), V(a, top), STONE);
+      box(M.stone, m[0], top, m[1], len / n + 0.02, 0.16, 0.5, COPING, turn);
     }
   });
+  latoSalita(city, M);
 
   // gradinata sul lato strada: a = inizio e b = fine sul bordo, out = verso cui scende
   const stairs = (a, b, rails) => {

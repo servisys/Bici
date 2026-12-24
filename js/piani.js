@@ -36,11 +36,13 @@ class Griglia {
 }
 
 export function creaPiani(city, dati) {
+  const terreno = city.height;
   const tratti = new Griglia(), sopra = new Griglia();
   const opere = dati.opere.map(o => {
     const pts = svolgi(o.p), lungo = [0];
     for (let i = 1; i < pts.length; i++) lungo.push(lungo[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const op = { sotto: o.t === 'sotto', binario: !!o.b, w: o.w / 10, h: o.h / 10, s0: o.s0 / 10, s1: o.s1 / 10, L0: o.L0 / 10, L1: o.L1 / 10, pts, lungo,
+      quote: o.q?.map(([s, y]) => [s / 10, y / 10]), g: o.g / 1000,
       x: o.x.map(([binario, w, p]) => ({ binario, w: w / 10, pts: svolgi(p) })) };
     for (let i = 0; i + 1 < pts.length; i++) tratti.metti(pts[i], pts[i + 1], op.w / 2 + 4, { op, i });
     for (const x of op.x)
@@ -48,8 +50,17 @@ export function creaPiani(city, dati) {
     return op;
   });
 
+  // binari rialzati: quota assoluta lungo la linea, che oltre gli estremi scende a pendenza da ferrovia
+  const quotaBinari = (op, s) => {
+    const q = op.quote;
+    if (s <= q[0][0]) return q[0][1] - op.g * (q[0][0] - s);
+    for (let i = 1; i < q.length; i++)
+      if (s <= q[i][0]) return q[i - 1][1] + (q[i][1] - q[i - 1][1]) * (s - q[i - 1][0]) / (q[i][0] - q[i - 1][0]);
+    return q.at(-1)[1] - op.g * (s - q.at(-1)[0]);
+  };
   // quanto la strada si discosta dal terreno a distanza s dall'inizio
   const dislivello = (op, s) => {
+    if (op.quote) { const c = punto(op, s); return Math.max(0, quotaBinari(op, s) - terreno(c.x, c.z)); }
     const u = 1 - (s < op.s0 ? (op.s0 - s) / op.L0 : s > op.s1 ? (s - op.s1) / op.L1 : 0);
     return u <= 0 ? 0 : op.h * (u + u * u * (3 - 2 * u)) / 2;
   };
@@ -82,19 +93,23 @@ export function creaPiani(city, dati) {
   // sopra quel punto di un sottopasso passa un binario o una strada?
   const coperto = (op, x, z) => (sopra.qui(x, z) || []).some(e => e.op === op && sul(x, z, e.a, e.b)[0] < e.x.w / 2 + 0.8);
 
-  const terreno = city.height;
   city.height = (x, z) => {
     const y = terreno(x, z), hit = trova(x, z);
     if (!hit) return y;
     let suolo = true;                       // c'è ancora il piano di campagna?
     let fondo = false;                      // una ferrovia in trincea: senza quota, i binari stanno giù
+    let alto = false;                       // una ferrovia rialzata: senza quota, i binari stanno su
     const altri = [];
     for (const { op, s, dy } of hit) {
-      if (dy < 0.05) continue;
+      if (dy < 0.05 && !op.quote) continue;      // i binari: di traverso il terreno può stare più in basso dell’asse
       if (op.sotto) {
         altri.push(y - dy);
         fondo ||= op.binario;
         if (!coperto(op, x, z)) suolo = false;
+      } else if (op.quote) {                // per terra si passa sempre (strade sotto il rilevato)
+        const su = Math.max(y, quotaBinari(op, s));      // da terra non si salta sul rilevato
+        if (city.quota == null || su <= city.quota + 0.5) altri.push(su);
+        alto = true;
       } else {
         altri.push(y + dy);
         if (s < op.s0 || s > op.s1) suolo = false;      // rampa piena: sotto non si passa
@@ -103,7 +118,7 @@ export function creaPiani(city, dati) {
     if (!altri.length) return y;
     if (suolo) altri.push(y);
     const q = city.quota;
-    if (q == null) return suolo && !fondo ? y : altri[0];
+    if (q == null) return alto ? Math.max(...altri) : suolo && !fondo ? y : altri[0];
     let best = -Infinity;
     for (const h of altri) if (h <= q + 1.3 && h > best) best = h;
     return best > -Infinity ? best : Math.min(...altri);
@@ -125,6 +140,12 @@ export function creaPiani(city, dati) {
   const campioni = (op, passo) => {
     const tot = op.lungo[op.lungo.length - 1], n = Math.max(2, Math.ceil(tot / passo));
     return Array.from({ length: n + 1 }, (_, i) => tot * i / n);
+  };
+  // binari rialzati: qui sotto si passa?
+  const suStrada = (op, x, z) => op.x.some(r => r.pts.some((p, i) => i && sul(x, z, r.pts[i - 1], p)[0] < r.w / 2 + 2));
+  const aperto = (op, s) => {
+    const dy = dislivello(op, s), c = punto(op, s), k = op.w / 2;
+    return dy > 8 || dy > 2.5 && [-k, 0, k].some(o => suStrada(op, c.x + c.nx * o, c.z + c.nz * o));
   };
   // dentro la carreggiata di un'altra opera dello stesso genere: lì niente sponda
   const unita = (op, x, z) => (trova(x, z, 0) || []).some(h => h.op !== op && h.op.sotto === op.sotto && h.dy > 0.5);
@@ -156,13 +177,14 @@ export function creaPiani(city, dati) {
           const [p, q] = [S[i], S[i + 1]].map(s => { const c = punto(op, s); return [c.x + c.nx * lato * (op.w / 2 + 0.5), c.z + c.nz * lato * (op.w / 2 + 0.5)]; });
           const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
           // né dentro una curva secca della stessa strada, né in mezzo a un'altra carreggiata
+          if (op.quote && !aperto(op, m) && suStrada(op, mx, mz)) continue;     // la strada passa: niente fianco
           if (unita(op, mx, mz) || incrocio(p, q) || op.pts.some((c, k) => k && sul(mx, mz, op.pts[k - 1], c)[0] < op.w / 2 + 0.2)
             || [...strade.near(mx, mz, 3)].some(st => st.road.type <= 3 && sul(mx, mz, [st.a[0], st.a[1]], [st.a[2], st.a[3]])[0] < st.road.w / 2 - 0.3)) continue;
           const y = terreno(mx, mz);
           if (op.sotto) muro(...p, ...q, y - dy - 1, coperto(op, mx, mz) ? y - 1.2 : y + 1.5);
-          else muro(...p, ...q, m >= op.s0 && m <= op.s1 ? y + dy - 1 : y - 1, y + dy + 1.5);
+          else muro(...p, ...q, (op.quote ? aperto(op, m) : m >= op.s0 && m <= op.s1) ? y + dy - 1 : y - 1, y + dy + 1.5);
         }
-      if (!op.sotto)
+      if (!op.sotto && !op.quote)
         for (const s of [op.s0, op.s1]) {           // la faccia della rampa, sotto l'impalcato
           const c = punto(op, s), k = op.w / 2 + 0.5, y = terreno(c.x, c.z);
           muro(c.x - c.nx * k, c.z - c.nz * k, c.x + c.nx * k, c.z + c.nz * k, y - 1, y + op.h - 2);
@@ -199,24 +221,30 @@ export function creaPiani(city, dati) {
             }
           }
         } else {
-          const vuoto = m >= op.s0 && m <= op.s1;
+          const vuoto = op.quote ? aperto(op, m) : m >= op.s0 && m <= op.s1;
           const [a, b, d, e] = [lato(sa, -mezza), lato(sb, -mezza), lato(sb, mezza), lato(sa, mezza)];
-          piano(v(a[0], ya + da + 0.03, a[1]), v(b[0], yb + db + 0.03, b[1]), v(d[0], yb + db + 0.03, d[1]), v(e[0], ya + da + 0.03, e[1]), ASFALTO);
+          piano(v(a[0], ya + da + 0.03, a[1]), v(b[0], yb + db + 0.03, b[1]), v(d[0], yb + db + 0.03, d[1]), v(e[0], ya + da + 0.03, e[1]), op.binario ? GHIAIA : ASFALTO);
           for (const [p, q] of [[a, b], [e, d]]) {
             if (unita(op, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) continue;
             const giu = y => y - (vuoto ? 1.1 : 0);
             parete(p, q, vuoto ? giu(ya + da) : terreno(...p) - 0.3, vuoto ? giu(yb + db) : terreno(...q) - 0.3, ya + da + 0.04, yb + db + 0.04, CEMENTO);
-            parete(p, q, ya + da + 0.04, yb + db + 0.04, ya + da + 1, yb + db + 1, CORDOLO);       // parapetto
+            if (!op.binario) parete(p, q, ya + da + 0.04, yb + db + 0.04, ya + da + 1, yb + db + 1, CORDOLO);       // parapetto
           }
           if (vuoto) parete(a, b, ya + da - 1.1, yb + db - 1.1, ya + da - 1.1, yb + db - 1.1, OMBRA),
             M.quad(v(a[0], ya + da - 1.1, a[1]), v(b[0], yb + db - 1.1, b[1]), v(d[0], yb + db - 1.1, d[1]), v(e[0], ya + da - 1.1, e[1]), OMBRA);
-          if (op.w >= 6 && i % 3 === 0) {           // mezzeria
+          if (!op.binario && op.w >= 6 && i % 3 === 0) {           // mezzeria
             const [r0, r1, r2, r3] = [lato(sa, -0.08), lato(m, -0.08), lato(m, 0.08), lato(sa, 0.08)], ym = ya + dislivello(op, m) - da;
             piano(v(r0[0], ya + da + 0.05, r0[1]), v(r1[0], ym + da + 0.05, r1[1]), v(r2[0], ym + da + 0.05, r2[1]), v(r3[0], ya + da + 0.05, r3[1]), RIGA);
           }
         }
       }
-      if (!op.sotto) {
+      if (op.quote) {                               // piloni del viadotto, fuori dalle strade
+        for (let s = 8; s < op.lungo.at(-1); s += 16) {
+          const dy = dislivello(op, s), c = punto(op, s);
+          if (dy < 8 || op.x.some(x => x.pts.some((p, i) => i && sul(c.x, c.z, x.pts[i - 1], p)[0] < x.w / 2 + 1.8))) continue;
+          box(M, c.x, terreno(c.x, c.z) - 0.3, c.z, 1.6, dy - 0.8, op.w - 2, CEMENTO, Math.atan2(c.uz, c.ux));
+        }
+      } else if (!op.sotto) {
         for (const s of [op.s0, op.s1]) {           // spalle
           const p = lato(s, -(op.w / 2 + 0.5)), q = lato(s, op.w / 2 + 0.5), y = terreno(...lato(s, 0));
           parete(p, q, y - 0.3, y - 0.3, y + op.h - 1.1, y + op.h - 1.1, CEMENTO);

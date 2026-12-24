@@ -4,7 +4,7 @@ import { postoCorriera, postoTreno } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
 import { segmentDistance } from './data.js';
-import { VELOCITA } from './velocita.js';
+import { VELOCITA, FRENO_MOTORE } from './velocita.js';
 import { modelloCorriera, carrozza } from './grandi.js';
 
 const liscio = (color, shininess = 50) => new THREE.MeshPhongMaterial({ color, shininess, specular: '#555555' });
@@ -47,7 +47,8 @@ export class Corriera extends Ride {
     let next;
     if (input.pedal) next = v < 0 ? Math.min(0, v + 6 * dt) : v > top ? Math.max(top, v - 3 * dt) : Math.min(top, v + 1.8 * (1 - v / (top * 1.15)) * dt);
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 6 * dt) : Math.max(-3, v - 1.5 * dt);
-    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (0.45 + 0.0006 * v * v) * dt;
+    else if (input.aria) next = v;
+    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.corriera + 0.0006 * v * v) * dt;
     this.speed = next;
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 5);
     const yaw = this.steer * Math.min(0.75, 5.5 / Math.max(Math.abs(next), 0.1)) * Math.min(1, Math.abs(next) / 2.5) * Math.sign(next);

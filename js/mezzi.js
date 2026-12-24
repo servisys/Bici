@@ -4,7 +4,7 @@ import { Cabina } from './cabina.js';
 import { postoAuto } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
-import { VELOCITA } from './velocita.js';
+import { VELOCITA, FRENO_MOTORE } from './velocita.js';
 import { slide, Skid } from './derapata.js';
 import { Mesh, rgb } from './geom.js';
 import { modelloAuto } from './auto.js';
@@ -231,7 +231,8 @@ export class Car extends Ride {
         : Math.min(top, v + (input.sprint ? 6 : 3.2) * (1 - v / (top * 1.1)) * dt);
     }
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 9 * dt) : Math.max(-4, v - 3 * dt);
-    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (0.6 + 0.0009 * v * v) * dt - Math.max(-0.15, Math.min(0.15, slope)) * 3 * dt;
+    else if (input.aria) next = v;                 // in salto le ruote non toccano: niente freno motore
+    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.auto + 0.0009 * v * v) * dt - Math.max(-0.15, Math.min(0.15, slope)) * 3 * dt;
     this.speed = Math.max(-4, Math.min(VELOCITA.auto.vera[1], next));
     this.steer = ease(this.steer, input.steer, 8, dt);
     const s = this.speed;

@@ -2,6 +2,9 @@
 // tranquilla per godersi il paesaggio, che si accende e spegne col pulsante o col tasto P.
 const k = v => v / 3.6;
 
+// freno motore: quanto rallentano (m/s², più aria e pendenza) a gas mollato
+export const FRENO_MOTORE = { auto: 1.6, moto: 1.6, babbo: 1.3, corriera: 1.1 };
+
 export const VELOCITA = {
   // [normale, scatto]
   auto: { vera: [k(54), k(170)], piano: [k(30), k(54)] },                    // città; utilitaria al massimo

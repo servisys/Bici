@@ -104,7 +104,7 @@ function aTerra(ride, id, tipo, city) {
     }
     ride.air = s.aria;
     // in aria il mezzo va per inerzia; a piedi si continua a correre
-    guida(dt, s.aria ? { steer: 0, slow: input.slow, ...tipo === 'piedi' ? s.marcia : {} } : input);
+    guida(dt, s.aria ? { steer: 0, slow: input.slow, aria: true, ...tipo === 'piedi' ? s.marcia : {} } : input);
     const quota = quotaRampa(city, ride.x, ride.z), g = base() + quota;
     if (!s.aria) {
       const prima = s.alto ?? g, segue = (g - prima) / Math.max(dt, 1e-3), v = Math.abs(ride.speed);

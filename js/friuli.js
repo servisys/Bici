@@ -4,6 +4,7 @@ import { sguardo } from './sguardo.js';
 // La carta del Friuli percorribile: stessi mezzi della città, su tutta la
 // regione in scala vera, con un disegno semplificato.
 import { segnalino } from './segnalino.js';
+import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 import { condivisione, sigla } from './condividi.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
@@ -332,12 +333,33 @@ async function start() {
   ];
   places.forEach((p, i) => $('place').add(new Option(p.name, i)));
 
+  // ---- avvicinandosi a una città ci si entra
+  const lonLat = (x, z) => [R.origin[0] + x / (111320 * Math.cos(R.origin[1] * Math.PI / 180)), R.origin[1] - z / 111132];
+  // per ogni città la profondità a cui si entra; manca finché non ci si è stati fuori
+  // (chi parte o viene portato già dentro non deve essere risucchiato)
+  let soglie = null;
+  function ingresso() {
+    if (!DISPONIBILE) return;
+    const [lon, lat] = lonLat(ride.x, ride.z);
+    soglie ||= {};
+    for (const t of towns) {
+      if (Math.hypot(t.x - ride.x, t.z - ride.z) > 16000) { soglie[t.id] = 170; continue; }
+      const d = profondita(t.id, lon, lat);
+      if (d < 90) soglie[t.id] = 170;
+      // in volo si entra solo bassi e non troppo veloci: chi passa alto resta sulla carta
+      const agl = ride.y - ground(ride.x, ride.z);
+      if (d > soglie[t.id] && Math.abs(ride.speed) > 0.5 && (!ride.flies || agl < 200 && ride.speed <= 90))
+        passa(t.id, { ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
+    }
+  }
+
   const teleport = (x, z, heading) => {
     const q = !ride.flies && city.nearestRoad(x, z, 1500, r => r.kind > 0);
     if (q) { x = q.x; z = q.z; heading ??= q.heading; }
     ride.place(x, z, heading ?? 0);
     camPos = null;
     treesAt = null;
+    soglie = null;
     updateRelief(x, z);
     updateDetail(x, z, 9);
   };
@@ -402,8 +424,8 @@ async function start() {
   const down = (...codes) => codes.some(c => keys.has(c) || touch.has(c));
   addEventListener('keydown', e => {
     if (e.code.startsWith('Arrow') || e.code.startsWith('Page') || e.code === 'Space') e.preventDefault();
+    keys.add(e.code);            // anche ripetuto: un tasto tenuto durante il passaggio vale ancora
     if (e.repeat) return;
-    keys.add(e.code);
     if (e.code === 'KeyM') toggleMap();
     if (e.code === 'KeyC') $('btn-cam').click();
     if (e.code === 'KeyR') respawn();
@@ -570,11 +592,11 @@ async function start() {
     camera.lookAt(camTarget);
   }
 
-  let last = performance.now(), hudTime = 1, there = null;
+  let last = performance.now(), hudTime = 1, there = null, controllo = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (playing && $('bigmap').hidden) {
+    if (playing && $('bigmap').hidden && !inPartenza()) {
       const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
       const key = (...codes) => codes.some(c => keys.has(c));
       ride.slow = piano;
@@ -597,6 +619,7 @@ async function start() {
         sprint: down('ShiftLeft', 'ShiftRight'),
       };
       for (let k = 0; k < speedUp; k++) ride.update(dt, input);
+      if ((controllo += dt * speedUp) > 0.2) { controllo = 0; ingresso(); }
     }
     updateRelief(ride.x, ride.z);
     updateDetail(ride.x, ride.z);
@@ -668,12 +691,36 @@ async function start() {
   at(+$('place').value)();
   $('loading').hidden = true;
   $('start').hidden = false;
-  if (from >= 0 && query.has('mezzo')) go(at(from));
+  if (ARRIVO) {
+    // usciti da una città: stesso punto, stessa direzione e velocità
+    let [x, z] = xy(ARRIVO.lon, ARRIVO.lat), heading = ARRIVO.heading;
+    choose(ARRIVO.mezzo, false);
+    if (!ride.flies) {
+      const r = city.nearestRoad(x, z, 150, r => r.kind > 0);
+      if (r) { x = r.x; z = r.z; heading = verso(r.heading, heading); }
+    }
+    ride.place(x, z, heading);
+    camPos = null;
+    treesAt = null;
+    updateRelief(x, z);
+    updateDetail(x, z, 9);
+    riprendi(ride, ARRIVO, ground(x, z));
+    // tornando subito indietro si rientra, ma solo andando più dentro di dove si è usciti
+    soglie = { [ARRIVO.da]: Math.min(190, Math.max(170, profondita(ARRIVO.da, ARRIVO.lon, ARRIVO.lat) + 50)) };
+    speedUp = ARRIVO.turbo || 1;
+    $('btn-fast').textContent = `⏩ ×${speedUp}`;
+    viewMode = ARRIVO.vista ?? viewMode;
+    $('menu').hidden = true;
+    playing = true;
+    toast('Sei sulla carta del Friuli');
+    scopri();
+  } else if (from >= 0 && query.has('mezzo')) go(at(from));
   requestAnimationFrame(frame);
   window.gioco = { city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };
 }
 
 start().catch(e => {
   console.error(e);
+  document.documentElement.classList.remove('arrivo');
   $('loading').textContent = `Errore: ${e.message}`;
 });

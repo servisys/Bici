@@ -152,10 +152,18 @@
     .card button { padding-top: 7px; padding-bottom: 7px; }
     .brand img { height: 24px; width: 24px; }
   }
+  /* passaggio fra la carta e le città: un velo mentre si carica */
+  #velo { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center;
+    background: #bcd9ee; font-size: 22px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .35s; }
+  .arrivo #velo, .parte #velo { opacity: 1; pointer-events: auto; }
+  .arrivo #velo { transition: none; }
+  .arrivo #menu { visibility: hidden; }
 </style>
+<script>try { if (sessionStorage.getItem('passaggio')) document.documentElement.classList.add('arrivo'); } catch {}</script>
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="velo"></div>
 <div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small><span id="km">0.00</span> km · <span id="alt">0</span> m s.l.m.</small>
   <button type="button" class="cielo" id="sky-chip" title="Cielo vero o giorno sereno (T)"></button></div>
 <canvas id="minimap" width="260" height="260" title="Apri la mappa (M)"></canvas>

@@ -251,7 +251,7 @@ export class Frecce extends Ride {
     // oltre il bordo del Comune non c'è niente: si vira verso casa
     const cx = T.x0 + (T.nx - 1) * T.cell / 2, cz = T.z0 + (T.nz - 1) * T.cell / 2;
     const margine = Math.max(600, this.speed * 4);      // più si corre, prima si comincia a virare
-    if (Math.abs(pos.x - cx) > (T.nx - 1) * T.cell / 2 - margine || Math.abs(pos.z - cz) > (T.nz - 1) * T.cell / 2 - margine) {
+    if (!city.aperta && (Math.abs(pos.x - cx) > (T.nx - 1) * T.cell / 2 - margine || Math.abs(pos.z - cz) > (T.nz - 1) * T.cell / 2 - margine)) {
       const off = Math.atan2(cx - pos.x, cz - pos.z) - Math.atan2(f.x, f.z), e = Math.atan2(Math.sin(off), Math.cos(off));
       if (Math.abs(e) > 0.3) { turn = Math.sign(e) * 0.8; this.warn = 'Fine della mappa: si torna verso la città'; }
     }

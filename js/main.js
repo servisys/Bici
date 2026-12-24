@@ -11,6 +11,7 @@ import { World } from './world.js';
 import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
+import { Babbo } from './lambretta.js';
 import { makeTextures } from './textures.js';
 import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
@@ -20,7 +21,7 @@ import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 64;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 65;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -124,12 +125,13 @@ async function start() {
     aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },     // la leva è una cloche, i pulsanti la manetta
     elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
     frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },
+    babbo: { name: '🎅 Babbo Natale', ride: new Babbo(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },     // in Lambretta
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   let mezzo = 'bici', ride = bike;
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   const abitacolo = new THREE.Group();
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
   scene.add(camera);
@@ -258,7 +260,7 @@ async function start() {
     center();
     $('btn-ride').textContent = MEZZI[id].name;
     $('vehicle').value = id;
-    viewMode = ride.flies ? 1 : 0;           // l'elicottero si guida meglio visto da dietro
+    viewMode = ride.flies || ride.dietro ? 1 : 0;     // elicottero e Babbo Natale: visti da dietro
     camPos = null;
     if (!move || from === ride) return;
     const r = city.nearestRoad(from.x, from.z, 600, r => r.type !== 0 && r.type !== 6);
@@ -441,6 +443,7 @@ async function start() {
     MEZZI.auto.ride.cabin.visible = viewMode === 0 && ride === MEZZI.auto.ride;
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
+    MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 2) {
       // dall'alto, per vedere tetti, strade e cortili

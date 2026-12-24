@@ -5,6 +5,7 @@ const k = v => v / 3.6;
 export const VELOCITA = {
   // [normale, scatto]
   auto: { vera: [k(54), k(170)], piano: [k(30), k(54)] },                    // città; utilitaria al massimo
+  babbo: { vera: [k(50), k(80)], piano: [k(25), k(40)] },                    // Lambretta Li 125: 80 km/h
   // [ferma, avanti, turbo, indietro]
   elicottero: { vera: [0, k(200), k(240), k(-32)], piano: [0, k(60), k(110), k(-20)] },   // elicottero leggero
   // [crociera, gas, turbo, freno]

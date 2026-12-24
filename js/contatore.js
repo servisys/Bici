@@ -6,7 +6,7 @@ const SERVIZIO = 'https://xplore-stats.layertre.it/xplore/evento';
 const $ = id => document.getElementById(id);
 const carta = location.pathname.endsWith('friuli.html');
 const luogo = carta ? 'friuli' : LUOGO;
-const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, frecce: 260 };
+const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, frecce: 260, babbo: 30 };
 
 let mezzo = null, secondi = 0, metri = 0, nuova = 1;
 let prima = performance.now(), km = 0, mosso = 0, toccato = 0;

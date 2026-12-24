@@ -33,7 +33,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 127;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 128;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -101,10 +101,13 @@ async function start() {
   addEventListener('resize', resize);
   resize();
 
+  await window.avvio?.passo('Carico i materiali…', 58);
   const textures = await makeTextures();
   textures.orto = loadOrto(LUOGO);
   $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su ${textures.total} · foto di facciate: ${photos.length}`;
+  await window.avvio?.passo('Costruisco strade ed edifici…', 66);
   const world = new World(city, scene, textures, photos);
+  await window.avvio?.passo('Preparo i mezzi…', 84);
   const bike = new Bike(city, scene);
   // auto, ciclisti e pedoni; si possono spegnere dal menu (o con ?traffico=no nel link)
   const traffico = new Traffico(city, scene, world.lines.barriere);
@@ -156,6 +159,8 @@ async function start() {
   scene.add(camera);
   const pin = segnalino(scene);
   abitacolo.add(cockpit.root);
+
+  await window.avvio?.passo('Scelgo il punto di partenza…', 91);
 
   // ---- luoghi di partenza, appoggiati alla strada più vicina
   const places = luogo.luoghi.map(([name, lon, lat, facing]) => {
@@ -717,6 +722,7 @@ async function start() {
     scopri();
   }
   requestAnimationFrame(frame);
+  window.avvio?.fine();
   window.gioco = { traffico, city, bike, choose, get ride() { return ride; }, world, teleport, places, renderer, scene, camera, view: v => { viewMode = typeof v === 'number' ? v : v ? 0 : 1; camPos = null; } };   // utile per le prove
 }
 
@@ -724,4 +730,5 @@ start().catch(e => {
   console.error(e);
   document.documentElement.classList.remove('arrivo');
   $('loading').textContent = `Errore: ${e.message}`;
+  window.avvio?.errore(e.message);
 });

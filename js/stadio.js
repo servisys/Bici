@@ -32,13 +32,28 @@ function corsie(city, passo, fai) {
     }
   }
 }
+// i soli tratti di strada vicini ai parcheggi, cercati una volta: rifare il giro di tutta la
+// città per ogni posto auto costava metà del tempo di avvio
+const vicini = new WeakMap();
+function tratti(city) {
+  let t = vicini.get(city.roads);
+  if (t) return t;
+  const xs = PARCHEGGI.flatMap(p => p.filter((_, i) => !(i % 2))), zs = PARCHEGGI.flatMap(p => p.filter((_, i) => i % 2));
+  const x0 = Math.min(...xs) - 10, x1 = Math.max(...xs) + 10, z0 = Math.min(...zs) - 10, z1 = Math.max(...zs) + 10;
+  t = [];
+  for (const { pts } of city.roads) for (let i = 0; i + 3 < pts.length; i += 2) {
+    const [ax, az, bx, bz] = [pts[i], pts[i + 1], pts[i + 2], pts[i + 3]];
+    if (Math.max(ax, bx) >= x0 && Math.min(ax, bx) <= x1 && Math.max(az, bz) >= z0 && Math.min(az, bz) <= z1) t.push([ax, az, bx, bz]);
+  }
+  vicini.set(city.roads, t);
+  return t;
+}
 function libero(city, x, z, raggio) {
-  return PARCHEGGI.some(p => dentro(p, x, z)) && !city.roads.some(r => r.pts.some((v, i) => {
-    if (i % 2 || i + 3 >= r.pts.length) return false;
-    const [ax, az, bx, bz] = r.pts.slice(i, i + 4), dx = bx - ax, dz = bz - az;
+  return PARCHEGGI.some(p => dentro(p, x, z)) && !tratti(city).some(([ax, az, bx, bz]) => {
+    const dx = bx - ax, dz = bz - az;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1));
     return Math.hypot(x - ax - dx * t, z - az - dz * t) < raggio;
-  }));
+  });
 }
 export function alberiStadio(city) {
   const nuovi = [];

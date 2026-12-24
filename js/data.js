@@ -103,11 +103,16 @@ export async function loadCity(url, luogo = 'udine') {
   // le correzioni fatte a mano valgono solo per Udine: stanno in quelle coordinate
   const udine = luogo === 'udine';
   if (!udine) spegniSanGiacomo();
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Impossibile caricare ${url} (${res.status})`);
-  const raw = await res.json();
+  // avvio.js ha già cominciato a scaricarli, e conta i byte per la percentuale
+  const json = async u => {
+    if (window.avvio) return window.avvio.dati(u);
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`Impossibile caricare ${u} (${r.status})`);
+    return r.json();
+  };
+  const raw = await json(url);
   // rogge e binari con ponti, tratti coperti e catenaria (tools/build_linee.py)
-  const linee = await fetch(new URL(udine ? 'linee.json' : `linee-${luogo}.json`, res.url)).then(r => r.ok ? r.json() : null);
+  const linee = await fetch(new URL(udine ? 'linee.json' : `linee-${luogo}.json`, new URL(url, location.href))).then(r => r.ok ? r.json() : null);
   const T = raw.terrain;
 
   const city = {

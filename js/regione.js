@@ -6,7 +6,7 @@ import { loadConfini, inMetri, tratteggia } from './confine.js';
 // "tratto" e "alfa" assottigliano e sbiadiscono i confini dipinti sulla carta
 export async function loadRegione({ tratto = 1, alfa = 1 } = {}) {
   let [data, map, confini] = await Promise.all([
-    fetch('data/friuli.json').then(r => { if (!r.ok) throw new Error('Carta del Friuli non disponibile'); return r.json(); }),
+    window.avvio ? window.avvio.dati('data/friuli.json') : fetch('data/friuli.json').then(r => { if (!r.ok) throw new Error('Carta del Friuli non disponibile'); return r.json(); }),
     new THREE.TextureLoader().loadAsync('data/friuli.jpg'),
     loadConfini(),
   ]);

@@ -206,7 +206,7 @@ export class Treno extends Ride {
     this.carri = CARRI.map((l, i) => carrozza(l, i === 0));
     this.model.root.add(...this.carri);
     this.cabin = plancia('#39404a');
-    this.binari = city.rails.length > 0;
+    this.binari = !!city.rails?.length;
   }
 
   // si mette sul binario più vicino

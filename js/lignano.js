@@ -1,7 +1,7 @@
 // Lignano Sabbiadoro: la Terrazza a Mare, il faro rosso di Punta Faro, gli
 // ombrelloni sulla spiaggia, le barche in darsena e la fontana in piazza.
-// Modelli provvisori, senza immagini di riferimento; gli edifici si cercano per
-// nome, così restano giusti anche se i dati vengono rigenerati.
+// Terrazza e faro da immagini usate solo come riferimento; gli edifici si cercano per
+// posizione, così restano giusti anche se i dati vengono rigenerati.
 import * as THREE from '../vendor/three.module.min.js';
 import { box, lathe, rgb, hash } from './geom.js';
 import { wallSeg } from './monumenti.js';
@@ -9,59 +9,289 @@ import { barche } from './costiera.js';
 
 const P = (x, z) => new THREE.Vector2(x, z);
 const caso = (a, b) => hash(a, b) % 100 / 100;          // a caso ma sempre uguale
-const BIANCO = '#e9e6dc', VETRO = '#4f6b78';
-const TERRAZZA = [984, -942], FARO = [1513, -2046], FONTANA = [796, -1169.5];
+const BIANCO = '#ece9e0', VETRO = '#4f6b78';
+const FONTANA = [796, -1169.5];
+
+// un riferimento locale: s lungo l'asse verso il mare, t di traverso
+function asse(x0, z0, x1, z1) {
+  const l = Math.hypot(x1 - x0, z1 - z0), u = (x1 - x0) / l, v = (z1 - z0) / l;
+  return {
+    l, angolo: Math.atan2(v, u),
+    W: (s, t) => [x0 + u * s - v * t, z0 + v * s + u * t],
+    L: (x, z) => [(x - x0) * u + (z - z0) * v, -(x - x0) * v + (z - z0) * u],
+  };
+}
+const dentro = (poli, s, t) => poli.reduce((n, [a, b], i) => {
+  const [c, d] = poli[(i + poli.length - 1) % poli.length];
+  return b > t !== d > t && s < (c - a) * (t - b) / (d - b) + a ? !n : n;
+}, false);
+
+// La Terrazza a Mare ristrutturata: galleria bianca dalla spiaggia, le due conchiglie, la
+// passerella stretta con la guglia e il pontile largo con la vasca in fondo (coordinate s, t).
+const TER = asse(908.75, -1042, 985.5, -957.5), H = 3.6;
+const PONTE_T = [
+  [[-8, -2.8], [105, -2.8], [105, 2.8], [-8, 2.8]],                              // galleria
+  [[104.9, -3], [141, -3], [141, 3], [104.9, 3]],                                // fra le due conchiglie
+  [[140.9, -4.75], [177.8, -4.75], [194.5, 5.7], [191.5, 10.3], [176.2, 0.75], [140.9, 0.75]],
+  [[185, 6], [190, 9.2], [190, 37.1], [185, 37.1]],                              // passerella di collegamento
+  [[34, 37], [196.1, 37], [196.1, 49], [34, 49]],                                // pontile largo
+  [[196, 34], [222, 34], [222, 52], [196, 52]],                                  // testata con la vasca
+];
+const BORDI_T = [
+  [[-8, -2.8], [105, -2.8], [105, -3], [141, -3], [141, -4.75], [177.8, -4.75], [194.5, 5.7], [191.5, 10.3], [190, 9.2], [190, 37], [196, 37], [196, 34], [222, 34], [222, 52], [196, 52], [196, 49], [34, 49]],
+  [[34, 37], [185, 37], [185, 6], [176.2, 0.75], [141, 0.75], [141, 3], [105, 3], [105, 2.8], [-8, 2.8]],
+  [[200, 37.5], [218, 37.5], [218, 48.5], [200, 48.5], [200, 37.5]],             // la vasca
+];
+const quotaTerrazza = (sotto, s, t) => {
+  const [da, a] = t > 30 ? [34, 58] : [-8, 4];                                   // le due salite dalla spiaggia
+  if (s >= a) return H;
+  const [x, z] = TER.W(da, t), y = sotto(x, z);
+  return y + (H - y) * Math.max(0, (s - da) / (a - da));
+};
+
+// Il faro rosso di Punta Faro: un lungo pontile di legno dal lungomare a una piattaforma a triangolo
+const FAR = asse(1340, -1909.5, 1500.5, -2037.5), HF = 2;
+const PONTE_F = (() => {
+  const L = FAR.l, T = [[1506, -2055.5], [1517.5, -2041.75]].map(([x, z]) => FAR.L(x, z));
+  return [[[0, -1.7], [L, -1.7], ...T, [L, 1.7], [0, 1.7]]];
+})();
+const quotaFaro = (sotto, s) => {
+  if (s >= 34) return HF;
+  const [x, z] = FAR.W(0, 0), y = sotto(x, z);
+  return y + (HF - y) * Math.max(0, s / 34);
+};
+
+const sulPontile = (x, z, largo = 0) => {
+  const [s, t] = TER.L(x, z), [a, b] = FAR.L(x, z);
+  return (s > -12 - largo && s < 224 + largo && t > -26 - largo && t < 54 + largo) || (a > 2 - largo && a < FAR.l + 22 + largo && Math.abs(b) < 3 + largo);
+};
 
 export function lignanoPrima(city) {
-  city.landmarks.forEach((nome, i) => { if (nome === 'Terrazza a Mare') city.buildings[i].skip = true; });
-}
-
-// la conchiglia sul mare: piattaforma a filo d'acqua (ci si arriva in bici), corpo tondo a vetrate e il tetto
-// a ventaglio con le nervature che salgono verso il mare
-function terrazza(city, M) {
-  const [cx, cz] = TERRAZZA, y = -3, mare = Math.atan2(0.83, 0.56);      // direzione (x, z) verso il largo
-  const Q = (a, r, h) => [cx + Math.cos(mare + a) * r, y + h, cz + Math.sin(mare + a) * r];
-  const spicchi = 28, R = 27;
-  for (let k = 0; k < spicchi; k++) {
-    const a = k / spicchi * Math.PI * 2, b = (k + 1) / spicchi * Math.PI * 2;
-    M.stone.quad(Q(a, R, 2), Q(b, R, 2), Q(b, R, 3.12), Q(a, R, 3.12), rgb('#cfccc2'), [0, 0, 3, 0, 3, 0.3, 0, 0.3]);
-    M.plain.tri(Q(0, 0, 3.12), Q(a, R, 3.12), Q(b, R, 3.12), rgb('#cdc3ab'));
-    M.plain.quad(Q(a, 17, 3.2), Q(b, 17, 3.2), Q(b, 17, 7), Q(a, 17, 7), rgb(k % 2 ? VETRO : '#5d7b88'));
-    M.plain.quad(Q(a, 18, 7), Q(b, 18, 7), Q(b, 18, 7.6), Q(a, 18, 7.6), rgb(BIANCO));
-    M.plain.tri(Q(0, 0, 7.6), Q(a, 18, 7.6), Q(b, 18, 7.6), rgb(BIANCO));
-    if (k % 2 === 0) box(M.plain, Q(a, R - 0.3, 0)[0], y + 3.2, Q(a, R - 0.3, 0)[2], 0.12, 1.1, 0.12, rgb(BIANCO), 0);
-    M.plain.quad(Q(a, R - 0.3, 4.2), Q(b, R - 0.3, 4.2), Q(b, R - 0.3, 4.32), Q(a, R - 0.3, 4.32), rgb(BIANCO));
-  }
-  const costole = 14, apertura = 2.3;
-  const punta = Q(Math.PI, 9, 8);
-  for (let k = 0; k < costole; k++) {
-    const a = -apertura / 2 + apertura * k / costole, b = -apertura / 2 + apertura * (k + 1) / costole, m = (a + b) / 2;
-    const alto = t => 13 + 5 * Math.cos(t * 1.2);
-    for (const [p, q] of [[a, m], [m, b]]) {
-      const hp = alto(p) + (p === m ? 1.1 : 0), hq = alto(q) + (q === m ? 1.1 : 0);
-      M.plain.tri(punta, Q(p, 21, hp), Q(q, 21, hq), rgb(p === a ? BIANCO : '#d7d4ca'));
+  // il vecchio edificio sparisce e con lui i sentieri disegnati sul mare
+  city.buildings.forEach(b => {
+    const r = b.rings[0];
+    let x = 0, z = 0;
+    for (let i = 0; i < r.length; i += 2) { x += r[i] * 2 / r.length; z += r[i + 1] * 2 / r.length; }
+    const [s, t] = TER.L(x, z);
+    if (s > -5 && s < 170 && t > -25 && t < 40) b.skip = true;
+  });
+  city.roads = city.roads.filter(r => {
+    for (let i = 0; i < r.pts.length; i += 2) {
+      const [s, t] = TER.L(r.pts[i], r.pts[i + 1]), [a, b] = FAR.L(r.pts[i], r.pts[i + 1]);
+      if ((s > 30 && s < 230 && t > -26 && t < 55) || (a > 2 && a < FAR.l + 30 && Math.abs(b) < 6)) return false;
     }
-    M.plain.quad(Q(a, 17, 7.6), Q(b, 17, 7.6), Q(b, 21, alto(b)), Q(a, 21, alto(a)), rgb(k % 2 ? VETRO : '#5d7b88'));
+    return true;
+  });
+  const sotto = city.height;
+  city.height = (x, z) => {
+    const [s, t] = TER.L(x, z);
+    if (s > -9 && s < 223 && t > -6 && t < 53 && PONTE_T.some(p => dentro(p, s, t))) return quotaTerrazza(sotto, s, t);
+    const [a, b] = FAR.L(x, z);
+    if (a > 0 && a < FAR.l + 22 && Math.abs(b) < 13 && PONTE_F.some(p => dentro(p, a, b))) return quotaFaro(sotto, a);
+    return sotto(x, z);
+  };
+  city.sottoPontili = sotto;
+}
+
+// tavolato, fascia del bordo e pali sotto un poligono del pontile
+function tavolato(city, M, F, poli, quota, colore, fascia, palo, passo, spesso) {
+  const su = ([s, t], giu = 0) => { const [x, z] = F.W(s, t); return [x, quota(s, t) - giu, z]; };
+  const ss = poli.map(p => p[0]), tt = poli.map(p => p[1]);
+  const s0 = Math.min(...ss), s1 = Math.max(...ss), t0 = Math.min(...tt), t1 = Math.max(...tt);
+  // il piano, a fette lungo s così segue anche le salite
+  const forma = poli.map(([s, t]) => new THREE.Vector2(s, t)), tagli = [s0];
+  for (let s = s0 + 4; s < s1; s += 4) tagli.push(s);
+  tagli.push(s1);
+  for (let i = 0; i + 1 < tagli.length; i++) {
+    const a = tagli[i], b = tagli[i + 1];
+    let r = poli;
+    for (const [lim, verso] of [[a, 1], [b, -1]]) {
+      const out = [];
+      r.forEach((p, k) => {
+        const q = r[(k + 1) % r.length], dp = (p[0] - lim) * verso, dq = (q[0] - lim) * verso;
+        if (dp >= 0) out.push(p);
+        if (dp * dq < 0) out.push([lim, p[1] + (q[1] - p[1]) * dp / (dp - dq)]);
+      });
+      r = out;
+    }
+    if (r.length < 3) continue;
+    for (const [i0, i1, i2] of THREE.ShapeUtils.triangulateShape(r.map(([s, t]) => new THREE.Vector2(s, t)), []))
+      M.plain.top(su(r[i0], -0.03), su(r[i1], -0.03), su(r[i2], -0.03), rgb(i % 2 ? colore[1] : colore[0]));
   }
-  // il corpo è chiuso: ci si gira attorno sulla piattaforma
-  for (let k = 0; k < 12; k++) {
-    const p = Q(k / 12 * Math.PI * 2, 17.3, 0), q = Q((k + 1) / 12 * Math.PI * 2, 17.3, 0);
-    wallSeg(city, P(p[0], p[2]), P(q[0], q[2]));
+  forma.forEach((p, k) => {
+    const q = forma[(k + 1) % forma.length], a = [p.x, p.y], b = [q.x, q.y];
+    M.plain.quad(su(a, spesso), su(b, spesso), su(b), su(a), rgb(fascia));
+  });
+  for (let s = s0 + 1.2; s < s1; s += passo)
+    for (let t = t0 + 0.6; t <= t1; t += Math.max(2, t1 - t0 - 1.2)) {
+      if (!dentro(poli, s, t)) continue;
+      const [x, z] = F.W(s, t), top = quota(s, t) - spesso, base = city.sottoPontili(x, z) - 1;
+      if (top - base > 1.3) lathe(M.plain, x, z, base, [[palo[0], 0], [palo[0], top - base]], rgb(palo[1]), 6);
+    }
+}
+
+// parapetto lungo una spezzata (e muro, per non cadere giù)
+function parapetto(city, M, F, linea, quota, colore, passo = 2.4, pieno = false) {
+  for (let i = 0; i + 1 < linea.length; i++) {
+    const [s0, t0] = linea[i], [s1, t1] = linea[i + 1], l = Math.hypot(s1 - s0, t1 - t0), n = Math.max(1, Math.round(l / passo));
+    let prima = null;
+    for (let k = 0; k <= n; k++) {
+      const s = s0 + (s1 - s0) * k / n, t = t0 + (t1 - t0) * k / n, [x, z] = F.W(s, t), y = quota(s, t);
+      box(M.plain, x, y, z, 0.13, 1.1, 0.13, rgb(colore), F.angolo);
+      if (prima)
+        for (const [h, g] of pieno ? [[0, 0.9]] : [[1, 0.13], [0.55, 0.07]])
+          M.plain.quad([prima[0], prima[1] + h, prima[2]], [x, y + h, z], [x, y + h + g, z], [prima[0], prima[1] + h + g, prima[2]], rgb(colore));
+      prima = [x, y, z];
+    }
+    wallSeg(city, P(...F.W(s0, t0)), P(...F.W(s1, t1)));
   }
 }
 
-function faro(city, M) {
-  const [x, z] = FARO;
-  // la scogliera che lo lega alla riva
-  for (let k = 0; k <= 40; k++) {
-    const t = k / 40, px = 1362 + (x - 1362) * t, pz = -2001 + (z + 2001) * t;
-    for (let j = -1; j <= 1; j++) box(M.stone, px + j * 0.4 + caso(k, j) * 1.2, city.height(px, pz + j * 1.3) - 0.7, pz + j * 1.3, 1.7, 0.8 + caso(k + 50, j) * 0.6, 1.6, rgb(j ? '#b5b0a2' : '#d3cec0'), caso(k, j + 9) * 3);
+// la galleria: due pareti bianche con le grandi aperture ovali e il tetto piatto
+function galleria(M, sotto) {
+  const Q = (s, t, y) => { const [x, z] = TER.W(s, t); return [x, y, z]; };
+  const bianco = rgb(BIANCO), ombra = rgb('#d3d0c6'), campata = 6.2;
+  for (let s = 6; s + campata <= 104.5; s += campata) {
+    for (const t of [-2.85, 2.85]) {
+      M.plain.quad(Q(s, t, H), Q(s + 0.5, t, H), Q(s + 0.5, t, H + 4), Q(s, t, H + 4), bianco);
+      M.plain.quad(Q(s + campata - 0.5, t, H), Q(s + campata, t, H), Q(s + campata, t, H + 4), Q(s + campata - 0.5, t, H + 4), bianco);
+      const n = 10, ovale = k => {
+        const f = k / n * 2 - 1, mezzo = 1.15 * Math.sqrt(Math.max(0, 1 - f * f));
+        return [s + 0.5 + (campata - 1) * k / n, H + 2.05 - mezzo, H + 2.05 + mezzo];
+      };
+      for (let k = 0; k < n; k++) {
+        const [a, a0, a1] = ovale(k), [b, b0, b1] = ovale(k + 1);
+        M.plain.quad(Q(a, t, H - 0.35), Q(b, t, H - 0.35), Q(b, t, b0), Q(a, t, a0), bianco);
+        M.plain.quad(Q(a, t, a1), Q(b, t, b1), Q(b, t, H + 4), Q(a, t, H + 4), bianco);
+      }
+    }
   }
-  lathe(M.stone, x, z, 0, [[3.2, 0], [3.2, 1.4], [0.1, 1.45]], rgb('#b9b5a9'), 14);
-  lathe(M.plain, x, z, 1.4, [[1.25, 0], [1, 6.5], [1.45, 6.6], [1.45, 6.9], [0.1, 6.95]], rgb('#c3352b'), 14);
-  lathe(M.plain, x, z, 8.3, [[0.75, 0], [0.75, 1.3]], rgb('#dfe7ea'), 10);
-  lathe(M.plain, x, z, 9.6, [[1, 0], [0.6, 0.5], [0.08, 1]], rgb('#c3352b'), 10);
-  for (let k = 0; k < 10; k++) box(M.plain, x + Math.cos(k / 10 * Math.PI * 2) * 1.35, 8.3, z + Math.sin(k / 10 * Math.PI * 2) * 1.35, 0.08, 0.9, 0.08, rgb('#7e231d'), 0);
+  M.plain.quad(Q(6, -3.1, H + 4.02), Q(104.5, -3.1, H + 4.02), Q(104.5, 3.1, H + 4.02), Q(6, 3.1, H + 4.02), ombra);
+  M.plain.quad(Q(6, -3.1, H + 4.3), Q(104.5, -3.1, H + 4.3), Q(104.5, 3.1, H + 4.3), Q(6, 3.1, H + 4.3), bianco);
+  for (const t of [-3.1, 3.1]) M.plain.quad(Q(6, t, H + 4), Q(104.5, t, H + 4), Q(104.5, t, H + 4.3), Q(6, t, H + 4.3), bianco);
+  // i negozi sul lato di levante, con le volticine e i pannelli solari sul tetto
+  for (let k = 0; k < 5; k++) {
+    const a = 80 + k * 5.4, b = a + 5.1, m = (a + b) / 2;
+    M.plain.quad(Q(a, -8, H - 0.4), Q(b, -8, H - 0.4), Q(b, -8, H + 3.1), Q(a, -8, H + 3.1), bianco);
+    M.plain.quad(Q(a + 0.6, -8.04, H + 0.1), Q(b - 0.6, -8.04, H + 0.1), Q(b - 0.6, -8.04, H + 2.5), Q(a + 0.6, -8.04, H + 2.5), rgb(VETRO));
+    for (const e of [a, b]) M.plain.quad(Q(e, -8, H - 0.4), Q(e, -3.1, H - 0.4), Q(e, -3.1, H + 3.1), Q(e, -8, H + 3.1), ombra);
+    M.plain.tri(Q(a, -8, H + 3.1), Q(b, -8, H + 3.1), Q(m, -8, H + 3.8), bianco);
+    M.plain.quad(Q(a, -8, H + 3.1), Q(m, -8, H + 3.8), Q(m, -3.1, H + 3.8), Q(a, -3.1, H + 3.1), bianco);
+    M.plain.quad(Q(m, -8, H + 3.8), Q(b, -8, H + 3.1), Q(b, -3.1, H + 3.1), Q(m, -3.1, H + 3.8), ombra);
+    M.plain.quad(Q(a + 0.3, -7, H + 3.95), Q(b - 0.3, -7, H + 3.95), Q(b - 0.3, -3.8, H + 4.25), Q(a + 0.3, -3.8, H + 4.25), rgb('#26303f'));
+  }
+  M.plain.quad(Q(80, -8, H - 0.4), Q(106.7, -8, H - 0.4), Q(106.7, -2.8, H - 0.4), Q(80, -2.8, H - 0.4), ombra);
+  for (let s = 5; s < 106; s += 9)
+    for (const t of s > 80 ? [-6.5, 0] : [0]) {
+      const [x, z] = TER.W(s, t), base = sotto(x, z) - 1;
+      lathe(M.plain, x, z, base, [[0.75, 0], [0.75, H - 0.35 - base]], rgb('#3b3a38'), 8);
+    }
+}
+
+// la conchiglia grande: sette spicchi a volta aperti a ventaglio sopra due piani di vetrate
+function conchigliaGrande(city, M) {
+  const F = (phi, r, y) => { const [x, z] = TER.W(128 + Math.cos(phi) * r, 4 + Math.sin(phi) * r); return [x, y, z]; };
+  const da = 45 * Math.PI / 180, a = 140 * Math.PI / 180, n = 7, passo = (a - da) / n, bianco = rgb(BIANCO), legno = rgb('#b9a98c');
+  for (let k = 0; k < n; k++) {
+    for (let j = 0; j < 6; j++) {
+      const f = [j / 6, (j + 1) / 6], phi = f.map(v => da + passo * (k + v)), g = f.map(v => Math.sin(Math.PI * v));
+      const anelli = [i => [4, H + 9.4 + 0.7 * g[i]], i => [13, H + 9.1 + 1.6 * g[i]], i => [23, H + 8.4 + 2.8 * g[i]], i => [31.5 + 2.8 * g[i], H + 8 + 4.2 * g[i]]];
+      for (let r = 0; r < 3; r++)
+        M.plain.quad(F(phi[0], ...anelli[r](0)), F(phi[1], ...anelli[r](1)), F(phi[1], ...anelli[r + 1](1)), F(phi[0], ...anelli[r + 1](0)), j < 3 ? bianco : rgb('#dad7cd'));
+      const orlo = i => anelli[3](i);
+      M.plain.quad(F(phi[0], orlo(0)[0], orlo(0)[1] - 0.45), F(phi[1], orlo(1)[0], orlo(1)[1] - 0.45), F(phi[1], ...orlo(1)), F(phi[0], ...orlo(0)), bianco);
+      // le vetrate: due piani e la lunetta sotto l'arco
+      const R = 30, vetro = rgb((k + j) % 2 ? VETRO : '#5d7b88');
+      const fascia = (y0, y1, c, r = R) => M.plain.quad(F(phi[0], r, y0), F(phi[1], r, y0), F(phi[1], r, y1), F(phi[0], r, y1), c);
+      fascia(H, H + 3.7, vetro); fascia(H + 3.7, H + 4.3, legno, R + 0.6); fascia(H + 4.3, H + 7.4, vetro); fascia(H + 7.4, H + 8, legno, R + 0.3);
+      M.plain.quad(F(phi[0], R, H + 8), F(phi[1], R, H + 8), F(phi[1], R, H + 7.9 + 4 * g[1]), F(phi[0], R, H + 7.9 + 4 * g[0]), vetro);
+      M.plain.tri(F(0, 0, H + 0.02), F(phi[0], R + 0.8, H + 0.02), F(phi[1], R + 0.8, H + 0.02), legno);
+      fascia(H - 0.6, H + 0.02, rgb('#8f8472'), R + 0.8);
+      for (const r of [R + 0.1]) if (j % 2 === 0) M.plain.quad(F(phi[0], r, H), F(phi[0] + 0.008, r, H), F(phi[0] + 0.008, r, H + 7.4), F(phi[0], r, H + 7.4), bianco);
+    }
+    for (const r of [14, 27]) {
+      const [x, , z] = F(da + passo * (k + 0.5), r, 0), base = city.sottoPontili(x, z) - 1;
+      lathe(M.plain, x, z, base, [[0.6, 0], [0.6, H - 0.5 - base]], rgb('#3b3a38'), 7);
+    }
+    const [x, , z] = F(da + passo * k, 30.6, 0);
+    lathe(M.plain, x, z, H, [[0.42, 0], [0.42, 8]], legno, 6);
+  }
+  for (const phi of [da, a]) {
+    M.plain.quad(F(phi, 0, H), F(phi, 30, H), F(phi, 30, H + 8), F(phi, 0, H + 8), rgb('#5d7b88'));
+    M.plain.quad(F(phi, 0, H + 3.7), F(phi, 30.3, H + 3.7), F(phi, 30.3, H + 4.3), F(phi, 0, H + 4.3), legno);
+    M.plain.quad(F(phi, 0, H + 8), F(phi, 31.5, H + 8), F(phi, 4, H + 9.4), F(phi, 0, H + 9.4), bianco);
+  }
+}
+
+// la conchiglia piccola: una volta a botte che si allarga verso il mare, con il fronte a vetri
+function conchigliaPiccola(city, M) {
+  const A = [113, -8.6], B = [140, -13], n = 12;
+  const punto = (f, j, dentroDi = 1) => {
+    const s = A[0] + (B[0] - A[0]) * f, t = A[1] + (B[1] - A[1]) * f, w = 5 + 2.6 * f, th = Math.PI * j / n;
+    const [x, z] = TER.W(s, t - Math.cos(th) * w * dentroDi);
+    return [x, H + Math.pow(Math.sin(th), 0.75) * (6.2 + 3.6 * f * f) * dentroDi, z];
+  };
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < 4; i++) M.plain.quad(punto(i / 4, j), punto((i + 1) / 4, j), punto((i + 1) / 4, j + 1), punto(i / 4, j + 1), rgb(j < n / 2 ? BIANCO : '#dad7cd'));
+    const centro = f => { const [x, z] = TER.W(A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f); return [x, H, z]; };
+    M.plain.tri(centro(0), punto(0, j), punto(0, j + 1), rgb('#d3d0c6'));
+    M.plain.tri(centro(0.96), punto(0.96, j, 0.93), punto(0.96, j + 1, 0.93), rgb(j % 2 ? VETRO : '#5d7b88'));
+    const a = punto(0.965, j, 0.93), c = centro(0.965);
+    M.plain.quad(c, [c[0], c[1] + 0.12, c[2]], [a[0], a[1] + 0.12, a[2]], a, rgb(BIANCO));
+    M.plain.quad(punto(1, j), punto(1, j + 1), punto(1, j + 1, 0.93), punto(1, j, 0.93), rgb(BIANCO));
+    M.plain.quad(punto(0, j), punto(1, j), [punto(1, j)[0], H - 0.5, punto(1, j)[2]], [punto(0, j)[0], H - 0.5, punto(0, j)[2]], rgb('#8f8472'));
+  }
+  const piano = [punto(0, 0), punto(1, 0), punto(1, n), punto(0, n)];
+  M.plain.quad(...piano, rgb('#b9a98c'));
+  for (const f of [0.15, 0.55, 0.92])
+    for (const j of [2, n - 2]) {
+      const [x, , z] = punto(f, j), base = city.sottoPontili(x, z) - 1;
+      lathe(M.plain, x, z, base, [[0.65, 0], [0.65, H - 0.4 - base]], rgb('#3b3a38'), 7);
+    }
+}
+
+function terrazza(city, M) {
+  const quota = (s, t) => quotaTerrazza(city.sottoPontili, s, t);
+  PONTE_T.forEach((p, i) => tavolato(city, M, TER, p, quota, ['#cbb590', '#c5ae88'], '#8f8472', [0.34, '#33312e'], i === 0 ? 1000 : 6, 0.55));
+  for (const b of BORDI_T) parapetto(city, M, TER, b, b.length === 5 ? () => H : quota, '#dcd8cc');
+  galleria(M, city.sottoPontili);
+  conchigliaGrande(city, M);
+  conchigliaPiccola(city, M);
+  // la vasca in fondo al pontile largo
+  const Q = (s, t, y) => { const [x, z] = TER.W(s, t); return [x, y, z]; };
+  M.plain.quad(Q(200, 37.5, H + 0.2), Q(218, 37.5, H + 0.2), Q(218, 48.5, H + 0.2), Q(200, 48.5, H + 0.2), rgb('#57c4c0'));
+  for (const [a, b] of [[[200, 37.5], [218, 37.5]], [[218, 37.5], [218, 48.5]], [[218, 48.5], [200, 48.5]], [[200, 48.5], [200, 37.5]]])
+    M.plain.quad(Q(...a, H), Q(...b, H), Q(...b, H + 0.55), Q(...a, H + 0.55), rgb(BIANCO));
+  // la guglia sulla passerella stretta
+  const [x, z] = TER.W(191, 6.2), base = city.sottoPontili(x, z) - 1;
+  lathe(M.plain, x, z, base, [[1.5, 0], [1.5, H - base], [2.1, H + 0.3 - base], [2.1, H + 0.9 - base]], rgb('#3b3a38'), 10);
+  lathe(M.plain, x, z, H + 0.9, [[1, 0], [0.7, 1], [0.55, 6], [0.8, 6.3], [0.35, 6.8], [0.18, 12], [0.02, 16]], rgb('#2e3136'), 8);
+  wallSeg(city, P(...TER.W(189.6, 6.2)), P(...TER.W(192.4, 6.2)));
+}
+
+// la torretta quadrata rossa: base larga, cornici, tetto a pagoda e lanterna
+function faro(city, M) {
+  const quota = (s) => quotaFaro(city.sottoPontili, s);
+  for (const p of PONTE_F) tavolato(city, M, FAR, p, quota, ['#8d7058', '#856950'], '#5c4434', [0.17, '#cfc8b6'], 5.5, 0.3);
+  const orlo = PONTE_F[0];
+  parapetto(city, M, FAR, orlo, quota, '#7c4430', 2);
+  const [x, z] = [1510.25, -2046.5], ang = FAR.angolo, rosso = rgb('#c22c22'), scuro = rgb('#8e1f19');
+  const spigolo = (k, r, y) => { const th = ang + Math.PI / 4 + k * Math.PI / 2; return [x + Math.cos(th) * r * Math.SQRT2, HF + y, z + Math.sin(th) * r * Math.SQRT2]; };
+  const profilo = [[1.75, 0], [1.75, 0.55], [1.45, 0.65], [1.3, 3.7], [1.55, 3.8], [1.6, 4.1], [1.35, 4.2], [1.55, 4.3], [1, 4.75], [0.6, 5.3], [0.45, 5.9], [0.01, 6]];
+  for (let i = 0; i + 1 < profilo.length; i++)
+    for (let k = 0; k < 4; k++) M.plain.quad(spigolo(k, ...profilo[i]), spigolo(k + 1, ...profilo[i]), spigolo(k + 1, ...profilo[i + 1]), spigolo(k, ...profilo[i + 1]), i === 4 || i === 6 ? scuro : rosso);
+  // la porta verso il pontile, la lanterna e il traliccio di fianco
+  const Q = (s, t, y) => [x + Math.cos(ang) * s - Math.sin(ang) * t, HF + y, z + Math.sin(ang) * s + Math.cos(ang) * t];
+  M.plain.quad(Q(-1.47, -0.45, 0.65), Q(-1.47, 0.45, 0.65), Q(-1.36, 0.45, 2.6), Q(-1.36, -0.45, 2.6), scuro);
+  lathe(M.plain, x, z, HF + 5.9, [[0.3, 0], [0.3, 0.5], [0.4, 0.55], [0.05, 0.85]], rgb('#e8ecec'), 10);
+  for (const t of [-2.1, -1.7]) box(M.plain, ...Q(0, t, 1.2), 0.07, 4.2, 0.07, rgb('#d8d8d4'), ang);
+  for (let y = 1.6; y < 5.4; y += 0.6) box(M.plain, ...Q(0, -1.9, y), 0.06, 0.06, 0.4, rgb('#d8d8d4'), ang);
+  for (let k = 0; k < 4; k++) wallSeg(city, P(spigolo(k, 1.8, 0)[0], spigolo(k, 1.8, 0)[2]), P(spigolo(k + 1, 1.8, 0)[0], spigolo(k + 1, 1.8, 0)[2]));
+  // le bricole bianche attorno alla piattaforma
+  for (const [dx, dz] of [[-8, -12], [-2, -12.5], [8, -8], [11, 3], [15, -1], [2, 9]]) {
+    lathe(M.plain, x + dx, z + dz, -1, [[0.18, 0], [0.18, 4.2], [0.02, 4.3]], rgb('#e6e3d8'), 6);
+    lathe(M.plain, x + dx, z + dz, 2.6, [[0.2, 0], [0.2, 0.25]], rgb('#2d2d2d'), 6);
+  }
 }
 
 function fontana(city, M) {
@@ -80,14 +310,14 @@ function ombrelloni(city, scene) {
     if (a.kind !== 'sand') continue;
     const [x0, z0, x1, z1] = a.box;
     if ((x1 - x0) * (z1 - z0) < 6000) continue;                  // le buche del golf restano vuote
-    const anelli = a.rings, dentro = (x, z) => anelli.reduce((n, r) => {
+    const anelli = a.rings, nella = (x, z) => anelli.reduce((n, r) => {
       for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
         if (r[i + 1] > z !== r[j + 1] > z && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) n = !n;
       return n;
     }, false);
     for (let x = Math.ceil(x0 / 7) * 7; x < x1; x += 7)
       for (let z = Math.ceil(z0 / 7) * 7; z < z1; z += 7) {
-        if (Math.hypot(x - FARO[0], z - FARO[1]) < 190 || !dentro(x, z) || !dentro(x + 3, z + 3) || !dentro(x - 3, z - 3)) continue;
+        if (sulPontile(x, z, 3) || !nella(x, z) || !nella(x + 3, z + 3) || !nella(x - 3, z - 3)) continue;
         const k = `${Math.floor(x / 280)},${Math.floor(z / 280)}`;
         if (!riquadri.has(k)) riquadri.set(k, new Map());
         riquadri.get(k).set(`${x},${z}`, [x, z]);

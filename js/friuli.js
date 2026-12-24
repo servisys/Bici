@@ -15,7 +15,7 @@ import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
 import { Babbo } from './lambretta.js';
-import { Corriera, Treno } from './grossi.js';
+import { Corriera } from './grossi.js';
 import { Navicella } from './navicella.js';
 import { Moto } from './moto.js';
 import { Cockpit } from './cockpit.js';
@@ -324,11 +324,10 @@ async function start() {
     navicella: { name: '🚀 Caccia Airone', ride: new Navicella(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
     corvo: { name: '🛸 Caccia Corvo', ride: new Navicella(city, scene, 'corvo'), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
     corriera: { name: '🚌 Corriera', ride: new Corriera(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
-    treno: { name: '🚆 Treno', ride: new Treno(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, MEZZI.treno.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
   const smoke = () => {
@@ -601,7 +600,7 @@ async function start() {
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
-    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'corriera', 'treno']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
+    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'corriera']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 0) {
       camera.position.set(ride.x + fx * (ride.muso || 0), y + ride.eye, ride.z + fz * (ride.muso || 0));

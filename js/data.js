@@ -5,7 +5,8 @@ import { cividaleTerrain, cividaleDeck } from './cividale.js';
 import { gemonaTerrain } from './gemona.js';
 import { triestePrima } from './trieste.js';
 import { gradoPrima } from './grado.js';
-import { monumentiPrima } from './monumenti.js';
+import { monumentiPrima, terrenoFine } from './monumenti.js';
+import colleUdine from './colle-udine.js';
 import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 
@@ -135,12 +136,14 @@ export async function loadCity(url, luogo = 'udine') {
     return v / 10;
   };
   // la collinetta di Piazza I Maggio, troppo piccola per il modello del terreno
-  city.mound = { x: 145, z: -352, r: udine ? 24 : 0, h: 5 };
+  city.mound = { x: 145, z: -352, r: 0, h: 0 };      // a Udine ora è nel rilievo fitto del colle
   city.height = (x, z) => {
     const m = city.mound, d = Math.hypot(x - m.x, z - m.z);
     return city.ground(x, z) + (d < m.r ? m.h * Math.cos(d / m.r * Math.PI / 2) ** 2 : 0);
   };
   if (udine) {
+    // rilievo fitto del colle del Castello; lo scavo di cantiere a nord di Piazza I Maggio va spianato
+    terrenoFine(city, { ...colleUdine, q: colleUdine.q.map(q => q < -5 ? -3.9 : q) });
     setTerrace(city);                          // Piazza Libertà rialzata
     setSalita(city);                           // la salita al Castello in piano di traverso
     cutRoads(city, inSanGiacomo, [-176, -36, -115, 25]);     // e Piazza San Giacomo

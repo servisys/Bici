@@ -407,7 +407,7 @@ function primoMaggio(city, M) {
     return [x, at(x, z) + 0.04, z];
   };
   const uv = (...v) => v.flatMap(p => [p[0] / 2.5, p[2] / 2.5]);
-  for (let i = 0; i < rings; i++)
+  for (let i = 0; m.r && i < rings; i++)
     for (let k = 0; k < sides; k++) {
       const a = P(i, k), b = P(i, k + 1), c = P(i + 1, k + 1), d = P(i + 1, k);
       M.lawn.tri(a, b, c, rgb('#ffffff'), uv(a, b, c));

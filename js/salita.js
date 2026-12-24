@@ -90,7 +90,7 @@ export function setSalita(city) {
   city.ground = (x, z) => {
     if (!inScala(x, z, 1.2)) return strada(x, z);
     const s = (x - SCALA.a[0]) * U[0] + (z - SCALA.a[1]) * U[1];
-    return piede + (cima - piede) * clamp(s / LEN) - 0.1;
+    return piede + (cima - piede) * clamp((s - 1.2) / LEN) - 0.1;      // sempre sotto i gradini
   };
 }
 

@@ -572,7 +572,7 @@ async function start() {
     // verso il bordo la carta si prepara per tempo; tornando dentro si lascia perdere
     const margine = 250 + Math.abs(ride.speed) * 10;
     if (d < margine && d < prima - 0.3) prepara('friuli', qui());
-    else if (d > margine + 200) lascia();
+    else if (d > margine + 200 || d > 100 && d > prima + 0.3) lascia();
   }
 
   let fotoDa = -1e9;                            // ogni mezzo secondo: quali ortofoto servono

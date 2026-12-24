@@ -373,7 +373,7 @@ async function start() {
   const lonLat = (x, z) => [R.origin[0] + x / (111320 * Math.cos(R.origin[1] * Math.PI / 180)), R.origin[1] - z / 111132];
   // chi è dentro una città ci entra, anche se è partito o è stato portato lì; solo per quella da
   // cui si è appena usciti bisogna andare più dentro, per non rimbalzare fra le due pagine
-  let soglie = null, avviata = null, fondi = {};
+  let soglie = null, avviata = null, fermoDa = 0, fondi = {};
   function ingresso() {
     if (!DISPONIBILE) return;
     const [lon, lat] = lonLat(ride.x, ride.z);
@@ -388,9 +388,13 @@ async function start() {
       // avvicinandosi la si prepara per tempo; quella appena lasciata solo se si torna indietro
       const prima = fondi[t.id] ?? d, raggio = Math.max(700, Math.abs(ride.speed) * speedUp * 25);
       fondi[t.id] = d;
-      const bassi = !ride.flies || agl < 400 && ride.speed <= 130;
-      if (bassi && d > -raggio && (d > prima + 1 || d > (soglie[t.id] || 170) - 100)) { prepara(t.id, qui()); avviata = t.id; }
-      else if (avviata === t.id && (d < -raggio - 300 || !bassi)) { lascia(); avviata = null; }
+      const bassi = !ride.flies || agl < 400 && ride.speed <= 130, mosso = Math.abs(ride.speed) > 1;
+      if (bassi && d > -raggio && mosso && (d > prima + 1 || d > (soglie[t.id] || 170) - 100)) { prepara(t.id, qui()); avviata = t.id; fermoDa = 0; }
+      else if (avviata === t.id) {
+        // allontanandosi, o fermi fuori città da un po', la si butta: la memoria serve
+        fermoDa = mosso || d > 0 ? 0 : fermoDa || Date.now();
+        if (!bassi || d < -raggio - 300 || d < -100 && d < prima - 1 || fermoDa && Date.now() - fermoDa > 12000) { lascia(); avviata = null; }
+      }
       if (d > (soglie[t.id] || 170) && (!ride.flies || agl < 200 && ride.speed <= 90)) passa(t.id, qui());
     }
   }

@@ -11,6 +11,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
 import { segmentDistance } from './data.js';
 import { spegniSanGiacomo } from './sangiacomo.js';
+import { riflessi, luceRiflessi } from './officina.js';
 import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
@@ -114,6 +115,7 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, logarithmicDepthBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.NeutralToneMapping;
+  riflessi(renderer);
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(HORIZON, 3000, 52000);
   const sky = makeSky();
@@ -676,6 +678,7 @@ async function start() {
     }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
     cielo.muovi(dt, ride);
+    luceRiflessi(hemi.intensity / 1.9);
     sky.position.copy(camera.position);
     scegliCartelli(camera, innerWidth, innerHeight, ride.x, ride.z, cartelli);
     renderer.render(scene, camera);

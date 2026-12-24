@@ -8,6 +8,7 @@ import { segnalino } from './segnalino.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadCity } from './data.js';
 import { World } from './world.js';
+import { riflessi, luceRiflessi } from './officina.js';
 import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
@@ -32,7 +33,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 121;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 122;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -64,6 +65,7 @@ async function start() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
+  riflessi(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
@@ -627,6 +629,7 @@ async function start() {
     }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
     cielo.muovi(dt, ride);
+    luceRiflessi(hemi.intensity / 1.9);
     sky.position.copy(camera.position);
     monti?.sun.position.copy(SUN);
     const foot = ride.flies ? city.height(ride.x, ride.z) : ride.y;

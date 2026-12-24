@@ -607,7 +607,7 @@ async function start() {
 
   let last = performance.now(), hudTime = 1, there = null, controllo = 0;
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     last = now;
     if (playing && $('bigmap').hidden && !inPartenza()) {
       const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));

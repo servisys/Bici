@@ -19,12 +19,14 @@ import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 import { LUOGHI, LUOGO, partenze, alfabetico } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
+import { loadRegione } from './regione.js';
+import { dintorni } from './dintorni.js';
 import { atmosfera } from './meteo.js';
 import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 93;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 94;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -281,6 +283,14 @@ async function start() {
     for (const r of city.rails) line(r.pts, 4, '#777');
     for (const r of city.boundary) { g.setLineDash([40, 25]); line(r, 12, '#b0407a'); g.setLineDash([]); }
   }
+  // fuori dalla città anche la mappa mostra la carta del Friuli, appena è arrivata
+  function mappaFuori(d) {
+    const g = base.getContext('2d');
+    g.setTransform(SCALE, 0, 0, SCALE, -T.x0 * SCALE, -T.z0 * SCALE);
+    d.disegna(g, 12);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    drawMini();
+  }
   // città di confine: linea, cartelli e avviso al passaggio
   let confine = null, inItalia = null;
   if (luogo.confine) confineCitta(city, scene, luogo).then(c => {
@@ -408,7 +418,17 @@ async function start() {
 
   // fuori Udine, oltre le case si vedono le montagne e il mare veri
   let monti = null;
-  if (!udine) orizzonte(city, sky).then(m => { monti = m; cielo.aggiungi(m.scene, m.hemi, m.sun); }).catch(e => console.warn(e));
+  // (sui monti lontani il confine si vede di scorcio: sottile e leggero)
+  loadRegione({ tratto: 0.3, alfa: 0.5 }).then(R => {
+    const d = dintorni(R, city);
+    world.circonda(d);
+    const paesi = d.case();
+    if (paesi) scene.add(paesi);
+    mappaFuori(d);
+    if (udine) return;
+    monti = orizzonte(R, city, sky);
+    cielo.aggiungi(monti.scene, monti.hemi, monti.sun);
+  }).catch(e => console.warn(e));
 
   // ---- ciclo di gioco
   let playing = false, camPos = null, last = performance.now(), hudTime = 0;
@@ -480,15 +500,15 @@ async function start() {
     controllo = 0;
     const [lon, lat] = lonLat(ride.x, ride.z), d = profondita(LUOGO, lon, lat), prima = fondo;
     fondo = d;
-    if (prima === null || d >= prima) return;                  // solo andando verso fuori
-    // in volo c'è più margine per virare, ma prima della fine del terreno si esce comunque
+    if (prima === null) return;
+    // di norma si esce andando verso fuori; ben oltre il bordo si esce comunque
     const bordo = Math.min(ride.x - T.x0, T.x0 + MW - ride.x, ride.z - T.z0, T.z0 + MH - ride.z);
-    const fuori = ride.flies ? d < -150 || bordo < 150 : d < 60 || d < 150 && !city.onRoad(ride.x, ride.z);
+    const fuori = d < -80 || d < prima && (ride.flies ? d < -20 || bordo < 100 : d < 60 || d < 150 && !city.onRoad(ride.x, ride.z));
     if (fuori) passa('friuli', { ...stato(ride, mezzo, lon, lat, ride.y - city.height(ride.x, ride.z)), vista: viewMode, turbo: ARRIVO?.turbo });
   }
 
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     last = now;
     city.aperta = DISPONIBILE && !tour.active;
     if (playing && $('bigmap').hidden && !inPartenza()) {

@@ -68,17 +68,27 @@ function piazzale(city, M, scene) {
       }
   };
   const ASFALTO = '#6d6f72', ERBA = '#6f8a45', RIGA = '#e8e8e4';
-  stendi(-341, 372, -321, 446, ASFALTO);                  // parcheggio davanti
+  stendi(-341, 372, -324.5, 446, ASFALTO);                // parcheggio davanti
   stendi(-371.5, 417, -341, 424, ASFALTO);                // il vialetto dalla statale
-  stendi(-321, 439.5, -288, 448, ASFALTO);                // attorno
+  stendi(-324.5, 439.5, -288, 448, ASFALTO);              // attorno
   stendi(-294, 376, -284, 439.5, ASFALTO);
   stendi(-365, 376, -343, 415.5, ERBA, 0.04);
   stendi(-365, 425.5, -343, 448, ERBA, 0.04);
-  for (let z = 376; z <= 446; z += 2.6) {
-    if (z > 415 && z < 426) continue;
-    stendi(-341, z, -336, z + 0.12, RIGA, 0.07);
-    stendi(-327, z, -322.5, z + 0.12, RIGA, 0.07);
+  stendi(-343, 376, -341.3, 415.5, ERBA, 0.04);
+  stendi(-343, 425.5, -341.3, 448, ERBA, 0.04);
+  // le aiuole fra gli stalli e la facciata (che rientra a ogni corpo), coi vialetti
+  for (const [z0, z1, muro, porta] of [[376, 398, -320, 388], [398, 418, -316.5, 408], [418, 439.5, -313.2, 428.5]]) {
+    stendi(-324.5, z0, muro, porta - 1.2, ERBA);
+    stendi(-324.5, porta + 1.2, muro, z1, ERBA);
+    stendi(-324.5, porta - 1.2, muro, porta + 1.2, '#b9b6ae');
   }
+  // gli stalli, larghi 2,6 m, in due file
+  const STALLO = 2.6, PRIMO = 376;
+  for (const [x0, x1] of [[-341, -336], [-329.5, -324.5]])
+    for (let z = PRIMO; z <= 446; z += STALLO) {
+      if (x0 < -330 && z > 414 && z < 426) continue;        // lì arriva il vialetto
+      stendi(x0, z - 0.06, x1, z + 0.06, RIGA, 0.07);
+    }
   const palo = rgb(NERO), globo = rgb('#efe9d2');
   for (const [x, z] of [[-364, 415], [-364, 426], [-342, 415], [-342, 426], [-342, 385], [-342, 442]]) {
     const y = city.height(x, z);
@@ -87,20 +97,21 @@ function piazzale(city, M, scene) {
     for (const d of [-0.55, 0.55])
       lathe(M.plain, x, z + d, y + 4.25, [[0.06, 0], [0.24, 0.2], [0.22, 0.42], [0.3, 0.46], [0.02, 0.62]], globo, 10);
   }
-  for (const [x, z, r] of [[-345, 404, 1.3], [-346, 433, 0.8], [-355, 383, 1.0], [-345, 390, 0.7], [-357, 440, 1.1], [-323.5, 399, 0.5], [-320, 419.5, 0.5]]) {
+  for (const [x, z, r] of [[-345, 404, 1.3], [-346, 433, 0.8], [-355, 383, 1.0], [-345, 390, 0.7], [-357, 440, 1.1], [-322, 399, 0.5], [-318, 419.5, 0.5]]) {
     const y = city.height(x, z);
     lathe(M.plain, x, z, y, [[0.1, 0], [r * 0.8, r * 0.4], [r, r], [r * 0.7, r * 1.7], [0.05, r * 2]], rgb('#55732f'), 9);
   }
   const vernice = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  for (const [x, z, colore, giro] of [[-338.6, 387.7, '#e9e9e6', 0], [-338.6, 398, '#3b4048', 0], [-338.6, 434.4, '#b9bec4', 0],
-    [-324.8, 392.9, '#1f2937', Math.PI], [-324.8, 431.8, '#a3252c', Math.PI]]) {
+  // auto in mezzo allo stallo: fila, numero, colore
+  for (const [fila, n, colore] of [[0, 4, '#e9e9e6'], [0, 8, '#3b4048'], [0, 22, '#b9bec4'], [1, 6, '#1f2937'], [1, 21, '#a3252c']]) {
+    const x = fila ? -327 : -338.5, z = PRIMO + (n + 0.5) * STALLO;
     const A = new Mesh();
     carShape(A, rgb(colore));
     const auto = A.build(vernice);
     auto.position.set(x, city.height(x, z) + 0.05, z);
-    auto.rotation.y = giro;                               // muso o coda verso l'edificio
+    auto.rotation.y = fila ? Math.PI / 2 : -Math.PI / 2;     // il muso verso il bordo, non la corsia
     scene.add(auto);
-    for (const dx of [-1, 1]) wallSeg(city, P2(x + dx * 2, z - 0.8), P2(x + dx * 2, z + 0.8));
+    for (const dz of [-0.8, 0.8]) wallSeg(city, P2(x - 2, z + dz), P2(x + 2, z + dz));
   }
 }
 
@@ -152,13 +163,40 @@ function insegna(scene, g) {
   }
 }
 
-// La sorpresa: una stazione spaziale di fantasia, con l'anello che gira, alta
-// sopra la sede. Ci si arriva volando.
+// La sorpresa: una luna di metallo tutta nostra, coi pannelli, migliaia di
+// finestrelle, il logo luminoso e l'anello che gira, alta sopra la sede.
+function pelle() {
+  const tele = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: 2048, height: 1024 }));
+  const [c, l] = tele.map(t => t.getContext('2d'));
+  let seme = 7;
+  const caso = () => (seme = (seme * 16807) % 2147483647) / 2147483647;
+  c.fillStyle = '#9aa0a8'; c.fillRect(0, 0, 2048, 1024);
+  l.fillStyle = '#000'; l.fillRect(0, 0, 2048, 1024);
+  for (let i = 0; i < 2600; i++) {                       // pannelli di misure diverse
+    const x = caso() * 2048, y = caso() * 1024, w = 14 + caso() * caso() * 150, h = 8 + caso() * caso() * 70;
+    const v = 122 + Math.floor(caso() * 70);
+    c.fillStyle = `rgb(${v},${v + 4},${v + 11})`; c.fillRect(x, y, w, h);
+    c.strokeStyle = 'rgba(30,34,42,.55)'; c.lineWidth = 1.5; c.strokeRect(x, y, w, h);
+  }
+  for (let i = 0; i < 620; i++) {                        // file di finestrelle
+    const x = caso() * 2048, y = 40 + caso() * 944, quante = 2 + Math.floor(caso() * 12);
+    l.fillStyle = caso() < 0.75 ? '#ffe9b0' : '#9fe4ff';
+    for (let k = 0; k < quante; k++) if (caso() < 0.85) l.fillRect(x + k * 6, y, 3, 3);
+  }
+  return tele.map(t => {
+    const map = new THREE.CanvasTexture(t);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    return map;
+  });
+}
+
 function stazione(scene, g) {
-  const tutto = new THREE.Group(), R = 17;
-  tutto.position.set(-307, g + 120, 408);
-  const scuro = new THREE.MeshLambertMaterial({ color: '#4a505c', emissive: '#14171d', fog: false, flatShading: true });
-  const chiaro = new THREE.MeshLambertMaterial({ color: '#8b93a3', emissive: '#20242c', fog: false });
+  const tutto = new THREE.Group(), R = 30;
+  tutto.position.set(-307, g + 138, 408);
+  const [metallo, finestre] = pelle();
+  const scafo = new THREE.MeshLambertMaterial({ map: metallo, emissive: '#ffffff', emissiveMap: finestre, fog: false });
+  const chiaro = new THREE.MeshLambertMaterial({ color: '#9aa2b0', emissive: '#20242c', fog: false });
   const luce = new THREE.MeshBasicMaterial({ color: '#8fe3ff', fog: false });
   const pezzo = (geo, mat, x = 0, y = 0, z = 0, dove = tutto) => {
     const m = new THREE.Mesh(geo, mat);
@@ -166,37 +204,31 @@ function stazione(scene, g) {
     dove.add(m);
     return m;
   };
-  pezzo(new THREE.IcosahedronGeometry(R, 2), scuro);
-  // oblò su tre fasce
-  for (const [alt, quanti] of [[-0.45, 26], [0.28, 30], [0.62, 20]])
-    for (let i = 0; i < quanti; i++) {
-      const a = i / quanti * Math.PI * 2, r = Math.sqrt(1 - alt * alt) * R;
-      pezzo(new THREE.BoxGeometry(0.9, 0.55, 0.9), luce, Math.cos(a) * r, alt * R, Math.sin(a) * r);
-    }
+  const cuore = pezzo(new THREE.SphereGeometry(R, 64, 48), scafo);
   const anello = new THREE.Group();
-  anello.rotation.x = 0.28;
+  anello.rotation.x = 0.34;
   tutto.add(anello);
   const giro = new THREE.Group();
   anello.add(giro);
-  pezzo(new THREE.TorusGeometry(R * 1.55, 1.3, 8, 56), chiaro, 0, 0, 0, giro).rotation.x = Math.PI / 2;
+  pezzo(new THREE.TorusGeometry(R * 1.5, 1.9, 10, 72), chiaro, 0, 0, 0, giro).rotation.x = Math.PI / 2;
   for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2, raggio = pezzo(new THREE.BoxGeometry(R * 0.6, 0.7, 0.7), chiaro, Math.cos(a) * R * 1.26, 0, Math.sin(a) * R * 1.26, giro);
+    const a = i * Math.PI / 2 + Math.PI / 4, raggio = pezzo(new THREE.BoxGeometry(R * 0.55, 1.1, 1.1), chiaro, Math.cos(a) * R * 1.22, 0, Math.sin(a) * R * 1.22, giro);
     raggio.rotation.y = -a;
-    pezzo(new THREE.SphereGeometry(1.7, 10, 8), luce, Math.cos(a) * R * 1.55, 0, Math.sin(a) * R * 1.55, giro);
+    pezzo(new THREE.SphereGeometry(2.6, 12, 10), luce, Math.cos(a) * R * 1.5, 0, Math.sin(a) * R * 1.5, giro);
   }
-  for (const [y, h] of [[R + 4, 9], [-R - 3, 7]]) {
-    pezzo(new THREE.CylinderGeometry(0.35, 0.35, h, 8), chiaro, 0, y, 0);
-    pezzo(new THREE.SphereGeometry(0.9, 8, 6), luce, 0, y + Math.sign(y) * h / 2, 0);
+  for (const [y, h] of [[R + 6, 14], [-R - 4, 10]]) {
+    pezzo(new THREE.CylinderGeometry(0.5, 0.5, h, 8), chiaro, 0, y, 0);
+    pezzo(new THREE.SphereGeometry(1.3, 8, 6), luce, 0, y + Math.sign(y) * h / 2, 0);
   }
-  // il logo tondo sui quattro lati
-  const marchio = tela(256, 256, (x, logo) => { if (logo) x.drawImage(logo, 0, 0, 256, 256); });
+  // il logo in un grande disco in rilievo, verso la statale e dalla parte opposta
+  const marchio = tela(512, 512, (x, logo) => { if (logo) x.drawImage(logo, 0, 0, 512, 512); });
   const bollo = new THREE.MeshBasicMaterial({ map: marchio, transparent: true, alphaTest: 0.4, fog: false });
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2, m = pezzo(new THREE.CircleGeometry(6.2, 40), bollo, Math.sin(a) * (R + 0.35), 0, Math.cos(a) * (R + 0.35));
-    m.rotation.y = a;
+  for (const lato of [-1, 1]) {
+    pezzo(new THREE.CylinderGeometry(14, 15, 4, 48), chiaro, lato * (R - 2.2), 0, 0).rotation.z = Math.PI / 2;
+    pezzo(new THREE.TorusGeometry(13.3, 0.45, 8, 64), luce, lato * (R - 0.1), 0, 0).rotation.y = Math.PI / 2;
+    pezzo(new THREE.CircleGeometry(12.6, 56), bollo, lato * (R + 0.1), 0, 0).rotation.y = lato * Math.PI / 2;
   }
   // gira piano da sola, mentre la si guarda
-  const cuore = tutto.children[0];
   cuore.onBeforeRender = () => { giro.rotation.y = performance.now() / 9000; };
   scene.add(tutto);
 }

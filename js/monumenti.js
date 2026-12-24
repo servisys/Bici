@@ -39,6 +39,7 @@ function terrenoFine(city, C) {
 export function monumentiPrima(city) {
   // i contorni servono ancora dopo: si salta solo il disegno generico
   for (const i of SALTA[city.luogo] || []) city.buildings[i].skip = true;
+  if (city.luogo === 'lauzacco') city.prato = true;      // campagna: attorno alle case è tutto verde
   if (city.luogo === 'gorizia') {                 // il colle del Castello e il suo prato
     terrenoFine(city, colleGorizia);
     const giro = Array.from({ length: 20 }, (_, k) => [368 + Math.cos(k / 10 * Math.PI) * 62, -33 + Math.sin(k / 10 * Math.PI) * 62]).flat();

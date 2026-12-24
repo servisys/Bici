@@ -306,7 +306,7 @@ export class World {
     h.setTransform(k2, 0, 0, k2, -data.i * CHUNK * k2, -data.j * CHUNK * k2);
     const code = style => style === asphalt ? '#f00' : style === cobble ? '#0f0' : style === paving ? '#00f' : '#000';
     g.setTransform(s, 0, 0, s, -data.i * CHUNK * s, -data.j * CHUNK * s);
-    g.fillStyle = soil; g.fillRect(data.i * CHUNK, data.j * CHUNK, CHUNK, CHUNK);
+    g.fillStyle = this.city.prato ? grass : soil; g.fillRect(data.i * CHUNK, data.j * CHUNK, CHUNK, CHUNK);
 
     const trace = (pts, close) => {
       for (const c of [g, h]) {
@@ -315,7 +315,7 @@ export class World {
         if (close) c.closePath();
       }
     };
-    const AREA = { field: '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: '#47766e' };
+    const AREA = { field: this.city.prato ? '#8f9c58' : '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: '#47766e' };
     const order = ['field', 'green', 'wood', 'paved', 'pitch', 'water'];
     for (const a of [...data.areas].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
       g.fillStyle = AREA[a.kind];

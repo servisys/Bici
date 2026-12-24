@@ -40,7 +40,7 @@ export function creaPiani(city, dati) {
   const opere = dati.opere.map(o => {
     const pts = svolgi(o.p), lungo = [0];
     for (let i = 1; i < pts.length; i++) lungo.push(lungo[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const op = { sotto: o.t === 'sotto', w: o.w / 10, h: o.h / 10, s0: o.s0 / 10, s1: o.s1 / 10, L0: o.L0 / 10, L1: o.L1 / 10, pts, lungo,
+    const op = { sotto: o.t === 'sotto', binario: !!o.b, w: o.w / 10, h: o.h / 10, s0: o.s0 / 10, s1: o.s1 / 10, L0: o.L0 / 10, L1: o.L1 / 10, pts, lungo,
       x: o.x.map(([binario, w, p]) => ({ binario, w: w / 10, pts: svolgi(p) })) };
     for (let i = 0; i + 1 < pts.length; i++) tratti.metti(pts[i], pts[i + 1], op.w / 2 + 4, { op, i });
     for (const x of op.x)
@@ -87,11 +87,13 @@ export function creaPiani(city, dati) {
     const y = terreno(x, z), hit = trova(x, z);
     if (!hit) return y;
     let suolo = true;                       // c'è ancora il piano di campagna?
+    let fondo = false;                      // una ferrovia in trincea: senza quota, i binari stanno giù
     const altri = [];
     for (const { op, s, dy } of hit) {
       if (dy < 0.05) continue;
       if (op.sotto) {
         altri.push(y - dy);
+        fondo ||= op.binario;
         if (!coperto(op, x, z)) suolo = false;
       } else {
         altri.push(y + dy);
@@ -101,7 +103,7 @@ export function creaPiani(city, dati) {
     if (!altri.length) return y;
     if (suolo) altri.push(y);
     const q = city.quota;
-    if (q == null) return suolo ? y : altri[0];
+    if (q == null) return suolo && !fondo ? y : altri[0];
     let best = -Infinity;
     for (const h of altri) if (h <= q + 1.3 && h > best) best = h;
     return best > -Infinity ? best : Math.min(...altri);

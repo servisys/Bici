@@ -413,7 +413,8 @@ export class World {
     }
     // su due piani: per terra resta solo quello che passa davvero a quella quota
     for (const op of this.city.piani?.nel(data.i * CHUNK, data.j * CHUNK, (data.i + 1) * CHUNK, (data.j + 1) * CHUNK) ?? []) {
-      if (op.sotto) stroke(op.scavata, op.w, asphalt);                 // niente binari sul fondo del sottopasso
+      if (op.binario) { stroke(op.scavata, op.w, '#8d857a'); stroke(op.scavata, 1.55, '#5a4a40'); stroke(op.scavata, 1.3, '#8d857a'); }   // trincea della ferrovia
+      else if (op.sotto) stroke(op.scavata, op.w, asphalt);            // niente binari sul fondo del sottopasso
       else for (const x of op.x) {                                     // sotto il ponte, ciò che gli passa sotto
         if (x.binario) { stroke(x.pts.flat(), 4.4, '#8d857a'); stroke(x.pts.flat(), 1.55, '#5a4a40'); stroke(x.pts.flat(), 1.3, '#8d857a'); }
         else stroke(x.pts.flat(), x.w, asphalt);

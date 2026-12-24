@@ -18,6 +18,14 @@ AUTO = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 
 PENDENZA = 0.07          # rampe al 7%: la bici ci sale senza fermarsi
 
 
+def rilievo():
+    """Dislivelli letti dal LiDAR della Regione (tools/misure_ponti.py). Dove il rilievo non mostra
+    il fondo o il piano di sopra (punti 11, 12, 13, 15, 16) resta la misura standard."""
+    with open(os.path.join(DATA, 'misure', 'ponti-udine', 'riepilogo.json'), encoding='utf-8') as f:
+        punti = json.load(f)['punti']
+    return {p['n']: (Point(*p['xz']), p['dislivello']) for p in punti if p['dislivello'] and p['n'] not in (11, 12)}
+
+
 def scarica(udine):
     polys = []
     for ring in udine['boundary']:
@@ -137,12 +145,24 @@ def main():
             if p['classe'] in AUTO:
                 nodi.setdefault(k, []).append(i)
 
+    binari = {}
+    for i, p in enumerate(pezzi):
+        if p['binario']:
+            for c in (p['g'].coords[0], p['g'].coords[-1]):
+                binari.setdefault((round(c[0]), round(c[1])), []).append(i)
+    misure = rilievo()
+    venezia, cividale = misure[17][0], misure[14][0]
+
     # quale strada si sposta, e in che direzione
     voglio = []                             # (pezzo, punto, tipo, dislivello, larghezza di ciò che passa)
     for pt, su, giu in incroci(pezzi):
         a, b = pezzi[su], pezzi[giu]
         auto = lambda r: not r['binario'] and r['classe'] in AUTO
-        if auto(b) and (b['galleria'] or a['binario']):
+        # due casi che il rilievo mostra al contrario dei dati: sotto viale Venezia è la tangenziale
+        # a stare in trincea, e sotto via Cividale è la ferrovia
+        if (pt.distance(venezia) < 60 and auto(b) and auto(a)) or (pt.distance(cividale) < 40 and b['binario'] and auto(a)):
+            voglio.append((giu, su, pt, 'sotto', 4.8))
+        elif auto(b) and (b['galleria'] or a['binario']):
             voglio.append((giu, su, pt, 'sotto', 4.8))
         elif auto(a) and (a['ponte'] or a['l'] > 0):
             voglio.append((su, giu, pt, 'sopra', 6.8 if b['binario'] else 5.6))
@@ -151,9 +171,11 @@ def main():
     for i, altro, pt, tipo, h in voglio:
         fatta = next((o for o in opere if o['tipo'] == tipo and i in o['usati'] and o['linea'].distance(pt) < 2), None)
         if not fatta:
-            linea, usati = percorso(pezzi, nodi, tutti, i, h / PENDENZA + 90)
+            strada = not pezzi[i]['binario']
+            linea, usati = percorso(pezzi, nodi if strada else binari, tutti if strada else binari, i,
+                                    max([h] + [d for m, d in misure.values() if m.distance(pt) < 80]) / PENDENZA + 90)
             fatta = {'tipo': tipo, 'h': h, 'linea': linea, 'usati': usati, 'punti': [], 'spenti': set(),
-                     'w': ROADS[pezzi[i]['classe']][1], 'nome': pezzi[i]['nome']}
+                     'w': 8 if not strada else ROADS[pezzi[i]['classe']][1], 'nome': pezzi[i]['nome']}
             opere.append(fatta)
         fatta['h'] = max(fatta['h'], h)
         fatta['punti'].append((pt, altro))
@@ -162,6 +184,9 @@ def main():
     out, coperte = [], 0
     for o in opere:
         linea = o['linea']
+        veri = [d for m, d in misure.values() if any(m.distance(pt) < 80 for pt, _ in o['punti'])]
+        if veri:
+            o['h'] = max(veri)
         # il tratto in piano: tutti gli incroci, più i pezzi che i dati segnano come ponte o galleria
         s = []
         for pt, altro in o['punti']:
@@ -197,7 +222,7 @@ def main():
                     w = 4.4 if p['binario'] else ROADS[p['classe']][1]
                     sopra.append([int(p['binario']), round(w * 10), pack(ln.simplify(0.3).coords)])
         coperte += len(o['punti'])
-        out.append({'t': o['tipo'], 'n': o['nome'], 'w': round(o['w'] * 10), 'h': round(o['h'] * 10),
+        out.append({'t': o['tipo'], 'b': int(pezzi[next(iter(o['spenti']))]['binario']), 'n': o['nome'], 'w': round(o['w'] * 10), 'h': round(o['h'] * 10),
                     's0': round((s0 - da) * 10), 's1': round((s1 - da) * 10), 'L0': round(min(L, s0 - da) * 10), 'L1': round(min(L, a - s1) * 10),
                     'p': pack(tratto.coords), 'x': sopra})
 

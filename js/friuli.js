@@ -378,25 +378,28 @@ async function start() {
     if (!DISPONIBILE) return;
     const [lon, lat] = lonLat(ride.x, ride.z);
     soglie ||= {};      // di norma 170; di più solo per la città da cui si è appena usciti
+    const agl = ride.y - ground(ride.x, ride.z), mosso = Math.abs(ride.speed) > 1;
+    const bassi = !ride.flies || agl < 400 && ride.speed <= 130;
+    const raggio = Math.max(700, Math.abs(ride.speed) * speedUp * 25);
+    const qui = () => ({ ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
+    let vicina = null, avviataD = null;          // se ne prepara una sola: quella in cui si è più dentro
     for (const t of towns) {
       if (Math.hypot(t.x - ride.x, t.z - ride.z) > 16000) { delete soglie[t.id]; continue; }
-      const d = profondita(t.id, lon, lat);
-      if (d < 90) delete soglie[t.id];
-      // in volo si entra solo bassi e non troppo veloci: chi passa alto resta sulla carta
-      const agl = ride.y - ground(ride.x, ride.z);
-      const qui = () => ({ ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
-      // avvicinandosi la si prepara per tempo; quella appena lasciata solo se si torna indietro
-      const prima = fondi[t.id] ?? d, raggio = Math.max(700, Math.abs(ride.speed) * speedUp * 25);
+      const d = profondita(t.id, lon, lat), prima = fondi[t.id] ?? d;
       fondi[t.id] = d;
-      const bassi = !ride.flies || agl < 400 && ride.speed <= 130, mosso = Math.abs(ride.speed) > 1;
-      if (bassi && d > -raggio && mosso && (d > prima + 1 || d > (soglie[t.id] || 170) - 100)) { prepara(t.id, qui()); avviata = t.id; fermoDa = 0; }
-      else if (avviata === t.id) {
-        // allontanandosi, o fermi fuori città da un po', la si butta: la memoria serve
-        fermoDa = mosso || d > 0 ? 0 : fermoDa || Date.now();
-        if (!bassi || d < -raggio - 300 || d < -100 && d < prima - 1 || fermoDa && Date.now() - fermoDa > 12000) { lascia(); avviata = null; }
-      }
+      if (d < 90) delete soglie[t.id];
+      // avvicinandosi la si prepara per tempo; quella appena lasciata solo se si torna indietro
+      if (bassi && mosso && d > -raggio && (d > prima + 1 || d > (soglie[t.id] || 170) - 100) && !(d <= vicina?.d)) vicina = { id: t.id, d };
+      if (t.id === avviata) avviataD = { d, prima };
+      // in volo si entra solo bassi e non troppo veloci: chi passa alto resta sulla carta
       if (d > (soglie[t.id] || 170) && (!ride.flies || agl < 200 && ride.speed <= 90)) passa(t.id, qui());
     }
+    if (vicina) { prepara(vicina.id, qui()); avviata = vicina.id; fermoDa = 0; return; }
+    if (!avviata) return;
+    // allontanandosi, o fermi fuori città da un po', la si butta: la memoria serve
+    const { d = -Infinity, prima } = avviataD || {};
+    fermoDa = mosso || d > 0 ? 0 : fermoDa || Date.now();
+    if (!bassi || d < -raggio - 300 || d < -100 && d < prima - 1 || fermoDa && Date.now() - fermoDa > 12000) { lascia(); avviata = null; }
   }
 
   const teleport = (x, z, heading) => {

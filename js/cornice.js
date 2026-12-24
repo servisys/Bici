@@ -78,8 +78,11 @@
     nota(false);
   }
 
-  function prepara(a, stato) {
+  function prepara(a, stato, deciso = false) {
     if (vecchio || prossimo?.a === a) return;
+    // se di là c'è già una richiesta in corso (scelta col pulsante, o al confine adesso) non la si butta
+    const r = prossimo?.richiesta;
+    if (r && !deciso && (r.deciso || performance.now() - r.quando < 1500)) return;
     scarta();
     nota(true);
     prossimo = mostrato({ a, stato: copia(stato), el: riquadro(indirizzo(a, stato.mezzo)), pronto: null, richiesta: null, partito: false });
@@ -171,7 +174,7 @@
     // si è arrivati al confine (o si è premuto "Entra"): appena è pronta, di là
     vai(w, a, stato, deciso) {
       if (w !== attuale.el.contentWindow) return;
-      prepara(a, stato);
+      prepara(a, stato, deciso);
       if (!prossimo || prossimo.a !== a) return;
       if (prossimo.richiesta?.deciso && !deciso) return;
       prossimo.richiesta = { stato: copia(stato), deciso, quando: performance.now() };

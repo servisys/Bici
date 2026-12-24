@@ -161,7 +161,8 @@ export async function loadCity(url, luogo = 'udine') {
     setStadio(city, stadioUdine);              // stadio: terreno dal rilievo, campo in piano
     alberiStadio(city);                        // filari nei parcheggi
     // davanti alle vetrine di Spazio35 niente alberi
-    city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 236.6, a[i - i % 2 + 1] - 692) > 12);
+    city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 238.6, a[i - i % 2 + 1] - 689.0) > 5);
+    city.buildings[14894].own = true;              // lo disegna js/spazio35.js
     cutRoads(city, inSanGiacomo, [-176, -36, -115, 25]);     // e Piazza San Giacomo
   } else {
     if (luogo === 'cividale') cividaleTerrain(city);        // la forra del Natisone

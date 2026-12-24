@@ -20,10 +20,12 @@ LUOGHI = {
     'tolmezzo':  ((13.01900, 46.40000), (13.0020, 46.3890, 13.0380, 46.4120)),
     # fino al valico di Coccau, con un pezzo d'Austria oltre la linea
     'tarvisio':  ((13.58200, 46.50500), (13.5620, 46.4950, 13.6590, 46.5420)),
+    # Lauzacco, frazione di Pavia di Udine (col capoluogo comunale attorno a piazza Julia)
+    'lauzacco':  ((13.28130, 45.97780), (13.2640, 45.9680, 13.2980, 45.9900)),
 }
 
 # nei capoluoghi i palazzi alti sono veri
-PICCOLI = {'cividale', 'gemona', 'grado', 'tolmezzo', 'tarvisio'}
+PICCOLI = {'cividale', 'gemona', 'grado', 'tolmezzo', 'tarvisio', 'lauzacco'}
 
 
 def download(bb, cache):

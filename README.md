@@ -18,7 +18,7 @@ Google tramite Cesium ion: richiede la chiave del proprio account.
 ## Link condivisibili
 
 Il pulsante **Condividi** in home crea un link con la scelta fatta:
-`?luogo=udine&mezzo=bici&da=bearzi` (luogo: udine, cividale, gemona, grado;
+`?luogo=udine&mezzo=bici&da=bearzi` (luogo: udine, lauzacco, cividale, gemona, grado;
 mezzo: bici, piedi, auto, aereo, elicottero, frecce; `da`: nome del luogo di
 partenza, vedi `js/condividi.js`). Per la carta:
 `friuli.html?mezzo=aereo&punto=tarvisio`.
@@ -103,6 +103,9 @@ La copertura del suolo della carta viene da ESA WorldCover (CC BY 4.0).
 il Duomo e i palazzi coi portici.
 Trieste, Pordenone, Gorizia, Tolmezzo e Tarvisio sono in prima versione (strade,
 edifici e terreno veri, ancora senza monumenti).
+
+A Lauzacco (`?luogo=lauzacco`) `js/lauzacco.js` disegna la sede di Layer 3 in viale
+Grado 54 col suo piazzale.
 
 `js/grado.js` disegna a Grado la basilica di Sant’Eufemia, il campanile con
 l’angelo, il battistero e Santa Maria delle Grazie.

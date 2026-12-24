@@ -5,7 +5,7 @@
 const SITO = 'https://xplore.layertre.it';
 const LUOGHI = ['udine', 'lauzacco', 'talmassons', 'cividale', 'gemona', 'grado', 'trieste', 'costiera', 'pordenone', 'gorizia', 'tolmezzo', 'tarvisio', 'friuli'];
 // metri al secondo oltre i quali un invio è falso (sulla carta del Friuli il tempo va anche x8)
-const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, frecce: 260, babbo: 30 };
+const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, frecce: 260, babbo: 30, motostrada: 80, motocross: 60, corriera: 40, treno: 80 };
 const MAX_SECONDI = 120;          // il gioco invia circa una volta al minuto
 const MAX_AL_MINUTO = 90;         // per indirizzo: basta per una classe dietro lo stesso IP
 

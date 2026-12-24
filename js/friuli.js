@@ -15,6 +15,7 @@ import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
 import { Babbo } from './lambretta.js';
+import { Moto } from './moto.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
 import { atmosfera } from './meteo.js';
@@ -316,10 +317,12 @@ async function start() {
     elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
     frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },
     babbo: { name: '🎅 Babbo Natale', ride: new Babbo(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },     // in Lambretta
+    motostrada: { name: '🏍️ Moto', ride: new Moto(city, scene, 'motostrada'), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    motocross: { name: '🏁 Cross', ride: new Moto(city, scene, 'motocross'), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
   const smoke = () => {
@@ -421,6 +424,7 @@ async function start() {
     $('stick').classList.toggle('yoke', !!ride.yoke);
     $('smoke').hidden = !ride.acrobatic;
     $('hand').hidden = !ride.skids;
+    $('jump').hidden = !ride.jumps;
     $('slow').hidden = $('btn-slow').hidden = !VELOCITA[id];
     // in volo a cloche l'interruttore prende il posto del vecchio PIANO da tenere premuto
     $('slow').classList.toggle('yoke', !!ride.yoke);
@@ -588,6 +592,7 @@ async function start() {
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
+    for (const id of ['motostrada', 'motocross']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 0) {
       camera.position.set(ride.x, y + ride.eye, ride.z);
@@ -631,11 +636,13 @@ async function start() {
           : touch.has('ShiftLeft')),
         brake: down('KeyS', 'ArrowDown') || !ride.flies && !ride.skids && down('Space'),
         hand: !!ride.skids && down('Space'),
+        jump: down('KeyJ'),
         up: down('Space', 'KeyE', 'PageUp'),
         down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
       };
       for (let k = 0; k < speedUp; k++) ride.update(dt, input);
+      if (ride.message) { toast(ride.message, 2500); ride.message = null; }
       if ((controllo += dt * speedUp) > 0.2) { controllo = 0; ingresso(); }
     }
     updateRelief(ride.x, ride.z);

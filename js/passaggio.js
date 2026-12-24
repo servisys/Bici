@@ -43,7 +43,7 @@ export function profondita(id, lon, lat) {
 let partito = false;
 export function passa(a, stato) {
   if (partito) return;
-  try { sessionStorage.setItem(CHIAVE, JSON.stringify({ ...stato, a, da: qui, t: Date.now() })); }
+  try { sessionStorage.setItem(CHIAVE, JSON.stringify({ ...stato, a, da: qui, t: Date.now(), titolo: a === 'friuli' ? 'Torni sulla carta del Friuli…' : `Entri a ${LUOGHI[a].nome}…` })); }
   catch { return; }
   partito = true;
   const velo = document.getElementById('velo');

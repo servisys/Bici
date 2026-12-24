@@ -51,6 +51,7 @@ function unpack(a) {
 async function start() {
   spegniSanGiacomo();
   const R = await loadRegione();
+  await window.avvio?.passo('Disegno la carta del Friuli…', 62);
   const xy = (lon, lat) => [(lon - R.origin[0]) * 111320 * Math.cos(R.origin[1] * Math.PI / 180), (R.origin[1] - lat) * 111132];
   const tileM = TILE * R.cell, tileKey = (x, z) => `${Math.floor((x - R.x0) / tileM)},${Math.floor((z - R.z0) / tileM)}`;
 
@@ -787,6 +788,7 @@ async function start() {
     scopri();
   } else if (from >= 0 && query.has('mezzo')) go(at(from));
   requestAnimationFrame(frame);
+  window.avvio?.fine();
   window.gioco = { city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };
 }
 
@@ -794,4 +796,5 @@ start().catch(e => {
   console.error(e);
   document.documentElement.classList.remove('arrivo');
   $('loading').textContent = `Errore: ${e.message}`;
+  window.avvio?.errore(e.message);
 });

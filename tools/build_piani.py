@@ -3,15 +3,18 @@
 level): genera data/piani.json. Non tocca data/udine.json, così gli indici
 degli edifici non cambiano.
 
-Uso:  python tools/build_piani.py
+Uso:  python tools/build_piani.py                     Udine -> data/piani.json
+      python tools/build_piani.py gemona trieste ...   -> data/piani-<luogo>.json
 """
-import json, math, os
+import json, math, os, sys
 from shapely import wkb
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import substring, unary_union
 from shapely.strtree import STRtree
 import pyarrow.compute as pc
+import build_udine as U
 from build_udine import ROADS, opener, project, pack
+from build_luogo import LUOGHI
 
 DATA = os.path.join(os.path.dirname(__file__), '..', 'data')
 AUTO = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street'}
@@ -26,7 +29,7 @@ def rilievo():
     return {p['n']: (Point(*p['xz']), p['dislivello']) for p in punti if p['dislivello'] and p['n'] not in (11, 12)}
 
 
-def scarica(udine):
+def scarica(udine, riquadro):
     polys = []
     for ring in udine['boundary']:
         x = z = 0
@@ -38,7 +41,7 @@ def scarica(udine):
     confine = unary_union(polys).buffer(30)
     righe = opener()('theme=transportation/type=segment/',
                      ['names', 'subtype', 'class', 'road_flags', 'rail_flags', 'level_rules', 'geometry'],
-                     (13.17, 46.02, 13.30, 46.12))
+                     riquadro)
     pezzi = []
     for s in righe:
         if s['subtype'] not in ('road', 'rail') or (s['subtype'] == 'road' and s['class'] not in ROADS):
@@ -131,10 +134,15 @@ def percorso(pezzi, nodi, tutti, i, lunghezza):
     return LineString(linea), usati
 
 
-def main():
-    with open(os.path.join(DATA, 'udine.json'), encoding='utf-8') as f:
+def main(luogo='udine'):
+    qui = luogo == 'udine'
+    riquadro = (13.17, 46.02, 13.30, 46.12)
+    if not qui:
+        (U.LON0, U.LAT0), riquadro = LUOGHI[luogo]
+        U.KX = 111320 * math.cos(math.radians(U.LAT0))
+    with open(os.path.join(DATA, f'{luogo}.json'), encoding='utf-8') as f:
         udine = json.load(f)
-    pezzi = scarica(udine)
+    pezzi = scarica(udine, riquadro)
     nodi, tutti = {}, {}
     for i, p in enumerate(pezzi):
         if p['binario'] or p['classe'] in ('footway', 'steps', 'pedestrian', 'path', 'cycleway'):
@@ -150,8 +158,8 @@ def main():
         if p['binario']:
             for c in (p['g'].coords[0], p['g'].coords[-1]):
                 binari.setdefault((round(c[0]), round(c[1])), []).append(i)
-    misure = rilievo()
-    venezia, cividale = misure[17][0], misure[14][0]
+    misure = rilievo() if qui else {}
+    venezia, cividale = (misure[17][0], misure[14][0]) if qui else (Point(1e9, 0), Point(1e9, 0))
 
     # quale strada si sposta, e in che direzione
     voglio = []                             # (pezzo, punto, tipo, dislivello, larghezza di ciò che passa)
@@ -162,9 +170,9 @@ def main():
         # a stare in trincea, e sotto via Cividale è la ferrovia
         if (pt.distance(venezia) < 60 and auto(b) and auto(a)) or (pt.distance(cividale) < 40 and b['binario'] and auto(a)):
             voglio.append((giu, su, pt, 'sotto', 4.8))
-        elif auto(b) and (b['galleria'] or a['binario']):
+        elif auto(b) and (b['galleria'] or a['binario']) and (qui or b['g'].length < 150):     # le gallerie vere restano nel monte
             voglio.append((giu, su, pt, 'sotto', 4.8))
-        elif auto(a) and (a['ponte'] or a['l'] > 0):
+        elif auto(a) and (a['ponte'] or a['l'] > 0) and (qui or b['binario'] or auto(b)):     # sopra un sentiero: niente dosso
             voglio.append((su, giu, pt, 'sopra', 6.8 if b['binario'] else 5.6))
 
     opere = []
@@ -238,8 +246,9 @@ def main():
         if len(pts) > 1:
             nel_gioco.append(LineString(pts))
     albero = STRtree(nel_gioco)
-    for p in pezzi:
-        if p['binario'] or p['classe'] not in AUTO or p['g'].length < 2:
+    scavati = {j for o in opere if o['tipo'] == 'sotto' for j in o['usati']}
+    for i, p in enumerate(pezzi):
+        if p['binario'] or p['classe'] not in AUTO or p['g'].length < 2 or not (qui or i in scavati):
             continue
         g = p['g']
         fuori = [g.interpolate(t, normalized=True) for t in (0.25, 0.5, 0.75)]
@@ -247,7 +256,12 @@ def main():
             t, w = ROADS[p['classe']]
             mancanti.append([t, round(w * 10), p['nome'], pack(g.simplify(0.4).coords)])
 
-    path = os.path.join(DATA, 'piani.json')
+    if not qui and not out:
+        print(luogo, 'nessuna opera')
+        if os.path.exists(os.path.join(DATA, f'piani-{luogo}.json')):
+            os.remove(os.path.join(DATA, f'piani-{luogo}.json'))
+        return
+    path = os.path.join(DATA, 'piani.json' if qui else f'piani-{luogo}.json')
     with open(path, 'w', encoding='utf-8') as f:
         json.dump({'opere': out, 'strade': mancanti}, f, separators=(',', ':'), ensure_ascii=False)
     print(f"opere {len(out)} ({sum(o['t'] == 'sotto' for o in out)} sottopassi)  incroci coperti {coperte}  "
@@ -258,4 +272,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    for nome in sys.argv[1:] or ['udine']:
+        print('==', nome)
+        main(nome)

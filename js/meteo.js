@@ -66,7 +66,7 @@ async function scarica(id) {
   for (const url of [`${TRAMITE}?l=${id}`, `${MET}?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`]) {
     try {
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 6000);
-      const r = await fetch(url, { signal: stop.signal }).finally(() => clearTimeout(timer));
+      const r = await fetch(url, { signal: stop.signal, cache: 'no-cache' }).finally(() => clearTimeout(timer));
       if (!r.ok) continue;
       const json = await r.json();
       const serie = json.properties.timeseries.slice(0, 12);      // bastano le prossime ore
@@ -155,6 +155,8 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
 
   let vero = true;
   try { vero = localStorage.getItem('cielo') !== 'sereno'; } catch {}
+  // un indirizzo di prova vale più della scelta salvata, sennò chi ha premuto «sereno» non vede niente
+  if (query.has('ora') || query.has('tempo')) vero = true;
   if (query.has('cielo')) vero = query.get('cielo') !== 'sereno';
   let qui = luogo, tempo = null, stato = { notte: 0, k: 1, vicino: 1 }, orologio = 0, meteoTra = 0;
 

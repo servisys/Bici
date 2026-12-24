@@ -12,6 +12,7 @@ import colleUdine from './colle-udine.js';
 import stadioUdine from './terreno-stadio.js';
 import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
+import { creaPiani } from './piani.js';
 
 // parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
 export const PARAPET = [[7, -140], [-1, -148], [-9, -155], [-15, -163], [-19, -171], [-18, -186], [-16, -195], [-20, -202], [-15, -211], [-11, -219], [-7, -228], [4, -234], [14, -242], [21, -244]];      // ciglio del piazzale nel rilievo
@@ -114,6 +115,13 @@ export async function loadCity(url, luogo = 'udine') {
   // rogge e binari con ponti, tratti coperti e catenaria (tools/build_linee.py)
   const linee = await fetch(new URL(udine ? 'linee.json' : `linee-${luogo}.json`, new URL(url, location.href))).then(r => r.ok ? r.json() : null);
   const T = raw.terrain;
+  // sottopassi e cavalcavia (tools/build_piani.py), con i tratti in galleria che a raw mancano
+  const piani = udine ? await fetch(new URL('piani.json', new URL(url, location.href))).then(r => r.ok ? r.json() : null) : null;
+  for (const [type, w, nome, pts] of piani?.strade ?? []) {
+    let n = raw.names.indexOf(nome);
+    if (n < 0) n = raw.names.push(nome) - 1;
+    raw.roads.push([type, w, n, 0, pts]);
+  }
 
   const city = {
     origin: raw.origin,
@@ -189,7 +197,8 @@ export async function loadCity(url, luogo = 'udine') {
   const level = city.height;
   if (udine) city.height = (x, z) => level(x, z) + ospedaleRise(x, z, city.upper);
   if (luogo === 'cividale') cividaleDeck(city);
-  city.track = udine ? ride => ospedaleTrack(city, ride) : () => {};
+  if (piani) city.piani = creaPiani(city, piani);
+  city.track = udine ? ride => { ospedaleTrack(city, ride); city.quota = ride.y; } : () => {};
 
   const walls = new Grid(20);
   for (const b of city.buildings.filter(b => !b.skip && !b.ownWalls))
@@ -218,11 +227,16 @@ export async function loadCity(url, luogo = 'udine') {
       walls.add(...s, s);
     }
   }
+  city.piani?.muri(walls, streets);
   city.walls = walls;
   // dove ci sono due piani, valgono solo i muri di quello su cui si sta
   walls.near = (x, z, r) => {
     const out = Grid.prototype.near.call(walls, x, z, r);
-    for (const it of out) if (it.level !== undefined && it.level !== (city.upper ? 1 : 0)) out.delete(it);
+    const q = city.quota;
+    for (const it of out) {
+      if (it.level !== undefined && it.level !== (city.upper ? 1 : 0)) out.delete(it);
+      else if (it.quota && !(q >= it.quota[0] && q <= it.quota[1])) out.delete(it);
+    }
     return out;
   };
 

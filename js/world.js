@@ -187,6 +187,7 @@ function glowMaterial() {
 export class World {
   constructor(city, scene, textures, photos = []) {
     this.photos = photos;
+    city.piani?.disegna(scene);
     this.openPhotos = photos.filter(e => e.portico?.luci?.length);
     this.city = city;
     this.scene = scene;
@@ -410,6 +411,14 @@ export class World {
       const bed = r.flags & 4 ? '#8a7f62' : '#8d857a';
       stroke(r.pts, r.flags & 4 ? 2 : 4.4, bed); stroke(r.pts, 1.55, '#5a4a40'); stroke(r.pts, 1.3, bed);
     }
+    // su due piani: per terra resta solo quello che passa davvero a quella quota
+    for (const op of this.city.piani?.nel(data.i * CHUNK, data.j * CHUNK, (data.i + 1) * CHUNK, (data.j + 1) * CHUNK) ?? []) {
+      if (op.sotto) stroke(op.scavata, op.w, asphalt);                 // niente binari sul fondo del sottopasso
+      else for (const x of op.x) {                                     // sotto il ponte, ciò che gli passa sotto
+        if (x.binario) { stroke(x.pts.flat(), 4.4, '#8d857a'); stroke(x.pts.flat(), 1.55, '#5a4a40'); stroke(x.pts.flat(), 1.3, '#8d857a'); }
+        else stroke(x.pts.flat(), x.w, asphalt);
+      }
+    }
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
@@ -426,11 +435,14 @@ export class World {
     // sulla salita al Castello, maglia ancora più fitta
     // allo stadio il terreno scende verso il campo: maglia fitta anche lì
     const stadio = this.city.luogo === 'udine' && data.i >= -12 && data.i <= -11 && data.j >= -9 && data.j <= -8;
-    const n = stadio ? 100 : this.city.luogo === 'udine' && (data.i === 0 || data.i === -1) && data.j === -1 ? 200 : deep ? (this.city.gorge ? 125 : 50) : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10, step = CHUNK / n, pos = [], uv = [], idx = [];
+    const opere = this.city.piani?.nel(data.i * CHUNK, data.j * CHUNK, (data.i + 1) * CHUNK, (data.j + 1) * CHUNK).some(o => o.sotto);
+    let n = stadio ? 100 : this.city.luogo === 'udine' && (data.i === 0 || data.i === -1) && data.j === -1 ? 200 : deep ? (this.city.gorge ? 125 : 50) : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10;
+    if (opere) n = Math.max(n, 125);                 // lo scavo dei sottopassi vuole la maglia fitta
+    const step = CHUNK / n, pos = [], uv = [], idx = [];
     for (let j = 0; j <= n; j++)
       for (let i = 0; i <= n; i++) {
         const x = data.i * CHUNK + i * step, z = data.j * CHUNK + j * step;
-        pos.push(x, this.city.ground(x, z), z);
+        pos.push(x, this.city.ground(x, z) - (opere ? this.city.piani.scavo(x, z) : 0), z);
         uv.push(i / n, j / n);
       }
     for (let j = 0; j < n; j++)
@@ -623,6 +635,7 @@ export class World {
   furniture(data, group) {
     const city = this.city, crowns = [], cypresses = [], planes = [], cars = [], lamps = [];
     for (const [x, z] of data.trees) {
+      if (city.piani?.vicino(x, z, 2)) continue;
       const tree = [x, z, hash(z, x) % 6, 0.7 + (hash(x, z) % 60) / 100];
       const hill = Math.hypot(x - this.castle[0], z - this.castle[1]) < 220;
       if (Math.hypot(x - 180, z + 300) < 150 && !hill) planes.push(tree);       // Piazza I Maggio
@@ -640,10 +653,10 @@ export class World {
           if (!inside(bx, bz)) continue;
           // parcheggio sul lato destro, ai margini della carreggiata (non in centro storico)
           const x = bx - uz * (r.w / 2 + 0.55), z = bz + ux * (r.w / 2 + 0.55);
-          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z))
+          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z) && !city.piani?.vicino(x, z, 2))
             cars.push([x, z, heading, 1, CAR_COLORS[h % CAR_COLORS.length]]);
           const lx = bx + uz * (r.w / 2 + 1), lz = bz - ux * (r.w / 2 + 1);
-          if (h % 5 === 0 && !city.onRoad(lx, lz)) lamps.push([lx, lz, heading, 1]);
+          if (h % 5 === 0 && !city.onRoad(lx, lz) && !city.piani?.vicino(lx, lz, 1)) lamps.push([lx, lz, heading, 1]);
         }
       }
     }
@@ -658,6 +671,8 @@ export class World {
   }
 
   create(data) {
+    const quota = this.city.quota;
+    this.city.quota = null;                         // il mondo si costruisce al piano di campagna
     const group = new THREE.Group();
     const ground = this.ground(data);
     group.add(ground);
@@ -666,6 +681,7 @@ export class World {
     const lines = this.lines.build(`${data.i},${data.j}`);
     if (lines) group.add(lines.group);
     this.scene.add(group);
+    this.city.quota = quota;
     return { group, ground, data, detail: lines?.detail, sharp: null };
   }
 
@@ -704,7 +720,7 @@ export class World {
     const step = 25, n = 160, x0 = Math.round(x / step) * step - n * step / 2, z0 = Math.round(z / step) * step - n * step / 2;
     const pos = [], idx = [];
     for (let j = 0; j <= n; j++)
-      for (let i = 0; i <= n; i++) pos.push(x0 + i * step, this.city.ground(x0 + i * step, z0 + j * step) - 2.5, z0 + j * step);
+      for (let i = 0; i <= n; i++) pos.push(x0 + i * step, this.city.ground(x0 + i * step, z0 + j * step) - 2.5 - (this.city.piani?.scavo(x0 + i * step, z0 + j * step, 18) ?? 0), z0 + j * step);
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) {
         const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;

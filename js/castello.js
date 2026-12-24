@@ -220,6 +220,19 @@ export function piazzale(city, M, prato) {
   const colpo = (x, z, r) => { const s = [x - r, z, x + r, z]; city.walls.add(...s, s); };
   colpo(px, pz, 1.6);
   if (!prato) return;
+  // il cordolo in mattoni: geometria, non disegnato sul suolo, così il bordo resta netto
+  const punto = (x, z) => [x, city.height(x, z) + 0.05, z];
+  for (let i = 0; i < prato.length; i += 2) {
+    const ax = prato[i], az = prato[i + 1], bx = prato[(i + 2) % prato.length], bz = prato[(i + 3) % prato.length], l = Math.hypot(bx - ax, bz - az);
+    if (!l) continue;
+    const nx = -(bz - az) / l * 0.12, nz = (bx - ax) / l * 0.12, ux = (bx - ax) / l, uz = (bz - az) / l, n = Math.ceil(l);
+    for (let k = 0; k < n; k++) {
+      const s = l * k / n, t = l * (k + 1) / n - 0.02, x0 = ax + ux * s, z0 = az + uz * s, x1 = ax + ux * t, z1 = az + uz * t;
+      const a = punto(x0 + nx, z0 + nz), b = punto(x1 + nx, z1 + nz), c = punto(x1 - nx, z1 - nz), d = punto(x0 - nx, z0 - nz);
+      const colore = rgb(k % 2 ? '#8f4a3a' : '#9d5443');
+      M.plain.top(a, b, c, colore); M.plain.top(a, c, d, colore);
+    }
+  }
   // lungo il bordo del prato: un lampione ogni tanto e una panchina fra l'uno e l'altro
   const c = [0, 0];
   for (let i = 0; i < prato.length; i += 2) { c[0] += prato[i] * 2 / prato.length; c[1] += prato[i + 1] * 2 / prato.length; }

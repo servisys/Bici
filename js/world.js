@@ -363,7 +363,6 @@ export class World {
       const giro = () => { for (const c of [g, h]) c.beginPath(); trace(prato, true); };
       giro(); g.strokeStyle = gravel; h.strokeStyle = code(gravel); g.lineWidth = h.lineWidth = 8; g.stroke(); h.stroke();
       giro(); g.fillStyle = grass; h.fillStyle = code(grass); g.fill(); h.fill();
-      giro(); g.strokeStyle = '#9a5446'; h.strokeStyle = '#000'; g.lineWidth = h.lineWidth = 0.45; g.stroke(); h.stroke();
     }
     // le strisce pedonali di largo dei Pecile
     if (this.city.luogo === 'udine' && data.i === Math.floor(-256 / CHUNK) && data.j === Math.floor(-93 / CHUNK))

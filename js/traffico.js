@@ -290,11 +290,11 @@ export class Traffico {
   }
 
   muoviMezzi(dt, ride, tipo, cerchi, raggio, va, nuovo) {
-    const x = ride.x, z = ride.z;
+    const x = ride.x, z = ride.z, mia = this.city.quota;
     let avviso = null, urtato = false;
     for (const c of this.mezzi) {
       if (!c.vivo || Math.hypot(c.x - x, c.z - z) > LONTANO) {
-        c.vivo = false; c.obj.visible = false;
+        c.vivo = false; c.obj.visible = false; c.y = null;
         this.nasceMezzo(c, x, z, nuovo ? 18 : 90);
         if (!c.vivo) continue;
       }
@@ -350,7 +350,7 @@ export class Traffico {
         const d = Math.hypot(px - qx, pz - qz), dentro = raggio + c.r - d;
         if (dentro > 0 && d > 1e-3 && (!peggio || dentro > peggio.dentro)) peggio = { dentro, nx: (px - qx) / d, nz: (pz - qz) / d };
       }
-      if (peggio && !urtato) {
+      if (peggio && !urtato && Math.abs((c.y ?? ride.y) - ride.y) < 2.5) {      // non tra un piano e l'altro
         urtato = true;
         const { dentro, nx, nz } = peggio;
         // l'auto cede un po' (molto davanti a una corriera), il resto lo fa chi gioca
@@ -378,13 +378,15 @@ export class Traffico {
         ride.object.position.x = ride.x;
         ride.object.position.z = ride.z;
       }
-      const y = this.city.height(c.x, c.z);
+      this.city.quota = c.y;                       // ognuno resta sul suo piano
+      const y = c.y = this.city.height(c.x, c.z);
       const s = (this.city.height(c.x + fx * 2, c.z + fz * 2) - this.city.height(c.x - fx * 2, c.z - fz * 2)) / 4;
       c.obj.position.set(c.x, y, c.z);
       c.obj.rotation.set(-Math.atan(Math.max(-0.2, Math.min(0.2, s))), c.h + c.giro, 0, 'YXZ');
       c.obj.visible = true;
       if (c.gambe) c.gambe(c.ruota = (c.ruota || 0) - c.vel * dt * 1.6);
     }
+    this.city.quota = mia;
     return avviso;
   }
 

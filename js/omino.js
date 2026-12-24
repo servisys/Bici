@@ -67,7 +67,16 @@ export function omino(colori = {}, { corto = false, imbrago = true, casco: tipo 
   busto.add(testa);
   mesh(testa, new THREE.SphereGeometry(0.095, 16, 12), M.pelle).position.set(0, -0.015, 0.015);
   if (tipo === 'no') mesh(testa, new THREE.SphereGeometry(0.108, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), liscio('#3a2a1e')).rotation.x = -0.45;      // i capelli
-  if (tipo === 'bici') {                                // caschetto a coste, occhiali e viso scoperto
+  if (tipo === 'moto') {                                 // integrale: calotta, mentoniera e visiera scura
+    const calotta = mesh(testa, new THREE.SphereGeometry(0.14, 28, 20), M.casco);
+    calotta.scale.set(0.98, 1.02, 1.1);
+    mesh(testa, new THREE.SphereGeometry(0.1425, 28, 8, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.36, Math.PI * 0.21), new THREE.MeshPhongMaterial({ color: '#0d1822', shininess: 180, specular: '#cfe8ff', side: THREE.DoubleSide })).scale.set(0.99, 1.02, 1.11);
+    for (const [a, l] of [[0.02, 1], [-0.028, 0.8]]) {
+      const r = mesh(testa, new THREE.TorusGeometry(0.139, 0.007, 6, 30, Math.PI * l), M.fascia);
+      r.rotation.set(0, Math.PI / 2, a * 8); r.scale.x = 1.1; r.position.x = a;
+    }
+    mesh(testa, new THREE.BoxGeometry(0.06, 0.016, 0.01), M.cinghia).position.set(0, -0.075, 0.138);
+  } else if (tipo === 'bici') {                                // caschetto a coste, occhiali e viso scoperto
     const guscio = mesh(testa, new THREE.SphereGeometry(0.112, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.46), M.casco);
     guscio.scale.set(0.98, 0.95, 1.22); guscio.rotation.x = -0.12; guscio.position.y = 0.012;
     for (const x of [-0.05, 0, 0.05]) {

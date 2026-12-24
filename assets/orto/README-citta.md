@@ -28,3 +28,5 @@ Elaborazione: riquadri WMS in CRS:84 uniti, ridotti e ricompressi in JPEG con `t
 
 - `gorizia-piazza-della-transalpina`: circa 40% nero (oltre confine). `tarvisio-valico-di-coccau`: circa 19% nero a nord-est. Il JPEG non ha trasparenza: vanno mascherati prima di attivarli.
 - Trieste ha una dominante rossa/magenta. A Grado `centro-storico` e `lungomare` si sovrappongono con toni molto diversi, e dentro `viale-del-sole-pineta` si vede la giuntura fra due voli.
+
+Trieste e il centro di Grado sono stati poi corretti nel colore per uniformarli al resto.

@@ -35,6 +35,37 @@ export const RIQUADRI = {
     { url: 'assets/orto/costiera-strada-costiera.jpg', x: -1827.2, z: -2868.7, side: 512 },
     { url: 'assets/orto/costiera-baia-di-sistiana.jpg', x: -6464.6, z: -7698.5, side: 512 },
   ],
+  cividale: [
+    { url: 'assets/orto/cividale-piazza-del-duomo.jpg', x: -693.0, z: -503.7, side: 1024 },
+  ],
+  gemona: [
+    { url: 'assets/orto/gemona-via-bini-centro.jpg', x: -393.1, z: -428.1, side: 1024 },
+    { url: 'assets/orto/gemona-stazione.jpg', x: -1063.9, z: 32.9, side: 512 },
+  ],
+  grado: [
+    { url: 'assets/orto/grado-centro-storico.jpg', x: -1180.5, z: -288.1, side: 1024 },
+    { url: 'assets/orto/grado-lungomare.jpg', x: -1579.0, z: -517.2, side: 512 },
+    { url: 'assets/orto/grado-viale-del-sole-pineta.jpg', x: 562.2, z: -221.5, side: 512 },
+  ],
+  trieste: [
+    { url: 'assets/orto/trieste-piazza-unita-d-italia.jpg', x: -372.7, z: -369.8, side: 1024 },
+    { url: 'assets/orto/trieste-piazza-oberdan.jpg', x: 358.7, z: -682.7, side: 512 },
+  ],
+  gorizia: [
+    { url: 'assets/orto/gorizia-piazza-della-vittoria.jpg', x: -359.1, z: -554.8, side: 1024 },
+    { url: 'assets/orto/gorizia-piazza-della-transalpina.jpg', x: 634.2, z: -1504.0, side: 512, vuoti: true },
+  ],
+  pordenone: [
+    { url: 'assets/orto/pordenone-corso-vittorio-emanuele.jpg', x: -589.8, z: -570.9, side: 1024 },
+  ],
+  tolmezzo: [
+    { url: 'assets/orto/tolmezzo-piazza-xx-settembre.jpg', x: -862.8, z: -1156.6, side: 1024 },
+  ],
+  tarvisio: [
+    { url: 'assets/orto/tarvisio-via-roma.jpg', x: -973.3, z: -539.8, side: 1024 },
+    { url: 'assets/orto/tarvisio-via-romana.jpg', x: 411.4, z: -413.8, side: 512 },
+    { url: 'assets/orto/tarvisio-valico-di-coccau.jpg', x: 4119.0, z: -3508.8, side: 512, vuoti: true },
+  ],
 };
 const SFUMA = 24;          // metri di passaggio graduale sul bordo di un riquadro
 const POSTI = 3;           // quante immagini al massimo stanno in memoria insieme

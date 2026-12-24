@@ -10,7 +10,7 @@ import { grado } from './grado.js';
 import { monumenti } from './monumenti.js';
 import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
 import { pecile, STRISCE } from './pecile.js';
-import { stadio, PIAZZALE } from './stadio.js';
+import { stadio, PIAZZALE, PARCHEGGI } from './stadio.js';
 import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
@@ -331,6 +331,12 @@ export class World {
     if (this.city.stadio) {                        // il piazzale dello stadio è in cemento chiaro
       g.fillStyle = '#aaa9a2'; h.fillStyle = '#000';
       g.beginPath(); h.beginPath(); trace(PIAZZALE, true); g.fill(); h.fill();
+      g.fillStyle = asphalt; h.fillStyle = code(asphalt);           // parcheggi in asfalto, con il verde sopra
+      g.beginPath(); h.beginPath(); for (const p of PARCHEGGI) trace(p, true); g.fill(); h.fill();
+      for (const a of data.areas.filter(a => a.kind === 'green' || a.kind === 'wood')) {
+        g.fillStyle = grass; h.fillStyle = '#000';
+        g.beginPath(); h.beginPath(); for (const r of a.rings) trace(r, true); g.fill('evenodd'); h.fill('evenodd');
+      }
     }
     g.lineJoin = g.lineCap = h.lineJoin = h.lineCap = 'round';
     const stroke = (pts, width, style) => {

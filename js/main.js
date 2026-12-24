@@ -32,7 +32,7 @@ import { dintorni } from './dintorni.js';
 import { atmosfera } from './meteo.js';
 import { condivisione, sigla } from './condividi.js';
 
-import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia } from './passaggio.js';
+import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda } from './passaggio.js';
 
 const VERSION = 136;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
@@ -700,11 +700,11 @@ async function start() {
     choose(ARRIVO.mezzo, false);
     teleport(x, z, h);
     await sfondo;
-    world.update(x, z, 40);
     textures.orto?.update(x, z);
+    for (let i = 0; i < 20; i++) { world.update(x, z, 2); await respiro(); }
     camera.position.set(x - Math.sin(h) * 12, city.height(x, z) + 6 + (ARRIVO.agl || 0), z - Math.cos(h) * 12);
     camera.lookAt(x, city.height(x, z) + (ARRIVO.agl || 0), z);
-    renderer.render(scene, camera);
+    await riscalda(renderer, scene, camera);
     await attesa();
   }
   // arrivando dalla carta si riparte dallo stesso punto, a terra sulla strada più vicina

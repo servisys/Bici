@@ -108,3 +108,23 @@ export function riprendi(ride, s, suolo) {
 export function verso(strada, arrivo) {
   return Math.cos(strada - arrivo) >= 0 ? strada : strada + Math.PI;
 }
+
+// Prepara la scheda grafica senza fermare la pagina che si sta guidando (i due riquadri si
+// dividono lo stesso processore): gli shader si compilano in disparte, le immagini si
+// caricano una per volta, e solo alla fine si disegna la prima immagine.
+export const respiro = () => new Promise(f => { requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 100); });
+export async function riscalda(renderer, scene, camera) {
+  renderer.debug.checkShaderErrors = false;       // il controllo aspetta lo shader a pagina ferma
+  await renderer.compileAsync(scene, camera).catch(() => {});
+  const immagini = new Set();
+  scene.traverseVisible(o => {
+    for (const m of [o.material || []].flat())
+      for (const t of [m.map, m.normalMap, m.roughnessMap, m.emissiveMap, m.alphaMap]) if (t?.image) immagini.add(t);
+  });
+  let inizio = performance.now();
+  for (const t of immagini) {
+    renderer.initTexture(t);
+    if (performance.now() - inizio > 12) { await respiro(); inizio = performance.now(); }
+  }
+  renderer.render(scene, camera);
+}

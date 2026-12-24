@@ -6,7 +6,7 @@ import { sguardo } from './sguardo.js';
 // regione in scala vera, con un disegno semplificato.
 import { segnalino } from './segnalino.js';
 import { scegliCartelli } from './cartelli.js';
-import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia } from './passaggio.js';
+import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, riscalda } from './passaggio.js';
 import { condivisione, sigla } from './condividi.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
@@ -770,7 +770,7 @@ async function start() {
     updateDetail(x, z, 9);
     camera.position.set(x - Math.sin(h) * 12, ground(x, z) + 6 + (ARRIVO.agl || 0), z - Math.cos(h) * 12);
     camera.lookAt(x, ground(x, z) + (ARRIVO.agl || 0), z);
-    renderer.render(scene, camera);
+    await riscalda(renderer, scene, camera);
     await attesa();
   }
   if (ARRIVO) {

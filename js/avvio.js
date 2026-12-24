@@ -17,6 +17,10 @@
   let passaggio = null;
   try { passaggio = JSON.parse(sessionStorage.getItem('passaggio')); } catch { /* niente */ }
 
+  // in preparazione dietro le quinte (js/cornice.js): niente schermata, solo dati e respiro
+  let dietro = null;
+  try { dietro = window.parent !== window && window.parent.xplore?.nuovo(window) || null; } catch { /* niente */ }
+
   const velo = document.createElement('div');
   velo.id = 'avvio';
   velo.innerHTML = `<style>
@@ -41,7 +45,7 @@
   <p aria-live="polite">Avvio…</p>
   <button type="button" hidden>Riprova</button>
   <small>Xplore · sviluppato da <b>Layer 3</b></small>`;
-  document.body.prepend(velo);
+  if (!dietro) document.body.prepend(velo);
   const $ = s => velo.querySelector(s);
   $('h2').textContent = passaggio?.titolo || 'Xplore';
 
@@ -61,6 +65,7 @@
   };
   const errore = dettaglio => {
     if (finito) return;
+    dietro?.fallita();
     rotto = true;
     $('p').textContent = `Qualcosa non si è caricato${navigator.onLine === false ? ': manca la connessione' : ''}. Controlla la rete e riprova.`;
     $('p').title = dettaglio || '';

@@ -8,8 +8,18 @@ import { LUOGHI, LUOGO } from './luogo.js';
 const CHIAVE = 'passaggio';
 const qui = location.pathname.endsWith('friuli.html') ? 'friuli' : LUOGO;
 
+// la cornice (js/cornice.js), se c'è: prepara la destinazione dietro le quinte
+const cornice = (() => {
+  try { return window.parent !== window && window.parent.xplore || null; }
+  catch { return null; }
+})();
+// questa pagina si sta preparando mentre si guida ancora nell'altra?
+const anticipo = cornice?.nuovo(window) || null;
+export const IN_ANTICIPO = !!anticipo;
+
 // lo stato con cui si è arrivati: si legge una volta sola (ricaricando si torna al menu)
 export const ARRIVO = (() => {
+  if (anticipo) return { ...anticipo.stato };       // provvisorio: quello vero arriva con attesa()
   try {
     const s = JSON.parse(sessionStorage.getItem(CHIAVE));
     sessionStorage.removeItem(CHIAVE);
@@ -24,6 +34,15 @@ export const DISPONIBILE = (() => {
   try { sessionStorage.setItem('prova', '1'); sessionStorage.removeItem('prova'); return true; }
   catch { return false; }
 })();
+
+// pagina pronta: se è in anticipo aspetta il momento dello scambio, e prende lo stato di allora
+export async function attesa() {
+  if (anticipo) Object.assign(ARRIVO, await anticipo.aspetta());
+}
+// ci si sta avvicinando a un confine, o ci si è allontanati di nuovo
+export function prepara(a, s) { cornice?.prepara(window, a, { ...s, a, da: qui, titolo: titolo(a) }); }
+export function lascia() { cornice?.annulla(window); }
+const titolo = a => a === 'friuli' ? 'Torni sulla carta del Friuli…' : `Entri a ${LUOGHI[a].nome}…`;
 
 // quanto si è dentro una città, in metri; negativo se si è fuori
 export function profondita(id, lon, lat) {
@@ -41,24 +60,32 @@ export function profondita(id, lon, lat) {
 }
 
 let partito = false;
-export function passa(a, stato) {
-  if (partito) return;
-  try { sessionStorage.setItem(CHIAVE, JSON.stringify({ ...stato, a, da: qui, t: Date.now(), titolo: a === 'friuli' ? 'Torni sulla carta del Friuli…' : `Entri a ${LUOGHI[a].nome}…` })); }
-  catch { return; }
+// deciso: scelto con un pulsante, si va appena pronto anche se intanto ci si sposta
+export function passa(a, stato, deciso = false) {
+  if (partito) return true;
+  if (cornice) {
+    cornice.vai(window, a, { ...stato, a, da: qui, titolo: titolo(a) }, deciso);
+    return true;
+  }
+  try { sessionStorage.setItem(CHIAVE, JSON.stringify({ ...stato, a, da: qui, t: Date.now(), titolo: titolo(a) })); }
+  catch { return false; }
   partito = true;
-  const velo = document.getElementById('velo');
-  velo.textContent = a === 'friuli' ? 'Torni sulla carta del Friuli…' : `Entri a ${LUOGHI[a].nome}…`;
+  document.getElementById('velo').textContent = titolo(a);
   document.documentElement.classList.add('parte');
   const q = a === 'friuli' ? `friuli.html?da=${qui}&mezzo=${stato.mezzo}`
     : `index.html?${a === 'udine' ? '' : `luogo=${a}&`}mezzo=${stato.mezzo}`;
   // replace: il tasto "indietro" del browser non deve rimbalzare fra le due pagine
   setTimeout(() => location.replace(q), 350);
+  return true;
 }
 export const inPartenza = () => partito;
 
 // il velo si alza quando la scena nuova è disegnata
 export function scopri() {
-  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('arrivo')));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.documentElement.classList.remove('arrivo');
+    anticipo?.disegnata();
+  }));
 }
 
 // lo stato del mezzo da portare di là
@@ -80,4 +107,24 @@ export function riprendi(ride, s, suolo) {
 // sulla strada vicina, nel verso più simile a quello con cui si arriva
 export function verso(strada, arrivo) {
   return Math.cos(strada - arrivo) >= 0 ? strada : strada + Math.PI;
+}
+
+// Prepara la scheda grafica senza fermare la pagina che si sta guidando (i due riquadri si
+// dividono lo stesso processore): gli shader si compilano in disparte, le immagini si
+// caricano una per volta, e solo alla fine si disegna la prima immagine.
+export const respiro = () => new Promise(f => { requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 100); });
+export async function riscalda(renderer, scene, camera) {
+  renderer.debug.checkShaderErrors = false;       // il controllo aspetta lo shader a pagina ferma
+  await renderer.compileAsync(scene, camera).catch(() => {});
+  const immagini = new Set();
+  scene.traverseVisible(o => {
+    for (const m of [o.material || []].flat())
+      for (const t of [m.map, m.normalMap, m.roughnessMap, m.emissiveMap, m.alphaMap]) if (t?.image) immagini.add(t);
+  });
+  let inizio = performance.now();
+  for (const t of immagini) {
+    renderer.initTexture(t);
+    if (performance.now() - inizio > 12) { await respiro(); inizio = performance.now(); }
+  }
+  renderer.render(scene, camera);
 }

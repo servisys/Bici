@@ -6,7 +6,7 @@ import { sguardo } from './sguardo.js';
 // regione in scala vera, con un disegno semplificato.
 import { segnalino } from './segnalino.js';
 import { scegliCartelli } from './cartelli.js';
-import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
+import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, riscalda } from './passaggio.js';
 import { condivisione, sigla } from './condividi.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
@@ -373,20 +373,33 @@ async function start() {
   const lonLat = (x, z) => [R.origin[0] + x / (111320 * Math.cos(R.origin[1] * Math.PI / 180)), R.origin[1] - z / 111132];
   // chi è dentro una città ci entra, anche se è partito o è stato portato lì; solo per quella da
   // cui si è appena usciti bisogna andare più dentro, per non rimbalzare fra le due pagine
-  let soglie = null;
+  let soglie = null, avviata = null, fermoDa = 0, fondi = {};
   function ingresso() {
     if (!DISPONIBILE) return;
     const [lon, lat] = lonLat(ride.x, ride.z);
     soglie ||= {};      // di norma 170; di più solo per la città da cui si è appena usciti
+    const agl = ride.y - ground(ride.x, ride.z), mosso = Math.abs(ride.speed) > 1;
+    const bassi = !ride.flies || agl < 400 && ride.speed <= 130;
+    const raggio = Math.max(700, Math.abs(ride.speed) * speedUp * 25);
+    const qui = () => ({ ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
+    let vicina = null, avviataD = null;          // se ne prepara una sola: quella in cui si è più dentro
     for (const t of towns) {
       if (Math.hypot(t.x - ride.x, t.z - ride.z) > 16000) { delete soglie[t.id]; continue; }
-      const d = profondita(t.id, lon, lat);
+      const d = profondita(t.id, lon, lat), prima = fondi[t.id] ?? d;
+      fondi[t.id] = d;
       if (d < 90) delete soglie[t.id];
+      // avvicinandosi la si prepara per tempo; quella appena lasciata solo se si torna indietro
+      if (bassi && mosso && d > -raggio && (d > prima + 1 || d > (soglie[t.id] || 170) - 100) && !(d <= vicina?.d)) vicina = { id: t.id, d };
+      if (t.id === avviata) avviataD = { d, prima };
       // in volo si entra solo bassi e non troppo veloci: chi passa alto resta sulla carta
-      const agl = ride.y - ground(ride.x, ride.z);
-      if (d > (soglie[t.id] || 170) && (!ride.flies || agl < 200 && ride.speed <= 90))
-        passa(t.id, { ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
+      if (d > (soglie[t.id] || 170) && (!ride.flies || agl < 200 && ride.speed <= 90)) passa(t.id, qui());
     }
+    if (vicina) { prepara(vicina.id, qui()); avviata = vicina.id; fermoDa = 0; return; }
+    if (!avviata) return;
+    // allontanandosi, o fermi fuori città da un po', la si butta: la memoria serve
+    const { d = -Infinity, prima } = avviataD || {};
+    fermoDa = mosso || d > 0 ? 0 : fermoDa || Date.now();
+    if (!bassi || d < -raggio - 300 || d < -100 && d < prima - 1 || fermoDa && Date.now() - fermoDa > 12000) { lascia(); avviata = null; }
   }
 
   const teleport = (x, z, heading) => {
@@ -476,6 +489,17 @@ async function start() {
     if (e.code === 'Escape') $('bigmap').hidden = true;
   });
   addEventListener('keyup', e => keys.delete(e.code));
+  // i comandi tenuti premuti passano di là insieme a noi
+  let tasti = [];
+  window.consegne = {
+    prendi: () => { const s = comandi.premuto(); return { ...s, keys: [...keys], attivo: s.attivo || keys.size > 0 }; },
+    dai: s => {
+      for (const k of tasti) if (!s.keys.includes(k)) keys.delete(k);
+      for (const k of s.keys) keys.add(k);
+      tasti = s.keys;
+      comandi.eredita(s);
+    },
+  };
   addEventListener('blur', () => keys.clear());
   const respawn = () => {
     const r = city.nearestRoad(ride.x, ride.z, 3000);
@@ -698,8 +722,8 @@ async function start() {
     const entra = punto => {
       $('scegli').hidden = true;
       const [lon, lat] = lonLat(ride.x, ride.z);
-      passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp });
-      if (!inPartenza()) location.href = `index.html?${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
+      playing = true;         // si continua a girare finché la città non è pronta
+      if (!passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp }, true)) location.href = `index.html?${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
     };
     const bottone = (testo, classe, fai) => Object.assign(document.createElement('button'), { type: 'button', textContent: testo, className: classe, onclick: fai });
     $('scegli-titolo').textContent = `Entra a ${name}`;
@@ -740,6 +764,18 @@ async function start() {
   at(+$('place').value)();
   $('loading').hidden = true;
   $('start').hidden = false;
+  if (IN_ANTICIPO) {
+    // si disegna già una volta il posto d'arrivo (il telefono prepara grafica e immagini), poi si aspetta
+    const [x, z] = xy(ARRIVO.lon, ARRIVO.lat), h = ARRIVO.heading;
+    choose(ARRIVO.mezzo, false);
+    ride.place(x, z, h);
+    updateRelief(x, z);
+    updateDetail(x, z, 9);
+    camera.position.set(x - Math.sin(h) * 12, ground(x, z) + 6 + (ARRIVO.agl || 0), z - Math.cos(h) * 12);
+    camera.lookAt(x, ground(x, z) + (ARRIVO.agl || 0), z);
+    await riscalda(renderer, scene, camera);
+    await attesa();
+  }
   if (ARRIVO) {
     // usciti da una città: stesso punto, stessa direzione e velocità
     let [x, z] = xy(ARRIVO.lon, ARRIVO.lat), heading = ARRIVO.heading;

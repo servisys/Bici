@@ -175,7 +175,7 @@ $('brand').onclick = () => {
 if (!tocco) {
   const stile = document.createElement('style');
   stile.textContent = `
-  #legenda { position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: 36px; z-index: 2; padding: 6px 9px 7px; max-width: 220px;
+  #legenda { position: fixed; left: max(10px, var(--bordo-left, env(safe-area-inset-left))); bottom: 36px; z-index: 2; padding: 6px 9px 7px; max-width: 220px;
     background: rgba(255,255,255,0.82); color: #1d2025; border-radius: 10px; box-shadow: 0 1px 6px rgba(0,0,0,0.25); font-size: 11px; line-height: 1.25; }
   #legenda[hidden] { display: none; }
   #legenda button { all: unset; cursor: pointer; font-weight: 700; display: flex; justify-content: space-between; gap: 14px; width: 100%; }

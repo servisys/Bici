@@ -36,7 +36,7 @@ export function miramarePrima(city) {
       const d = Math.min(...RIPIANO.map((a, k) => distLato(x, z, a, RIPIANO[(k + 1) % RIPIANO.length])));
       const sulMare = x < -8 && z < 33 || x < -43 || z > 78 && x < 22;  // darsena e mare aperto
       if (dentro(RIPIANO, x, z)) y = TERRA;
-      else if (dentro(BRACCIO, x, z)) y = MOLO;
+      else if (dentro(BRACCIO, x, z)) y = MOLO - 0.7;                  // sotto il piano del molo
       else if (sulMare) y = 0;
       else if (d < 24) y = y + (TERRA - y) * (1 - d / 24);             // il parco raccorda il piazzale
       q.push(y - base);
@@ -100,7 +100,6 @@ function facciata(M, a, b, g, alto) {
 function castello(city, M, g) {
   const b = city.buildings.find((_, i) => city.landmarks.get(i) === 'Castello di Miramare');
   if (!b) return;
-  b.skip = true;
   const ring = oriented(b.rings[0], false), ALTO = 14.5;
   // sheet() guarda fuori se il contorno gira in senso antiorario visto da sopra
   const punti = THREE.ShapeUtils.isClockWise(ring) ? ring : [...ring].reverse();
@@ -162,7 +161,25 @@ function ripiano(city, M, g, mare) {
     for (let u = 0.3; u < L; u += 2.2) fuori.quad(M.plain, u - 0.15, u + 0.15, g, g + 1.1, 1, ORLO);
     fuori.quad(M.plain, 0, L, g + 1, g + 1.2, 1, ORLO);
     fuori.quad(M.plain, 0, L, g + 0.25, g + 0.75, 0.98, '#b5694a');
-    for (let u = 3; u < L - 2; u += 6 + hash(u, L) % 5) fuori.quad(M.plain, u, u + 2.4, g - 3 - hash(L, u) % 3, g - 0.1, 1.9, hash(u, 1) % 2 ? '#8e3528' : '#4d6b32');
+    const pendio = y => 1.2 + 2 * (g - y) / (g - mare + 0.5) + 0.06;   // la sporgenza del muro a quota y
+    for (let y = mare + 0.3, riga = 0; y < g - 0.5; y += 0.8, riga++)        // conci di pietra
+      for (let u = riga % 2; u < L - 1; u += 2) {
+        const c = ['#aaa18d', '#978e7c', '#b7ae99', '#8d8575'][hash(u * 7, riga + k) % 4];
+        M.stone.quad(fuori.at(u, y, pendio(y)), fuori.at(u + 1.8, y, pendio(y)), fuori.at(u + 1.8, y + 0.7, pendio(y + 0.7)), fuori.at(u, y + 0.7, pendio(y + 0.7)), rgb(c), [0, 0, 1, 0, 1, 0.5, 0, 0.5]);
+      }
+    for (let u = 1.5; u < L - 1; u += 3 + hash(u, L) % 6) {                     // i rampicanti, a macchie
+      const rosso = hash(u, 1) % 2, giu = 2 + hash(L, u) % 4;
+      for (let n = 0; n < 40; n++) {
+        const du = (hash(n, u) % 100 / 100 - 0.5) * 3.4, dy = (hash(u + n, 9) % 100 / 100) ** 1.6 * giu, r = 0.22 + hash(n, L) % 20 / 100;
+        const y = g - 0.1 - dy, o = pendio(y) + 0.05 + n * 0.001;
+        M.plain.tri(fuori.at(u + du - r, y - r, o), fuori.at(u + du + r, y - r * 0.4, o), fuori.at(u + du, y + r, o),
+          rgb(rosso ? (n % 3 ? '#8e3a28' : '#a8602c') : (n % 3 ? '#4d6b32' : '#64803a')));
+      }
+    }
+    for (let u = 0; u < L; u += 2.6) {                                          // gli scogli al piede
+      const [x, , z] = fuori.at(u, 0, 3.6 + hash(u, 5) % 20 / 10), r = 1 + hash(L, u) % 14 / 10;
+      lathe(M.stone, x, z, mare - 0.4, [[r, 0], [r * 0.85, r * 0.55], [r * 0.4, r * 0.9], [0.05, r]], rgb(hash(u, 2) % 2 ? '#8b8678' : '#a39d8e'), 6, hash(u, 3) % 10 / 10);
+    }
     wallSeg(city, a, b);
   });
   // la pergola sul lato sud

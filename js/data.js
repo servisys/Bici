@@ -1,4 +1,5 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
+import { livella } from './livella.js';
 import { setTerrace, cutRoads } from './liberta.js';
 import { setSalita } from './salita.js';
 import { setStadio, alberiStadio } from './stadio.js';
@@ -130,6 +131,7 @@ export async function loadCity(url, luogo = 'udine') {
     terrain: T,
   };
   if (udine) correzioniUdine(city);
+  T.h = livella(T, city.roads, city.rails);
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {
       const r = rings.map(unpack);
@@ -190,6 +192,7 @@ export async function loadCity(url, luogo = 'udine') {
       for (let i = 0; i < r.length; i += 2) {
         const j = (i + 2) % r.length;
         const s = [r[i], r[i + 1], r[j], r[j + 1]];
+        s.casa = true;
         walls.add(...s, s);
       }
   const streets = new Grid(40);
@@ -244,6 +247,8 @@ export async function loadCity(url, luogo = 'udine') {
   };
   city.inOpening = (wall, x, z) => {
     if (!wall.solid && city.inPortico?.(x, z)) return true;      // sotto i portici si passa
+    // un muro di casa non chiude la mezzeria di una strada: nei dati qualche angolo sporge sulla carreggiata
+    if (wall.casa && [...streets.near(x, z, 1.6)].some(s => s.road.type <= 3 && segmentDistance(x, z, ...s.a).d < 1.6)) return true;
     wall.open ||= city.openings(...wall);
     if (!wall.open.length) return false;
     const [ax, az, bx, bz] = wall;

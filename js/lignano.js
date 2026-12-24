@@ -28,18 +28,18 @@ const dentro = (poli, s, t) => poli.reduce((n, [a, b], i) => {
 
 // La Terrazza a Mare ristrutturata: galleria bianca dalla spiaggia, le due conchiglie, la
 // passerella stretta con la guglia e il pontile largo con la vasca in fondo (coordinate s, t).
-const TER = asse(908.75, -1042, 985.5, -957.5), H = 3.6;
+const TER = asse(908.75, -1042, 985.5, -957.5), H = 4.1;        // quote dal rilievo LiDAR
 const PONTE_T = [
   [[-8, -2.8], [105, -2.8], [105, 2.8], [-8, 2.8]],                              // galleria
-  [[104.9, -3], [141, -3], [141, 3], [104.9, 3]],                                // fra le due conchiglie
-  [[140.9, -4.75], [177.8, -4.75], [194.5, 5.7], [191.5, 10.3], [176.2, 0.75], [140.9, 0.75]],
-  [[185, 6], [190, 9.2], [190, 37.1], [185, 37.1]],                              // passerella di collegamento
+  [[104.9, -0.8], [141, -0.8], [141, 3.6], [104.9, 3.6]],                                // fra le due conchiglie
+  [[140.9, -3.2], [177.5, -3.2], [196, 8], [192, 12], [176, 1.8], [140.9, 1.8]],
+  [[185, 7.2], [190, 10.6], [190, 37.1], [185, 37.1]],                              // passerella di collegamento
   [[34, 37], [196.1, 37], [196.1, 49], [34, 49]],                                // pontile largo
   [[196, 34], [222, 34], [222, 52], [196, 52]],                                  // testata con la vasca
 ];
 const BORDI_T = [
-  [[-8, -2.8], [105, -2.8], [105, -3], [141, -3], [141, -4.75], [177.8, -4.75], [194.5, 5.7], [191.5, 10.3], [190, 9.2], [190, 37], [196, 37], [196, 34], [222, 34], [222, 52], [196, 52], [196, 49], [34, 49]],
-  [[34, 37], [185, 37], [185, 6], [176.2, 0.75], [141, 0.75], [141, 3], [105, 3], [105, 2.8], [-8, 2.8]],
+  [[-8, -2.8], [105, -2.8], [105, -0.8], [141, -0.8], [141, -3.2], [177.5, -3.2], [196, 8], [192, 12], [190, 10.6], [190, 37], [196, 37], [196, 34], [222, 34], [222, 52], [196, 52], [196, 49], [34, 49]],
+  [[34, 37], [185, 37], [185, 7.3], [176, 1.8], [141, 1.8], [141, 3.6], [105, 3.6], [105, 2.8], [-8, 2.8]],
   [[200, 37.5], [218, 37.5], [218, 48.5], [200, 48.5], [200, 37.5]],             // la vasca
 ];
 const quotaTerrazza = (sotto, s, t) => {
@@ -153,32 +153,32 @@ function galleria(M, sotto) {
   const bianco = rgb(BIANCO), ombra = rgb('#d3d0c6'), campata = 6.2;
   for (let s = 6; s + campata <= 104.5; s += campata) {
     for (const t of [-2.85, 2.85]) {
-      M.plain.quad(Q(s, t, H), Q(s + 0.5, t, H), Q(s + 0.5, t, H + 4), Q(s, t, H + 4), bianco);
-      M.plain.quad(Q(s + campata - 0.5, t, H), Q(s + campata, t, H), Q(s + campata, t, H + 4), Q(s + campata - 0.5, t, H + 4), bianco);
+      M.plain.quad(Q(s, t, H), Q(s + 0.5, t, H), Q(s + 0.5, t, H + 2.65), Q(s, t, H + 2.65), bianco);
+      M.plain.quad(Q(s + campata - 0.5, t, H), Q(s + campata, t, H), Q(s + campata, t, H + 2.65), Q(s + campata - 0.5, t, H + 2.65), bianco);
       const n = 10, ovale = k => {
-        const f = k / n * 2 - 1, mezzo = 1.15 * Math.sqrt(Math.max(0, 1 - f * f));
-        return [s + 0.5 + (campata - 1) * k / n, H + 2.05 - mezzo, H + 2.05 + mezzo];
+        const f = k / n * 2 - 1, mezzo = 0.85 * Math.sqrt(Math.max(0, 1 - f * f));
+        return [s + 0.5 + (campata - 1) * k / n, H + 1.4 - mezzo, H + 1.4 + mezzo];
       };
       for (let k = 0; k < n; k++) {
         const [a, a0, a1] = ovale(k), [b, b0, b1] = ovale(k + 1);
         M.plain.quad(Q(a, t, H - 0.35), Q(b, t, H - 0.35), Q(b, t, b0), Q(a, t, a0), bianco);
-        M.plain.quad(Q(a, t, a1), Q(b, t, b1), Q(b, t, H + 4), Q(a, t, H + 4), bianco);
+        M.plain.quad(Q(a, t, a1), Q(b, t, b1), Q(b, t, H + 2.65), Q(a, t, H + 2.65), bianco);
       }
     }
   }
-  M.plain.quad(Q(6, -3.1, H + 4.02), Q(104.5, -3.1, H + 4.02), Q(104.5, 3.1, H + 4.02), Q(6, 3.1, H + 4.02), ombra);
-  M.plain.quad(Q(6, -3.1, H + 4.3), Q(104.5, -3.1, H + 4.3), Q(104.5, 3.1, H + 4.3), Q(6, 3.1, H + 4.3), bianco);
-  for (const t of [-3.1, 3.1]) M.plain.quad(Q(6, t, H + 4), Q(104.5, t, H + 4), Q(104.5, t, H + 4.3), Q(6, t, H + 4.3), bianco);
+  M.plain.quad(Q(6, -3.1, H + 2.67), Q(104.5, -3.1, H + 2.67), Q(104.5, 3.1, H + 2.67), Q(6, 3.1, H + 2.67), ombra);
+  M.plain.quad(Q(6, -3.1, H + 2.9), Q(104.5, -3.1, H + 2.9), Q(104.5, 3.1, H + 2.9), Q(6, 3.1, H + 2.9), bianco);
+  for (const t of [-3.1, 3.1]) M.plain.quad(Q(6, t, H + 2.65), Q(104.5, t, H + 2.65), Q(104.5, t, H + 2.9), Q(6, t, H + 2.9), bianco);
   // i negozi sul lato di levante, con le volticine e i pannelli solari sul tetto
   for (let k = 0; k < 5; k++) {
     const a = 80 + k * 5.4, b = a + 5.1, m = (a + b) / 2;
-    M.plain.quad(Q(a, -8, H - 0.4), Q(b, -8, H - 0.4), Q(b, -8, H + 3.1), Q(a, -8, H + 3.1), bianco);
-    M.plain.quad(Q(a + 0.6, -8.04, H + 0.1), Q(b - 0.6, -8.04, H + 0.1), Q(b - 0.6, -8.04, H + 2.5), Q(a + 0.6, -8.04, H + 2.5), rgb(VETRO));
-    for (const e of [a, b]) M.plain.quad(Q(e, -8, H - 0.4), Q(e, -3.1, H - 0.4), Q(e, -3.1, H + 3.1), Q(e, -8, H + 3.1), ombra);
-    M.plain.tri(Q(a, -8, H + 3.1), Q(b, -8, H + 3.1), Q(m, -8, H + 3.8), bianco);
-    M.plain.quad(Q(a, -8, H + 3.1), Q(m, -8, H + 3.8), Q(m, -3.1, H + 3.8), Q(a, -3.1, H + 3.1), bianco);
-    M.plain.quad(Q(m, -8, H + 3.8), Q(b, -8, H + 3.1), Q(b, -3.1, H + 3.1), Q(m, -3.1, H + 3.8), ombra);
-    M.plain.quad(Q(a + 0.3, -7, H + 3.95), Q(b - 0.3, -7, H + 3.95), Q(b - 0.3, -3.8, H + 4.25), Q(a + 0.3, -3.8, H + 4.25), rgb('#26303f'));
+    M.plain.quad(Q(a, -8, H - 0.4), Q(b, -8, H - 0.4), Q(b, -8, H + 2.3), Q(a, -8, H + 2.3), bianco);
+    M.plain.quad(Q(a + 0.6, -8.04, H + 0.1), Q(b - 0.6, -8.04, H + 0.1), Q(b - 0.6, -8.04, H + 1.95), Q(a + 0.6, -8.04, H + 1.95), rgb(VETRO));
+    for (const e of [a, b]) M.plain.quad(Q(e, -8, H - 0.4), Q(e, -3.1, H - 0.4), Q(e, -3.1, H + 2.3), Q(e, -8, H + 2.3), ombra);
+    M.plain.tri(Q(a, -8, H + 2.3), Q(b, -8, H + 2.3), Q(m, -8, H + 2.85), bianco);
+    M.plain.quad(Q(a, -8, H + 2.3), Q(m, -8, H + 2.85), Q(m, -3.1, H + 2.85), Q(a, -3.1, H + 2.3), bianco);
+    M.plain.quad(Q(m, -8, H + 2.85), Q(b, -8, H + 2.3), Q(b, -3.1, H + 2.3), Q(m, -3.1, H + 2.85), ombra);
+    M.plain.quad(Q(a + 0.3, -7, H + 2.95), Q(b - 0.3, -7, H + 2.95), Q(b - 0.3, -3.8, H + 3.2), Q(a + 0.3, -3.8, H + 3.2), rgb('#26303f'));
   }
   M.plain.quad(Q(80, -8, H - 0.4), Q(106.7, -8, H - 0.4), Q(106.7, -2.8, H - 0.4), Q(80, -2.8, H - 0.4), ombra);
   for (let s = 5; s < 106; s += 9)
@@ -188,64 +188,74 @@ function galleria(M, sotto) {
     }
 }
 
-// la conchiglia grande: sette spicchi a volta aperti a ventaglio sopra due piani di vetrate
+// la conchiglia grande: sei spicchi a volta aperti a ventaglio sopra due piani di vetrate
+// (perno, raggio, angoli e quote di creste e gole dal LiDAR; quote assolute sul mare)
 function conchigliaGrande(city, M) {
-  const F = (phi, r, y) => { const [x, z] = TER.W(128 + Math.cos(phi) * r, 4 + Math.sin(phi) * r); return [x, y, z]; };
-  const da = 45 * Math.PI / 180, a = 140 * Math.PI / 180, n = 7, passo = (a - da) / n, bianco = rgb(BIANCO), legno = rgb('#b9a98c');
+  const F = (phi, r, y) => { const [x, z] = TER.W(127.5 + Math.cos(phi) * r, 4 + Math.sin(phi) * r); return [x, y, z]; };
+  const rad = Math.PI / 180, da = 46 * rad, a = 138 * rad, n = 6, passo = (a - da) / n, bianco = rgb(BIANCO), legno = rgb('#b9a98c');
+  const GRONDA = 11, R = 30;
   for (let k = 0; k < n; k++) {
     for (let j = 0; j < 6; j++) {
       const f = [j / 6, (j + 1) / 6], phi = f.map(v => da + passo * (k + v)), g = f.map(v => Math.sin(Math.PI * v));
-      const anelli = [i => [4, H + 9.4 + 0.7 * g[i]], i => [13, H + 9.1 + 1.6 * g[i]], i => [23, H + 8.4 + 2.8 * g[i]], i => [31.5 + 2.8 * g[i], H + 8 + 4.2 * g[i]]];
-      for (let r = 0; r < 3; r++)
+      const anelli = [i => [4, 11.25 + 0.25 * g[i]], i => [10, 11.2 + 0.4 * g[i]], i => [19, 11.6 + 0.8 * g[i]], i => [28, 12.3 + 1.1 * g[i]], i => [34 + 1.5 * g[i], 12.7 + 1.3 * g[i]]];
+      for (let r = 0; r < 4; r++)
         M.plain.quad(F(phi[0], ...anelli[r](0)), F(phi[1], ...anelli[r](1)), F(phi[1], ...anelli[r + 1](1)), F(phi[0], ...anelli[r + 1](0)), j < 3 ? bianco : rgb('#dad7cd'));
-      const orlo = i => anelli[3](i);
+      const orlo = i => anelli[4](i);
       M.plain.quad(F(phi[0], orlo(0)[0], orlo(0)[1] - 0.45), F(phi[1], orlo(1)[0], orlo(1)[1] - 0.45), F(phi[1], ...orlo(1)), F(phi[0], ...orlo(0)), bianco);
       // le vetrate: due piani e la lunetta sotto l'arco
-      const R = 30, vetro = rgb((k + j) % 2 ? VETRO : '#5d7b88');
+      const vetro = rgb((k + j) % 2 ? VETRO : '#5d7b88'), mezzo = (H + GRONDA) / 2;
       const fascia = (y0, y1, c, r = R) => M.plain.quad(F(phi[0], r, y0), F(phi[1], r, y0), F(phi[1], r, y1), F(phi[0], r, y1), c);
-      fascia(H, H + 3.7, vetro); fascia(H + 3.7, H + 4.3, legno, R + 0.6); fascia(H + 4.3, H + 7.4, vetro); fascia(H + 7.4, H + 8, legno, R + 0.3);
-      M.plain.quad(F(phi[0], R, H + 8), F(phi[1], R, H + 8), F(phi[1], R, H + 7.9 + 4 * g[1]), F(phi[0], R, H + 7.9 + 4 * g[0]), vetro);
+      fascia(H, mezzo - 0.3, vetro); fascia(mezzo - 0.3, mezzo + 0.2, legno, R + 0.6); fascia(mezzo + 0.2, GRONDA - 0.5, vetro); fascia(GRONDA - 0.5, GRONDA, legno, R + 0.3);
+      M.plain.quad(F(phi[0], R, GRONDA), F(phi[1], R, GRONDA), F(phi[1], R, 12.35 + 1.15 * g[1]), F(phi[0], R, 12.35 + 1.15 * g[0]), vetro);
       M.plain.tri(F(0, 0, H + 0.02), F(phi[0], R + 0.8, H + 0.02), F(phi[1], R + 0.8, H + 0.02), legno);
       fascia(H - 0.6, H + 0.02, rgb('#8f8472'), R + 0.8);
-      for (const r of [R + 0.1]) if (j % 2 === 0) M.plain.quad(F(phi[0], r, H), F(phi[0] + 0.008, r, H), F(phi[0] + 0.008, r, H + 7.4), F(phi[0], r, H + 7.4), bianco);
+      if (j % 2 === 0) M.plain.quad(F(phi[0], R + 0.1, H), F(phi[0] + 0.008, R + 0.1, H), F(phi[0] + 0.008, R + 0.1, GRONDA), F(phi[0], R + 0.1, GRONDA), bianco);
     }
     for (const r of [14, 27]) {
       const [x, , z] = F(da + passo * (k + 0.5), r, 0), base = city.sottoPontili(x, z) - 1;
       lathe(M.plain, x, z, base, [[0.6, 0], [0.6, H - 0.5 - base]], rgb('#3b3a38'), 7);
     }
     const [x, , z] = F(da + passo * k, 30.6, 0);
-    lathe(M.plain, x, z, H, [[0.42, 0], [0.42, 8]], legno, 6);
+    lathe(M.plain, x, z, H, [[0.42, 0], [0.42, GRONDA - H]], legno, 6);
   }
-  for (const phi of [da, a]) {
-    M.plain.quad(F(phi, 0, H), F(phi, 30, H), F(phi, 30, H + 8), F(phi, 0, H + 8), rgb('#5d7b88'));
-    M.plain.quad(F(phi, 0, H + 3.7), F(phi, 30.3, H + 3.7), F(phi, 30.3, H + 4.3), F(phi, 0, H + 4.3), legno);
-    M.plain.quad(F(phi, 0, H + 8), F(phi, 31.5, H + 8), F(phi, 4, H + 9.4), F(phi, 0, H + 9.4), bianco);
+  // le due falde di fianco, che scendono, e le pareti a vetri sotto
+  for (const [phi, fuori] of [[da, 41 * rad], [a, 141 * rad]]) {
+    M.plain.quad(F(phi, 4, 11.25), F(phi, 34, 12.7), F(fuori, 33, 9), F(fuori, 4, 10.6), bianco);
+    M.plain.quad(F(phi, 0, H), F(phi, R, H), F(phi, R, GRONDA), F(phi, 0, GRONDA), rgb('#5d7b88'));
+    M.plain.quad(F(phi, 0, 7.25), F(phi, R + 0.3, 7.25), F(phi, R + 0.3, 7.75), F(phi, 0, 7.75), legno);
+    M.plain.quad(F(phi, 0, GRONDA), F(phi, R, GRONDA), F(phi, R, 12.35), F(phi, 0, 11.25), bianco);
   }
 }
 
-// la conchiglia piccola: una volta a botte che si allarga verso il mare, con il fronte a vetri
+// la conchiglia piccola: una volta a botte che si allarga e si alza verso il mare, con il fronte a vetri
 function conchigliaPiccola(city, M) {
-  const A = [113, -8.6], B = [140, -13], n = 12;
-  const punto = (f, j, dentroDi = 1) => {
-    const s = A[0] + (B[0] - A[0]) * f, t = A[1] + (B[1] - A[1]) * f, w = 5 + 2.6 * f, th = Math.PI * j / n;
-    const [x, z] = TER.W(s, t - Math.cos(th) * w * dentroDi);
-    return [x, H + Math.pow(Math.sin(th), 0.75) * (6.2 + 3.6 * f * f) * dentroDi, z];
+  const n = 12, S0 = 112, S1 = 141, BORDO = 6.8;
+  const sezione = f => { const fuori = -10 - 9 * f; return { s: S0 + (S1 - S0) * f, t: (fuori - 1) / 2, w: (-1 - fuori) / 2 }; };
+  const Q = (s, t, y) => { const [x, z] = TER.W(s, t); return [x, y, z]; };
+  const punto = (f, j, k = 1) => {
+    const { s, t, w } = sezione(f), th = Math.PI * j / n;
+    return Q(s, t - Math.cos(th) * w * k, BORDO + Math.pow(Math.sin(th), 0.8) * (8.5 + 4.3 * f - BORDO) * k);
   };
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < 4; i++) M.plain.quad(punto(i / 4, j), punto((i + 1) / 4, j), punto((i + 1) / 4, j + 1), punto(i / 4, j + 1), rgb(j < n / 2 ? BIANCO : '#dad7cd'));
-    const centro = f => { const [x, z] = TER.W(A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f); return [x, H, z]; };
+    const centro = f => Q(sezione(f).s, sezione(f).t, BORDO);
     M.plain.tri(centro(0), punto(0, j), punto(0, j + 1), rgb('#d3d0c6'));
     M.plain.tri(centro(0.96), punto(0.96, j, 0.93), punto(0.96, j + 1, 0.93), rgb(j % 2 ? VETRO : '#5d7b88'));
     const a = punto(0.965, j, 0.93), c = centro(0.965);
     M.plain.quad(c, [c[0], c[1] + 0.12, c[2]], [a[0], a[1] + 0.12, a[2]], a, rgb(BIANCO));
     M.plain.quad(punto(1, j), punto(1, j + 1), punto(1, j + 1, 0.93), punto(1, j, 0.93), rgb(BIANCO));
-    M.plain.quad(punto(0, j), punto(1, j), [punto(1, j)[0], H - 0.5, punto(1, j)[2]], [punto(0, j)[0], H - 0.5, punto(0, j)[2]], rgb('#8f8472'));
   }
-  const piano = [punto(0, 0), punto(1, 0), punto(1, n), punto(0, n)];
-  M.plain.quad(...piano, rgb('#b9a98c'));
+  // le pareti fra il piano e l'imposta della volta: vetri di fronte, bianche attorno
+  const angoli = [[0, 0], [1, 0], [1, n], [0, n]].map(([f, j]) => punto(f, j));
+  angoli.forEach((p, i) => {
+    const q = angoli[(i + 1) % 4];
+    M.plain.quad([p[0], H, p[2]], [q[0], H, q[2]], q, p, rgb(i === 1 ? VETRO : BIANCO));
+    M.plain.quad([p[0], H - 0.5, p[2]], [q[0], H - 0.5, q[2]], [q[0], H, q[2]], [p[0], H, p[2]], rgb('#8f8472'));
+  });
+  M.plain.quad(...angoli.map(p => [p[0], H, p[2]]), rgb('#b9a98c'));
   for (const f of [0.15, 0.55, 0.92])
-    for (const j of [2, n - 2]) {
-      const [x, , z] = punto(f, j), base = city.sottoPontili(x, z) - 1;
+    for (const k of [-0.8, 0.8]) {
+      const { s, t, w } = sezione(f), [x, z] = TER.W(s, t + k * w), base = city.sottoPontili(x, z) - 1;
       lathe(M.plain, x, z, base, [[0.65, 0], [0.65, H - 0.4 - base]], rgb('#3b3a38'), 7);
     }
 }
@@ -263,10 +273,10 @@ function terrazza(city, M) {
   for (const [a, b] of [[[200, 37.5], [218, 37.5]], [[218, 37.5], [218, 48.5]], [[218, 48.5], [200, 48.5]], [[200, 48.5], [200, 37.5]]])
     M.plain.quad(Q(...a, H), Q(...b, H), Q(...b, H + 0.55), Q(...a, H + 0.55), rgb(BIANCO));
   // la guglia sulla passerella stretta
-  const [x, z] = TER.W(191, 6.2), base = city.sottoPontili(x, z) - 1;
+  const [x, z] = TER.W(192, 6), base = city.sottoPontili(x, z) - 1;
   lathe(M.plain, x, z, base, [[1.5, 0], [1.5, H - base], [2.1, H + 0.3 - base], [2.1, H + 0.9 - base]], rgb('#3b3a38'), 10);
   lathe(M.plain, x, z, H + 0.9, [[1, 0], [0.7, 1], [0.55, 6], [0.8, 6.3], [0.35, 6.8], [0.18, 12], [0.02, 16]], rgb('#2e3136'), 8);
-  wallSeg(city, P(...TER.W(189.6, 6.2)), P(...TER.W(192.4, 6.2)));
+  wallSeg(city, P(...TER.W(190.6, 6)), P(...TER.W(193.4, 6)));
 }
 
 // la torretta quadrata rossa: base larga, cornici, tetto a pagoda e lanterna
@@ -275,16 +285,16 @@ function faro(city, M) {
   for (const p of PONTE_F) tavolato(city, M, FAR, p, quota, ['#8d7058', '#856950'], '#5c4434', [0.17, '#cfc8b6'], 5.5, 0.3);
   const orlo = PONTE_F[0];
   parapetto(city, M, FAR, orlo, quota, '#7c4430', 2);
-  const [x, z] = [1510.25, -2046.5], ang = FAR.angolo, rosso = rgb('#c22c22'), scuro = rgb('#8e1f19');
-  const spigolo = (k, r, y) => { const th = ang + Math.PI / 4 + k * Math.PI / 2; return [x + Math.cos(th) * r * Math.SQRT2, HF + y, z + Math.sin(th) * r * Math.SQRT2]; };
+  const [x, z] = [1512, -2044], K = 0.71, ang = FAR.angolo, rosso = rgb('#c22c22'), scuro = rgb('#8e1f19');
+  const spigolo = (k, r, y) => { const th = ang + Math.PI / 4 + k * Math.PI / 2; return [x + Math.cos(th) * r * 1.08 * Math.SQRT2, HF + y * K, z + Math.sin(th) * r * 1.08 * Math.SQRT2]; };
   const profilo = [[1.75, 0], [1.75, 0.55], [1.45, 0.65], [1.3, 3.7], [1.55, 3.8], [1.6, 4.1], [1.35, 4.2], [1.55, 4.3], [1, 4.75], [0.6, 5.3], [0.45, 5.9], [0.01, 6]];
   for (let i = 0; i + 1 < profilo.length; i++)
     for (let k = 0; k < 4; k++) M.plain.quad(spigolo(k, ...profilo[i]), spigolo(k + 1, ...profilo[i]), spigolo(k + 1, ...profilo[i + 1]), spigolo(k, ...profilo[i + 1]), i === 4 || i === 6 ? scuro : rosso);
   // la porta verso il pontile, la lanterna e il traliccio di fianco
-  const Q = (s, t, y) => [x + Math.cos(ang) * s - Math.sin(ang) * t, HF + y, z + Math.sin(ang) * s + Math.cos(ang) * t];
+  const Q = (s, t, y) => [x + Math.cos(ang) * s - Math.sin(ang) * t, HF + y * K, z + Math.sin(ang) * s + Math.cos(ang) * t];
   M.plain.quad(Q(-1.47, -0.45, 0.65), Q(-1.47, 0.45, 0.65), Q(-1.36, 0.45, 2.6), Q(-1.36, -0.45, 2.6), scuro);
-  lathe(M.plain, x, z, HF + 5.9, [[0.3, 0], [0.3, 0.5], [0.4, 0.55], [0.05, 0.85]], rgb('#e8ecec'), 10);
-  for (const t of [-2.1, -1.7]) box(M.plain, ...Q(0, t, 1.2), 0.07, 4.2, 0.07, rgb('#d8d8d4'), ang);
+  lathe(M.plain, x, z, HF + 5.9 * K, [[0.3, 0], [0.3, 0.5], [0.4, 0.55], [0.05, 0.85]], rgb('#e8ecec'), 10);
+  for (const t of [-2.1, -1.7]) box(M.plain, ...Q(0, t, 1.2), 0.07, 4.2 * K, 0.07, rgb('#d8d8d4'), ang);
   for (let y = 1.6; y < 5.4; y += 0.6) box(M.plain, ...Q(0, -1.9, y), 0.06, 0.06, 0.4, rgb('#d8d8d4'), ang);
   for (let k = 0; k < 4; k++) wallSeg(city, P(spigolo(k, 1.8, 0)[0], spigolo(k, 1.8, 0)[2]), P(spigolo(k + 1, 1.8, 0)[0], spigolo(k + 1, 1.8, 0)[2]));
   // le bricole bianche attorno alla piattaforma

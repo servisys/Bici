@@ -161,6 +161,8 @@
   .arrivo #menu { visibility: hidden; }
 </style>
 <script>try { if (sessionStorage.getItem('passaggio')) document.documentElement.classList.add('arrivo'); } catch {}</script>
+<!-- ogni apertura controlla che i file siano aggiornati (sw.js) -->
+<script>navigator.serviceWorker?.register('sw.js').catch(() => {});</script>
 </head>
 <body>
 <canvas id="view"></canvas>

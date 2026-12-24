@@ -1,6 +1,34 @@
 // Quale località si gioca: index.html?luogo=cividale. Senza parametro, Udine.
+// Partenze di Udine: nome, longitudine, latitudine. L’ordine non va cambiato: il giro dei
+// monumenti a tempo (js/main.js) le indica per posizione.
+const UDINE = [
+  ['Piazza Libertà', 13.23545, 46.06310],
+  ['Castello di Udine', 13.23607, 46.06441],
+  ['Duomo', 13.23726, 46.06251],
+  ['Piazza Matteotti', 13.23390, 46.06380],
+  ['Piazza Primo Maggio', 13.23800, 46.06530],
+  ['Porta Manin', 13.23813, 46.06415],
+  ['Teatro Nuovo Giovanni da Udine', 13.24467, 46.06546],
+  ['Porta Aquileia', 13.24465, 46.05787],
+  ['Stazione ferroviaria', 13.24180, 46.05600],
+  ['Tempio Ossario', 13.22781, 46.06099],
+  ['Porta Villalta', 13.22635, 46.06709],
+  ['Parco del Cormor', 13.20800, 46.07300],
+  ['Via Mercatovecchio', 13.23450, 46.06390],
+  ['Salita al Castello', 13.23583, 46.06382],
+  ['Piazza San Giacomo', 13.23370, 46.06300],
+  ['Via Vittorio Veneto', 13.23630, 46.06275],
+  ['Chiosco in Piazza I Maggio', 13.23806, 46.06632],
+  ['Piazzale del Castello', 13.23547, 46.06486, -Math.PI / 2],   // affaccio: posizione e direzione esatte
+  ['Ospedale', 13.228136, 46.076110, Math.atan2(0.42, -0.9075)],   // ai piedi della rampa
+  ['Istituto Bearzi', 13.249381, 46.078460, Math.atan2(-30, -52)],   // nel cortile
+  ['Stadio', 13.19974, 46.08278, Math.atan2(0.287, 0.958)],   // sul piazzale a nord, di fronte alla scritta
+];
+// nel menu vengono prima quelle della zona curata in centro
+const CENTRE = ['Piazza Libertà', 'Piazzale del Castello', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio', 'Chiosco in Piazza I Maggio'];
+
 export const LUOGHI = {
-  udine: { nome: 'Udine', titolo: 'Udine', lon: 13.23545, lat: 46.06310 },
+  udine: { nome: 'Udine', titolo: 'Udine', lon: 13.23545, lat: 46.06310, luoghi: UDINE },
   lauzacco: {
     nome: 'Lauzacco', titolo: 'Lauzacco', lon: 13.28130, lat: 45.97780,
     testo: 'Lauzacco, a Pavia di Udine: la casa di Layer 3, piazza Julia e, fra i campi, Villa Deciani a Selvuzzis. È una prima versione: i dettagli arrivano un po’ alla volta.',
@@ -105,3 +133,12 @@ export const LUOGHI = {
 };
 const chiesto = new URLSearchParams(location.search).get('luogo');
 export const LUOGO = Object.hasOwn(LUOGHI, chiesto) ? chiesto : 'udine';
+
+// i menu a discesa sono in ordine alfabetico
+export const alfabetico = (a, b) => a.localeCompare(b, 'it');
+
+// le partenze di un luogo, con per prima quella già scelta all'apertura (città e carta del Friuli usano questo elenco)
+export function partenze(id) {
+  const rank = p => CENTRE.includes(p.nome) ? CENTRE.indexOf(p.nome) : CENTRE.length;
+  return LUOGHI[id].luoghi.map(([nome], i) => ({ nome, i })).sort((a, b) => rank(a) - rank(b));
+}

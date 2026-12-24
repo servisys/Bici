@@ -17,7 +17,7 @@ import { Babbo } from './lambretta.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
 import { atmosfera } from './meteo.js';
-import { LUOGHI } from './luogo.js';
+import { LUOGHI, partenze, alfabetico } from './luogo.js';
 import { tratteggia } from './confine.js';
 import { hash, rgb, Mesh } from './geom.js';
 
@@ -31,8 +31,8 @@ const ROADS = [                  // autostrada, principale, secondaria, locale
 ];
 const LIFT = 0.7;                // la strada sta un po' sopra il prato
 const TOWNS = ['udine', 'lauzacco', 'cividale', 'gemona', 'grado', 'trieste', 'costiera', 'pordenone', 'gorizia', 'tolmezzo', 'tarvisio'];
-const EXTRA = [['Tarvisio', 13.5786, 46.5047], ['Tolmezzo', 13.0187, 46.4015], ['San Daniele', 13.0107, 46.1585],
-  ['Palmanova', 13.3100, 45.9054], ['Lignano', 13.1440, 45.6900], ['Aquileia', 13.3676, 45.7690], ['Pordenone', 12.6597, 45.9569]];
+const EXTRA = [['San Daniele', 13.0107, 46.1585], ['Palmanova', 13.3100, 45.9054], ['Lignano', 13.1440, 45.6900],
+  ['Aquileia', 13.3676, 45.7690]];
 const $ = id => document.getElementById(id);
 
 function unpack(a) {
@@ -331,24 +331,36 @@ async function start() {
     ...towns.map(t => ({ name: t.name, x: t.x, z: t.z, id: t.id })),
     ...EXTRA.map(([name, lon, lat]) => { const [x, z] = xy(lon, lat); return { name, x, z }; }),
   ];
-  places.forEach((p, i) => $('place').add(new Option(p.name, i)));
+  for (const [i, p] of [...places.entries()].sort((a, b) => alfabetico(a[1].name, b[1].name))) $('place').add(new Option(p.name, i));
+
+  // per le città dettagliate si sceglie anche il punto di partenza: gli stessi del loro menu
+  const punti = id => partenze(id).map(({ nome }) => [nome, sigla(nome)]).sort((a, b) => alfabetico(a[0], b[0]));
+  const riempiPunti = fuori => {
+    const p = places[+$('place').value];
+    $('spot-label').hidden = !p.id;
+    $('spot').replaceChildren(...p.id ? [...punti(p.id), ['Sulla carta, appena fuori città', '']].map(([n, v]) => new Option(n, v)) : []);
+    // all'apertura resta scelta la partenza di sempre, non la prima in alfabeto
+    if (p.id) $('spot').value = fuori ? '' : sigla(partenze(p.id)[0].nome);
+  };
+  const inCitta = () => places[+$('place').value].id && $('spot').value;
+  $('place').addEventListener('change', () => riempiPunti(false));
 
   // ---- avvicinandosi a una città ci si entra
   const lonLat = (x, z) => [R.origin[0] + x / (111320 * Math.cos(R.origin[1] * Math.PI / 180)), R.origin[1] - z / 111132];
-  // per ogni città la profondità a cui si entra; manca finché non ci si è stati fuori
-  // (chi parte o viene portato già dentro non deve essere risucchiato)
+  // chi è dentro una città ci entra, anche se è partito o è stato portato lì; solo per quella da
+  // cui si è appena usciti bisogna andare più dentro, per non rimbalzare fra le due pagine
   let soglie = null;
   function ingresso() {
     if (!DISPONIBILE) return;
     const [lon, lat] = lonLat(ride.x, ride.z);
-    soglie ||= {};
+    soglie ||= {};      // di norma 170; di più solo per la città da cui si è appena usciti
     for (const t of towns) {
-      if (Math.hypot(t.x - ride.x, t.z - ride.z) > 16000) { soglie[t.id] = 170; continue; }
+      if (Math.hypot(t.x - ride.x, t.z - ride.z) > 16000) { delete soglie[t.id]; continue; }
       const d = profondita(t.id, lon, lat);
-      if (d < 90) soglie[t.id] = 170;
+      if (d < 90) delete soglie[t.id];
       // in volo si entra solo bassi e non troppo veloci: chi passa alto resta sulla carta
       const agl = ride.y - ground(ride.x, ride.z);
-      if (d > soglie[t.id] && Math.abs(ride.speed) > 0.5 && (!ride.flies || agl < 200 && ride.speed <= 90))
+      if (d > (soglie[t.id] || 170) && (!ride.flies || agl < 200 && ride.speed <= 90))
         passa(t.id, { ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
     }
   }
@@ -363,14 +375,15 @@ async function start() {
     updateRelief(x, z);
     updateDetail(x, z, 9);
   };
-  // arrivando da una città si parte appena fuori, con le spalle al centro
+  // arrivando da una città si parte appena fuori dai suoi limiti, con le spalle al centro
   const leave = p => {
     let best = null;
-    for (let a = 0; a < 16; a++) {
-      const h = a * Math.PI / 8;
-      const q = city.nearestRoad(p.x + Math.sin(h) * 1300, p.z + Math.cos(h) * 1300, 350, r => r.kind > 0 && r.kind < 3);
-      if (q && (!best || q.road.w > best.road.w)) best = q;
-    }
+    for (let raggio = 1300; raggio <= 10000 && !best; raggio += 300)
+      for (let a = 0; a < 16; a++) {
+        const h = a * Math.PI / 8;
+        const q = city.nearestRoad(p.x + Math.sin(h) * raggio, p.z + Math.cos(h) * raggio, 300, r => r.kind > 0 && r.kind < 3);
+        if (q && profondita(p.id, ...lonLat(q.x, q.z)) < -60 && (!best || q.road.w > best.road.w)) best = q;
+      }
     if (!best) return teleport(p.x, p.z);
     const away = Math.atan2(best.x - p.x, best.z - p.z);
     teleport(best.x, best.z, Math.cos(away - best.heading) >= 0 ? best.heading : best.heading + Math.PI);
@@ -664,8 +677,24 @@ async function start() {
     }
     requestAnimationFrame(frame);
   }
+  // "Entra a ...": dove si è adesso, oppure uno dei punti di partenza della città
   $('enter').onclick = () => {
-    if (there) location.href = `index.html?${there.id === 'udine' ? '' : `luogo=${there.id}&`}mezzo=${mezzo}&vai=1`;
+    if (!there) return;
+    const { id, name } = there;
+    playing = false;
+    keys.clear(); touch.clear();
+    const entra = punto => {
+      $('scegli').hidden = true;
+      const [lon, lat] = lonLat(ride.x, ride.z);
+      passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp });
+      if (!inPartenza()) location.href = `index.html?${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
+    };
+    const bottone = (testo, classe, fai) => Object.assign(document.createElement('button'), { type: 'button', textContent: testo, className: classe, onclick: fai });
+    $('scegli-titolo').textContent = `Entra a ${name}`;
+    $('scegli-punti').replaceChildren(bottone('📍 Dove mi trovo', 'primary', () => entra('')),
+      ...punti(id).map(([nome, punto]) => bottone(nome, '', () => entra(punto))),
+      bottone('Annulla', 'back', () => { $('scegli').hidden = true; playing = true; }));
+    $('scegli').hidden = false;
   };
 
   const go = start => {
@@ -676,16 +705,24 @@ async function start() {
     document.activeElement?.blur();
   };
   const at = i => () => { const p = places[i]; if (p.id) leave(p); else teleport(p.x, p.z); };
-  $('free').onclick = () => go(at(+$('place').value));
+  $('free').onclick = () => {
+    const p = places[+$('place').value];
+    if (!inCitta()) return go(at(+$('place').value));
+    location.href = `index.html?${p.id === 'udine' ? '' : `luogo=${p.id}&`}mezzo=${$('vehicle').value}&da=${$('spot').value}&vai=1`;
+  };
 
   const query = new URLSearchParams(location.search);
   if (Object.hasOwn(MEZZI, query.get('mezzo'))) $('vehicle').value = query.get('mezzo');
   const from = places.findIndex(p => p.id && p.id === query.get('da'));
   const punto = places.findIndex(p => sigla(p.name) === query.get('punto'));      // link condiviso
   $('place').value = Math.max(0, punto >= 0 ? punto : from);
-  condivisione($('share'), [$('vehicle'), $('place')], () => {
-    const p = places[+$('place').value];
-    return { params: { mezzo: $('vehicle').value, punto: sigla(p.name) }, mezzo: $('vehicle').value, dove: `${p.name}, in Friuli` };
+  // chi è appena uscito da una città di norma resta sulla carta
+  riempiPunti(from >= 0 && punto < 0);
+  const chiesto = query.get('partenza');
+  if ([...$('spot').options].some(o => o.value === chiesto)) $('spot').value = chiesto;
+  condivisione($('share'), [$('vehicle'), $('place'), $('spot')], () => {
+    const p = places[+$('place').value], partenza = inCitta();
+    return { params: { mezzo: $('vehicle').value, punto: sigla(p.name), ...partenza && { partenza } }, mezzo: $('vehicle').value, dove: `${p.name}, in Friuli` };
   });
   choose($('vehicle').value, false);
   at(+$('place').value)();
@@ -706,7 +743,7 @@ async function start() {
     updateDetail(x, z, 9);
     riprendi(ride, ARRIVO, ground(x, z));
     // tornando subito indietro si rientra, ma solo andando più dentro di dove si è usciti
-    soglie = { [ARRIVO.da]: Math.min(190, Math.max(170, profondita(ARRIVO.da, ARRIVO.lon, ARRIVO.lat) + 50)) };
+    soglie = { [ARRIVO.da]: Math.max(170, profondita(ARRIVO.da, ARRIVO.lon, ARRIVO.lat) + 50) };
     speedUp = ARRIVO.turbo || 1;
     $('btn-fast').textContent = `⏩ ×${speedUp}`;
     viewMode = ARRIVO.vista ?? viewMode;

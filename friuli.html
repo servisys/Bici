@@ -152,6 +152,10 @@
     .card button { padding-top: 7px; padding-bottom: 7px; }
     .brand img { height: 24px; width: 24px; }
   }
+  #scegli { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0007; padding: 14px; z-index: 6; }
+  #scegli-punti { touch-action: pan-y; }
+  #scegli .card { touch-action: pan-y; }
+  #scegli button:not(.primary) { background: #eef0f3; }
   /* passaggio fra la carta e le città: un velo mentre si carica */
   #velo { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center;
     background: #bcd9ee; font-size: 22px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .35s; }
@@ -160,6 +164,8 @@
   .arrivo #menu { visibility: hidden; }
 </style>
 <script>try { if (sessionStorage.getItem('passaggio')) document.documentElement.classList.add('arrivo'); } catch {}</script>
+<!-- ogni apertura controlla che i file siano aggiornati (sw.js) -->
+<script>navigator.serviceWorker?.register('sw.js').catch(() => {});</script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -184,6 +190,7 @@
 <button id="enter" class="primary" hidden></button>
 <button type="button" id="brand"><img src="assets/brand/layer3.svg" alt=""><b>Xplore</b> · sviluppato da <b>Layer 3</b> · <u>© crediti</u></button>
 <div id="toast" class="panel" hidden></div>
+<div id="scegli" hidden><div class="card"><h2 id="scegli-titolo"></h2><div id="scegli-punti"></div></div></div>
 <div id="bigmap" hidden>
   <div id="bigscroll"><canvas id="bigcanvas"></canvas></div>
   <div id="mapbar"><span class="panel">Tocca un punto per andarci</span><button id="closemap" class="primary">Chiudi</button></div>
@@ -201,6 +208,7 @@
       <p>Tutta la regione in scala vera, con un disegno semplificato: montagne, fiumi, laguna, strade principali e paesi. A Udine, Lauzacco, Trieste, la Costiera, Pordenone, Gorizia, Cividale, Gemona, Grado, Tolmezzo e Tarvisio si entra nella città dettagliata.</p>
       <div><small style="display:block;font-weight:700;margin-bottom:4px">Mezzo</small><div id="tiles"></div><select id="vehicle" hidden></select></div>
       <label><small>Parti da</small><select id="place"></select></label>
+      <label id="spot-label" hidden><small>Punto di partenza</small><select id="spot"></select></label>
       <button id="free" class="primary">Parti</button>
       <button type="button" class="cielo" id="sky-btn" data-lungo="1"></button>
       <button id="share">🔗 Condividi questa scelta</button>

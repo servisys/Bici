@@ -245,7 +245,7 @@ export class Cabina extends THREE.Group {
     for (const m of [asta, impugnatura, tasto]) { m.renderOrder = 6; this.cloche.add(m); }
     this.add(this.cloche);
     // si disegna per ultimo, così i nomi dei paesi non passano sopra il cruscotto
-    this.traverse(o => { if (o.material) { o.material.transparent = true; o.renderOrder += 10; } });
+    this.traverse(o => { if (o.material) { o.material.transparent = true; o.renderOrder += 1010; } });     // e dopo il velo della notte: strumenti accesi
   }
 
   // sguardo un po' in basso, perché sopra il cruscotto si veda il terreno (in radianti)

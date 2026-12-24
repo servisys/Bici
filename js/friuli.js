@@ -15,6 +15,7 @@ import { Frecce } from './frecce.js';
 import { Babbo } from './lambretta.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
+import { atmosfera } from './meteo.js';
 import { LUOGHI } from './luogo.js';
 import { tratteggia } from './confine.js';
 import { hash, rgb, Mesh } from './geom.js';
@@ -109,7 +110,8 @@ async function start() {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(HORIZON, 3000, 52000);
   const sky = makeSky();
-  scene.add(sky, new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9));
+  const hemi = new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9);
+  scene.add(sky, hemi);
   const sun = new THREE.DirectionalLight('#ffdfae', 2.8);
   sun.position.set(0.45, 0.62, 0.64);
   scene.add(sun);
@@ -277,7 +279,7 @@ async function start() {
     const k = 0.00085;
     s.scale.set(c.width * k, c.height * k, 1);
     s.center.set(0.5, 0);
-    s.renderOrder = big ? 3 : 2;
+    s.renderOrder = big ? 1004 : 1003;       // sopra il velo della notte: le scritte restano chiare
     return s;
   }
   const towns = TOWNS.map(id => {
@@ -529,6 +531,9 @@ async function start() {
     toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
   }
 
+  // cielo vero: ora e meteo della città più vicina
+  const cielo = atmosfera({ scene, sky, hemi, sun, dir: sun.position, luogo: 'udine', chiaroNotte: 1.7, avviso: text => toast(text) });
+
   // ---- ciclo di gioco
   const camTarget = new THREE.Vector3();
   let prima = null;
@@ -604,6 +609,7 @@ async function start() {
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
     }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
+    cielo.muovi(dt, ride);
     sky.position.copy(camera.position);
     renderer.render(scene, camera);
     if ((hudTime += dt) > 0.15) {
@@ -624,6 +630,9 @@ async function start() {
         }
         if (v.sprite) v.sprite.visible = d < 9000;
       }
+      let prossima = towns[0];
+      for (const t of towns) if (Math.hypot(t.x - ride.x, t.z - ride.z) < Math.hypot(prossima.x - ride.x, prossima.z - ride.z)) prossima = t;
+      cielo.luogo(prossima.id);
       there = towns.find(t => Math.hypot(t.x - ride.x, t.z - ride.z) < 1100) || null;
       $('cross').textContent = there ? `sei a ${there.name}` : closest && closest.d < 4000 ? `vicino a ${closest.v.name}` : '';
       $('enter').hidden = !there || !playing;

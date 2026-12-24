@@ -19,9 +19,10 @@ import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
 import { LUOGHI, LUOGO } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
+import { atmosfera } from './meteo.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 69;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 70;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -86,7 +87,8 @@ async function start() {
 ` + THREE.ShaderChunk.fog_fragment;
   const sky = makeSky();
   scene.add(sky);
-  scene.add(new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9));
+  const hemi = new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9);
+  scene.add(hemi);
   // il sole segue il giocatore: le ombre sono calcolate solo nei suoi dintorni
   const sun = new THREE.DirectionalLight('#ffdfae', 3.4);
   const SUN = new THREE.Vector3(0.45, 0.62, 0.64).normalize();
@@ -421,9 +423,12 @@ async function start() {
     toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
   }
 
+  // cielo vero: ora e meteo del posto
+  const cielo = atmosfera({ scene, sky, hemi, sun, dir: SUN, luogo: LUOGO, faro: true, avviso: text => toast(text) });
+
   // fuori Udine, oltre le case si vedono le montagne e il mare veri
   let monti = null;
-  if (!udine) orizzonte(city, sky).then(m => { monti = m; }).catch(e => console.warn(e));
+  if (!udine) orizzonte(city, sky).then(m => { monti = m; cielo.aggiungi(m.scene, m.hemi, m.sun); }).catch(e => console.warn(e));
 
   // ---- ciclo di gioco
   let playing = false, camPos = null, last = performance.now(), hudTime = 0;
@@ -521,8 +526,7 @@ async function start() {
     // dal colle o dalla visuale alta si guarda lontano: meno foschia e città semplificata all'orizzonte
     const lift = ride.flies ? (ride.y - city.height(ride.x, ride.z) - 4) / 25 : 0;
     const high = viewMode === 2 ? 1 : Math.max(0, Math.min(1, Math.max(lift, (city.height(ride.x, ride.z) - 10) / 12)));
-    scene.fog.near = (udine ? 330 : 420) + 350 * high;
-    scene.fog.far = (udine ? 690 : 900) + 1310 * high;
+    cielo.foschia(scene.fog, (udine ? 330 : 420) + 350 * high, (udine ? 690 : 900) + 1310 * high);
     world.far(ride.x, ride.z, high > 0);
     placeCamera(dt);
     if (viewMode === 0 && ride.yoke) camera.rotateX(-Cabina.chino(innerWidth, innerHeight));
@@ -532,7 +536,9 @@ async function start() {
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
     }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
+    cielo.muovi(dt, ride);
     sky.position.copy(camera.position);
+    monti?.sun.position.copy(SUN);
     const foot = ride.flies ? city.height(ride.x, ride.z) : ride.y;
     sun.position.set(ride.x, foot, ride.z).addScaledVector(SUN, 250);
     sun.target.position.set(ride.x, foot, ride.z);

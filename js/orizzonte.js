@@ -24,9 +24,10 @@ export async function orizzonte(city, sky) {
   const ox = (here.lon - udine[0]) * 111320 * Math.cos(udine[1] * Math.PI / 180), oz = (udine[1] - here.lat) * 111132;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(sky.material.uniforms.horizon.value, 2500, 45000);
-  scene.add(new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9));
+  const hemi = new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffdfae', 2.6);
-  sun.position.set(0.45, 0.62, 0.64);
+  sun.position.set(0.45, 0.62, 0.64);       // meteo.js lo sposta col sole vero
   scene.add(sun, sky);
   // la scena della città si disegna sopra, quindi non serve bucare il rilievo
   const material = groundMaterial(R);
@@ -43,6 +44,7 @@ export async function orizzonte(city, sky) {
     }
   const far = new THREE.PerspectiveCamera(68, 1, 20, 90000);
   return {
+    scene, hemi, sun,
     render(renderer, camera) {
       far.fov = camera.fov; far.aspect = camera.aspect; far.updateProjectionMatrix();
       camera.updateMatrixWorld();

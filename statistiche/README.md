@@ -22,6 +22,11 @@ Due cose separate:
 
 La tabella si crea da sola al primo invio. Non servono chiavi o token.
 
+Il Worker fa anche da tramite per il meteo del gioco (`/xplore/meteo?l=udine`): chiede a
+MET Norway solo per le città note e tiene la risposta per 30 minuti. Dopo una modifica a
+`worker.js`: **Edit code**, incollare tutto, **Deploy**. Se il Worker non è aggiornato, il
+browser chiede il meteo direttamente a MET Norway.
+
 ## Limiti di frequenza e blocco degli abusi
 
 - Nel Worker: solo il sito Xplore (controllo dell'origine), solo città e mezzi noti,

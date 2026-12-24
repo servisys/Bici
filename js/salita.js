@@ -7,7 +7,7 @@ import { TOP, SHAPE } from './liberta.js';
 
 // mezzeria della strada, da Piazza Libertà fin dove il pendio di traverso sparisce
 const ASSE = [[-6, -50], [10, -68], [17, -76], [22, -80], [29, -80], [39, -82], [52, -87], [59, -91], [66, -98],
-  [82, -116], [88, -126], [91, -131], [92, -139], [92, -146], [91, -152]];
+  [82, -116], [88, -126], [91, -131], [92, -139], [92, -146], [91, -152], [88, -157], [72, -178], [52, -199]];
 const PIANO = 4.6, RACCORDO = 4.5;          // mezza larghezza in piano e fascia di raccordo col colle
 // scalinata: piede, cima, mezza larghezza
 export const SCALA = { a: [25.2, -85.6], b: [35.5, -99.5], half: 1.6 };
@@ -56,14 +56,27 @@ export function setSalita(city) {
     const t = clamp((s - len[i - 1]) / (len[i] - len[i - 1]));
     return [ASSE[i - 1][0] + (ASSE[i][0] - ASSE[i - 1][0]) * t, ASSE[i - 1][1] + (ASSE[i][1] - ASSE[i - 1][1]) * t];
   };
-  // profilo: quote LiDAR della mezzeria, ogni 2 m, ammorbidite su una quindicina di metri
+  // profilo: quote del rilievo sulla mezzeria, ogni 2 m. La strada sale sempre: le discese
+  // (muri, arco, rumore) si mediano con i punti vicini, poi si ammorbidisce senza mai scendere
   const raw = [];
-  for (let s = 0; s <= total + 2; s += 2) raw.push(city.slope0(...punto(s)));
-  const profilo = raw.map((h, i) => {
-    let sum = 0, n = 0;
-    const r = Math.min(4, i, raw.length - 1 - i);
-    for (let k = i - r; k <= i + r; k++) { sum += raw[k]; n++; }
-    return sum / n;
+  for (let s = 0; s <= total + 2; s += 2) raw.push(city.slope0(...punto(Math.min(s, total))));
+  const blocchi = [];
+  for (const h of raw) {
+    let b = { sum: h, n: 1 };
+    while (blocchi.length && blocchi[blocchi.length - 1].sum / blocchi[blocchi.length - 1].n >= b.sum / b.n) {
+      const a = blocchi.pop();
+      b = { sum: a.sum + b.sum, n: a.n + b.n };
+    }
+    blocchi.push(b);
+  }
+  const crescente = blocchi.flatMap(b => Array(b.n).fill(b.sum / b.n));
+  const R = 7, N = crescente.length;
+  // oltre gli estremi il profilo si prolunga a specchio: la media resta crescente e gli estremi fermi
+  const at = k => k < 0 ? 2 * crescente[0] - crescente[-k] : k >= N ? 2 * crescente[N - 1] - crescente[2 * (N - 1) - k] : crescente[k];
+  const profilo = crescente.map((_, i) => {
+    let sum = 0;
+    for (let k = -R; k <= R; k++) sum += at(i + k) * (R + 1 - Math.abs(k));
+    return sum / (R + 1) ** 2;
   });
   const quota = s => {
     const g = Math.max(0, Math.min(profilo.length - 1.001, s / 2)), i = Math.floor(g);
@@ -71,14 +84,16 @@ export function setSalita(city) {
   };
   const strada = (x, z) => {
     const y = ground(x, z);
-    if (x < -18 || x > 104 || z < -164 || z > -38) return y;
+    if (x < -18 || x > 104 || z < -212 || z > -38) return y;
     let d = Infinity, s = 0;
     for (let i = 1; i < ASSE.length; i++) {
       const q = segmentDistance(x, z, ...ASSE[i - 1], ...ASSE[i]);
       if (q.d < d) { d = q.d; s = len[i - 1] + Math.hypot(q.x - ASSE[i - 1][0], q.z - ASSE[i - 1][1]); }
     }
     // davanti al piede della scalinata lo slargo resta in piano con la strada
-    let w = inSlargo(x, z) ? 1 : clamp((PIANO + RACCORDO - d) / RACCORDO) * clamp(s / 8) * clamp((total - s) / 14);
+    // agli estremi il raccordo è graduale ai lati, ma la carreggiata segue sempre il profilo
+    const capi = Math.max(clamp((3.6 - d) / 0.6), clamp(s / 8) * clamp((total - s) / 14));
+    let w = inSlargo(x, z) ? 1 : clamp((PIANO + RACCORDO - d) / RACCORDO) * capi;
     if (!w) return y;
     // sotto il piano della piazza il terreno resta nascosto dal pavimento
     if (inPiazza(x, z)) return d < PIANO ? Math.max(y, Math.min(quota(s), TOP - 0.1)) : y;

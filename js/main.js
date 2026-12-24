@@ -26,7 +26,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 100;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 101;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -94,7 +94,7 @@ async function start() {
   resize();
 
   const textures = await makeTextures();
-  textures.orto = await loadOrto(LUOGO);
+  textures.orto = loadOrto(LUOGO);
   $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su ${textures.total} · foto di facciate: ${photos.length}`;
   const world = new World(city, scene, textures, photos);
   const bike = new Bike(city, scene);
@@ -505,7 +505,9 @@ async function start() {
     if (fuori) passa('friuli', { ...stato(ride, mezzo, lon, lat, ride.y - city.height(ride.x, ride.z)), vista: viewMode, turbo: ARRIVO?.turbo });
   }
 
+  let fotoDa = -1e9;                            // ogni mezzo secondo: quali ortofoto servono
   function frame(now) {
+    if (textures.orto && now - fotoDa > 500) { fotoDa = now; textures.orto.update(ride.x, ride.z); }
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     last = now;
     city.aperta = DISPONIBILE && !tour.active;

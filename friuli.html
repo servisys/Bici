@@ -30,7 +30,9 @@
   #hud { position: fixed; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); }
   #speed { font-size: 40px; font-weight: 800; }
   #hud small { color: #555; }
-  #where { position: fixed; left: max(10px, env(safe-area-inset-left)); top: 96px; color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; max-width: 62vw; }
+  #sky-chip { display: block; margin-top: 3px; padding: 2px 8px; font-size: 12px; border-radius: 8px; background: #eef0f3; white-space: nowrap; }
+  #sky-btn { background: #eef0f3; font-size: 14px; }
+  #where { position: fixed; left: max(10px, env(safe-area-inset-left)); top: 122px; color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; max-width: 62vw; }
   #street { font-size: 20px; font-weight: 700; }
   #cross { font-size: 13px; }
   /* joypad: solo sugli schermi a tocco */
@@ -59,7 +61,7 @@
     #look, #pad #up:not([hidden]) ~ #look { left: calc(max(18px, env(safe-area-inset-left)) + 138px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 20px); }
   }
   /* in verticale il logo Mapillary va sotto il nome della via, lontano dagli strumenti di volo */
-  @media (pointer: coarse) and (orientation: portrait) { body #mapillary { top: 150px; right: auto; left: max(10px, env(safe-area-inset-left)); } }
+  @media (pointer: coarse) and (orientation: portrait) { body #mapillary { top: 178px; right: auto; left: max(10px, env(safe-area-inset-left)); } }
   /* interruttore "Piano": acceso resta verde */
   #pad #slow { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 178px); width: 60px; height: 60px; background: #555c; font-size: 12px; }
   #pad #slow.yoke { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: max(26px, env(safe-area-inset-bottom)); width: 68px; height: 68px; font-size: 13px; }
@@ -154,7 +156,8 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small><span id="km">0.00</span> km · <span id="alt">0</span> m s.l.m.</small></div>
+<div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small><span id="km">0.00</span> km · <span id="alt">0</span> m s.l.m.</small>
+  <button type="button" class="cielo" id="sky-chip" title="Cielo vero o giorno sereno (T)"></button></div>
 <canvas id="minimap" width="260" height="260" title="Apri la mappa (M)"></canvas>
 <div id="tools"><button id="btn-ride">🚲 Bici</button><button id="btn-fast">⏩ ×1</button><button id="btn-slow" hidden>🐢 Piano: no</button><button id="btn-cam">Visuale</button><button id="btn-road">Torna in strada</button><button id="btn-menu">Menu</button></div>
 <div id="where"><div id="street"></div><div id="cross"></div></div>
@@ -191,6 +194,7 @@
       <div><small style="display:block;font-weight:700;margin-bottom:4px">Mezzo</small><div id="tiles"></div><select id="vehicle" hidden></select></div>
       <label><small>Parti da</small><select id="place"></select></label>
       <button id="free" class="primary">Parti</button>
+      <button type="button" class="cielo" id="sky-btn" data-lungo="1"></button>
       <button id="share">🔗 Condividi questa scelta</button>
       <a href="index.html">Torna a Udine</a>
     </div>
@@ -207,8 +211,10 @@
       <h3>Mappe e dati</h3>
       <p class="credits">Dati mappa © contributori di <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> e <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL). Copertura del suolo: ESA WorldCover (CC BY 4.0) tramite Overture. Altimetria: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. Grafica 3D: three.js.</p>
       <p class="credits">Nelle città dettagliate i crediti delle foto sono nel menu di ciascuna.</p>
+      <h3>Meteo</h3>
+      <p class="credits">Meteo di <a href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/deed.it" target="_blank" rel="noopener">CC BY 4.0</a> (riassunto in nuvole, pioggia, neve, nebbia e vento). L’ora del sole è calcolata dal gioco.</p>
       <h3>Dati raccolti</h3>
-      <p class="credits">Niente cookie. Per le visite usiamo <a href="https://www.cloudflare.com/web-analytics/" target="_blank" rel="noopener">Cloudflare Web Analytics</a> (pagina vista, provenienza, paese, browser, tipo di dispositivo e tempi di caricamento). Un nostro contatore somma partite, città, mezzo, tempo di gioco e km: non salva indirizzi IP, identificativi o dati personali. I totali sono nelle <a href="statistiche.html">statistiche pubbliche</a>.</p>
+      <p class="credits">Niente cookie. Per le visite usiamo <a href="https://www.cloudflare.com/web-analytics/" target="_blank" rel="noopener">Cloudflare Web Analytics</a> (pagina vista, provenienza, paese, browser, tipo di dispositivo e tempi di caricamento). Un nostro contatore somma partite, città, mezzo, tempo di gioco e km: non salva indirizzi IP, identificativi o dati personali. I totali sono nelle <a href="statistiche.html">statistiche pubbliche</a>. Il meteo è quello della città in cui si gioca, non della tua posizione: passa dal nostro server, e se non risponde il browser lo chiede a MET Norway, che in quel caso vede il tuo indirizzo IP. Con «giorno sereno» non parte nessuna richiesta.</p>
       <h3>Il gioco</h3>
       <p class="credits">Xplore è sviluppato da <a href="https://www.layertre.it" target="_blank" rel="noopener">Layer&nbsp;3</a>.</p>
     </div>

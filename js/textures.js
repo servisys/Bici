@@ -145,6 +145,28 @@ const stoneBay = () => canvas(256, (g, s) => {
   rect(g, '#d9d4c8', 0, 228, s, 14);
 });
 
+// Di notte: le finestre accese. Un'immagine copre 4×4 moduli, così non si illuminano tutte uguali.
+// I rettangoli sono i vetri dei disegni qui sopra, in pixel su 256.
+function lit(vetri, quante, arco = false) {
+  const t = texture(canvas(512, (g, s) => {
+    rect(g, '#000', 0, 0, s, s);
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 4; j++) {
+        if (rnd() > quante) continue;
+        g.fillStyle = ['#ffffff', '#f0d8a8', '#c8a878', '#d8e4f0'][Math.floor(rnd() * 3.4)];
+        for (const [x, y, w, h] of vetri) {
+          const X = i * 128 + x / 2, Y = j * 128 + y / 2;
+          g.beginPath();
+          if (arco) { g.moveTo(X, Y + h / 2); g.lineTo(X, Y + w / 4); g.arc(X + w / 4, Y + w / 4, w / 4, Math.PI, 0); g.lineTo(X + w / 2, Y + h / 2); }
+          else g.rect(X, Y, w / 2, h / 2);
+          g.fill();
+        }
+      }
+  }));
+  t.repeat.set(0.25, 0.25);
+  return t;
+}
+
 export async function makeTextures() {
   photos = await loadMaterials();
   const modern = canvas(256, (g, s) => {
@@ -271,6 +293,12 @@ export async function makeTextures() {
     total: listed,
     facades: [facade('#5d7a55', true), facade('#7a5236', true), facade('#56718a', false), facade('#8b8f7a', true), modern,
       facade('#1f2023', true), facade('#8fa6bd', true), facade('#e9e6dc', true), facade('#5f9a8c', true), arched(), stoneBay()].map(texture),
+    // nello stesso ordine di facades, poi negozio e portone
+    night: [
+      ...[0, 1, 2, 3].map(() => lit([[92, 52, 72, 140]], 0.3)), lit([[48, 88, 160, 92]], 0.3),
+      ...[5, 6, 7, 8].map(() => lit([[92, 52, 72, 140]], 0.3)), lit([[90, 46, 76, 156]], 0.3, true), lit([[66, 34, 124, 190]], 0.25),
+    ],
+    nightShop: lit([[36, 80, 118, 160]], 0.75), nightDoor: lit([[156, 92, 66, 96]], 0.3),
     shop: texture(shop), door: texture(door), portico: texture(portico), work: texture(work),
     plaster: metric('intonaco') || texture(canvas(256, plaster)),
     lawn: metric('erba') || texture(grass),

@@ -1,4 +1,5 @@
 // Contatore anonimo di Xplore: Cloudflare Worker con database D1 (binding "DB").
+// Fa anche da tramite per il meteo (/xplore/meteo), così MET Norway non vede gli indirizzi dei giocatori.
 // Salva solo somme per giorno, città e mezzo. Niente IP, cookie o identificativi nel database.
 // Istruzioni per metterlo online: statistiche/README.md
 const SITO = 'https://xplore.layertre.it';
@@ -78,12 +79,40 @@ async function totali(request, env, ctx) {
   return r;
 }
 
+// Meteo: solo per le città del gioco (mai coordinate scelte da fuori), con risposta in cache
+const CITTA = {
+  udine: [46.0631, 13.2355], lauzacco: [45.9778, 13.2813], cividale: [46.0934, 13.4309], gemona: [46.277, 13.139],
+  grado: [45.6785, 13.395], trieste: [45.6505, 13.7685], pordenone: [45.956, 12.6605], gorizia: [45.944, 13.623],
+  tolmezzo: [46.4, 13.019], tarvisio: [46.505, 13.582],
+};
+
+async function meteo(request, ctx) {
+  const url = new URL(request.url), citta = url.searchParams.get('l');
+  if (!Object.hasOwn(CITTA, citta)) return risposta(400);
+  const chiave = new Request(new URL(`/xplore/meteo?l=${citta}`, request.url));
+  const pronta = await caches.default.match(chiave);
+  if (pronta) return pronta;
+  const [lat, lon] = CITTA[citta];
+  const met = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`,
+    { headers: { 'User-Agent': `Xplore ${SITO}` } });
+  if (!met.ok) return risposta(502, null, { 'Access-Control-Allow-Origin': SITO });
+  const json = await met.json();
+  const r = risposta(200, JSON.stringify({ properties: { timeseries: json.properties.timeseries.slice(0, 12) } }), {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'public, max-age=1800',
+    'Access-Control-Allow-Origin': SITO,
+  });
+  ctx.waitUntil(caches.default.put(chiave, r.clone()));
+  return r;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
     try {
       if (pathname === '/xplore/evento' && request.method === 'POST') return await evento(request, env);
       if (pathname === '/xplore/totali' && request.method === 'GET') return await totali(request, env, ctx);
+      if (pathname === '/xplore/meteo' && request.method === 'GET') return await meteo(request, ctx);
       return risposta(404);
     } catch (e) {
       console.error(e.message);

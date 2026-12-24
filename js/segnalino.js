@@ -25,7 +25,7 @@ export function segnalino(scene) {
   const pin = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
   pin.center.set(0.5, 0);
   pin.scale.setScalar(0.055);
-  pin.renderOrder = 10;
+  pin.renderOrder = 1005;
   pin.visible = false;
   scene.add(pin);
   return (show, x, y, z) => {

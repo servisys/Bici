@@ -55,8 +55,8 @@ const COMANDI = {
   },
 };
 const SEMPRE = {
-  pc: [['M', 'mappa: clicca un punto per andarci'], ['C', 'cambia visuale'], ['R', 'torna in strada'], ['V', 'cambia mezzo'], ['H', 'legenda dei comandi: la nasconde o la richiama'], ['Tasto destro', 'tienilo e muovi il mouse per guardarti attorno']],
-  tocco: [['👁️', 'tienilo e trascina il dito per guardarti attorno'], ['Mappa tonda', 'aprila e tocca un punto per andarci'], ['In alto a destra', 'mezzo, visuale, torna in strada, menu']],
+  pc: [['M', 'mappa: clicca un punto per andarci'], ['C', 'cambia visuale'], ['R', 'torna in strada'], ['V', 'cambia mezzo'], ['T', 'cielo vero (ora e meteo di adesso) o giorno sereno'], ['H', 'legenda dei comandi: la nasconde o la richiama'], ['Tasto destro', 'tienilo e muovi il mouse per guardarti attorno']],
+  tocco: [['👁️', 'tienilo e trascina il dito per guardarti attorno'], ['Meteo in alto a sinistra', 'tocca: cielo vero o giorno sereno'], ['Mappa tonda', 'aprila e tocca un punto per andarci'], ['In alto a destra', 'mezzo, visuale, torna in strada, menu']],
 };
 
 function lista(righe) {
@@ -113,7 +113,7 @@ if (!tocco) {
   document.body.append(box);
   let aperta = true;
   try { aperta = localStorage.getItem('legenda') !== '0'; } catch {}
-  const sempre = [['M', 'mappa'], ['C', 'visuale'], ['V', 'cambia mezzo'], ['R', 'torna in strada'], ['Tasto destro', 'guardati attorno']];
+  const sempre = [['M', 'mappa'], ['C', 'visuale'], ['V', 'cambia mezzo'], ['R', 'torna in strada'], ['T', 'cielo vero o sereno'], ['Tasto destro', 'guardati attorno']];
   const disegna = () => {
     box.hidden = !menu.hidden || $('start').hidden;
     const c = COMANDI[select.value] || COMANDI.bici;

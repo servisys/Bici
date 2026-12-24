@@ -15,6 +15,7 @@ import { weather, contactMaterial, contact, sills } from './patina.js';
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
 import { nearBelvedere } from './data.js';
 import * as THREE from '../vendor/three.module.min.js';
+import { luci } from './meteo.js';
 import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
 import { landmarkOf, buildLandmark, piazza, arcadeRun } from './landmarks.js';
 import { addPhotos, covered } from './photos.js';
@@ -152,6 +153,32 @@ function planeGeometry() {
   return M.build(new THREE.MeshBasicMaterial()).geometry;
 }
 
+// L'alone di un lampione: la chiazza di luce a terra e un bagliore attorno alla lampada
+function glowGeometry() {
+  const parti = [
+    new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2).translate(0, 0.12, 0),
+    new THREE.PlaneGeometry(1.6, 1.6).translate(0, 5.6, 0),
+    new THREE.PlaneGeometry(1.6, 1.6).rotateY(Math.PI / 2).translate(0, 5.6, 0),
+  ].map(g => g.toNonIndexed());
+  const out = new THREE.BufferGeometry();
+  for (const [nome, n] of [['position', 3], ['uv', 2]])
+    out.setAttribute(nome, new THREE.Float32BufferAttribute(parti.flatMap(g => [...g.attributes[nome].array]), n));
+  return out;
+}
+
+function glowMaterial() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,205,120,.9)'); r.addColorStop(0.35, 'rgba(255,190,100,.4)'); r.addColorStop(1, 'rgba(255,180,90,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+  m.visible = false;
+  return m;
+}
+
 export class World {
   constructor(city, scene, textures, photos = []) {
     this.photos = photos;
@@ -174,6 +201,11 @@ export class World {
       piazza: metricUV(mat(textures.piazza, { polygonOffset: true, polygonOffsetFactor: -2 })),
     };
     for (const k of ['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'plaster', 'shop', 'door']) weather(this.mats[k]);
+    // finestre accese di notte (spente finché meteo.js non le colora)
+    [...textures.night.map((t, i) => [`f${i}`, t]), ['shop', textures.nightShop], ['door', textures.nightDoor]].forEach(([k, t]) => {
+      Object.assign(this.mats[k], { emissiveMap: t });
+      luci.finestre.push(this.mats[k]);
+    });
     this.mats.shade = contactMaterial();
     this.mats.flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // tetti piani
     if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto, textures.orto2);
@@ -188,6 +220,9 @@ export class World {
       pole: [new THREE.CylinderGeometry(0.06, 0.1, 5.4, 6).translate(0, 2.7, 0), solid({ color: '#2f3438' })],
       lamp: [new THREE.BoxGeometry(0.3, 0.45, 0.3).translate(0, 5.6, 0), solid({ color: '#3b3f44', emissive: '#4a3d18' })],
     };
+    this.props.glow = [glowGeometry(), glowMaterial()];
+    luci.lampioni.push(this.props.lamp[1]);
+    luci.aloni.push(this.props.glow[1]);
     this.castle = city.fromLonLat(13.23607, 46.06441);
     this.sort();
   }
@@ -537,6 +572,7 @@ export class World {
       mesh.setMatrixAt(i, m);
       if (color) mesh.setColorAt(i, color);
     });
+    if (name === 'glow') mesh.renderOrder = 1001, shadows = false;      // dopo il velo della notte
     mesh.castShadow = shadows;
     mesh.userData.shared = true;
     group.add(mesh);
@@ -576,6 +612,7 @@ export class World {
     this.instances(group, 'car', cars);
     this.instances(group, 'pole', lamps, false);
     this.instances(group, 'lamp', lamps, false);
+    this.instances(group, 'glow', lamps, false);
   }
 
   create(data) {

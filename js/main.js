@@ -1,3 +1,4 @@
+import { joypad } from './joypad.js';
 import { NOME, TITOLO } from './marchio.js';
 import { VELOCITA } from './velocita.js';
 import { confineCitta, tratteggia } from './confine.js';
@@ -33,7 +34,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 131;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 132;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -207,7 +208,8 @@ async function start() {
   };
 
   // ---- comandi
-  const keys = new Set(), touch = new Set();
+  const { touch, stick, center } = joypad(() => ride);
+  const keys = new Set();
   const down = (...codes) => codes.some(c => keys.has(c) || touch.has(c));
   addEventListener('keydown', e => {
     if (e.code.startsWith('Arrow') || e.code.startsWith('Page') || e.code === 'Space') e.preventDefault();
@@ -220,34 +222,8 @@ async function start() {
     if (e.code === 'Escape') { $('bigmap').hidden = true; }
   });
   addEventListener('keyup', e => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); touch.clear(); });
-  for (const b of document.querySelectorAll('[data-key]')) {
-    const release = () => { touch.delete(b.dataset.key); b.classList.remove('on'); };
-    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); touch.add(b.dataset.key); b.classList.add('on'); });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, release);
-    addEventListener('blur', release);
-    b.addEventListener('contextmenu', e => e.preventDefault());
-  }
+  addEventListener('blur', () => keys.clear());
   let viewMode = 0;
-  // levetta dello sterzo
-  const stick = { id: null, steer: 0, pull: 0 };     // pull: leva tirata indietro (solo cloche)
-  const tilt = e => {
-    if (e.pointerId !== stick.id) return;
-    const r = $('stick').getBoundingClientRect();
-    stick.steer = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width * 0.36)));
-    stick.pull = ride.yoke || ride.acro ? Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height * 0.36))) : 0;
-    $('knob').style.transform = `translate(${stick.steer * r.width * 0.3}px, ${stick.pull * r.height * 0.3}px)`;
-  };
-  const center = () => { stick.id = null; stick.steer = 0; stick.pull = 0; $('knob').style.transform = ''; };
-  $('stick').addEventListener('pointerdown', e => {
-    e.preventDefault();
-    if (stick.id !== null) return;
-    stick.id = e.pointerId; $('stick').setPointerCapture(e.pointerId); tilt(e);
-  });
-  $('stick').addEventListener('pointermove', tilt);
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    $('stick').addEventListener(ev, e => { if (e.pointerId === stick.id) center(); });
-  addEventListener('blur', center);
   const respawn = () => {
     const r = city.nearestRoad(ride.x, ride.z, 600, r => r.type !== 0 && r.type !== 6);
     if (r) teleport(r.x, r.z, r.heading);

@@ -143,7 +143,8 @@ function falesie(city, M) {
     const mx = (ax + bx) / 2, mz = (az + bz) / 2, s = inAcqua(city, mx + nx0 * 3, mz + nz0 * 3) ? -1 : 1;
     const nx = nx0 * s, nz = nz0 * s;                              // verso terra
     if (inAcqua(city, mx + nx * 3, mz + nz * 3) || quota(mx + nx * 18, mz + nz * 18) - mare < 7) continue;
-    if (city.onRoad?.(mx + nx * 10, mz + nz * 10)) continue;
+    if (mx > -100 && mx < 130 && mz > -80 && mz < 135) continue;   // Miramare ha le sue mura
+    if ([0, 3, 7, 11, 15, 19].some(d => city.onRoad?.(mx + nx * d, mz + nz * d))) continue;   // mai sopra una strada
     const passi = [0, 5, 11, 18];
     const punto = (x, z, k) => {
       const h = hash(x, z + k), d = passi[k] + (k ? h % 30 / 10 - 1.5 : -1);
@@ -230,14 +231,17 @@ function faro(city, M) {
   let x = 0, z = 0;
   for (let j = 0; j < r.length; j += 2) { x += r[j] / k; z += r[j + 1] / k; }
   const y = city.ground(x, z), PIETRA = rgb('#d8d4c6'), CHIARO = rgb('#ebe8dc');
-  lathe(M.stone, x, z, y - 3, [[12, 0], [11, 13], [11.6, 13.4], [11.6, 14.4], [6, 14.4]], PIETRA, 12);
-  lathe(M.stone, x, z, y + 11, [[5.4, 0], [3.9, 36], [5, 37], [5, 38.4], [3.2, 38.4]], CHIARO, 16);
-  lathe(M.plain, x, z, y + 49.4, [[3, 0], [3, 3.4]], rgb('#4a6472'), 10);
-  lathe(M.plain, x, z, y + 52.8, [[3.6, 0], [3, 1.4], [1.4, 2.8], [0.3, 3.3]], rgb('#8a6b35'), 12);
+  // il rilievo LiDAR dà 43 m di altezza: il modello si schiaccia in proporzione
+  const V = 0.75;
+  const giro = (mesh, fondo, profilo, colore, lati) => lathe(mesh, x, z, y + fondo * V, profilo.map(([r, h]) => [r, h * V]), colore, lati);
+  giro(M.stone, -3, [[12, 0], [11, 13], [11.6, 13.4], [11.6, 14.4], [6, 14.4]], PIETRA, 12);
+  giro(M.stone, 11, [[5.4, 0], [3.9, 36], [5, 37], [5, 38.4], [3.2, 38.4]], CHIARO, 16);
+  giro(M.plain, 49.4, [[3, 0], [3, 3.4]], rgb('#4a6472'), 10);
+  giro(M.plain, 52.8, [[3.6, 0], [3, 1.4], [1.4, 2.8], [0.3, 3.3]], rgb('#8a6b35'), 12);
   // la Vittoria con le ali aperte
-  const oro = rgb('#7a6a3a');
-  lathe(M.plain, x, z, y + 56, [[0.7, 0], [0.45, 2.4], [0.55, 3.2], [0.3, 3.6], [0.4, 4.2], [0.05, 4.6]], oro, 8);
-  for (const s of [-1, 1]) M.plain.tri([x, y + 58, z], [x + s * 4, y + 61.5, z + s], [x + s * 0.8, y + 59.5, z], oro);
+  const oro = rgb('#7a6a3a'), alto = y + 56 * V;
+  giro(M.plain, 56, [[0.7, 0], [0.45, 2.4], [0.55, 3.2], [0.3, 3.6], [0.4, 4.2], [0.05, 4.6]], oro, 8);
+  for (const s of [-1, 1]) M.plain.tri([x, alto + 1.5, z], [x + s * 4, alto + 4.5, z + s], [x + s * 0.8, alto + 2.6, z], oro);
   wallSeg(city, P(x - 12, z), P(x, z - 12)); wallSeg(city, P(x, z - 12), P(x + 12, z));
   wallSeg(city, P(x + 12, z), P(x, z + 12)); wallSeg(city, P(x, z + 12), P(x - 12, z));
 }

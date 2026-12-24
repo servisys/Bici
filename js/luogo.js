@@ -23,6 +23,7 @@ const UDINE = [
   ['Ospedale', 13.228136, 46.076110, Math.atan2(0.42, -0.9075)],   // ai piedi della rampa
   ['Istituto Bearzi', 13.249381, 46.078460, Math.atan2(-30, -52)],   // nel cortile
   ['Stadio', 13.19974, 46.08278, Math.atan2(0.287, 0.958)],   // sul piazzale a nord, di fronte alla scritta
+  ['Spazio35', 13.238563, 46.056759, Math.atan2(2.8, -14.8)],   // in via Percoto, di fronte all'ingresso
 ];
 // nel menu vengono prima quelle della zona curata in centro
 const CENTRE = ['Piazza Libertà', 'Piazzale del Castello', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio', 'Chiosco in Piazza I Maggio'];

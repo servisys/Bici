@@ -55,7 +55,7 @@ function faro(city, M) {
   // la scogliera che lo lega alla riva
   for (let k = 0; k <= 40; k++) {
     const t = k / 40, px = 1362 + (x - 1362) * t, pz = -2001 + (z + 2001) * t;
-    for (let j = -1; j <= 1; j++) box(M.stone, px + j * 0.4 + caso(k, j) * 1.2, -0.7, pz + j * 1.3, 1.7, 0.8 + caso(k + 50, j) * 0.6, 1.6, rgb(j ? '#b5b0a2' : '#d3cec0'), caso(k, j + 9) * 3);
+    for (let j = -1; j <= 1; j++) box(M.stone, px + j * 0.4 + caso(k, j) * 1.2, city.height(px, pz + j * 1.3) - 0.7, pz + j * 1.3, 1.7, 0.8 + caso(k + 50, j) * 0.6, 1.6, rgb(j ? '#b5b0a2' : '#d3cec0'), caso(k, j + 9) * 3);
   }
   lathe(M.stone, x, z, 0, [[3.2, 0], [3.2, 1.4], [0.1, 1.45]], rgb('#b9b5a9'), 14);
   lathe(M.plain, x, z, 1.4, [[1.25, 0], [1, 6.5], [1.45, 6.6], [1.45, 6.9], [0.1, 6.95]], rgb('#c3352b'), 14);

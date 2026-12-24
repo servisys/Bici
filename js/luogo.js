@@ -51,7 +51,7 @@ export const LUOGHI = {
       ['Spiaggia di Sabbiadoro', 13.14689, 45.68868, -1.03],
       ['Faro rosso (Punta Faro)', 13.15246, 45.69805, 1.82],
       ['Darsena', 13.14464, 45.69521, 2.62],
-      ['Municipio', 13.12978, 45.68899, -2.64],
+      ['Municipio', 13.12925, 45.68953, 0.64],
       ['Pineta (Piazza Marcello d’Olivo)', 13.10953, 45.66549, 0.79],
       ['Riviera', 13.10095, 45.65604, -2.42],
     ],

@@ -48,6 +48,18 @@ export const LUOGHI = {
       ['Piazza Oberdan', 13.77640, 45.65434],
     ],
   },
+  costiera: {
+    nome: 'Costiera triestina', titolo: 'la Costiera', lon: 13.71250, lat: 45.70300,
+    testo: 'La costa di Trieste: il lungomare di Barcola, il Castello di Miramare e la Strada Costiera fino a Sistiana e Duino. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    luoghi: [
+      ['Barcola (i Topolini)', 13.74232, 45.68976, -2.4],
+      ['Faro della Vittoria', 13.75682, 45.67541],
+      ['Castello di Miramare', 13.71337, 45.70232, -1.9],
+      ['Strada Costiera', 13.69229, 45.72651, -2.4],
+      ['Baia di Sistiana', 13.63264, 45.76997],
+      ['Duino', 13.60390, 45.77230],
+    ],
+  },
   pordenone: {
     nome: 'Pordenone', titolo: 'Pordenone', lon: 12.66050, lat: 45.95600,
     testo: 'Pordenone, lungo il Corso e fino al Duomo di San Marco. È una prima versione: i dettagli arrivano un po’ alla volta.',

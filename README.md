@@ -127,3 +127,9 @@ Molo Audace (facciate da foto di Wikimedia Commons, in `assets/trieste/`).
 
 `js/gemona.js` disegna a Gemona il Duomo (facciata da foto di Johann Jaritz,
 CC BY-SA 4.0, in `assets/gemona/`), il campanile, il Castello e le rocce del monte.
+
+## La Costiera triestina
+
+`?luogo=costiera`: la fascia lungo il mare da Barcola a Duino (`tools/build_luogo.py`,
+`FASCIE`), con le strade principali spianate di traverso. `js/miramare.js` disegna il
+Castello di Miramare; le immagini usate sono solo di riferimento.

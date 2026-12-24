@@ -6,6 +6,7 @@ import { oriented, lathe, box, roof, rgb } from './geom.js';
 import colleGorizia from './colle-gorizia.js';
 import colleTrieste from './colle-trieste.js';
 import { lauzacco } from './lauzacco.js';
+import { miramare, miramarePrima } from './miramare.js';
 import { selvuzzisPrima } from './selvuzzis.js';
 
 const SALTA = {
@@ -81,6 +82,10 @@ export function monumentiPrima(city) {
   if (city.luogo === 'lauzacco') {
     city.prato = true;                                // campagna: attorno alle case è tutto verde
     selvuzzisPrima(city);                             // roggia e alberi di Selvuzzis
+  }
+  if (city.luogo === 'costiera') {
+    city.prato = true;
+    miramarePrima(city);                               // il promontorio di Miramare
   }
   if (city.luogo === 'trieste') terrenoFine(city, spianaStrade(city, colleTrieste));     // il colle di San Giusto
   if (city.luogo === 'gorizia') {                 // il colle del Castello e il suo prato
@@ -468,5 +473,5 @@ function tarvisio(city, M) {
   }
 }
 
-const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco };
+const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, costiera: miramare };
 export const monumenti = (city, M, scene) => MONUMENTI[city.luogo]?.(city, M, scene);

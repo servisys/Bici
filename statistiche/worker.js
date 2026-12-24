@@ -3,7 +3,7 @@
 // Salva solo somme per giorno, città e mezzo. Niente IP, cookie o identificativi nel database.
 // Istruzioni per metterlo online: statistiche/README.md
 const SITO = 'https://xplore.layertre.it';
-const LUOGHI = ['udine', 'lauzacco', 'cividale', 'gemona', 'grado', 'trieste', 'pordenone', 'gorizia', 'tolmezzo', 'tarvisio', 'friuli'];
+const LUOGHI = ['udine', 'lauzacco', 'cividale', 'gemona', 'grado', 'trieste', 'costiera', 'pordenone', 'gorizia', 'tolmezzo', 'tarvisio', 'friuli'];
 // metri al secondo oltre i quali un invio è falso (sulla carta del Friuli il tempo va anche x8)
 const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, frecce: 260, babbo: 30 };
 const MAX_SECONDI = 120;          // il gioco invia circa una volta al minuto
@@ -81,7 +81,7 @@ async function totali(request, env, ctx) {
 
 // Meteo: solo per le città del gioco (mai coordinate scelte da fuori), con risposta in cache
 const CITTA = {
-  udine: [46.0631, 13.2355], lauzacco: [45.9778, 13.2813], cividale: [46.0934, 13.4309], gemona: [46.277, 13.139],
+  udine: [46.0631, 13.2355], lauzacco: [45.9778, 13.2813], costiera: [45.703, 13.7125], cividale: [46.0934, 13.4309], gemona: [46.277, 13.139],
   grado: [45.6785, 13.395], trieste: [45.6505, 13.7685], pordenone: [45.956, 12.6605], gorizia: [45.944, 13.623],
   tolmezzo: [46.4, 13.019], tarvisio: [46.505, 13.582],
 };

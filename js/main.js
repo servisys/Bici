@@ -279,7 +279,7 @@ async function start() {
 
   // ---- mappe 2D: l'immagine di tutta la città è disegnata una volta sola
   const T = city.terrain;
-  const MW = (T.nx - 1) * T.cell, MH = (T.nz - 1) * T.cell, SCALE = 0.35;
+  const MW = (T.nx - 1) * T.cell, MH = (T.nz - 1) * T.cell, SCALE = Math.min(0.35, 3600 / Math.max(MW, MH));   // iPhone non regge immagini enormi
   const base = document.createElement('canvas');
   base.width = MW * SCALE; base.height = MH * SCALE;
   {
@@ -321,7 +321,7 @@ async function start() {
 
   const mini = $('minimap').getContext('2d');
   function drawMini() {
-    const size = mini.canvas.width, zoom = 1.4;      // nord in alto
+    const size = mini.canvas.width, zoom = 1.4 * 0.35 / SCALE;      // nord in alto
     const [px, py] = toMap(ride.x, ride.z);
     mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
     mini.save();

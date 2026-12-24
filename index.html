@@ -51,6 +51,7 @@
   #pad #up, #pad #down { right: auto; width: 68px; height: 68px; background: #1f5faecc; font-size: 15px; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 146px); }
   #pad #smoke { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #555c; font-size: 13px; }
   #pad #smoke.active { background: linear-gradient(90deg, #139a4a 33%, #e8e8e8 33% 66%, #d3202c 66%); color: #111; }
+  #pad #jump { right: calc(max(18px, env(safe-area-inset-right)) + 178px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 8px); width: 68px; height: 68px; background: #c96a00cc; font-size: 13px; }
   #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #6b2fa0cc; font-size: 12px; }
   /* guardarsi attorno: sta a sinistra, sopra la leva; in elicottero accanto a SU e GIÙ */
   #look { left: max(18px, env(safe-area-inset-left)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 156px); width: 60px; height: 60px;
@@ -182,6 +183,7 @@
   <button id="smoke" hidden>FUMO</button>
   <button id="slow" hidden>PIANO</button>
   <button id="hand" data-key="Space">DERAPA</button>
+  <button id="jump" data-key="KeyJ" hidden>SALTA</button>
   <div id="look" role="button" aria-label="Guardati attorno: tieni e trascina">👁️</div>
 </div>
 <div id="mission" class="panel" hidden><span id="arrow">↑</span><div><b id="goal"></b><br><small id="goaldist"></small></div></div>

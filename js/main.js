@@ -30,7 +30,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 117;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 118;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -310,7 +310,7 @@ async function start() {
       if (close) g.closePath();
     };
     const fill = (rings, color) => { g.fillStyle = color; g.beginPath(); for (const r of rings) trace(r, true); g.fill('evenodd'); };
-    for (const a of city.areas) if (a.kind !== 'field' && a.kind !== 'paved') fill(a.rings, a.kind === 'water' ? '#8fbcd8' : '#bfd8a8');
+    for (const a of city.areas) if (a.kind !== 'field' && a.kind !== 'paved') fill(a.rings, a.kind === 'water' ? '#8fbcd8' : a.kind === 'sand' ? '#efe2bd' : '#bfd8a8');
     for (const b of city.buildings) if (!b.skip) fill([b.rings[0]], '#c9bba9');
     g.lineCap = g.lineJoin = 'round';
     const line = (p, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); trace(p); g.stroke(); };

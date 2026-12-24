@@ -197,10 +197,11 @@ def build(raw):
                 t, w = ROADS[s['class']]
                 roads.append([t, round(w * 10), index[name], int('is_bridge' in flags), pack(ln.coords)])
 
-    areas = {k: [] for k in ('water', 'green', 'wood', 'field', 'paved', 'pitch')}
+    areas = {k: [] for k in ('water', 'green', 'wood', 'field', 'paved', 'pitch', 'sand')}
     waterways, trees = [], []
     groups = {
-        'green': {'park', 'grass', 'garden', 'grassland', 'meadow', 'village_green', 'recreation_ground', 'flowerbed', 'playground', 'cemetery'},
+        'green': {'park', 'grass', 'garden', 'grassland', 'meadow', 'village_green', 'recreation_ground', 'flowerbed', 'playground', 'cemetery', 'fairway', 'green'},
+        'sand': {'beach', 'sand', 'beach_resort', 'bunker'},
         'wood': {'wood', 'forest', 'scrub'},
         'field': {'farmland', 'vineyard', 'orchard', 'farmyard'},
         'paved': {'pedestrian', 'parking', 'plaza'},

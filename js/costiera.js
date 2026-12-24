@@ -247,7 +247,7 @@ function faro(city, M) {
 }
 
 // barche ormeggiate: in acqua, ma a pochi metri da riva
-function barche(city, M, cx, cz, raggio) {
+export function barche(city, M, cx, cz, raggio) {
   const mare = -city.terrain.base;
   for (let x = cx - raggio; x < cx + raggio; x += 7)
     for (let z = cz - raggio; z < cz + raggio; z += 7) {

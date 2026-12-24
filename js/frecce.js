@@ -231,7 +231,8 @@ export class Frecce extends Ride {
       floor = Math.max(floor, under);
       if (pos.y + f.y * this.speed * t < under + 14) low = true;
     }
-    if (low) {
+    // il giro della morte del pulsante sale e torna alla quota di partenza: non va interrotto in discesa
+    if (low && !(input.giro && pos.y > this.surface(pos.x, pos.z) + 30)) {
       // vicino a terra comanda la protezione: ali livellate e muso su
       this.warn = 'Troppo basso: l’aereo si rimette da solo';
       q.multiply(Q.setFromAxisAngle(Z, -Math.atan2(-r.y, u.y) * Math.min(1, 4 * dt)));

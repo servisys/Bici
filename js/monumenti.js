@@ -10,7 +10,7 @@ const SALTA = {
   pordenone: [2258, 2257, 2253],
   gorizia: [3073, 3074, 3075, 4785],
   tolmezzo: [721],
-  lauzacco: [344, 345],
+  lauzacco: [369, 370, 662],
   tarvisio: [298, 327, 328, 329, 1647],
 };
 

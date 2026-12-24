@@ -3,9 +3,10 @@ export const LUOGHI = {
   udine: { nome: 'Udine', titolo: 'Udine', lon: 13.23545, lat: 46.06310 },
   lauzacco: {
     nome: 'Lauzacco', titolo: 'Lauzacco', lon: 13.28130, lat: 45.97780,
-    testo: 'Lauzacco, a Pavia di Udine: la casa di Layer 3, fra piazza Julia e la campagna. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    testo: 'Lauzacco, a Pavia di Udine: la casa di Layer 3, piazza Julia e, fra i campi, Villa Deciani a Selvuzzis. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Layer 3', 13.276698, 45.974012, 1.87],
+      ['Villa Deciani (Selvuzzis)', 13.303564, 45.983896, 0.59],
       ['Piazza Julia', 13.28128, 45.97813],
       ['Municipio di Pavia di Udine', 13.28169, 45.97759],
       ['Chiesa di Sant’Agata', 13.28318, 45.97727],

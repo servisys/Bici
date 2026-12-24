@@ -105,7 +105,7 @@ Trieste, Pordenone, Gorizia, Tolmezzo e Tarvisio sono in prima versione (strade,
 edifici e terreno veri, ancora senza monumenti).
 
 A Lauzacco (`?luogo=lauzacco`) `js/lauzacco.js` disegna la sede di Layer 3 in viale
-Grado 54 col suo piazzale.
+Grado 54 col suo piazzale; `js/selvuzzis.js` disegna Villa Deciani a Selvuzzis.
 
 `js/grado.js` disegna a Grado la basilica di Sant’Eufemia, il campanile con
 l’angelo, il battistero e Santa Maria delle Grazie.

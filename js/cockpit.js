@@ -1,7 +1,7 @@
 // Visuale in prima persona: manubrio, mani guantate, braccia e computerino.
 import * as THREE from '../vendor/three.module.min.js';
+import { vernice, cromo, metallo, plastica } from './officina.js';
 
-const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
 function limb(material, a, b, r0, r1 = r0) {
   const d = new THREE.Vector3().subVectors(b, a), len = d.length();
@@ -21,8 +21,8 @@ function limb(material, a, b, r0, r1 = r0) {
 export class Cockpit {
   constructor() {
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
-    const white = mat('#dfe2e6'), black = mat('#1b1d21'), metal = mat('#9da3aa'), glove = mat('#24211f');
-    const skin = mat('#c99371'), sleeve = mat('#2a2f38'), brass = mat('#c79a3a');
+    const white = vernice('#dfe2e6', { metalness: 0.2 }), black = plastica('#1b1d21'), metal = cromo('#c3c9cf', 0.24), glove = plastica('#24211f');
+    const skin = new THREE.MeshStandardMaterial({ color: '#c99371', roughness: 0.6 }), sleeve = new THREE.MeshStandardMaterial({ color: '#2a2f38', roughness: 0.9 }), brass = cromo('#d9ab45', 0.2);
     // coordinate relative all'occhio: x a destra, y in alto, z negativo in avanti
     this.root = new THREE.Group();
     this.bars = new THREE.Group();       // ruota con lo sterzo
@@ -51,7 +51,7 @@ export class Cockpit {
     const bell = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), brass);
     bell.position.set(-0.13, 0.012, 0.025);
     add(bell);
-    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.11, 4, 1, true), mat('#6a6e74', { side: THREE.DoubleSide }));
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.11, 4, 1, true), Object.assign(metallo('#6a6e74'), { side: THREE.DoubleSide }));
     basket.rotation.y = Math.PI / 4;
     basket.scale.z = 0.7;
     basket.position.set(0, -0.12, -0.12);

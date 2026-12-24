@@ -1,6 +1,7 @@
 // Gli altri mezzi oltre alla bici: a piedi e in elicottero. Stessa interfaccia
 // della bici: x, z, heading, speed, distance, place(), update(), y.
 import { Cabina } from './cabina.js';
+import { postoAuto } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { VELOCITA } from './velocita.js';
@@ -196,23 +197,14 @@ export class Car extends Ride {
     super(city, scene);
     Object.assign(this, { eye: 1.3, chase: { dist: 8.5, height: 2.6 }, drives: true, skids: true, drift: 0, loose: 0 });
     this.marks = new Skid(city, scene, [[-0.8, -1.32], [0.8, -1.32]], 0.19);
-    const red = mat('#c8102e'), dark = mat('#1d2025');
     const auto = modelloAuto();
     this.model.root.add(auto.root);
     this.wheels = auto.wheels;
     this.sterza = auto.sterza;
-    // dall'abitacolo: cofano, plancia e volante (coordinate dell'occhio)
-    this.cabin = new THREE.Group();
-    const soft = mat('#3a3f47');
-    part(this.cabin, new THREE.BoxGeometry(2.6, 0.2, 0.25), soft, 0, -0.62, -0.8);
-    part(this.cabin, new THREE.BoxGeometry(1.5, 0.03, 0.8), red, 0, -0.66, -1.5).rotation.x = 0.03;
-    for (const x of [-1.05, 1.05]) part(this.cabin, new THREE.BoxGeometry(0.06, 1.5, 0.05), dark, x, 0.05, -0.85).rotation.z = x * 0.28;
-    this.wheel = new THREE.Group();
-    this.wheel.position.set(-0.22, -0.52, -0.6);
-    part(this.wheel, new THREE.TorusGeometry(0.17, 0.02, 8, 32), dark, 0, 0, 0);
-    part(this.wheel, new THREE.BoxGeometry(0.32, 0.03, 0.02), dark, 0, 0, 0);
-    this.cabin.add(this.wheel);
-    this.cabin.visible = false;
+    // dall'abitacolo: cofano, plancia, strumenti e volante (coordinate dell'occhio)
+    const posto = postoAuto(this);
+    this.cabin = posto.root;
+    this.wheel = posto.wheel;
   }
 
   place(x, z, heading) {

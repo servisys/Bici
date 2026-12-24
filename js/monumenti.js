@@ -87,6 +87,7 @@ export function monumentiPrima(city) {
   }
   if (city.luogo === 'costiera') {
     city.prato = true;
+    city.mare = '#4f93b8';                             // lo stesso azzurro dello sfondo lontano
     miramarePrima(city);                               // il promontorio di Miramare
     costieraPrima(city);                               // Duino e i Topolini
   }

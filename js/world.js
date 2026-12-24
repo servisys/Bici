@@ -316,7 +316,7 @@ export class World {
         if (close) c.closePath();
       }
     };
-    const AREA = { field: this.city.prato ? '#8f9c58' : '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: '#47766e' };
+    const AREA = { field: this.city.prato ? '#8f9c58' : '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: this.city.mare || '#47766e' };
     const order = ['field', 'green', 'wood', 'paved', 'pitch', 'water'];
     for (const a of [...data.areas].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
       g.fillStyle = AREA[a.kind];

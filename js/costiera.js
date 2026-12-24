@@ -123,6 +123,72 @@ function roccia(M, f, su, giu, seme) {
     }
 }
 
+// ---- le falesie: dove la costa sale subito, roccia chiara dal mare in su
+function falesie(city, M) {
+  const mare = -city.terrain.base, sale = [];
+  for (const a of city.areas) {
+    if (a.kind !== 'water' || a.box[0] > -500 || a.box[2] < -8900) continue;
+    const r = a.rings[0];
+    for (let i = 0; i < r.length; i += 2) {
+      const j = (i + 2) % r.length, ax = r[i], az = r[i + 1], bx = r[j], bz = r[j + 1], L = Math.hypot(bx - ax, bz - az);
+      for (let t = 0; t < L; t += 7) {
+        const u = t / L, v = Math.min(1, (t + 7) / L);
+        sale.push([ax + (bx - ax) * u, az + (bz - az) * u, ax + (bx - ax) * v, az + (bz - az) * v, -(bz - az) / L, (bx - ax) / L]);
+      }
+    }
+  }
+  const quota = (x, z) => city.ground(x, z);
+  for (const [ax, az, bx, bz, nx0, nz0] of sale) {
+    if (ax < -8800 || ax > -1000 || az > -500) continue;          // dai pressi di Miramare in su
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2, s = inAcqua(city, mx + nx0 * 3, mz + nz0 * 3) ? -1 : 1;
+    const nx = nx0 * s, nz = nz0 * s;                              // verso terra
+    if (inAcqua(city, mx + nx * 3, mz + nz * 3) || quota(mx + nx * 18, mz + nz * 18) - mare < 7) continue;
+    if (city.onRoad?.(mx + nx * 10, mz + nz * 10)) continue;
+    const passi = [0, 5, 11, 18];
+    const punto = (x, z, k) => {
+      const h = hash(x, z + k), d = passi[k] + (k ? h % 30 / 10 - 1.5 : -1);
+      const y = k === 0 ? mare - 0.5 : quota(x + nx * d, z + nz * d) + (k === 3 ? 0.2 : 1 + h % 18 / 10);
+      return [x + nx * d, y, z + nz * d];
+    };
+    for (let k = 0; k < 3; k++) {
+      const c = ['#cfccc1', '#b9b5a9', '#dedbd0', '#a5a195'][hash(mx + k, mz) % 4];
+      M.stone.quad(punto(ax, az, k), punto(bx, bz, k), punto(bx, bz, k + 1), punto(ax, az, k + 1), rgb(c), [0, 0, 1, 0, 1, 1, 0, 1]);
+    }
+    for (let k = 1; k < 3; k++) {                                   // la macchia fra le rocce
+      const h = hash(mx, mz + k * 17);
+      if (h % 5 > 1) continue;
+      const [x, y, z] = punto(ax, az, k), r = 1.2 + h % 14 / 10;
+      lathe(M.plain, x, z, y - 0.6, [[0.1, 0], [r, r * 0.5], [r * 0.7, r * 1.1], [0.05, r * 1.5]], rgb(h % 2 ? '#3f5c30' : '#54703a'), 6);
+    }
+  }
+  // la spiaggetta di ghiaia nell'insenatura sotto lo sperone
+  for (let k = 0; k < 260; k++) {
+    const x = -8532 + hash(k, 1) % 52, z = -7672 + hash(1, k) % 26;
+    if (!inAcqua(city, x, z + 7) || inAcqua(city, x, z - 7)) continue;
+    const r = 0.8 + hash(k, k) % 10 / 10;
+    lathe(M.stone, x, z, Math.max(mare, quota(x, z)) - 0.2, [[r * 1.6, 0], [r, 0.35], [0.05, 0.45]], rgb(k % 2 ? '#d6d0bd' : '#c3bca8'), 6);
+  }
+}
+
+// ---- Sistiana: i pontili galleggianti con le barche ai due lati
+function pontili(city, M) {
+  const mare = -city.terrain.base;
+  for (let z = -7470; z <= -7340; z += 26) {
+    let x = -6480;
+    while (x < -6200 && inAcqua(city, x + 4, z)) x += 4;           // la riva a est
+    if (x >= -6200 || !inAcqua(city, x - 40, z)) continue;
+    const L = 55, cx = x - L / 2 + 3;
+    box(M.stone, cx, mare - 0.2, z, L, 0.7, 2.4, rgb('#b9ad96'));
+    for (let px = x - L + 4; px < x - 4; px += 4.2)
+      for (const s of [-1, 1]) {
+        const h = hash(px, z * s);
+        if (h % 5 === 0 || !inAcqua(city, px, z + s * 6)) continue;
+        box(M.plain, px, mare + 0.1, z + s * 4.2, 1.7, 0.8, 5 + h % 3, rgb(['#f0eee8', '#f0eee8', '#2f5f9e', '#b23b32'][h % 4]));
+        if (h % 2) box(M.plain, px, mare + 0.8, z + s * 4.2, 0.12, 8, 0.12, rgb('#cfd2d6'));
+      }
+  }
+}
+
 // ---- i Topolini: terrazze a mezzaluna sul mare
 function topolini(city) {
   const base = city.terrain.base, out = [];
@@ -204,6 +270,8 @@ export function costieraPrima(city) {
 }
 
 export function costiera(city, M) {
+  falesie(city, M);
+  pontili(city, M);
   barcola(city, M);
   faro(city, M);
   duino(city, M);

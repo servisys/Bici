@@ -70,6 +70,13 @@ export const RIQUADRI = {
     { url: 'assets/orto/tarvisio-via-romana.jpg', x: 411.4, z: -413.8, side: 512 },
     { url: 'assets/orto/tarvisio-valico-di-coccau.jpg', x: 4119.0, z: -3508.8, side: 512, vuoti: true },
   ],
+  lignano: [
+    { url: 'assets/orto/lignano-terrazza-a-mare.jpg', x: 344.3, z: -1575.5, side: 1024 },
+    { url: 'assets/orto/lignano-faro-rosso-punta-faro.jpg', x: 541.9, z: -2360.1, side: 1024 },
+    { url: 'assets/orto/lignano-municipio.jpg', x: -703.2, z: -1315.1, side: 512 },
+    { url: 'assets/orto/lignano-pineta-piazza-marcello-d-olivo.jpg', x: -2236.9, z: 1356.5, side: 512 },
+    { url: 'assets/orto/lignano-riviera.jpg', x: -2904.3, z: 2406.7, side: 512 },
+  ],
 };
 const SFUMA = 24;          // metri di passaggio graduale sul bordo di un riquadro
 const POSTI = 3;           // quante immagini al massimo stanno in memoria insieme

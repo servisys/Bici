@@ -4,6 +4,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { oriented, lathe, box, roof, rgb } from './geom.js';
 import colleGorizia from './colle-gorizia.js';
+import colleTrieste from './colle-trieste.js';
 import { lauzacco } from './lauzacco.js';
 
 const SALTA = {
@@ -36,10 +37,48 @@ export function terrenoFine(city, C) {
   };
 }
 
+// Spiana il rilievo fitto sotto le strade: salita regolare e carreggiata piana
+// di traverso. Restituisce una copia della griglia.
+function spianaStrade(city, C) {
+  const q = [...C.q];
+  const quota = (x, z) => {
+    const gx = Math.max(0, Math.min(C.nx - 1.001, (x - C.x0) / C.passo)), gz = Math.max(0, Math.min(C.nz - 1.001, (z - C.z0) / C.passo));
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * C.nx + i;
+    return (C.q[k] * (1 - fx) + C.q[k + 1] * fx) * (1 - fz) + (C.q[k + C.nx] * (1 - fx) + C.q[k + C.nx + 1] * fx) * fz;
+  };
+  const vicino = new Map();              // nodo -> [distanza dalla strada, quota della strada lì]
+  for (const r of city.roads) {
+    if (r.type === 6) continue;                                   // le scalinate restano
+    const punti = [];
+    for (let i = 0; i + 3 < r.pts.length; i += 2) {
+      const [ax, az, bx, bz] = r.pts.slice(i, i + 4), n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
+      for (let k = 0; k < n; k++) punti.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+    }
+    punti.push(r.pts.slice(-2));
+    const h = punti.map(([x, z]) => quota(x, z));
+    punti.forEach(([x, z], k) => {
+      if (x < C.x0 || z < C.z0 || x > C.x0 + (C.nx - 1) * C.passo || z > C.z0 + (C.nz - 1) * C.passo) return;
+      const giro = h.slice(Math.max(0, k - 6), k + 7), liscia = giro.reduce((a, b) => a + b, 0) / giro.length;
+      for (let j = Math.floor((z - 12 - C.z0) / C.passo); j <= Math.ceil((z + 12 - C.z0) / C.passo); j++)
+        for (let i = Math.floor((x - 12 - C.x0) / C.passo); i <= Math.ceil((x + 12 - C.x0) / C.passo); i++) {
+          if (i < 0 || j < 0 || i >= C.nx || j >= C.nz) continue;
+          const d = Math.hypot(C.x0 + i * C.passo - x, C.z0 + j * C.passo - z), n = j * C.nx + i;
+          if (d < 11 && !(vicino.get(n)?.[0] <= d)) vicino.set(n, [d, liscia]);
+        }
+    });
+  }
+  for (const [n, [d, y]] of vicino) {
+    const peso = Math.max(0, Math.min(1, (11 - d) / 5));
+    q[n] = q[n] * (1 - peso) + y * peso;
+  }
+  return { ...C, q };
+}
+
 export function monumentiPrima(city) {
   // i contorni servono ancora dopo: si salta solo il disegno generico
   for (const i of SALTA[city.luogo] || []) city.buildings[i].skip = true;
   if (city.luogo === 'lauzacco') city.prato = true;      // campagna: attorno alle case è tutto verde
+  if (city.luogo === 'trieste') terrenoFine(city, spianaStrade(city, colleTrieste));     // il colle di San Giusto
   if (city.luogo === 'gorizia') {                 // il colle del Castello e il suo prato
     terrenoFine(city, colleGorizia);
     const giro = Array.from({ length: 20 }, (_, k) => [368 + Math.cos(k / 10 * Math.PI) * 62, -33 + Math.sin(k / 10 * Math.PI) * 62]).flat();

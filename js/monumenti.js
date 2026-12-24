@@ -43,7 +43,7 @@ export function terrenoFine(city, C) {
 
 // Spiana il rilievo fitto sotto le strade: salita regolare e carreggiata piana
 // di traverso. Restituisce una copia della griglia.
-function spianaStrade(city, C) {
+export function spianaStrade(city, C) {
   const q = [...C.q];
   const quota = (x, z) => {
     const gx = Math.max(0, Math.min(C.nx - 1.001, (x - C.x0) / C.passo)), gz = Math.max(0, Math.min(C.nz - 1.001, (z - C.z0) / C.passo));

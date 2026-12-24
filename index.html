@@ -110,6 +110,7 @@
     #mapillary { top: auto; bottom: 1px; right: auto; left: max(18px, env(safe-area-inset-left)); }
   }
   #share { background: #eef0f3; font-weight: 700; }
+  #traffic-btn { background: #eef0f3; font-size: 14px; }
   body:has(#menu:not([hidden])) #brand { display: none; }
   /* marchio di chi ha sviluppato il gioco */
   .brand img { height: 34px; width: 34px; vertical-align: middle; margin-right: 8px; }
@@ -226,6 +227,7 @@
       <button id="free" class="primary">Esplora liberamente</button>
       <button id="tour" class="secondary">Giro dei monumenti a tempo</button>
       <button type="button" class="cielo" id="sky-btn" data-lungo="1"></button>
+      <button type="button" id="traffic-btn"></button>
       <button id="share">🔗 Condividi questa scelta</button>
       <p id="record"></p>
     </div>

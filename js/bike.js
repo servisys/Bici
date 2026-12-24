@@ -21,7 +21,7 @@ function tube(mat, radius) {
   return m;
 }
 
-function model() {
+export function model() {
   const mat = c => new THREE.MeshLambertMaterial({ color: c });
   const frame = mat('#c8102e'), dark = mat('#222428'), metal = mat('#b9bec4');
   const shirt = mat('#1f5fae'), skin = mat('#d9a47f'), trousers = mat('#2b2f38');

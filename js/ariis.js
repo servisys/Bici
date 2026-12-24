@@ -62,6 +62,7 @@ const area = (city, kind, anello) => {
 
 export function ariisPrima(city) {
   spianaRiva(city);
+  city.acqua = '#4a685c';                 // il verde dello Stella, come nella foto aerea
   area(city, 'water', [VILLA_PT(-8, 24), VILLA_PT(45, 24), VILLA_PT(45, 50.5), VILLA_PT(-8, 50.5)]);
   city.areas.at(-1).own = true;
   for (const q of nastro(STELLA, 10)) { area(city, 'water', q.map(p => [p.x, p.y])); city.areas.at(-1).own = true; }
@@ -377,6 +378,9 @@ function riva(city, M, scene) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const acqua = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide }));
+  // è un trucco che regge solo visto da vicino al pelo dell'acqua: salendo si spegne
+  const pelo = city.height(...PONTILE);
+  acqua.onBeforeRender = (r, s, camera) => { acqua.material.opacity = 0.36 * Math.max(0, Math.min(1, 1 - (camera.position.y - pelo - 4) / 10)); };
   scene.add(acqua);
 }
 

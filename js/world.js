@@ -94,8 +94,8 @@ function groundShader(material, detail, mask, orto) {
     });
     if (orto) Object.assign(shader.uniforms, ortoUniforms(orto));
     const at = name => `texture2D(t${name}, vGround / ${detail[name.toLowerCase()].userData.metres.toFixed(2)}).rgb`;
-    shader.vertexShader = 'varying vec2 vGround;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = position.xz;');
-    shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\n'
+    shader.vertexShader = 'varying vec2 vGround;\nvarying float vQuota;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = position.xz;\n vQuota = position.y;');
+    shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\nvarying float vQuota;\n'
       + (orto ? ortoGLSL(orto) : '')
       + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       {
@@ -111,7 +111,8 @@ function groundShader(material, detail, mask, orto) {
         vec4 o = ortoSample(vGround);
         float open = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
         float away = smoothstep(18.0, 70.0, length(vViewPosition));   // da vicino la foto sarebbe sfocata
-        float acqua = step(base.g * 0.6, base.b) * step(base.r * 1.5, base.g);   // fiumi e canali restano acqua
+        float acqua = step(base.g * 0.6, base.b) * step(base.r * 1.5, base.g);   // fiumi e canali restano acqua...
+        acqua *= 1.0 - smoothstep(12.0, 40.0, cameraPosition.y - vQuota);           // ...ma dall'alto vale la foto
         diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, open * o.a * away * (1.0 - acqua));` : ''}
       }`);
   };
@@ -327,7 +328,7 @@ export class World {
         if (close) c.closePath();
       }
     };
-    const AREA = { field: this.city.prato ? '#8f9c58' : '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: this.city.mare || '#47766e' };
+    const AREA = { field: this.city.prato ? '#8f9c58' : '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: this.city.acqua || this.city.mare || '#47766e' };
     const order = ['field', 'green', 'wood', 'paved', 'pitch', 'water'];
     for (const a of [...data.areas].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
       const cemento = a.kind === 'paved' && this.city.stadio && data.i >= -12 && data.i <= -10 && data.j >= -10 && data.j <= -8;

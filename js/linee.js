@@ -215,7 +215,7 @@ export function prepare(city, chunk) {
       if (r.flags & 5) continue;
       for (const s of roads.near((c[0] + d[0]) / 2, (c[1] + d[1]) / 2, Math.hypot(d[0] - c[0], d[1] - c[1]) / 2 + 5)) {
         const at = s.type <= 3 && !s.bridge && crossing(c, d, [s.ax, s.az], [s.bx, s.bz]);
-        if (!at) continue;
+        if (!at || city.piani?.vicino(at[0], at[1], 3)) continue;     // lì passano su due piani
         const l = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1, ux = (s.bx - s.ax) / l, uz = (s.bz - s.az) / l;
         let g = gates.find(g => Math.abs(g.ux * ux + g.uz * uz) > 0.8 && g.hits.some(h => Math.hypot(h[0] - at[0], h[1] - at[1]) < 30)
           && Math.abs((at[0] - g.x) * g.uz - (at[1] - g.z) * g.ux) < 4);

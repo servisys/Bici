@@ -15,6 +15,7 @@ import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
 import { Babbo } from './lambretta.js';
+import { Navicella } from './navicella.js';
 import { Moto } from './moto.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
@@ -319,10 +320,11 @@ async function start() {
     babbo: { name: '🎅 Babbo Natale', ride: new Babbo(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },     // in Lambretta
     motostrada: { name: '🏍️ Moto', ride: new Moto(city, scene, 'motostrada'), pad: ['GAS', 'FRENO', 'SPRINT'] },
     motocross: { name: '🏁 Cross', ride: new Moto(city, scene, 'motocross'), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    navicella: { name: '🚀 Navicella', ride: new Navicella(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
   const smoke = () => {
@@ -592,7 +594,7 @@ async function start() {
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
-    for (const id of ['motostrada', 'motocross']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
+    for (const id of ['motostrada', 'motocross', 'navicella']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 0) {
       camera.position.set(ride.x, y + ride.eye, ride.z);

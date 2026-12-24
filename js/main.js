@@ -17,6 +17,7 @@ import { Libero } from './libero.js';
 import { Navicella } from './navicella.js';
 import { Moto, disegnaRampe, RAMPE_UDINE } from './moto.js';
 import { acrobazie, postiRampe } from './salti.js';
+import { Traffico } from './traffico.js';
 import { makeTextures } from './textures.js';
 import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
@@ -31,7 +32,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 118;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 121;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -103,6 +104,22 @@ async function start() {
   $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su ${textures.total} · foto di facciate: ${photos.length}`;
   const world = new World(city, scene, textures, photos);
   const bike = new Bike(city, scene);
+  // auto, ciclisti e pedoni; si possono spegnere dal menu (o con ?traffico=no nel link)
+  const traffico = new Traffico(city, scene, world.lines.barriere);
+  const bottoneTraffico = $('traffic-btn');
+  let conTraffico = new URLSearchParams(location.search).get('traffico') !== 'no';
+  try { if (localStorage.getItem('traffico') === '0') conTraffico = false; } catch { /* navigazione privata */ }
+  const mostraTraffico = () => {
+    traffico.attiva(conTraffico);
+    bottoneTraffico.textContent = conTraffico ? '🚗 Traffico e pedoni: sì' : '🚫 Traffico e pedoni: no';
+    bottoneTraffico.setAttribute('aria-pressed', conTraffico);
+  };
+  bottoneTraffico.onclick = () => {
+    conTraffico = !conTraffico;
+    try { localStorage.setItem('traffico', conTraffico ? '1' : '0'); } catch { /* navigazione privata */ }
+    mostraTraffico();
+  };
+  mostraTraffico();
   const cockpit = new Cockpit();
 
   // ---- i mezzi: nome, pulsanti del joypad [avanti, indietro, scatto]
@@ -313,7 +330,7 @@ async function start() {
       if (close) g.closePath();
     };
     const fill = (rings, color) => { g.fillStyle = color; g.beginPath(); for (const r of rings) trace(r, true); g.fill('evenodd'); };
-    for (const a of city.areas) if (a.kind !== 'field' && a.kind !== 'paved') fill(a.rings, a.kind === 'water' ? '#8fbcd8' : '#bfd8a8');
+    for (const a of city.areas) if (a.kind !== 'field' && a.kind !== 'paved') fill(a.rings, a.kind === 'water' ? '#8fbcd8' : a.kind === 'sand' ? '#efe2bd' : '#bfd8a8');
     for (const b of city.buildings) if (!b.skip) fill([b.rings[0]], '#c9bba9');
     g.lineCap = g.lineJoin = 'round';
     const line = (p, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); trace(p); g.stroke(); };
@@ -587,6 +604,8 @@ async function start() {
         down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
       });
+      const urto = traffico.update(dt, ride, mezzo, camera);
+      if (urto) toast(urto, 1500);
       tour.update(dt);
       if (ride.message) { toast(ride.message, 2500); ride.message = null; }
       uscita(dt);
@@ -695,7 +714,7 @@ async function start() {
     scopri();
   }
   requestAnimationFrame(frame);
-  window.gioco = { city, bike, choose, get ride() { return ride; }, world, teleport, places, renderer, scene, camera, view: v => { viewMode = typeof v === 'number' ? v : v ? 0 : 1; camPos = null; } };   // utile per le prove
+  window.gioco = { traffico, city, bike, choose, get ride() { return ride; }, world, teleport, places, renderer, scene, camera, view: v => { viewMode = typeof v === 'number' ? v : v ? 0 : 1; camPos = null; } };   // utile per le prove
 }
 
 start().catch(e => {

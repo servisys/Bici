@@ -42,6 +42,20 @@ export const LUOGHI = {
       ['Incrocio del semaforo', 13.27665, 45.97797],
     ],
   },
+  lignano: {
+    nome: 'Lignano Sabbiadoro', titolo: 'Lignano', lon: 13.13500, lat: 45.68000,
+    testo: 'La penisola di Lignano fra mare e laguna: la Terrazza a Mare, la spiaggia, il faro rosso, la darsena e le pinete di Pineta e Riviera. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    luoghi: [
+      ['Terrazza a Mare', 13.14689, 45.68868, 1.20],
+      ['Piazza Fontana', 13.14513, 45.69046, 2.29],
+      ['Spiaggia di Sabbiadoro', 13.14689, 45.68868, -1.03],
+      ['Faro rosso (Punta Faro)', 13.15246, 45.69805, 1.82],
+      ['Darsena', 13.14464, 45.69521, 2.62],
+      ['Municipio', 13.12925, 45.68953, 0.64],
+      ['Pineta (Piazza Marcello d’Olivo)', 13.10953, 45.66549, 0.79],
+      ['Riviera', 13.10095, 45.65604, -2.42],
+    ],
+  },
   talmassons: {
     nome: 'Talmassons', titolo: 'Talmassons', lon: 13.11600, lat: 45.92940,
     testo: 'Il Comune di Talmassons, fra campi e risorgive: il capoluogo, Flambro, Flumignano e Sant’Andrat del Cormor, e a sud Ariis, sullo Stella. È una prima versione: i dettagli arrivano un po’ alla volta.',

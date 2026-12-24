@@ -19,6 +19,7 @@ import lidar_udine as U
 
 ROOT = os.path.dirname(TOOLS)
 MARGINE = 80                                # metri attorno alla maglia del terreno
+MARE = {'lignano'}                          # qui lo zero del gioco è il livello del mare
 
 
 def carica(luogo):
@@ -158,6 +159,15 @@ def terreno(data, luogo, cache, write):
     wet = in_acqua(data, X, Z)
     have = (weight > 0.5 * weight.max()) & ~wet
     new = np.where(have, total / np.where(have, weight, 1), np.nan)
+    if luogo in MARE:
+        # quote vere sul mare; acqua e terre sotto il livello del mare restano a zero, come in build_luogo.py
+        result = np.where(have, np.maximum(np.nan_to_num(new), 0), 0)
+        print(f'{luogo}: nodi coperti {have.mean():.0%}, sopra il mare {(result > 0.05).mean():.0%}, '
+              f'mediana dove sopra {np.median(result[result > 0.05]):.2f} m, massimo {result.max():.1f} m')
+        if write:
+            T['h'] = [int(v) for v in np.round(result * 10).ravel()]
+            U.save(data)
+        return
     # stesso zero di prima attorno al centro: le quote scritte nel codice restano valide
     near = have & (np.hypot(X, Z) < 150)
     zero = float(np.median(new[near] - old[near]))

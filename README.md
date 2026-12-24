@@ -18,7 +18,7 @@ Google tramite Cesium ion: richiede la chiave del proprio account.
 ## Link condivisibili
 
 Il pulsante **Condividi** in home crea un link con la scelta fatta:
-`?luogo=udine&mezzo=bici&da=bearzi` (luogo: udine, lauzacco, cividale, gemona, grado;
+`?luogo=udine&mezzo=bici&da=bearzi` (luogo: udine, lauzacco, lignano, cividale, gemona, grado;
 mezzo: bici, piedi, auto, aereo, elicottero, frecce; `da`: nome del luogo di
 partenza, vedi `js/condividi.js`). Per la carta:
 `friuli.html?mezzo=aereo&punto=tarvisio`.
@@ -78,7 +78,7 @@ Dati mappa © contributori di [OpenStreetMap](https://www.openstreetmap.org/copy
 e [Overture Maps Foundation](https://overturemaps.org), licenza ODbL.
 Altimetria: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
 
-Altezze degli edifici e terreno di Udine, Gorizia, Trieste e Lauzacco e Gemona, con la Costiera da Barcola a Grignano: rilievo LiDAR (DTM e DBM) da [Eagle FVG](https://eaglefvg.regione.fvg.it), Regione Autonoma Friuli Venezia Giulia, [IODL 2.0](https://www.dati.gov.it/content/italian-open-data-license-v20) (elaborate con `tools/lidar_udine.py` e `tools/lidar_luogo.py`).
+Altezze degli edifici e terreno di Udine, Gorizia, Trieste, Lauzacco, Gemona e Lignano, con la Costiera da Barcola a Grignano: rilievo LiDAR (DTM e DBM) da [Eagle FVG](https://eaglefvg.regione.fvg.it), Regione Autonoma Friuli Venezia Giulia, [IODL 2.0](https://www.dati.gov.it/content/italian-open-data-license-v20) (elaborate con `tools/lidar_udine.py` e `tools/lidar_luogo.py`).
 
 Foto aeree del centro: True ortofoto FVG 2017-2020, Regione Autonoma Friuli Venezia Giulia, IODL 2.0 (elaborate; vedi `assets/orto/`). Il gioco non è ufficiale né approvato dalla Regione.
 

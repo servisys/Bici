@@ -26,7 +26,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 99;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 100;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -46,6 +46,7 @@ async function start() {
     $('intro').textContent = luogo.testo;
     $('tour').hidden = true;
     for (const p of document.querySelectorAll('.solo-udine')) p.hidden = true;
+    for (const p of document.querySelectorAll(`.solo-${LUOGO}`)) p.hidden = false;
   }
   const [city, local, street] = await Promise.all([loadCity(`data/${LUOGO}.json`, LUOGO),
     udine ? loadPhotos('data/facciate.json') : [], udine ? loadPhotos('data/mapillary.json') : []]);
@@ -93,10 +94,7 @@ async function start() {
   resize();
 
   const textures = await makeTextures();
-  if (udine) {
-    textures.orto = await loadOrto('assets/orto/centro.jpg');
-    textures.orto2 = await loadOrto('assets/orto/bearzi.jpg');
-  }
+  textures.orto = await loadOrto(LUOGO);
   $('version').textContent = `Versione ${VERSION} · foto dei materiali caricate: ${textures.loaded} su ${textures.total} · foto di facciate: ${photos.length}`;
   const world = new World(city, scene, textures, photos);
   const bike = new Bike(city, scene);

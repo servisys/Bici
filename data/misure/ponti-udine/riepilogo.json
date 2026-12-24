@@ -1,0 +1,24 @@
+{
+ "note": "Quote in metri, y del gioco (m s.l.m. meno 110.3). Lette a occhio dal DTM regionale (IODL 2.0): il DTM toglie gli impalcati, quindi 'sotto' e' il fondo visibile nel varco e 'sopra' e' la quota di binari o strada ai due lati del varco, non l'impalcato misurato. 'dislivello' = sopra - sotto. La luce libera NON si legge: manca lo spessore dell'impalcato. Il DBM non contiene impalcati. null = non si vede.",
+ "punti": [
+  {"n": 1, "xz": [-2151, 1746], "cosa": "autostrada/tangenziale in trincea sotto ferrovia e strada", "sotto": -19.3, "sopra": -11.8, "dislivello": 7.5},
+  {"n": 2, "xz": [-432, 1141], "cosa": "varco sotto i binari, lato est (stesso varco del punto 5, da x -425 a -620 circa)", "sotto": -8.4, "sopra": -3.2, "dislivello": 5.2},
+  {"n": 3, "xz": [126, 930], "cosa": "sottopasso della stazione: si vede la rampa nord che scende ai binari", "sotto": -6.8, "sopra": -3.1, "dislivello": 3.7},
+  {"n": 4, "xz": [2754, 1673], "cosa": "Via Buttrio sotto la ferrovia, rampe leggibili", "sotto": -16.9, "sopra": -9.9, "dislivello": 7.0},
+  {"n": 5, "xz": [-522, 1167], "cosa": "stesso varco del punto 2, lato ovest", "sotto": -9.5, "sopra": -4.2, "dislivello": 5.3},
+  {"n": 6, "xz": [1946, 1232], "cosa": "sottopasso: rampe ai due lati dei binari (ovest -12.1, est -13.4), fondo sotto i binari non visibile", "sotto": -13.4, "sopra": -7.2, "dislivello": 6.2},
+  {"n": 7, "xz": [973, -2538], "cosa": "Via Romagna sotto la ferrovia, rampe leggibili", "sotto": 2.6, "sopra": 9.8, "dislivello": 7.2},
+  {"n": 8, "xz": [225, 3700], "cosa": "due carreggiate in trincea sotto la ferrovia", "sotto": -26.4, "sopra": -19.9, "dislivello": 6.5},
+  {"n": 9, "xz": [-2091, 1718], "cosa": "stesso nodo del punto 1", "sotto": -19.3, "sopra": -11.8, "dislivello": 7.5},
+  {"n": 10, "xz": [-1044, 1346], "cosa": "sottopasso nord-sud sotto la ferrovia", "sotto": -13.5, "sopra": -6.3, "dislivello": 7.2},
+  {"n": 11, "xz": [764, 712], "cosa": "sottopasso sotto il fascio binari: rampe nord e sud, fondo coperto non visibile (dislivello minimo)", "sotto": -6.3, "sopra": -3.3, "dislivello": 3.0},
+  {"n": 12, "xz": [824, 689], "cosa": "Cavalcavia Santi Ermacora e Fortunato: impalcato non visibile; 'sopra' = sommita' visibile delle rampe (valore minimo)", "sotto": -3.3, "sopra": 1.2, "dislivello": 4.5},
+  {"n": 13, "xz": [1047, -946], "cosa": "Via Diego Simonetti: terreno e binari alla stessa quota, nessun cavalcavia leggibile", "sotto": 1.9, "sopra": null, "dislivello": null},
+  {"n": 14, "xz": [2153, -1024], "cosa": "ferrovia in trincea sotto Via Cividale", "sotto": -8.0, "sopra": 0.8, "dislivello": 8.8},
+  {"n": 15, "xz": [-1018, -1099], "cosa": "Cavalcavia Sandro Pertini: impalcato non visibile, si legge solo il terreno", "sotto": 3.4, "sopra": null, "dislivello": null},
+  {"n": 16, "xz": [-903, -1215], "cosa": "Cavalcavia Sandro Pertini: impalcato non visibile, si legge solo il terreno", "sotto": 4.9, "sopra": null, "dislivello": null},
+  {"n": 17, "xz": [-2349, 1432], "cosa": "tangenziale/autostrada in trincea sotto Viale Venezia", "sotto": -17.2, "sopra": -10.8, "dislivello": 6.4},
+  {"n": 18, "xz": [-3011, -1271], "cosa": "Via Martignacco sopra l'autostrada: rampe in rilevato ai due lati (ovest fino a 7.5, est 5.4)", "sotto": 0.0, "sopra": 6.0, "dislivello": 6.0},
+  {"n": 19, "xz": [-2795, 551], "cosa": "passaggio sotto l'autostrada in rilevato", "sotto": -8.1, "sopra": -3.9, "dislivello": 4.2}
+ ]
+}

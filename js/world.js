@@ -8,6 +8,7 @@ import { gemona } from './gemona.js';
 import { trieste } from './trieste.js';
 import { grado } from './grado.js';
 import { monumenti } from './monumenti.js';
+import { ponti } from './ponti.js';
 import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
 import { pecile, STRISCE } from './pecile.js';
 import { spazio35 } from './spazio35.js';
@@ -26,6 +27,8 @@ import { addChiosco } from './chiosco.js';
 import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 
+// le città fuori Udine hanno anche i ponti sull'acqua (js/ponti.js)
+const conPonti = (c, modelli) => M => { modelli(M); ponti(c, M); };
 const CHUNK = 250;
 const VIEW = 700;      // raggio dei tasselli visibili
 const SHARP = 170;     // entro questo raggio il suolo è ad alta risoluzione
@@ -261,7 +264,7 @@ export class World {
     const flatPhotos = this.photos.filter(e => e !== loggia);
     if (udine) planPortici(c, this.photos, b => !!b.landmark || b.own);
     else c.porticos = [];
-    this.addBuildings(fixed, this.scene, !udine ? (c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); stadio(c, this.scene); if (c.luogo === 'udine') spazio35(c, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    this.addBuildings(fixed, this.scene, !udine ? conPonti(c, c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); stadio(c, this.scene); if (c.luogo === 'udine') spazio35(c, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     if (udine) {

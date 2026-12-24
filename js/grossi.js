@@ -1,9 +1,11 @@
 // I due mezzi grandi: la corriera e il treno. La corriera gira dove ci sta (è lunga 11 m);
 // il treno segue i binari veri, prende gli scambi con lo sterzo e si ferma dove finiscono.
+import { postoCorriera, postoTreno } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
 import { segmentDistance } from './data.js';
-import { VELOCITA } from './velocita.js';
+import { VELOCITA, FRENO_MOTORE } from './velocita.js';
+import { modelloCorriera, carrozza } from './grandi.js';
 
 const liscio = (color, shininess = 50) => new THREE.MeshPhongMaterial({ color, shininess, specular: '#555555' });
 function scatola(parent, material, x, y, z, w, h, d) {
@@ -13,67 +15,19 @@ function scatola(parent, material, x, y, z, w, h, d) {
   parent.add(m);
   return m;
 }
-function ruota(parent, x, y, z, r, material, largo = 0.3) {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, largo, 18), material);
-  t.rotation.z = Math.PI / 2;
-  const c = new THREE.Mesh(new THREE.BoxGeometry(largo + 0.03, r * 0.9, r * 0.3), liscio('#9aa1a8', 90));
-  g.add(t, c);
-  parent.add(g);
-  return g;
-}
-function scritta(testo, w, h, fondo, colore) {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = Math.round(512 * h / w);
-  const x = c.getContext('2d');
-  x.fillStyle = fondo; x.fillRect(0, 0, c.width, c.height);
-  x.fillStyle = colore; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = `bold ${Math.round(c.height * 0.7)}px sans-serif`;
-  x.fillText(testo, c.width / 2, c.height / 2, c.width - 16);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
-}
 // un cruscotto semplice, in coordinate dell’occhio
-function plancia(colore) {
-  const root = new THREE.Group(), m = liscio(colore, 20);
-  scatola(root, m, 0, -0.6, -0.9, 2.4, 0.22, 0.3);
-  for (const x of [-1.15, 1.15]) scatola(root, m, x, 0.05, -0.95, 0.07, 1.25, 0.05);
-  scatola(root, m, 0, 0.66, -0.95, 2.4, 0.09, 0.05);
-  root.visible = false;
-  return root;
-}
-
 export class Corriera extends Ride {
   constructor(city, scene) {
     super(city, scene);
     Object.assign(this, { eye: 2.5, muso: 4.9, chase: { dist: 19, height: 6 }, drives: true, dietro: true });
     const root = this.model.root;
-    const blu = liscio('#1456a0'), bianco = liscio('#eef0f2'), vetro = liscio('#20354a', 180), nero = liscio('#17181b', 10);
-    scatola(root, blu, 0, 1.15, 0, 2.5, 1.2, 11);
-    scatola(root, vetro, 0, 2.3, 0.05, 2.46, 1.1, 10.95);
-    scatola(root, bianco, 0, 3.02, -0.1, 2.52, 0.36, 10.8);
-    scatola(root, bianco, 0, 3.3, -1.5, 1.8, 0.2, 3.5);                  // il condizionatore
-    for (let z = -5.45; z <= 5.5; z += 1.82) for (const x of [-1.24, 1.24]) scatola(root, bianco, x, 2.3, z, 0.06, 1.1, 0.14);
-    scatola(root, bianco, 0, 1.45, 0, 2.53, 0.14, 11.02);
-    for (const z of [4, 0.2]) scatola(root, vetro, -1.26, 1.45, z, 0.04, 2.1, 1.1);     // le porte, a destra
-    for (const x of [-0.85, 0.85]) {
-      scatola(root, new THREE.MeshBasicMaterial({ color: '#fff1c4' }), x, 0.85, 5.52, 0.4, 0.22, 0.04);
-      scatola(root, new THREE.MeshBasicMaterial({ color: '#c4201a' }), x, 0.85, -5.52, 0.3, 0.3, 0.04);
-      scatola(root, nero, x * 1.6, 2.35, 5.65, 0.14, 0.45, 0.1);
-    }
-    for (const [z, verso] of [[5.53, 0], [-5.53, Math.PI]]) {
-      const s = scritta('CORRIERA  ·  XPLORE', 2, 0.32, '#101214', '#ffb12b');
-      s.position.set(0, 3.0, z); s.rotation.y = verso; root.add(s);
-    }
-    this.wheels = [];
-    for (const x of [-1.1, 1.1]) for (const z of [3.7, -3.1]) this.wheels.push(ruota(root, x, 0.52, z, 0.52, nero, 0.34));
-    this.cabin = plancia('#2c3440');
-    this.volante = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 8, 32), liscio('#111214'));
-    this.volante.position.set(0, -0.52, -0.62);
-    this.volante.rotation.x = -1.0;
-    this.cabin.add(this.volante);
+    const c = modelloCorriera();
+    root.add(c.root);
+    this.wheels = c.wheels;
+    this.guida = c.volante;
+    const posto = postoCorriera(this);
+    this.cabin = posto.root;
+    this.volante = posto.wheel;
   }
 
   place(x, z, heading) {
@@ -93,7 +47,8 @@ export class Corriera extends Ride {
     let next;
     if (input.pedal) next = v < 0 ? Math.min(0, v + 6 * dt) : v > top ? Math.max(top, v - 3 * dt) : Math.min(top, v + 1.8 * (1 - v / (top * 1.15)) * dt);
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 6 * dt) : Math.max(-3, v - 1.5 * dt);
-    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (0.45 + 0.0006 * v * v) * dt;
+    else if (input.aria) next = v;
+    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.corriera + 0.0006 * v * v) * dt;
     this.speed = next;
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 5);
     const yaw = this.steer * Math.min(0.75, 5.5 / Math.max(Math.abs(next), 0.1)) * Math.min(1, Math.abs(next) / 2.5) * Math.sign(next);
@@ -106,6 +61,8 @@ export class Corriera extends Ride {
     this.distance += Math.hypot(this.x - px, this.z - pz);
     for (const w of this.wheels) w.rotation.x += next * dt / 0.52;
     this.volante.rotation.z = -this.steer * 2.2;
+    this.guida.rotation.z = -this.steer * 2.2;
+    for (const w of this.wheels) if (w.position.z > 0) w.rotation.y = -this.steer * 0.5;
     this.sync(slope);
   }
 
@@ -193,39 +150,13 @@ function rete(rails) {
 
 const CARRI = [15, 19, 19], STACCO = 0.9, LUNGO = CARRI.reduce((a, b) => a + b + STACCO, 0);
 
-function carrozza(lunga, locomotiva) {
-  const g = new THREE.Group(), h = lunga / 2;
-  const rosso = liscio('#b8242c'), bianco = liscio('#eceef0'), vetro = liscio('#1f3346', 180), nero = liscio('#1b1c1f', 10), grigio = liscio('#6d737a');
-  scatola(g, nero, 0, 1.05, 0, 2.7, 0.3, lunga - 0.3);
-  scatola(g, locomotiva ? rosso : bianco, 0, 1.9, 0, 2.9, 1.4, lunga);
-  scatola(g, vetro, 0, 3.05, 0, 2.86, 0.9, lunga - (locomotiva ? 1.2 : 0.6));
-  scatola(g, locomotiva ? rosso : bianco, 0, 3.75, 0, 2.9, 0.5, lunga);
-  scatola(g, grigio, 0, 4.12, 0, 2.1, 0.24, lunga - 3);
-  if (!locomotiva) scatola(g, rosso, 0, 1.75, 0, 2.94, 0.3, lunga + 0.02);
-  for (let z = -h + 0.1; z <= h; z += (lunga - 0.2) / 8) for (const x of [-1.44, 1.44]) scatola(g, locomotiva ? rosso : bianco, x, 3.05, z, 0.05, 0.9, 0.3);
-  for (const x of [-0.75, 0.75]) for (const z of [-h + 2.2, -h + 3.8, h - 3.8, h - 2.2]) ruota(g, x, 0.46, z, 0.46, nero, 0.14);
-  if (locomotiva) {
-    for (const x of [-0.9, 0.9]) scatola(g, new THREE.MeshBasicMaterial({ color: '#fff1c4' }), x, 1.7, h + 0.03, 0.35, 0.25, 0.04);
-    const s = scritta('XPLORE', 1.8, 0.4, '#b8242c', '#ffffff');
-    s.position.set(0, 2.15, h + 0.04); g.add(s);
-    for (const lato of [-1, 1]) {
-      const f = scritta('XPLORE', 5, 0.8, '#b8242c', '#ffffff');
-      f.position.set(lato * 1.47, 1.95, 0); f.rotation.y = lato * Math.PI / 2; g.add(f);
-    }
-    // il pantografo
-    for (const s2 of [-1, 1]) scatola(g, nero, 0, 4.6, s2 * 0.35, 0.06, 0.95, 0.06).rotation.x = -s2 * 0.7;
-    scatola(g, nero, 0, 5.02, 0, 1.6, 0.05, 0.08);
-  }
-  return g;
-}
-
 export class Treno extends Ride {
   constructor(city, scene) {
     super(city, scene);
     Object.assign(this, { eye: 3.3, muso: 0.3, chase: { dist: 70, height: 16 }, lontana: true, drives: true, dietro: true, message: null });
     this.carri = CARRI.map((l, i) => carrozza(l, i === 0));
     this.model.root.add(...this.carri);
-    this.cabin = plancia('#39404a');
+    this.cabin = postoTreno(this);
     this.binari = !!city.rails?.length;
   }
 

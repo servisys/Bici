@@ -1,12 +1,14 @@
 // Gli altri mezzi oltre alla bici: a piedi e in elicottero. Stessa interfaccia
 // della bici: x, z, heading, speed, distance, place(), update(), y.
 import { Cabina } from './cabina.js';
+import { postoAuto } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
-import { VELOCITA } from './velocita.js';
+import { VELOCITA, FRENO_MOTORE } from './velocita.js';
 import { slide, Skid } from './derapata.js';
 import { Mesh, rgb } from './geom.js';
-import { carShape, wheel } from './carshape.js';
+import { modelloAuto } from './auto.js';
+import { modelloAereo, modelloElicottero } from './velivoli.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 
 const mat = color => new THREE.MeshLambertMaterial({ color });
@@ -146,24 +148,9 @@ export class Helicopter extends Ride {
     Object.assign(this, { eye: 1.5, chase: { dist: 15, height: 5 }, flies: true, vy: 0, blocked: false,
       vel: VELOCITA.elicottero, salite: [10, 20], tetto: CEILING });
     this.surface = roofs(city);
-    const red = mat('#c8102e'), white = mat('#e9ebee'), dark = mat('#22252a'), glass = mat('#3a5a78');
-    const root = this.model.root;
-    part(root, new THREE.SphereGeometry(1.3, 20, 14), red, 0, 1.6, 0.2).scale.set(0.9, 0.9, 1.45);
-    part(root, new THREE.SphereGeometry(1.02, 18, 12), glass, 0, 1.75, 1.15).scale.set(0.93, 0.85, 1);
-    part(root, new THREE.CylinderGeometry(0.12, 0.34, 4, 10), white, 0, 1.85, -3.1).rotation.x = Math.PI / 2;
-    part(root, new THREE.BoxGeometry(0.1, 1.3, 0.55), red, 0, 2.25, -5);
-    part(root, new THREE.CylinderGeometry(0.16, 0.16, 0.7, 8), dark, 0, 2.9, 0);
-    for (const s of [-1, 1]) {
-      part(root, new THREE.CylinderGeometry(0.07, 0.07, 3.2, 8), dark, s * 1, 0.12, 0.3).rotation.x = Math.PI / 2;
-      for (const z of [-0.6, 1.1]) part(root, new THREE.CylinderGeometry(0.05, 0.05, 1, 6), dark, s * 0.85, 0.55, z).rotation.z = s * 0.35;
-    }
-    this.rotor = new THREE.Group();
-    this.rotor.position.y = 3.3;
-    for (const a of [0, Math.PI / 2]) part(this.rotor, new THREE.BoxGeometry(9.5, 0.05, 0.28), dark, 0, 0, 0).rotation.y = a;
-    this.tail = new THREE.Group();
-    this.tail.position.set(0.18, 2.25, -5);
-    for (const a of [0, Math.PI / 2]) part(this.tail, new THREE.BoxGeometry(0.04, 1.6, 0.14), dark, 0, 0, 0).rotation.x = a;
-    root.add(this.rotor, this.tail);
+    const parti = modelloElicottero(this.model.root);
+    this.rotor = parti.rotore;
+    this.tail = parti.coda;
   }
 
   // si parte già in volo, 30 m sopra quello che c'è sotto
@@ -210,30 +197,14 @@ export class Car extends Ride {
     super(city, scene);
     Object.assign(this, { eye: 1.3, chase: { dist: 8.5, height: 2.6 }, drives: true, skids: true, drift: 0, loose: 0 });
     this.marks = new Skid(city, scene, [[-0.8, -1.32], [0.8, -1.32]], 0.19);
-    const red = mat('#c8102e'), dark = mat('#1d2025');
-    const root = this.model.root, paint = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    const shape = draw => { const M = new Mesh(); draw(M); return M.build(paint); };
-    root.add(shape(M => carShape(M, rgb('#c8102e'), false)));
-    this.wheels = [];
-    for (const x of [-0.8, 0.8])
-      for (const z of [-1.32, 1.32]) {
-        const w = shape(M => wheel(M, 0, 0, 0));
-        w.position.set(x, 0.36, z);
-        root.add(w);
-        this.wheels.push(w);
-      }
-    // dall'abitacolo: cofano, plancia e volante (coordinate dell'occhio)
-    this.cabin = new THREE.Group();
-    const soft = mat('#3a3f47');
-    part(this.cabin, new THREE.BoxGeometry(2.6, 0.2, 0.25), soft, 0, -0.62, -0.8);
-    part(this.cabin, new THREE.BoxGeometry(1.5, 0.03, 0.8), red, 0, -0.66, -1.5).rotation.x = 0.03;
-    for (const x of [-1.05, 1.05]) part(this.cabin, new THREE.BoxGeometry(0.06, 1.5, 0.05), dark, x, 0.05, -0.85).rotation.z = x * 0.28;
-    this.wheel = new THREE.Group();
-    this.wheel.position.set(-0.22, -0.52, -0.6);
-    part(this.wheel, new THREE.TorusGeometry(0.17, 0.02, 8, 32), dark, 0, 0, 0);
-    part(this.wheel, new THREE.BoxGeometry(0.32, 0.03, 0.02), dark, 0, 0, 0);
-    this.cabin.add(this.wheel);
-    this.cabin.visible = false;
+    const auto = modelloAuto();
+    this.model.root.add(auto.root);
+    this.wheels = auto.wheels;
+    this.sterza = auto.sterza;
+    // dall'abitacolo: cofano, plancia, strumenti e volante (coordinate dell'occhio)
+    const posto = postoAuto(this);
+    this.cabin = posto.root;
+    this.wheel = posto.wheel;
   }
 
   place(x, z, heading) {
@@ -260,7 +231,8 @@ export class Car extends Ride {
         : Math.min(top, v + (input.sprint ? 6 : 3.2) * (1 - v / (top * 1.1)) * dt);
     }
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 9 * dt) : Math.max(-4, v - 3 * dt);
-    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (0.6 + 0.0009 * v * v) * dt - Math.max(-0.15, Math.min(0.15, slope)) * 3 * dt;
+    else if (input.aria) next = v;                 // in salto le ruote non toccano: niente freno motore
+    else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.auto + 0.0009 * v * v) * dt - Math.max(-0.15, Math.min(0.15, slope)) * 3 * dt;
     this.speed = Math.max(-4, Math.min(VELOCITA.auto.vera[1], next));
     this.steer = ease(this.steer, input.steer, 8, dt);
     const s = this.speed;
@@ -276,6 +248,7 @@ export class Car extends Ride {
     if (Math.abs(this.speed) > 1.5 && (input.hand || Math.abs(this.drift) > 0.15)) this.marks.draw(this.x, this.z, this.heading);
     else this.marks.lift();
     this.wheel.rotation.z = -this.steer * 1.6;
+    this.sterza(this.steer);
     this.sync(slope);
   }
 
@@ -317,20 +290,8 @@ export class Plane extends Ride {
     super(city, scene);
     Object.assign(this, { eye: 1.2, chase: { dist: 19, height: 4.5 }, flies: true, yoke: true, vy: 0, warn: '' });
     this.surface = roofs(city);
-    const white = mat('#eef0f3'), red = mat('#c8102e'), dark = mat('#22252a'), glass = mat('#3a5a78');
-    const root = this.model.root;
-    part(root, new THREE.CylinderGeometry(0.65, 0.22, 6.6, 14), white, 0, 1.2, -0.6).rotation.x = Math.PI / 2;
-    part(root, new THREE.CylinderGeometry(0.45, 0.65, 1.2, 14), red, 0, 1.2, 3.3).rotation.x = Math.PI / 2;
-    part(root, new THREE.SphereGeometry(0.62, 14, 10), glass, 0, 1.6, 0.9).scale.set(0.9, 0.8, 1.6);
-    part(root, new THREE.BoxGeometry(11, 0.14, 1.5), white, 0, 1.95, 0.7);
-    for (const s of [-1, 1]) part(root, new THREE.BoxGeometry(1.3, 0.16, 1.52), red, s * 4.9, 1.96, 0.7);
-    part(root, new THREE.BoxGeometry(3.8, 0.1, 0.9), white, 0, 1.35, -3.6);
-    part(root, new THREE.BoxGeometry(0.12, 1.5, 1), red, 0, 2.1, -3.6);
-    this.prop = new THREE.Group();
     this.cabin = new Cabina(false);
-    this.prop.position.set(0, 1.2, 3.98);
-    part(this.prop, new THREE.BoxGeometry(2.1, 0.16, 0.06), dark, 0, 0, 0);
-    root.add(this.prop);
+    this.prop = modelloAereo(this.model.root);
   }
 
   // si parte in volo, 150 m sopra il punto scelto

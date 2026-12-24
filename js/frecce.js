@@ -2,6 +2,7 @@
 // a richiesta, tre scie di fumo verde, bianca e rossa.
 import { VELOCITA } from './velocita.js';
 import { Cabina } from './cabina.js';
+import { vernice, cromo, vetro } from './officina.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride, roofs } from './mezzi.js';
 
@@ -74,7 +75,7 @@ function slab(pts, t, flat) {
 }
 
 function model(root) {
-  const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, ...extra });
+  const lambert = (color, extra) => vernice(color, { side: THREE.DoubleSide, metalness: 0.2, ...extra });
   const add = (geometry, material, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geometry, material);
     m.position.set(x, y, z);
@@ -82,8 +83,8 @@ function model(root) {
     root.add(m);
     return m;
   };
-  const map = livery(), paint = new THREE.MeshPhongMaterial({ map, shininess: 90, specular: '#556', side: THREE.DoubleSide });
-  const blue = lambert(BLUE), white = lambert(WHITE), dark = lambert('#14161a'), silver = new THREE.MeshPhongMaterial({ color: SILVER, shininess: 100, specular: '#888' });
+  const map = livery(), paint = vernice('#ffffff', { map, side: THREE.DoubleSide, metalness: 0.25 });
+  const blue = lambert(BLUE), white = lambert(WHITE), dark = lambert('#14161a'), silver = cromo(SILVER, 0.3);
   add(hull(), paint);
   // deriva, con la stessa proiezione di fianco della fusoliera
   const fin = slab([[-2.9, 2.0], [-4.55, 3.95], [-5.45, 3.95], [-5.45, 2.0]], 0.12, false);
@@ -123,7 +124,7 @@ function model(root) {
     add(new THREE.BoxGeometry(0.1, 0.07, 0.04), dark, 0, y, z + 0.16);
     add(new THREE.CapsuleGeometry(0.2, 0.25, 4, 8), lambert('#33402c'), 0, y - 0.35, z);
   }
-  const glass = new THREE.MeshPhongMaterial({ color: '#bcd8ee', transparent: true, opacity: 0.3, shininess: 140, specular: '#fff', depthWrite: false });
+  const glass = vetro('#bcd8ee', 0.3);
   add(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), glass, 0, 2.03, 1.75).scale.set(0.5, 0.62, 2.05);
   for (const z of [0.2, 1.8, 3.15]) {
     const r = Math.sqrt(1 - ((z - 1.75) / 2.05) ** 2);
@@ -231,7 +232,8 @@ export class Frecce extends Ride {
       floor = Math.max(floor, under);
       if (pos.y + f.y * this.speed * t < under + 14) low = true;
     }
-    if (low) {
+    // il giro della morte del pulsante sale e torna alla quota di partenza: non va interrotto in discesa
+    if (low && !(input.giro && pos.y > this.surface(pos.x, pos.z) + 30)) {
       // vicino a terra comanda la protezione: ali livellate e muso su
       this.warn = 'Troppo basso: l’aereo si rimette da solo';
       q.multiply(Q.setFromAxisAngle(Z, -Math.atan2(-r.y, u.y) * Math.min(1, 4 * dt)));

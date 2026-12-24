@@ -3,20 +3,37 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
 import { Bike } from './bike.js';
-import { VELOCITA } from './velocita.js';
+import { VELOCITA, FRENO_MOTORE } from './velocita.js';
 import { slide, Skid } from './derapata.js';
+import { vernice, cromo, plastica, gomma, fanale } from './officina.js';
 
 const G = 9.81, R = 0.215, ASSE = 0.645;      // raggio ruota e mezzo interasse
 const DERAPATA = { boost: 1.7, max: 0.95, grip: 1.4, recover: 2, decel: 6 };
 const Y = new THREE.Vector3(0, 1, 0);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-const lack = (color, shininess = 60) => new THREE.MeshPhongMaterial({ color, shininess, specular: '#555555', side: THREE.DoubleSide });
-const cloth = color => new THREE.MeshLambertMaterial({ color });
+const lato = m => Object.assign(m, { side: THREE.DoubleSide });
+// trama fine: la grana del panno e il pelo dei bordi
+function grana(forza) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  let s = 11;
+  for (let y = 0; y < 128; y += 2) for (let x = 0; x < 128; x += 2) {
+    s = (s * 16807) % 2147483647;
+    const v = 128 + ((s % 256) - 128) * forza | 0;
+    g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 2, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 3);
+  return t;
+}
+const panno = (color, extra) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.95, sheen: 0.6, sheenRoughness: 0.45, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35), bumpMap: grana(1), bumpScale: 0.9, ...extra });
 const M = {
-  chiaro: lack('#d6d9da'), grigio: lack('#878d93'), filo: lack('#777c80'), cromo: lack('#c3c9cf', 140), gomma: cloth('#17181a'),
-  sella: lack('#1c1a1b', 20), vetro: lack('#eef3f4', 160), rosso: cloth('#cc1420'), pelo: cloth('#f3f1ec'), nero: lack('#141416', 25),
-  pelle: cloth('#dca684'), guancia: cloth('#d98672'), luce: lack('#b5211c', 90), casco: lack('#80868d', 90),
+  chiaro: lato(vernice('#d9dcdd', { metalness: 0.2 })), grigio: lato(vernice('#79808a', { metalness: 0.65 })), filo: cromo('#9aa1a8', 0.28), cromo: cromo(), gomma: gomma(),
+  sella: plastica('#1c1a1b'), vetro: cromo('#f4f8fa', 0.04), rosso: panno('#b50f1b'), pelo: panno('#f3f1ec', { bumpScale: 3.5, emissive: '#2a2926' }), nero: plastica('#141416'),
+  pelle: new THREE.MeshStandardMaterial({ color: '#d59a78', roughness: 0.65 }), guancia: new THREE.MeshStandardMaterial({ color: '#cf8270', roughness: 0.65 }), luce: fanale('#a81d18'), casco: vernice('#80868d'),
 };
 
 function add(parent, geometry, material, x = 0, y = 0, z = 0) {
@@ -321,7 +338,8 @@ export class Babbo extends Ride {
         : Math.min(top, v + (input.sprint ? 3 : 2.2) * (1 - v / (top * 1.15)) * dt);
     }
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 6 * dt) : Math.max(-1.4, v - 2 * dt);
-    else next = Math.abs(v) < 0.3 && Math.abs(slope) < 0.05 ? 0 : v - Math.sign(v) * (0.5 + 0.003 * v * v) * dt - slope * G * 0.4 * dt;
+    else if (input.aria) next = v;
+    else next = Math.abs(v) < 0.3 && Math.abs(slope) < 0.05 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.babbo + 0.0015 * v * v) * dt - slope * G * 0.4 * dt;
     this.speed = Math.max(-1.4, Math.min(VELOCITA.babbo.vera[1], next));
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 7);
     const s = this.speed;

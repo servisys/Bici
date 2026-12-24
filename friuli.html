@@ -50,6 +50,7 @@
   #sprint { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 102px); width: 68px; height: 68px; background: #e06f00cc; font-size: 13px; }
   #pad #up, #pad #down { right: auto; width: 68px; height: 68px; background: #1f5faecc; font-size: 15px; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 146px); }
   #pad #jump { right: calc(max(18px, env(safe-area-inset-right)) + 178px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 8px); width: 68px; height: 68px; background: #c96a00cc; font-size: 13px; }
+  #pad #acro { right: calc(max(18px, env(safe-area-inset-right)) + 178px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #0f8a8acc; font-size: 13px; }
   #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #6b2fa0cc; font-size: 12px; }
   /* guardarsi attorno: sta a sinistra, sopra la leva; in elicottero accanto a SU e GIÙ */
   #look { left: max(18px, env(safe-area-inset-left)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 156px); width: 60px; height: 60px;
@@ -163,12 +164,18 @@
   .arrivo #velo, .parte #velo { opacity: 1; pointer-events: auto; }
   .arrivo #velo { transition: none; }
   .arrivo #menu { visibility: hidden; }
+  /* su telefono in verticale SALTA e ACRO stanno sopra la levetta, non sopra di lei */
+  @media (max-width: 560px) {
+    #pad #jump { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 164px); }
+    #pad #acro { right: calc(max(18px, env(safe-area-inset-right)) + 178px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 164px); }
+  }
 </style>
 <script>try { if (sessionStorage.getItem('passaggio')) document.documentElement.classList.add('arrivo'); } catch {}</script>
 <!-- ogni apertura controlla che i file siano aggiornati (sw.js) -->
 <script>navigator.serviceWorker?.register('sw.js').catch(() => {});</script>
 </head>
 <body>
+<script src="js/avvio.js"></script>
 <canvas id="view"></canvas>
 <div id="velo"></div>
 <div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small><span id="km">0.00</span> km · <span id="alt">0</span> m s.l.m.</small>
@@ -187,6 +194,7 @@
   <button id="slow" hidden>PIANO</button>
   <button id="hand" data-key="Space">DERAPA</button>
   <button id="jump" data-key="KeyJ" hidden>SALTA</button>
+  <button id="acro" data-key="KeyK" hidden>ACRO</button>
   <div id="look" role="button" aria-label="Guardati attorno: tieni e trascina">👁️</div>
 </div>
 <button id="enter" class="primary" hidden></button>

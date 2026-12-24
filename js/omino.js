@@ -27,7 +27,7 @@ function arto(parent, material, r1, r2) {
   };
 }
 
-export function omino(colori = {}) {
+export function omino(colori = {}, { corto = false, imbrago = true, casco: tipo = 'volo' } = {}) {
   const C = { tuta: '#1f4e96', fascia: '#ffb12b', casco: '#f2f2ee', zaino: '#2b2f36', cinghia: '#111214', guanto: '#17181b', scarpa: '#4a3524', pelle: '#d9a183', ...colori };
   const M = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, liscio(v, k === 'casco' ? 90 : 12)]));
   const root = new THREE.Group();
@@ -39,6 +39,7 @@ export function omino(colori = {}) {
   const fascia = mesh(busto, new THREE.CylinderGeometry(0.182, 0.166, 0.07, 18, 1, true), M.fascia);
   fascia.position.y = 0.37; fascia.scale.z = 0.69;
   const scatola = (mat, x, y, z, w, h, d, liscia = 0.03) => {
+    if (!imbrago && mat === M.cinghia) return { rotation: {} };
     const g = new THREE.BoxGeometry(w, h, d, 4, 4, 4), p = g.attributes.position, meta = new THREE.Vector3(w / 2 - liscia, h / 2 - liscia, d / 2 - liscia), v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {                  // spigoli arrotondati
       v.fromBufferAttribute(p, i);
@@ -51,40 +52,60 @@ export function omino(colori = {}) {
     m.position.set(x, y, z);
     return m;
   };
-  const zaino = [scatola(M.zaino, 0, 0.3, -0.19, 0.3, 0.44, 0.15, 0.06), scatola(M.fascia, 0, 0.3, -0.27, 0.1, 0.3, 0.02, 0.008)];
+  const zaino = !imbrago ? [] : [scatola(M.zaino, 0, 0.3, -0.19, 0.3, 0.44, 0.15, 0.06), scatola(M.fascia, 0, 0.3, -0.27, 0.1, 0.3, 0.02, 0.008)];
   for (const s of [-1, 1]) {                             // spallacci e cosciali
     scatola(M.cinghia, s * 0.085, 0.33, 0.126, 0.045, 0.4, 0.025, 0.008).rotation.z = s * 0.1;
     scatola(M.cinghia, s * 0.1, 0.53, -0.01, 0.05, 0.03, 0.26, 0.01);
     scatola(M.cinghia, s * 0.09, -0.02, 0.09, 0.05, 0.13, 0.03, 0.01).rotation.z = s * 0.5;
   }
   scatola(M.cinghia, 0, 0.34, 0.135, 0.22, 0.035, 0.02, 0.006);
-  scatola(M.casco, 0, 0.34, 0.15, 0.05, 0.05, 0.015, 0.005);
+  if (imbrago) scatola(M.casco, 0, 0.34, 0.15, 0.05, 0.05, 0.015, 0.005);
   scatola(M.cinghia, 0, 0.06, 0, 0.29, 0.05, 0.21, 0.02);
   // ---- la testa col casco e la visiera
   const testa = new THREE.Group();
   testa.position.y = 0.66;
   busto.add(testa);
   mesh(testa, new THREE.SphereGeometry(0.095, 16, 12), M.pelle).position.set(0, -0.015, 0.015);
+  if (tipo === 'no') mesh(testa, new THREE.SphereGeometry(0.108, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), liscio('#3a2a1e')).rotation.x = -0.45;      // i capelli
+  if (tipo === 'moto') {                                 // integrale: calotta, mentoniera e visiera scura
+    const calotta = mesh(testa, new THREE.SphereGeometry(0.14, 28, 20), M.casco);
+    calotta.scale.set(0.98, 1.02, 1.1);
+    mesh(testa, new THREE.SphereGeometry(0.1425, 28, 8, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.36, Math.PI * 0.21), new THREE.MeshPhongMaterial({ color: '#0d1822', shininess: 180, specular: '#cfe8ff', side: THREE.DoubleSide })).scale.set(0.99, 1.02, 1.11);
+    for (const [a, l] of [[0.02, 1], [-0.028, 0.8]]) {
+      const r = mesh(testa, new THREE.TorusGeometry(0.139, 0.007, 6, 30, Math.PI * l), M.fascia);
+      r.rotation.set(0, Math.PI / 2, a * 8); r.scale.x = 1.1; r.position.x = a;
+    }
+    mesh(testa, new THREE.BoxGeometry(0.06, 0.016, 0.01), M.cinghia).position.set(0, -0.075, 0.138);
+  } else if (tipo === 'bici') {                                // caschetto a coste, occhiali e viso scoperto
+    const guscio = mesh(testa, new THREE.SphereGeometry(0.112, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.46), M.casco);
+    guscio.scale.set(0.98, 0.95, 1.22); guscio.rotation.x = -0.12; guscio.position.y = 0.012;
+    for (const x of [-0.05, 0, 0.05]) {
+      const c = mesh(testa, new THREE.TorusGeometry(0.108, 0.008, 6, 20, Math.PI * 0.8), M.fascia);
+      c.rotation.set(0, Math.PI / 2, 0.3); c.position.set(x, 0.008, 0); c.scale.x = 1.18;
+    }
+    mesh(testa, new THREE.BoxGeometry(0.135, 0.028, 0.02), M.cinghia).position.set(0, 0.002, 0.105);
+  } else if (tipo !== 'no') {
   const casco = mesh(testa, new THREE.SphereGeometry(0.128, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.6), M.casco);
-  casco.scale.set(1, 1.02, 1.08); casco.rotation.x = -0.28;
-  mesh(testa, new THREE.SphereGeometry(0.131, 24, 8, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.37, Math.PI * 0.22), new THREE.MeshPhongMaterial({ color: '#173042', shininess: 160, specular: '#bfe4ff', transparent: true, opacity: 0.88, side: THREE.DoubleSide }));
-  const riga = mesh(testa, new THREE.TorusGeometry(0.129, 0.009, 6, 24, Math.PI), M.fascia);
-  riga.rotation.set(0, Math.PI / 2, 0);
+    casco.scale.set(1, 1.02, 1.08); casco.rotation.x = -0.28;
+    mesh(testa, new THREE.SphereGeometry(0.131, 24, 8, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.37, Math.PI * 0.22), new THREE.MeshPhongMaterial({ color: '#173042', shininess: 160, specular: '#bfe4ff', transparent: true, opacity: 0.88, side: THREE.DoubleSide }));
+    const riga = mesh(testa, new THREE.TorusGeometry(0.129, 0.009, 6, 24, Math.PI), M.fascia);
+    riga.rotation.set(0, Math.PI / 2, 0);
+  }
   arto(busto, M.tuta, 0.055, 0.05)([0, 0.52, 0], [0, 0.59, 0.01]);
   // ---- braccia e gambe
   const arti = [-1, 1].map(s => {
     const b = { spalla: [s * 0.19, 0.47, 0], anca: [s * 0.09, 0, 0] };
     b.omero = arto(root, M.tuta, 0.062, 0.046);
-    b.avambraccio = arto(root, M.tuta, 0.05, 0.034);
-    b.polso = arto(root, M.fascia, 0.037, 0.037);
+    b.avambraccio = arto(root, corto ? M.pelle : M.tuta, corto ? 0.042 : 0.05, corto ? 0.028 : 0.034);
+    b.polso = arto(root, corto ? M.pelle : M.fascia, corto ? 0.028 : 0.037, corto ? 0.028 : 0.037);
     b.mano = new THREE.Group();
     root.add(b.mano);
     const palmo = mesh(b.mano, new THREE.SphereGeometry(0.045, 12, 8), M.guanto);
     palmo.scale.set(1, 1.35, 0.6);
     mesh(b.mano, new THREE.SphereGeometry(0.018, 8, 6), M.guanto).position.set(-s * 0.04, -0.01, 0.015);
     b.coscia = arto(root, M.tuta, 0.092, 0.062);
-    b.stinco = arto(root, M.tuta, 0.064, 0.044);
-    b.banda = arto(root, M.fascia, 0.048, 0.048);
+    b.stinco = arto(root, corto ? M.pelle : M.tuta, corto ? 0.056 : 0.064, corto ? 0.036 : 0.044);
+    b.banda = arto(root, corto ? M.casco : M.fascia, corto ? 0.04 : 0.048, corto ? 0.038 : 0.048);
     b.piede = new THREE.Group();
     root.add(b.piede);
     const scarpa = mesh(b.piede, new THREE.SphereGeometry(0.062, 14, 10), M.scarpa);

@@ -4,6 +4,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Frecce } from './frecce.js';
 import { VELOCITA } from './velocita.js';
+import { metallo as metalli } from './officina.js';
 
 let seme = 7;
 const caso = () => (seme = (seme * 16807) % 2147483647) / 2147483647;
@@ -47,9 +48,9 @@ function lamiera(base, riga, bande, ripeti = 0.22) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(ripeti, ripeti);
   t.anisotropy = 4;
-  return new THREE.MeshPhongMaterial({ map: t, bumpMap: t, bumpScale: 1.5, shininess: 45, specular: '#59626c', side: THREE.DoubleSide });
+  return Object.assign(metalli('#ffffff'), { map: t, bumpMap: t, bumpScale: 1.5, metalness: 0.45, roughness: 0.46, side: THREE.DoubleSide });
 }
-const metallo = (color, shininess = 90) => new THREE.MeshPhongMaterial({ color, shininess, specular: '#9aa4ae', flatShading: true, side: THREE.DoubleSide });
+const metallo = (color, shininess = 90) => Object.assign(metalli(color), { roughness: shininess > 70 ? 0.3 : 0.5, flatShading: true, side: THREE.DoubleSide });
 const lume = (color, extra) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, ...extra });
 
 function pezzo(parent, geometry, material, x = 0, y = 0, z = 0) {

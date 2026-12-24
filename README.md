@@ -78,7 +78,7 @@ Dati mappa © contributori di [OpenStreetMap](https://www.openstreetmap.org/copy
 e [Overture Maps Foundation](https://overturemaps.org), licenza ODbL.
 Altimetria: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
 
-Altezze degli edifici e terreno di Udine, Gorizia, Trieste e Lauzacco: rilievo LiDAR (DTM e DBM) da [Eagle FVG](https://eaglefvg.regione.fvg.it), Regione Autonoma Friuli Venezia Giulia, [IODL 2.0](https://www.dati.gov.it/content/italian-open-data-license-v20) (elaborate con `tools/lidar_udine.py` e `tools/lidar_luogo.py`).
+Altezze degli edifici e terreno di Udine, Gorizia, Trieste e Lauzacco, più Gemona: rilievo LiDAR (DTM e DBM) da [Eagle FVG](https://eaglefvg.regione.fvg.it), Regione Autonoma Friuli Venezia Giulia, [IODL 2.0](https://www.dati.gov.it/content/italian-open-data-license-v20) (elaborate con `tools/lidar_udine.py` e `tools/lidar_luogo.py`).
 
 Foto aeree del centro: True ortofoto FVG 2017-2020, Regione Autonoma Friuli Venezia Giulia, IODL 2.0 (elaborate; vedi `assets/orto/`). Il gioco non è ufficiale né approvato dalla Regione.
 

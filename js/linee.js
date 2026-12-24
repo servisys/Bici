@@ -5,6 +5,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, rgb, box } from './geom.js';
 
 const STONE = rgb('#9b9488'), COPING = rgb('#c4beb0'), MUD = rgb('#5f5c3c'), BANK = rgb('#6d8f42'), BANK2 = rgb('#5d7f38');
+const BINARIO = 4.6;        // quanto palo e barra stanno lontani dall’asse di ogni binario (il treno è largo 3 m)
+const SU = 1.45;            // barra alzata, in radianti
 const STEEL = rgb('#8f8a85'), HEAD = rgb('#c9cbcc'), RUST = rgb('#7a5440'), SLEEPER = rgb('#8b877f'), MAST = rgb('#8d9294'), WIRE = rgb('#2c2f31');
 const RED = rgb('#c8302a'), WHITE = rgb('#f2f0ea'), GRAVEL = rgb('#cbbfae'), DARK = rgb('#22262a');
 const segDist = (x, z, ax, az, bx, bz) => {
@@ -215,21 +217,59 @@ export function prepare(city, chunk) {
         const at = s.type <= 3 && !s.bridge && crossing(c, d, [s.ax, s.az], [s.bx, s.bz]);
         if (!at) continue;
         const l = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1, ux = (s.bx - s.ax) / l, uz = (s.bz - s.az) / l;
-        const g = gates.find(g => Math.hypot(g.x - at[0], g.z - at[1]) < 30 && Math.abs(g.ux * ux + g.uz * uz) > 0.8);
-        if (g) g.hits.push(at); else gates.push({ x: at[0], z: at[1], ux, uz, w: s.w, hits: [at] });
+        let g = gates.find(g => Math.abs(g.ux * ux + g.uz * uz) > 0.8 && g.hits.some(h => Math.hypot(h[0] - at[0], h[1] - at[1]) < 30)
+          && Math.abs((at[0] - g.x) * g.uz - (at[1] - g.z) * g.ux) < 4);
+        if (!g) gates.push(g = { x: at[0], z: at[1], ux, uz, w: s.w, hits: [], seg: new Map() });
+        g.hits.push(at);
+        g.seg.set(at, s);
       }
     }
   }
-  // un passaggio a livello per strada, prima e dopo tutti i binari che attraversa
-  for (const g of gates) {
-    const along = g.hits.map(([x, z]) => (x - g.x) * g.ux + (z - g.z) * g.uz);
-    const from = Math.min(...along) - 4, to = Math.max(...along) + 4;
-    for (const [d, side] of [[from, 1], [to, -1]]) {
-      const x = g.x + g.ux * d - g.uz * side * (g.w / 2 + 0.6), z = g.z + g.uz * d + g.ux * side * (g.w / 2 + 0.6);
-      tile(x, z).gates.push({ x, z, ux: g.uz * side, uz: -g.ux * side, w: g.w });
+  // un passaggio a livello per strada, prima e dopo tutti i binari che attraversa. La barriera va
+  // cercata lungo la strada finché palo e punta della barra stanno fuori dall’ingombro del treno
+  // da ogni binario: conta anche se la strada taglia di sbieco o i binari sono più di uno
+  const capi = new Map(), chiave = (x, z) => `${Math.round(x)},${Math.round(z)}`;
+  for (const g of gates) for (const s of roads.near(g.x, g.z, 70)) {
+    if (s.type > 3) continue;
+    for (const k of [chiave(s.ax, s.az), chiave(s.bx, s.bz)]) {
+      if (!capi.has(k)) capi.set(k, new Set());
+      capi.get(k).add(s);
     }
   }
-  return { tiles, tracks };
+  const libero = (x, z) => ![...tracks.near(x, z, BINARIO)].some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < BINARIO);
+  // cammina sulla strada da un punto di un tratto, nel verso (ux, uz), fino al primo posto buono
+  const cerca = (s, [x, z], ux, uz, w) => {
+    let dx = ux, dz = uz;
+    for (let fatto = 0.5; fatto <= 45; fatto += 0.5) {
+      x += dx * 0.5; z += dz * 0.5;
+      const bx = (s.bx - x) * dx + (s.bz - z) * dz, ax = (s.ax - x) * dx + (s.az - z) * dz;
+      if (Math.max(ax, bx) <= 0) {                                   // finito il tratto: quello che continua più dritto
+        const fine = ax > bx ? [s.ax, s.az] : [s.bx, s.bz];
+        let meglio = 0.5, prossimo;
+        for (const n of capi.get(chiave(...fine)) || []) {
+          if (n === s) continue;
+          const da = Math.hypot(n.ax - fine[0], n.az - fine[1]) < 1.5, l = Math.hypot(n.bx - n.ax, n.bz - n.az) || 1;
+          const nx = (da ? n.bx - n.ax : n.ax - n.bx) / l, nz = (da ? n.bz - n.az : n.az - n.bz) / l;
+          if (nx * dx + nz * dz > meglio) { meglio = nx * dx + nz * dz; prossimo = [n, nx, nz]; }
+        }
+        if (prossimo) { [s, dx, dz] = prossimo; [x, z] = fine; }
+      }
+      // la corsia di chi va verso i binari è a destra del suo senso di marcia
+      const off = w / 2 + 0.6, px = x + dz * off, pz = z - dx * off, bracci = [-dz, dx];
+      if (fatto < 3) continue;
+      if ([0, 0.5, 1].every(t => libero(px + bracci[0] * off * t, pz + bracci[1] * off * t))) return { x: px, z: pz, ux: bracci[0], uz: bracci[1], w };
+    }
+    return null;
+  };
+  for (const g of gates) {
+    const along = ([x, z]) => (x - g.x) * g.ux + (z - g.z) * g.uz;
+    const primo = g.hits.reduce((a, b) => along(b) < along(a) ? b : a), ultimo = g.hits.reduce((a, b) => along(b) > along(a) ? b : a);
+    for (const [hit, verso] of [[primo, -1], [ultimo, 1]]) {
+      const gate = cerca(g.seg.get(hit), hit, g.ux * verso, g.uz * verso, g.w);
+      if (gate) tile(gate.x, gate.z).gates.push({ ...gate, hits: g.hits });
+    }
+  }
+  return { tiles, tracks, barriere: [...tiles.values()].flatMap(t => t.gates) };
 }
 
 // ---- materiali
@@ -285,21 +325,54 @@ export function waterMaterial() {
 export class Lines {
   constructor(city, chunk, gravelImage) {
     this.city = city;
-    ({ tiles: this.tiles, tracks: this.tracks } = prepare(city, chunk));
+    ({ tiles: this.tiles, tracks: this.tracks, barriere: this.barriere } = prepare(city, chunk));
     const gravel = new THREE.Texture(gravelImage);
     if (gravelImage) gravel.needsUpdate = true;
     gravel.wrapS = gravel.wrapT = THREE.RepeatWrapping;
     gravel.colorSpace = THREE.SRGBColorSpace;
     this.water = waterMaterial();
     this.solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    this.accesa = new THREE.MeshBasicMaterial({ color: '#ff2a1f' });
+    this.spenta = new THREE.MeshBasicMaterial({ color: '#4a1512' });
     this.stones = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: gravelImage ? gravel : null });
     this.sleeper = new THREE.BoxGeometry(0.26, 0.12, 2.5);
     this.sleeperMat = new THREE.MeshLambertMaterial({ color: SLEEPER });
   }
 
-  // qui passa un binario: niente auto parcheggiate
+  // la barra che si alza e si abbassa: chiusa finché il treno è sul passaggio o sta per arrivare
+  barra(g, x, y, z, angle) {
+    const lunga = g.w / 2 + 0.6, asta = new Mesh(), passi = Math.max(4, Math.round(lunga / 0.6));
+    for (let k = 0; k < passi; k++) box(asta, (k + 0.5) * lunga / passi, -0.07, 0, lunga / passi, 0.14, 0.1, k % 2 ? WHITE : RED, 0);
+    box(asta, -0.35, -0.14, 0, 0.5, 0.28, 0.2, DARK, 0);             // il contrappeso
+    const braccio = asta.build(this.solid);
+    braccio.position.set(g.x, y + 1.1, g.z);
+    braccio.rotation.set(0, -angle, SU, 'YXZ');
+    const luci = [-0.2, 0.2].map(d => {
+      const l = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), this.spenta);
+      l.position.set(x - g.uz * d, y + 2.25, z + g.ux * d);
+      return l;
+    });
+    const gruppo = new THREE.Group();
+    gruppo.add(braccio, ...luci);
+    let ultimo = 0;
+    braccio.frustumCulled = false;
+    braccio.onBeforeRender = () => {
+      const ora = performance.now() / 1000, dt = ora - ultimo;
+      ultimo = ora;
+      const punti = this.city.treno;
+      const chiusa = !!punti && g.hits.some(([hx, hz]) => punti.some(([px, pz]) => Math.abs(px - hx) < 5 && Math.abs(pz - hz) < 5));
+      const meta = chiusa ? 0 : SU, a = braccio.rotation.z;
+      braccio.rotation.z = dt > 2 ? meta : a + Math.max(-dt * 0.45, Math.min(dt * 0.45, meta - a));
+      braccio.updateMatrixWorld();
+      const lampo = chiusa && Math.floor(ora * 2) % 2;
+      luci.forEach((l, i) => l.material = chiusa && i === lampo ? this.accesa : this.spenta);
+    };
+    return gruppo;
+  }
+
+  // qui passa un binario o c’è una barriera: niente auto parcheggiate
   busy(x, z) {
-    return [...this.tracks.near(x, z, 4)].some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < 3.5);
+    return this.barriere.some(g => Math.hypot(g.x - x, g.z - z) < 9) || [...this.tracks.near(x, z, 4)].some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < 3.5);
   }
 
   // { group, detail }: il dettaglio (traversine, pali, fili) si vede solo da vicino
@@ -374,17 +447,18 @@ export class Lines {
         const p = [a.x, h(a.x, a.z) + y, a.z], q = [b.x, h(b.x, b.z) + y, b.z];
         fine.quad(p, q, [q[0], q[1] + 0.025, q[2]], [p[0], p[1] + 0.025, p[2]], WIRE);
       }
-    for (const g of t.gates) {                                    // barriera alzata e croce di Sant'Andrea
+    const barriere = [];
+    for (const g of t.gates) {                                    // palo, croce di Sant’Andrea, luci e barra
       const y = h(g.x, g.z), angle = Math.atan2(g.uz, g.ux);
-      box(solid, g.x, y, g.z, 0.35, 1.1, 0.35, MAST, angle);
-      for (let k = 0; k < 8; k++) box(solid, g.x, y + 1.1 + k * 0.5, g.z, 0.1, 0.5, 0.1, k % 2 ? WHITE : RED, angle);
-      const x = g.x - g.uz * 0.5, z = g.z + g.ux * 0.5;
-      box(solid, x, y, z, 0.09, 2.3, 0.09, MAST, angle);
+      box(solid, g.x, y, g.z, 0.35, 1.25, 0.35, MAST, angle);
+      const x = g.x - g.ux * 0.4, z = g.z - g.uz * 0.4;
+      box(solid, x, y, z, 0.09, 2.6, 0.09, MAST, angle);
       const nx = -g.uz, nz = g.ux;
       for (const s of [-1, 1]) {
-        const p = (u, v) => [x + nx * u, y + 2.6 + v, z + nz * u];
+        const p = (u, v) => [x + nx * u, y + 2.85 + v, z + nz * u];
         solid.quad(p(-0.55, -0.42 * s - 0.07), p(0.55, 0.42 * s - 0.07), p(0.55, 0.42 * s + 0.07), p(-0.55, -0.42 * s + 0.07), s > 0 ? WHITE : RED);
       }
+      barriere.push(this.barra(g, x, y, z, angle));
     }
 
     const group = new THREE.Group(), detail = new THREE.Group();
@@ -405,6 +479,7 @@ export class Lines {
       detail.add(inst);
     }
     group.add(detail);
+    if (barriere.length) group.add(...barriere);
     return { group, detail };
   }
 }

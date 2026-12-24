@@ -16,10 +16,10 @@ export const SCOCCA = [[-2.05, 0.66, 0.52, 0.86, 4], [-1.94, 0.82, 0.38, 1.0, 4.
   [0.5, 0.875, 0.27, 0.99, 5], [1.05, 0.88, 0.29, 0.95, 4.5], [1.6, 0.875, 0.31, 0.85, 4], [1.92, 0.82, 0.33, 0.75, 3.6], [2.08, 0.62, 0.42, 0.66, 3]];
 export const VETRI = [[-1.8, 0.71, 0.84, 1.06, 5], [-1.56, 0.745, 0.84, 1.37, 5], [-1.15, 0.735, 0.84, 1.51, 5], [-0.4, 0.745, 0.84, 1.55, 5],
   [0.2, 0.735, 0.84, 1.52, 5], [0.62, 0.755, 0.84, 1.31, 5], [1.12, 0.775, 0.82, 0.985, 5]];
-export const TETTO = [[-1.66, 0.64, 1.2, 1.34, 4], [-1.52, 0.7, 1.33, 1.46, 4], [-1.15, 0.73, 1.43, 1.555, 4], [-0.4, 0.745, 1.46, 1.6, 4], [0.2, 0.73, 1.43, 1.57, 4], [0.45, 0.67, 1.35, 1.47, 3.5]];
+export const TETTO = [[-1.42, 0.69, 1.38, 1.47, 4], [-1.32, 0.72, 1.41, 1.52, 4], [-1.15, 0.73, 1.43, 1.555, 4], [-0.4, 0.745, 1.46, 1.6, 4], [0.2, 0.73, 1.43, 1.57, 4], [0.45, 0.67, 1.35, 1.47, 3.5]];
 export const MONTANTI = [[[0.775, 0.96, 1.08], [0.69, 1.47, 0.36]], [[0.76, 0.96, -0.42], [0.72, 1.5, -0.44]], [[0.74, 0.96, -1.66], [0.67, 1.46, -1.28]]];
 
-function ruota(cerchioMat, pneus, disc) {
+export function ruota(cerchioMat, pneus, disc) {
   const g = new THREE.Group(), p = new Pezzi();
   p.add(pneus, pneumatico(RUOTA.r, 0.21, 0.235));
   p.add(disc, disco(0.15, 0.03, -0.02), disco(0.232, 0.09));
@@ -44,6 +44,8 @@ export function modelloAuto(colore = '#a5101c') {
   p.add(carro, guscio(SCOCCA, { passi: 12, giro: 40, taglio: passaruota }));
   p.add(carro, guscio(TETTO, { passi: 6, giro: 32 }));
   p.add(vetri, guscio(VETRI, { passi: 6, giro: 32 }));
+  // il lunotto, scuro, dal tetto al portellone
+  p.add(vetro('#0d1a24', 0.88), guscio([[-1.83, 0.69, 0.98, 1.09, 5], [-1.6, 0.73, 1.0, 1.37, 5], [-1.36, 0.735, 1.05, 1.485, 5]], { passi: 8, giro: 32 }));
   for (const s of [-1, 1]) {
     for (const [a, b] of MONTANTI) p.add(a[2] < -0.5 || a[2] > 0.5 ? carro : nero, tra([s * a[0], a[1], a[2]], [s * b[0], b[1], b[2]], a[2] < -0.5 ? 0.1 : 0.058, a[2] < -0.5 ? 0.075 : 0.048, 10));
     // cornice dei vetri, portiere, maniglie, minigonne, specchietti, passaruota

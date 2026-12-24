@@ -24,7 +24,22 @@ LUOGHI = {
     'lauzacco':  ((13.28130, 45.97780), (13.2640, 45.9680, 13.3110, 45.9900)),
     # la costa di Trieste da Barcola a Miramare e, per la Strada Costiera, a Sistiana
     'costiera':  ((13.71250, 45.70300), (13.5920, 45.6720, 13.7660, 45.7830)),
+    # tutto il Comune di Talmassons, con Flambro, Flumignano e Sant'Andrat del Cormor
+    'talmassons': ((13.11600, 45.92940), (13.0590, 45.8680, 13.1680, 45.9520)),
 }
+
+# comuni di campagna: del riquadro si tiene solo quello che sta dentro il confine comunale
+COMUNI = {'talmassons': [(13.1171, 45.9498), (13.099, 45.9452), (13.098, 45.9463), (13.0958, 45.946), (13.0968, 45.9434), (13.0852, 45.9452),
+                       (13.082, 45.9445), (13.0845, 45.9381), (13.0834, 45.9366), (13.0794, 45.9375), (13.0793, 45.9337), (13.0763, 45.9325),
+                       (13.0765, 45.9299), (13.0746, 45.9283), (13.0775, 45.9273), (13.068, 45.9149), (13.0656, 45.9154), (13.0609, 45.9136),
+                       (13.062, 45.8983), (13.0701, 45.8991), (13.0713, 45.9009), (13.0695, 45.9014), (13.0686, 45.9047), (13.0733, 45.9101),
+                       (13.0765, 45.9113), (13.0852, 45.9061), (13.0872, 45.8992), (13.0928, 45.9003), (13.0957, 45.8933), (13.0949, 45.8916),
+                       (13.0972, 45.8896), (13.1118, 45.8877), (13.1137, 45.8897), (13.1154, 45.8895), (13.1205, 45.8853), (13.1225, 45.885),
+                       (13.1196, 45.8791), (13.1272, 45.8805), (13.1277, 45.8728), (13.1336, 45.8698), (13.1348, 45.8696), (13.1455, 45.8771),
+                       (13.1607, 45.8778), (13.1597, 45.8795), (13.1651, 45.8837), (13.1665, 45.8869), (13.1622, 45.894), (13.1592, 45.8959),
+                       (13.1623, 45.9082), (13.1623, 45.922), (13.1655, 45.9266), (13.1433, 45.9325), (13.1405, 45.9408), (13.1381, 45.9398),
+                       (13.1377, 45.9429), (13.1352, 45.9427), (13.134, 45.9447), (13.1293, 45.944), (13.1278, 45.9483), (13.1261, 45.9473),
+                       (13.1229, 45.9487), (13.1181, 45.9474), (13.1171, 45.9498)]}
 
 # luoghi lunghi e stretti: si tengono solo edifici e strade entro FASCIA metri
 # da questa linea, che segue la costa (il riquadro intero peserebbe troppo)
@@ -35,7 +50,7 @@ FASCIE = {'costiera': [(13.7600, 45.6750), (13.7500, 45.6800), (13.7430, 45.6880
 FASCIA = 450
 
 # nei capoluoghi i palazzi alti sono veri
-PICCOLI = {'cividale', 'gemona', 'grado', 'tolmezzo', 'tarvisio', 'lauzacco'}
+PICCOLI = {'cividale', 'gemona', 'grado', 'tolmezzo', 'tarvisio', 'lauzacco', 'talmassons'}
 
 
 def download(bb, cache):
@@ -66,6 +81,15 @@ def sfoltisci(raw, linea):
     vera = prep(scale(fascia, xfact=1 / k, yfact=1, origin=(0, 0)))
     for chiave in ('buildings', 'segments'):
         raw[chiave] = [r for r in raw[chiave] if vera.intersects(wkb.loads(r['geometry']))]
+
+
+def ritaglia(raw, confine):
+    from shapely import wkb
+    from shapely.geometry import Polygon
+    from shapely.prepared import prep
+    dentro = prep(Polygon(confine).buffer(0.0015))
+    for chiave in ('buildings', 'segments'):
+        raw[chiave] = [r for r in raw[chiave] if dentro.intersects(wkb.loads(r['geometry']))]
 
 
 def spiana(data):
@@ -122,6 +146,8 @@ def main(nome):
     raw['boundary'] = box(*bb).wkb
     if nome in FASCIE:
         sfoltisci(raw, FASCIE[nome])
+    if nome in COMUNI:
+        ritaglia(raw, COMUNI[nome])
     data = U.build(raw)
     if nome in FASCIE:
         spiana(data)

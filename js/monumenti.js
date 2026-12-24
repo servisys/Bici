@@ -9,6 +9,7 @@ import { lauzacco } from './lauzacco.js';
 import { miramare, miramarePrima } from './miramare.js';
 import { costiera, costieraPrima } from './costiera.js';
 import { selvuzzisPrima } from './selvuzzis.js';
+import { talmassonsComune } from './talmassons.js';
 
 const SALTA = {
   pordenone: [2258, 2257, 2253],
@@ -16,6 +17,7 @@ const SALTA = {
   tolmezzo: [721],
   lauzacco: [369, 370, 662],
   tarvisio: [298, 327, 328, 329, 1647],
+  talmassons: [653, 656, 1099, 1313, 1359, 2592, 2594, 2745, 2891, 2926],
 };
 
 const P2 = (x, z) => new THREE.Vector2(x, z);
@@ -85,6 +87,7 @@ export function monumentiPrima(city) {
     city.prato = true;                                // campagna: attorno alle case è tutto verde
     selvuzzisPrima(city);                             // roggia e alberi di Selvuzzis
   }
+  if (city.luogo === 'talmassons') city.prato = true;     // campagna e risorgive
   if (city.luogo === 'costiera') {
     city.prato = true;
     city.mare = '#4f93b8';                             // lo stesso azzurro dello sfondo lontano
@@ -129,8 +132,8 @@ export function sheet(M, a, b) {
   return { len, at, quad, tri, arch, disc };
 }
 
-const ringOf = (city, i) => oriented(city.buildings[i].rings[0], false);
-const centro = ring => ring.reduce((c, p) => c.addScaledVector(p, 1 / ring.length), P2(0, 0));
+export const ringOf = (city, i) => oriented(city.buildings[i].rings[0], false);
+export const centro = ring => ring.reduce((c, p) => c.addScaledVector(p, 1 / ring.length), P2(0, 0));
 function inside(ring, x, z) {
   let n = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -140,13 +143,13 @@ function inside(ring, x, z) {
   return n;
 }
 // lati del contorno, ciascuno con il "fuori" dalla parte giusta
-function sides(ring) {
+export function sides(ring) {
   return ring.map((p, k) => {
     const q = ring[(k + 1) % ring.length], d = q.clone().sub(p).normalize(), m = p.clone().add(q).multiplyScalar(0.5);
     return inside(ring, m.x - d.y * 0.2, m.y + d.x * 0.2) ? [q, p] : [p, q];
   });
 }
-function shell(city, M, mesh, i, h, color, win) {
+export function shell(city, M, mesh, i, h, color, win) {
   const ring = ringOf(city, i), c = centro(ring), y = city.height(c.x, c.y);
   for (const [a, b] of sides(ring)) {
     const f = sheet(M, a, b);
@@ -164,7 +167,7 @@ const finestre = (from, passo, w, h, c = DARK, k = 1) => (f, y) => {
 };
 
 // corpo a capanna: da p (facciata) lungo il verso e, mezza larghezza w
-function capanna(M, mesh, p, e, len, w, y, gronda, colmo, color, tetto = ROOF) {
+export function capanna(M, mesh, p, e, len, w, y, gronda, colmo, color, tetto = ROOF) {
   const s = P2(-e.y, e.x);
   const V = (u, v) => P2(p.x + e.x * u + s.x * v, p.y + e.y * u + s.y * v);
   const P = (u, v, h) => { const q = V(u, v); return [q.x, y + h, q.y]; };
@@ -477,5 +480,5 @@ function tarvisio(city, M) {
   }
 }
 
-const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
+const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, talmassons: (city, M) => talmassonsComune(city, M), costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
 export const monumenti = (city, M, scene) => MONUMENTI[city.luogo]?.(city, M, scene);

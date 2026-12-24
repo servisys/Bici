@@ -13,7 +13,7 @@ from shapely.ops import unary_union
 from skimage.measure import find_contours
 
 RADICE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-LUOGHI = ['udine', 'lauzacco', 'cividale', 'gemona', 'grado', 'trieste', 'costiera',
+LUOGHI = ['udine', 'lauzacco', 'talmassons', 'cividale', 'gemona', 'grado', 'trieste', 'costiera',
           'pordenone', 'gorizia', 'tolmezzo', 'tarvisio']
 MARGINE = 200     # metri oltre l'ultima strada
 

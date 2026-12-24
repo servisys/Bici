@@ -222,7 +222,7 @@ export class Bike {
     let a = -G * slope;
     if (input.pedal && !input.hand) {
       const power = input.sprint ? 450 : 160;
-      a += Math.min(input.sprint ? 2.6 : 1.6, power / (MASS * Math.max(Math.abs(v), 1)));
+      a += Math.min(input.sprint ? 2.6 : 1.6, power / (MASS * Math.max(Math.abs(v), 1))) * (input.sprint ? 1 : input.gas ?? 1);
     }
     a -= 0.24 * v * Math.abs(v) / MASS;                          // aria
     const rolling = (road ? 0.006 : 0.035) * G;                  // fuori strada si fatica

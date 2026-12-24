@@ -117,7 +117,7 @@ const COMANDI = {
 };
 const SEMPRE = {
   pc: [['M', 'mappa: clicca un punto per andarci'], ['C', 'cambia visuale'], ['R', 'torna in strada'], ['V', 'cambia mezzo'], ['T', 'cielo vero (ora e meteo di adesso) o giorno sereno'], ['H', 'legenda dei comandi: la nasconde o la richiama'], ['Tasto destro', 'tienilo e muovi il mouse per guardarti attorno']],
-  tocco: [['👁️', 'tienilo e trascina il dito per guardarti attorno'], ['Meteo in alto a sinistra', 'tocca: cielo vero o giorno sereno'], ['Mappa tonda', 'aprila e tocca un punto per andarci'], ['In alto a destra', 'mezzo, visuale, torna in strada, menu']],
+  tocco: [['👁️', 'tienilo e trascina il dito per guardarti attorno'], ['Meteo in alto a sinistra', 'tocca: cielo vero o giorno sereno'], ['Mappa tonda', 'aprila e tocca un punto per andarci'], ['In alto a destra', 'il mezzo e “Altro”: visuale, torna in strada, piano, menu']],
 };
 
 function lista(righe) {
@@ -132,12 +132,27 @@ function lista(righe) {
   return dl;
 }
 const titolo = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+// con i comandi nuovi del telefono le righe della levetta e dei pulsanti cambiano
+const VECCHI = /^(Levetta|GAS|FRENO|SPRINT|SCATTO|PEDALA|AVANTI|INDIETRO|CORRI|TURBO|SU|GIÙ)$/;
+function nuoviTocco(id, righe) {
+  let classici = false;
+  try { classici = localStorage.getItem('comandi') === 'classici'; } catch { /* navigazione privata */ }
+  if (classici || ['deltaplano', 'parapendio', 'paracadute'].includes(id)) return righe;
+  const resto = righe.filter(c => !VECCHI.test(c[0]));
+  if (['aereo', 'frecce', 'navicella', 'corvo'].includes(id))
+    return [['Levetta', 'cloche: avanti scendi, indietro sali, di lato rolli o viri'], ['Manetta a destra', 'la velocità resta dove la lasci; il numero sono i km/h'], ...resto];
+  if (id === 'elicottero')
+    return [['Levetta', 'avanti sali, indietro scendi, di lato gira'], ['Manetta a destra', 'velocità: resta dove la lasci, allo scatto sei fermo, sotto vai indietro'], ...resto];
+  return [['Levetta in avanti', id === 'piedi' ? 'cammina; spinta oltre il cerchio, corri' : 'gas, quanto la spingi; oltre il cerchio, sprint'],
+    ['Levetta indietro', id === 'piedi' ? 'torna indietro' : id === 'treno' ? 'frena; da fermo, mollala e ritira per invertire la marcia' : 'frena, poi retromarcia'],
+    ['Levetta di lato', id === 'treno' ? 'prima dello scambio sceglie il binario' : 'sterza'], ...resto];
+}
 function comandi() {
   const c = COMANDI[select.value] || COMANDI.bici, dove = tocco ? 'tocco' : 'pc';
   const nome = select.selectedOptions[0]?.text || '🚲 Bici';
   const sempre = [...SEMPRE[dove]];
   if ($('btn-fast')) sempre.push([tocco ? '⏩' : 'Pulsante ⏩', 'tempo ×1, ×3, ×8 per le distanze lunghe']);
-  $('keys').replaceChildren(titolo('h3', nome), lista(c[dove]), ...c.nota ? [titolo('p', c.nota)] : [], titolo('h3', 'Sempre'), lista(sempre));
+  $('keys').replaceChildren(titolo('h3', nome), lista(dove === 'tocco' ? nuoviTocco(COMANDI[select.value] ? select.value : 'bici', c[dove]) : c[dove]), ...c.nota ? [titolo('p', c.nota)] : [], titolo('h3', 'Sempre'), lista(sempre));
 }
 
 // ---- le pagine della scheda

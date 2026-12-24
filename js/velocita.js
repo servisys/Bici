@@ -5,6 +5,10 @@ const k = v => v / 3.6;
 // freno motore: quanto rallentano (m/s², più aria e pendenza) a gas mollato
 export const FRENO_MOTORE = { auto: 1.6, moto: 1.6, babbo: 1.3, corriera: 1.1 };
 
+// la manetta del telefono: in basso il minimo, in alto il turbo (in elicottero a un quinto si sta fermi)
+export const daManetta = (m, [, , turbo, freno]) => freno + m * (turbo - freno);
+export const daCollettivo = (m, [, , turbo, indietro]) => m < 0.2 ? indietro * (1 - m / 0.2) : turbo * (m - 0.2) / 0.8;
+
 export const VELOCITA = {
   // [normale, scatto]
   auto: { vera: [k(54), k(170)], piano: [k(30), k(54)] },                    // città; utilitaria al massimo

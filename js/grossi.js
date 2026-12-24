@@ -43,7 +43,7 @@ export class Corriera extends Ride {
   passo(dt, input) {
     const city = this.city, v = this.speed, fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const slope = (city.height(this.x + fx * 4, this.z + fz * 4) - city.height(this.x - fx * 4, this.z - fz * 4)) / 8;
-    const top = VELOCITA.corriera[input.slow ? 'piano' : 'vera'][input.sprint ? 1 : 0];
+    const top = VELOCITA.corriera[input.slow ? 'piano' : 'vera'][input.sprint ? 1 : 0] * (input.sprint ? 1 : input.gas ?? 1);
     let next;
     if (input.pedal) next = v < 0 ? Math.min(0, v + 6 * dt) : v > top ? Math.max(top, v - 3 * dt) : Math.min(top, v + 1.8 * (1 - v / (top * 1.15)) * dt);
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 6 * dt) : Math.max(-3, v - 1.5 * dt);
@@ -329,7 +329,7 @@ export class Treno extends Ride {
     if (!this.via) return;
     const [avanti, sprint] = VELOCITA.treno[input.slow ? 'piano' : 'vera'];
     let v = this.speed;                                          // sempre positiva: per tornare si cambia testa
-    if (input.pedal) { const top = input.sprint ? sprint : avanti; v = v > top ? Math.max(top, v - 2 * dt) : Math.min(top, v + (input.sprint ? 2.6 : 1.8) * dt); }
+    if (input.pedal) { const top = input.sprint ? sprint : avanti * (input.gas ?? 1); v = v > top ? Math.max(top, v - 2 * dt) : Math.min(top, v + (input.sprint ? 2.6 : 1.8) * dt); }
     else if (input.brake) v = Math.max(0, v - 4 * dt);
     else v = Math.max(0, v - (0.15 + v * 0.004) * dt);
     // da fermi, un altro colpo di freno gira il treno

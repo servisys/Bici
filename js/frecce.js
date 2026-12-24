@@ -1,6 +1,6 @@
 // L'addestratore MB-339 della pattuglia acrobatica: rollio e looping liberi e,
 // a richiesta, tre scie di fumo verde, bianca e rossa.
-import { VELOCITA } from './velocita.js';
+import { VELOCITA, daManetta } from './velocita.js';
 import { Cabina } from './cabina.js';
 import { vernice, cromo, vetro } from './officina.js';
 import * as THREE from '../vendor/three.module.min.js';
@@ -217,7 +217,8 @@ export class Frecce extends Ride {
   update(dt, input) {
     const city = this.city, T = city.terrain, pos = this.object.position, q = this.q;
     const [crociera, gas, turbo, freno] = this.vel[input.slow ? 'piano' : 'vera'];
-    const want = input.pedal ? (input.sprint ? turbo : gas) : input.brake ? freno : crociera;
+    const want = input.manetta !== undefined ? daManetta(input.manetta, [crociera, gas, turbo, freno])
+      : input.pedal ? (input.sprint ? turbo : gas) : input.brake ? freno : crociera;
     this.speed = ease(this.speed, want, 0.8, dt);
     this.steer = ease(this.steer, input.steer, 7, dt);
     const stick = input.pitch || 0;

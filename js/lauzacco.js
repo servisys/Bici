@@ -1,11 +1,12 @@
 // Lauzacco (Pavia di Udine): la sede di Layer 3 in viale Grado 54, il suo
 // piazzale e una sorpresa nel cielo. Modellata guardando delle fotografie, usate
 // solo come riferimento. Gli indici degli edifici valgono per il
-// data/lauzacco.json attuale (la sede è il 345, il 344 il suo balcone): se si rigenera, vanno ricontrollati.
+// data/lauzacco.json attuale (la sede è il 370, il 369 il suo balcone): se si rigenera, vanno ricontrollati.
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, lathe, box, rgb } from './geom.js';
 import { carShape } from './carshape.js';
 import { sheet, wallSeg } from './monumenti.js';
+import { selvuzzis } from './selvuzzis.js';
 
 const P2 = (x, z) => new THREE.Vector2(x, z);
 // i tre corpi accostati e sfalsati: Layer 3 è in quello di mezzo
@@ -20,6 +21,7 @@ export function lauzacco(city, M, scene) {
   piazzale(city, M, scene);
   insegna(scene, g);
   stazione(scene, g);
+  selvuzzis(city, M);
 }
 
 function palazzo(city, M, punti, g) {

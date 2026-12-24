@@ -159,12 +159,32 @@ function rete(rails) {
   }
   for (const p of punte) {
     if (nodi[p].vicini.size !== 1) continue;
+    const P = nodi[p], da = nodi[[...P.vicini][0]], verso = Math.atan2(P.x - da.x, P.z - da.z);
+    // prima il binario su cui questa punta si innesta, anche se lì non ha un vertice
+    let tratto, vicino = 2.5;
+    nodi.forEach((A, i) => {
+      for (const j of A.vicini) {
+        if (j < i || i === p || j === p || P.vicini.has(i) || P.vicini.has(j)) continue;
+        const q = segmentDistance(P.x, P.z, A.x, A.z, nodi[j].x, nodi[j].z);
+        if (q.d >= vicino || Math.hypot(q.x - A.x, q.z - A.z) < 1 || Math.hypot(q.x - nodi[j].x, q.z - nodi[j].z) < 1) continue;
+        const h = Math.atan2(nodi[j].x - A.x, nodi[j].z - A.z), angolo = Math.abs(Math.sin(h - verso));
+        if (angolo < 0.6) { vicino = q.d; tratto = [i, j]; }          // gli incroci di traverso non contano
+      }
+    });
+    if (tratto) {
+      const [i, j] = tratto;
+      nodi[i].vicini.delete(j); nodi[j].vicini.delete(i);
+      unisci(i, p); unisci(p, j);
+      continue;
+    }
     const mio = [...nodi[p].vicini][0];
     let meglio, d = 6;
     nodi.forEach((n, i) => {
       if (i === p || i === mio || nodi[p].vicini.has(i)) return;
       const q = Math.hypot(n.x - nodi[p].x, n.z - nodi[p].z);
-      if (q < d) { d = q; meglio = i; }
+      let devia = Math.atan2(n.x - P.x, n.z - P.z) - verso;
+      devia = Math.abs(Math.atan2(Math.sin(devia), Math.cos(devia)));
+      if (q < d && (q < 1.5 || devia < 0.8)) { d = q; meglio = i; }
     });
     if (meglio !== undefined) unisci(p, meglio);
   }
@@ -213,6 +233,9 @@ export class Treno extends Ride {
   place(x, z, heading) {
     this.speed = 0;
     this.steer = 0;
+    this.scelta = 0;
+    this.appena = false;
+    this.lascia();
     if (!this.binari) {
       Object.assign(this, { x, z, heading, via: null, message: 'Qui non ci sono binari: il treno si guida dove passa la ferrovia' });
       this.object.position.set(x, this.city.height(x, z), z);
@@ -221,31 +244,49 @@ export class Treno extends Ride {
       return;
     }
     this.nodi ||= rete(this.city.rails);
-    let meglio, d = Infinity;
+    // i tratti di binario qui vicino, dal più vicino: si prende il primo su cui il treno può muoversi
+    const vicini = [];
     this.nodi.forEach((n, i) => {
-      const q = Math.hypot(n.x - x, n.z - z);
       for (const j of n.vicini) {
-        const m = this.nodi[j], quanto = segmentDistance(x, z, n.x, n.z, m.x, m.z).d + q * 1e-3;
-        if (quanto < d) { d = quanto; meglio = [i, j]; }
+        if (j < i) continue;
+        const m = this.nodi[j];
+        vicini.push([segmentDistance(x, z, n.x, n.z, m.x, m.z).d, i, j]);
       }
     });
-    let [a, b] = meglio;
-    const verso = (i, j) => (this.nodi[j].x - this.nodi[i].x) * Math.sin(heading) + (this.nodi[j].z - this.nodi[i].z) * Math.cos(heading);
-    if (verso(a, b) < 0) [a, b] = [b, a];
+    vicini.sort((p, q) => p[0] - q[0]);
+    // quanta strada si può fare, andando da a verso b
+    const corsa = (a, b) => {
+      this.via = [a, b];
+      this.lunghezze();
+      while (this.fine < 800 && this.allunga(0)) { /* ancora */ }
+      return this.fine;
+    };
+    let d, a, b;
+    for (const [quanto, i, j] of vicini.slice(0, 40)) {
+      [d, a, b] = [quanto, i, j];
+      if (Math.max(corsa(a, b), corsa(b, a)) > 250) break;
+    }
+    // quanta se ne può fare davvero davanti al punto di partenza
+    const davanti = (a, b) => {
+      const p = segmentDistance(x, z, this.nodi[a].x, this.nodi[a].z, this.nodi[b].x, this.nodi[b].z);
+      return corsa(a, b) - Math.hypot(p.x - this.nodi[a].x, p.z - this.nodi[a].z);
+    };
+    const verso = (this.nodi[b].x - this.nodi[a].x) * Math.sin(heading) + (this.nodi[b].z - this.nodi[a].z) * Math.cos(heading);
+    if (verso < 0) [a, b] = [b, a];
+    // si parte dalla parte dove il binario continua di più
+    if (davanti(b, a) > davanti(a, b) + 100) [a, b] = [b, a];
     // prima si stende il convoglio all’indietro, poi si gira la lista: la testa è in fondo
     this.via = [b, a];
     this.lunghezze();
-    while (this.fine < LUNGO + 1 && this.allunga(0)) { /* ancora */ }
+    // il punto del binario più vicino, e quanto manca da lì al nodo b
+    const q = segmentDistance(x, z, this.nodi[a].x, this.nodi[a].z, this.nodi[b].x, this.nodi[b].z);
+    const resto = Math.hypot(this.nodi[b].x - q.x, this.nodi[b].z - q.z);
+    while (this.fine < LUNGO + this.dist(a, b) && this.allunga(0)) { /* ancora */ }
     this.gira();
-    this.s = this.fine;
-    // se davanti il binario finisce subito, si parte dall’altra parte
-    const lunga = this.via.length;
-    while (this.fine < this.s + 250 && this.allunga(0)) { /* ancora */ }
-    const corto = this.fine < this.s + 250;
-    const davanti = this.fine - this.s;
-    this.via.length = this.lun.length = lunga;
-    this.fine = this.lun[lunga - 1];
-    if (corto && davanti < 120) this.inverti();
+    // in una stazione di testa la testa avanza fin dove il treno ci sta tutto
+    const testa = this.fine - resto;
+    while (this.fine < LUNGO && this.allunga(0)) { /* ancora */ }
+    this.s = Math.min(this.fine, Math.max(testa, LUNGO));
     this.message = null;
     this.sync();
     if (d > 60) this.message = 'Il treno parte dal binario più vicino';
@@ -258,22 +299,69 @@ export class Treno extends Ride {
   }
   dist(a, b) { return Math.hypot(this.nodi[b].x - this.nodi[a].x, this.nodi[b].z - this.nodi[a].z); }
 
-  // aggiunge il tratto di binario che continua: dritto, o dalla parte dello sterzo
-  allunga(sterzo) {
-    const n = this.via.length, a = this.via[n - 2], b = this.via[n - 1], A = this.nodi[a], B = this.nodi[b];
+  // dove si può andare arrivando in b da a, dalla più a destra alla più a sinistra
+  uscite(a, b) {
+    const A = this.nodi[a], B = this.nodi[b];
     const h = Math.atan2(B.x - A.x, B.z - A.z);
     let scelte = [...B.vicini].filter(c => c !== a).map(c => {
       const C = this.nodi[c], d = Math.atan2(C.x - B.x, C.z - B.z) - h;
       return { c, d: Math.atan2(Math.sin(d), Math.cos(d)) };
     }).filter(o => Math.abs(o.d) < 1.2);
+    return scelte.sort((p, q) => p.d - q.d);          // angolo che cala = a destra
+  }
+
+  // fra le uscite: quella dalla parte scelta, sennò la più dritta
+  preferita(scelte, lato) {
+    if (lato > 0) return scelte[0];
+    if (lato < 0) return scelte[scelte.length - 1];
+    return scelte.reduce((m, o) => Math.abs(o.d) < Math.abs(m.d) ? o : m);
+  }
+
+  // aggiunge il tratto di binario che continua
+  allunga(lato) {
+    const n = this.via.length, a = this.via[n - 2], b = this.via[n - 1];
+    const scelte = this.uscite(a, b);
     if (!scelte.length) return false;
-    scelte.sort((p, q) => Math.abs(p.d) - Math.abs(q.d));
-    // sterzo a destra (positivo) = angolo che diminuisce
-    if (Math.abs(sterzo) > 0.4) scelte.sort((p, q) => sterzo > 0 ? p.d - q.d : q.d - p.d);
-    this.via.push(scelte[0].c);
-    this.lun.push(this.fine += this.dist(b, scelte[0].c));
+    const c = this.preferita(scelte, lato).c;
+    this.via.push(c);
+    this.lun.push(this.fine += this.dist(b, c));
     return true;
   }
+
+  // il primo scambio davanti: a che distanza e da che parte si andrà
+  scambio() {
+    let a = this.via[this.via.length - 2], b = this.via[this.via.length - 1], d = this.fine - this.s;
+    while (d < 350) {
+      const scelte = this.uscite(a, b);
+      if (!scelte.length) return { d, fine: true };
+      if (scelte.length > 1) {
+        const dritta = this.preferita(scelte, 0), presa = this.preferita(scelte, this.scelta);
+        const lato = o => o === dritta ? 0 : o.d < dritta.d ? 1 : -1;
+        return { d, lati: [...new Set(scelte.map(lato))].sort(), preso: lato(presa) };
+      }
+      d += this.dist(b, scelte[0].c);
+      a = b; b = scelte[0].c;
+    }
+    return null;
+  }
+
+  // l'avviso a schermo
+  avviso() {
+    if (!this.cartello) {
+      this.cartello = document.createElement('div');
+      this.cartello.style.cssText = 'position:fixed;left:50%;top:max(96px,env(safe-area-inset-top));transform:translateX(-50%);z-index:4;background:#111c;color:#fff;border-radius:14px;padding:8px 14px;font:600 14px system-ui,sans-serif;text-align:center;pointer-events:none;white-space:nowrap';
+      document.body.append(this.cartello);
+    }
+    const s = this.scambio();
+    this.cartello.hidden = !s;
+    if (!s) return;
+    const testo = s.fine ? `Fine del binario tra ${Math.round(s.d / 10) * 10} m`
+      : `Scambio tra ${Math.round(s.d / 10) * 10} m<br><span style="font-size:26px;letter-spacing:6px">${s.lati.map(l => `<b style="color:${l === s.preso ? '#ffd34d' : '#777'}">${l < 0 ? '↖' : l > 0 ? '↗' : '↑'}</b>`).join('')}</span>`;
+    if (testo !== this.scritto) this.cartello.innerHTML = this.scritto = testo;
+  }
+
+  // cambiando mezzo l'avviso sparisce
+  lascia() { if (this.cartello) this.cartello.hidden = true; }
 
   // la coda diventa la testa
   gira() {
@@ -300,9 +388,10 @@ export class Treno extends Ride {
     if (v === 0 && input.brake && !this.premuto && this.fermo) this.inverti();
     this.premuto = !!input.brake;
     if (!input.brake) this.fermo = v === 0;
-    this.steer = input.steer;
+    // basta un tocco di lato: la scelta resta fino allo scambio
+    if (Math.abs(input.steer) > 0.4) this.scelta = Math.sign(input.steer);
     let s = this.s + v * dt;
-    while (s > this.fine) if (!this.allunga(input.steer)) { s = this.fine; if (v > 1) this.message = 'Fine del binario: premi FRENO per tornare indietro'; v = 0; break; }
+    while (s > this.fine) if (this.scambiato(), !this.allunga(this.scelta)) { s = this.fine; if (v > 1) this.message = 'Fine del binario: premi FRENO per tornare indietro'; v = 0; break; }
     this.distance += s - this.s;
     this.s = s;
     this.speed = v;
@@ -316,6 +405,14 @@ export class Treno extends Ride {
       this.fine -= via;
     }
     this.sync();
+    this.avviso();
+  }
+
+  // passato lo scambio, la scelta si azzera
+  scambiato() {
+    const n = this.via.length;
+    if (this.appena) this.scelta = 0;
+    this.appena = this.uscite(this.via[n - 2], this.via[n - 1]).length > 1;
   }
 
   inverti() {

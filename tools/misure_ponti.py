@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
-"""Quote LiDAR attorno a sottopassi e cavalcavia di Udine, in data/misure/ponti-udine/.
+"""Quote LiDAR attorno a sottopassi e cavalcavia, in data/misure/ponti-<luogo>/.
 Legge dallo zip della Regione solo le tavolette che servono, senza file intermedi.
 
-Uso: python -I tools/misure_ponti.py <zip>
+Uso: python -I tools/misure_ponti.py <luogo> <zip>
 """
-import io, json, os, sys, zipfile
+import io, json, math, os, sys, zipfile
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lidar_udine as U
 
-PUNTI = [(-2151, 1746), (-432, 1141), (126, 930), (2754, 1673), (-522, 1167), (1946, 1232), (973, -2538),
+UDINE = [(-2151, 1746), (-432, 1141), (126, 930), (2754, 1673), (-522, 1167), (1946, 1232), (973, -2538),
          (225, 3700), (-2091, 1718), (-1044, 1346), (764, 712), (824, 689), (1047, -946), (2153, -1024),
          (-1018, -1099), (-903, -1215), (-2349, 1432), (-3011, -1271), (-2795, 551)]
+PUNTI = {                                     # luogo -> {numero: (x, z)}
+    'udine': dict(enumerate(UDINE, 1)),
+    'gemona': {0: (-1303, -1146), 1: (-1023, -224), 2: (-943, -14), 3: (-985, 1251), 4: (-727, 1291)},
+    'trieste': {0: (572, 1071), 1: (520, 1073)},
+    'costiera': {21: (2904, 1897), 22: (3195, 2212), 23: (3464, 2720), 25: (2831, -194), 26: (2013, -1050),
+                 29: (3133, 7)},
+}
 RAGGIO, PASSO, STEP = 150, 2, U.STEP
-OUT = os.path.join(os.path.dirname(U.JSON), 'misure', 'ponti-udine')
+MISURE = os.path.join(os.path.dirname(U.JSON), 'misure')
 
 
 class Tavolette:
@@ -47,12 +54,16 @@ class Tavolette:
         return out
 
 
-def main(path):
-    with open(U.JSON, encoding='utf-8') as f:
-        base = json.load(f)['terrain']['base']
+def main(luogo, path):
+    with open(os.path.join(os.path.dirname(U.JSON), luogo + '.json'), encoding='utf-8') as f:
+        data = json.load(f)
+    base = data['terrain']['base']
+    U.LON0, U.LAT0 = data['origin']           # U.utm lavora sull'origine del luogo
+    U.KX = 111320 * math.cos(math.radians(U.LAT0))
+    out_dir = os.path.join(MISURE, 'ponti-' + luogo)
     layers = {k: Tavolette(path, k) for k in ('DTM', 'DBM')}
-    os.makedirs(OUT, exist_ok=True)
-    for num, (px, pz) in enumerate(PUNTI, 1):
+    os.makedirs(out_dir, exist_ok=True)
+    for num, (px, pz) in PUNTI[luogo].items():
         x0, z0 = px - RAGGIO, pz - RAGGIO
         X, Z = np.meshgrid(x0 + np.arange(2 * RAGGIO // PASSO + 1) * PASSO,
                            z0 + np.arange(2 * RAGGIO // PASSO + 1) * PASSO)
@@ -71,12 +82,12 @@ def main(path):
                 diff = np.isfinite(q) & (np.abs(q - dtm) > 0.3)
                 out['dbm_dove_diverso'] = [[int(i), int(j), int(round(float(q[j, i]) * 10))]
                                            for j, i in zip(*np.nonzero(diff))]
-        file = os.path.join(OUT, f'{num:02d}.json')
+        file = os.path.join(out_dir, f'{num:02d}.json')
         with open(file, 'w', encoding='utf-8') as f:
             json.dump(out, f, separators=(',', ':'), ensure_ascii=False)
         print(num, (px, pz), 'copertura', f'{np.isfinite(dtm).mean():.0%}', 'quote',
-              np.nanmin(dtm).round(1), np.nanmax(dtm).round(1), os.path.getsize(file), flush=True)
+              *([np.nanmin(dtm).round(1), np.nanmax(dtm).round(1)] if np.isfinite(dtm).any() else ['-']), flush=True)
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2])

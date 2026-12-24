@@ -1,10 +1,11 @@
-// Talmassons e le sue frazioni: le quattro chiese coi campanili, l'osservatorio e
-// il Mulino Braida. Piante e altezze dei campanili dalle mappe, forme delle facciate
+// Talmassons e le sue frazioni: le quattro chiese coi campanili e l'osservatorio
+// (municipio e Mulino Braida sono in talmassons2.js). Piante e altezze dei campanili dalle mappe, forme delle facciate
 // dalle descrizioni, senza foto: colori e particolari sono da verificare.
 // Gli indici degli edifici valgono per data/talmassons.json attuale.
 import * as THREE from '../vendor/three.module.min.js';
 import { box, lathe, roof, rgb } from './geom.js';
 import { sheet, shell, capanna, sides, ringOf, centro, wallSeg } from './monumenti.js';
+import { municipioEMulino } from './talmassons2.js';
 
 const P2 = (x, z) => new THREE.Vector2(x, z);
 const FACCIATA = [24.75, 41.15], FUORI = [0.516, 0.857];     // San Lorenzo
@@ -271,35 +272,7 @@ function osservatorio(city, M) {
   box(M.plain, c.x, y + 4.3, c.y + r * 0.55, 0.7, 2.6, 1.8, rgb('#40464f'));
 }
 
-// Mulino Braida: il mulino ad acqua sulle risorgive, con la ruota verso la roggia
-function mulino(city, M) {
-  const MURO = '#d8c4a0';
-  const { ring, y } = shell(city, M, M.plain, 2926, 6.4, MURO, (f, g) => {
-    if (f.len < 4) return;
-    const n = Math.max(1, Math.floor(f.len / 4));
-    for (let j = 0; j < n; j++) for (const q of [1.2, 4]) {
-      const u = (j + 0.5) * f.len / n;
-      f.quad(M.stone, u - 0.65, u + 0.65, g + q - 0.15, g + q + 1.35, 0.04, PIETRA);
-      f.quad(M.plain, u - 0.5, u + 0.5, g + q, g + q + 1.2, 0.08, SCURO);
-    }
-  });
-  roof(M.tiles, M.plain, ring, [], y + 6.4, rgb(TETTO), { depth: 4, slope: 0.4, eave: 0.45 });
-  // il lato più lungo rivolto a ovest, dove passa l'acqua
-  const [a, b] = sides(ring).filter(([a, b]) => b.y - a.y > 0 && Math.abs(b.y - a.y) > Math.abs(b.x - a.x))
-    .sort((p, q) => q[0].distanceTo(q[1]) - p[0].distanceTo(p[1]))[0] || sides(ring)[0];
-  const f = sheet(M, a, b), u = f.len / 2, q = city.height(...f.at(u, 0, 1).filter((_, k) => k !== 1)) + 1.6, R = 2.2;
-  for (const off of [0.35, 1.25]) for (let i = 0; i < 16; i++) {
-    const t = i / 16 * Math.PI * 2, t1 = (i + 1) / 16 * Math.PI * 2;
-    const P = (t, r) => [u + Math.cos(t) * r, q + Math.sin(t) * r];
-    f.tri(M.plain, P(t, R), P(t1, R), P(t1, R - 0.3), off, LEGNO);
-    f.tri(M.plain, P(t, R), P(t1, R - 0.3), P(t, R - 0.3), off, LEGNO);
-    if (i % 2 === 0) f.tri(M.plain, P(t - 0.05, R - 0.2), P(t + 0.05, R - 0.2), [u, q], off, LEGNO);
-    if (off < 1) M.plain.quad(f.at(...P(t, R), 0.35), f.at(...P(t, R), 1.25), f.at(...P(t, R - 0.5), 1.25), f.at(...P(t, R - 0.5), 0.35), rgb('#6d5138'));
-  }
-  f.disc(u, q, 0.35, 1.3, '#3c2c1f');
-}
-
-export function talmassonsComune(city, M) {
+export function talmassonsComune(city, M, scene) {
   talmassons(city, M); flambro(city, M); flumignano(city, M); andrat(city, M);
-  osservatorio(city, M); mulino(city, M);
+  osservatorio(city, M); municipioEMulino(city, M, scene);
 }

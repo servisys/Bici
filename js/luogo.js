@@ -47,12 +47,12 @@ export const LUOGHI = {
     testo: 'Il Comune di Talmassons, fra campi e risorgive: il capoluogo, Flambro, Flumignano e Sant’Andrat del Cormor. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Piazza e chiesa di Talmassons', 13.11658, 45.92882, -2.55],
-      ['Municipio di Talmassons', 13.11559, 45.93027, -1.35],
+      ['Municipio di Talmassons', 13.11564, 45.93032, -1.19],
       ['Osservatorio astronomico', 13.11366, 45.93607, -1.11],
       ['Flambro (chiesa)', 13.09122, 45.93491, -1.23],
       ['Flumignano (chiesa)', 13.14341, 45.92223, -2.96],
       ['Sant’Andrat del Cormor (chiesa)', 13.15609, 45.91824, -1.87],
-      ['Mulino Braida', 13.07648, 45.91509, 0.90],
+      ['Mulino Braida', 13.07645, 45.91501, 1.16],
     ],
   },
   cividale: {

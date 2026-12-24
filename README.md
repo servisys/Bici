@@ -106,7 +106,8 @@ edifici e terreno veri, ancora senza monumenti).
 
 A Talmassons (`?luogo=talmassons`, tutto il Comune con Flambro, Flumignano e Sant'Andrat
 del Cormor) `js/talmassons.js` disegna le quattro chiese coi campanili, l'osservatorio e il
-Mulino Braida: piante e altezze dalle mappe, facciate dalle descrizioni, senza foto. Il
+Mulino Braida; `js/ariis.js` il borgo di Ariis (Rivignano Teor) con Villa Ottelio Savorgnan, chiesa
+e fiume Stella. Piante e altezze dalle mappe, facciate dalle descrizioni, senza foto. Il
 terreno per ora è quello di Terrain Tiles.
 
 A Lauzacco (`?luogo=lauzacco`) `js/lauzacco.js` disegna la sede di Layer 3 in viale

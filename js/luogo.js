@@ -44,7 +44,7 @@ export const LUOGHI = {
   },
   talmassons: {
     nome: 'Talmassons', titolo: 'Talmassons', lon: 13.11600, lat: 45.92940,
-    testo: 'Il Comune di Talmassons, fra campi e risorgive: il capoluogo, Flambro, Flumignano e Sant’Andrat del Cormor. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    testo: 'Il Comune di Talmassons, fra campi e risorgive: il capoluogo, Flambro, Flumignano e Sant’Andrat del Cormor, e a sud Ariis, sullo Stella. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Piazza e chiesa di Talmassons', 13.11658, 45.92882, -2.55],
       ['Municipio di Talmassons', 13.11564, 45.93032, -1.19],
@@ -53,6 +53,9 @@ export const LUOGHI = {
       ['Flumignano (chiesa)', 13.14341, 45.92223, -2.96],
       ['Sant’Andrat del Cormor (chiesa)', 13.15609, 45.91824, -1.87],
       ['Mulino Braida', 13.07645, 45.91501, 1.16],
+      ['Ariis: Villa Ottelio Savorgnan', 13.08414, 45.87228, 2.41],
+      ['Ariis: chiesa e barchesse', 13.08480, 45.87210, 1.76],
+      ['Ariis: Principato di Ariis', 13.08624, 45.87231, 2.03],
     ],
   },
   cividale: {

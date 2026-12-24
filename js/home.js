@@ -55,7 +55,7 @@ const COMANDI = {
   },
 };
 const SEMPRE = {
-  pc: [['M', 'mappa: clicca un punto per andarci'], ['C', 'cambia visuale'], ['R', 'torna in strada'], ['V', 'cambia mezzo'], ['Tasto destro', 'tienilo e muovi il mouse per guardarti attorno']],
+  pc: [['M', 'mappa: clicca un punto per andarci'], ['C', 'cambia visuale'], ['R', 'torna in strada'], ['V', 'cambia mezzo'], ['H', 'legenda dei comandi: la nasconde o la richiama'], ['Tasto destro', 'tienilo e muovi il mouse per guardarti attorno']],
   tocco: [['👁️', 'tienilo e trascina il dito per guardarti attorno'], ['Mappa tonda', 'aprila e tocca un punto per andarci'], ['In alto a destra', 'mezzo, visuale, torna in strada, menu']],
 };
 
@@ -94,3 +94,44 @@ $('brand').onclick = () => {
   $('btn-menu').click();
   setTimeout(() => mostra('crediti'));
 };
+
+// ---- legenda dei tasti mentre si gioca, solo su PC: segue il mezzo in uso, H la nasconde o la richiama
+if (!tocco) {
+  const stile = document.createElement('style');
+  stile.textContent = `
+  #legenda { position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: 36px; z-index: 2; padding: 6px 9px 7px; max-width: 220px;
+    background: rgba(255,255,255,0.82); color: #1d2025; border-radius: 10px; box-shadow: 0 1px 6px rgba(0,0,0,0.25); font-size: 11px; line-height: 1.25; }
+  #legenda[hidden] { display: none; }
+  #legenda button { all: unset; cursor: pointer; font-weight: 700; display: flex; justify-content: space-between; gap: 14px; width: 100%; }
+  #legenda dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 7px; margin: 5px 0 0; align-items: center; }
+  #legenda dt { margin: 0; } #legenda dd { margin: 0; }
+  #legenda kbd { display: inline-block; padding: 0 4px; border: 1px solid #b8bcc2; border-bottom-width: 2px; border-radius: 4px; background: #fff; font: 600 10px system-ui, sans-serif; white-space: nowrap; }`;
+  document.head.append(stile);
+  const box = document.createElement('div');
+  box.id = 'legenda';
+  box.hidden = true;
+  document.body.append(box);
+  let aperta = true;
+  try { aperta = localStorage.getItem('legenda') !== '0'; } catch {}
+  const sempre = [['M', 'mappa'], ['C', 'visuale'], ['V', 'cambia mezzo'], ['R', 'torna in strada'], ['Tasto destro', 'guardati attorno']];
+  const disegna = () => {
+    box.hidden = !menu.hidden || $('start').hidden;
+    const c = COMANDI[select.value] || COMANDI.bici;
+    const testa = document.createElement('button');
+    testa.type = 'button';
+    testa.setAttribute('aria-expanded', aperta);
+    testa.append(titolo('span', aperta ? (select.selectedOptions[0]?.text || 'Comandi') : '⌨️ Comandi'), titolo('span', aperta ? 'H ✕' : 'H'));
+    testa.onclick = () => { cambia(); testa.blur(); };
+    // qui solo le prime parole: la spiegazione intera sta nella pagina Comandi del menu
+    box.replaceChildren(testa, ...aperta ? [lista([...c.pc, ...sempre].map(([tasto, cosa]) => [tasto, cosa.split(/[:,]/)[0]]))] : []);
+  };
+  const cambia = () => {
+    aperta = !aperta;
+    try { localStorage.setItem('legenda', aperta ? '1' : '0'); } catch {}
+    disegna();
+  };
+  addEventListener('keydown', e => { if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey && !e.metaKey && menu.hidden) cambia(); });
+  new MutationObserver(disegna).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+  // il pulsante del mezzo cambia scritta a ogni cambio
+  new MutationObserver(disegna).observe($('btn-ride'), { childList: true });
+}

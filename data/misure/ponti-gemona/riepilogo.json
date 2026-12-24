@@ -1,0 +1,70 @@
+{
+ "note": "Quote in metri, y del gioco (m s.l.m. meno 259.9). Lette dal DTM regionale (IODL 2.0): il DTM di solito toglie gli impalcati, quindi 'sopra' e' la quota di binari o strada ai lati del varco, non l'impalcato misurato. 'dislivello' = sopra - sotto. La luce libera non si legge. null = non si vede.",
+ "punti": [
+  {
+   "n": 0,
+   "xz": [
+    -1303,
+    -1146
+   ],
+   "via": "Via Bariglaria",
+   "tipo": "sopra",
+   "struttura": "strada in trincea (fondo -63.0) scavalcata da Via Bariglaria; accanto la ferrovia in rilevato a -57.1. \"sopra\" e' la striscia di Via Bariglaria rimasta nel DTM",
+   "sotto": -63.0,
+   "sopra": -58.3,
+   "dislivello": 4.7
+  },
+  {
+   "n": 1,
+   "xz": [
+    -1023,
+    -224
+   ],
+   "via": "Via Trasaghis",
+   "tipo": "sotto",
+   "struttura": "stazione: terreno e binari alla stessa quota (-65.5), il sottopasso coperto non si vede",
+   "sotto": null,
+   "sopra": -65.3,
+   "dislivello": null
+  },
+  {
+   "n": 2,
+   "xz": [
+    -943,
+    -14
+   ],
+   "via": "Via Cotonificio",
+   "tipo": "sotto",
+   "struttura": "stazione: solo un avvallamento di circa 1 m (fino a -67.2); il fondo del sottopasso non si vede",
+   "sotto": null,
+   "sopra": -66.3,
+   "dislivello": null
+  },
+  {
+   "n": 3,
+   "xz": [
+    -985,
+    1251
+   ],
+   "via": "Via Brondani",
+   "tipo": "sotto",
+   "struttura": "ferrovia in rilevato, varco leggibile dove passa la strada",
+   "sotto": -73.3,
+   "sopra": -67.4,
+   "dislivello": 5.9
+  },
+  {
+   "n": 4,
+   "xz": [
+    -727,
+    1291
+   ],
+   "via": "Via Marzârs",
+   "tipo": "sotto",
+   "struttura": "terreno e binari alla stessa quota: nessun sottopasso leggibile",
+   "sotto": null,
+   "sopra": -74.4,
+   "dislivello": null
+  }
+ ]
+}

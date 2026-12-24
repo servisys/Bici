@@ -7,6 +7,7 @@ import { cividaleTerrain, cividaleDeck } from './cividale.js';
 import { gemonaTerrain } from './gemona.js';
 import { triestePrima } from './trieste.js';
 import { gradoPrima } from './grado.js';
+import { pontiPrima } from './ponti.js';
 import { monumentiPrima, terrenoFine } from './monumenti.js';
 import colleUdine from './colle-udine.js';
 import stadioUdine from './terreno-stadio.js';
@@ -185,6 +186,7 @@ export async function loadCity(url, luogo = 'udine') {
     if (luogo === 'trieste') triestePrima(city);
     if (luogo === 'grado') gradoPrima(city);
     monumentiPrima(city);
+    pontiPrima(city);                         // le strade sull'acqua salgono su ponti e argini
     city.slope0 = city.ground;
   }
   city.altitude = (x, z) => city.height(x, z) + T.base;

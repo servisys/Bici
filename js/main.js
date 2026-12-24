@@ -22,7 +22,7 @@ import { orizzonte } from './orizzonte.js';
 import { atmosfera } from './meteo.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 85;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 86;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],
@@ -45,6 +45,7 @@ const PLACES = [   // nome, longitudine, latitudine
   ['Piazzale del Castello', 13.23547, 46.06486, -Math.PI / 2],   // affaccio: posizione e direzione esatte
   ['Ospedale', 13.228136, 46.076110, Math.atan2(0.42, -0.9075)],   // ai piedi della rampa
   ['Istituto Bearzi', 13.249381, 46.078460, Math.atan2(-30, -52)],   // nel cortile
+  ['Stadio', 13.19974, 46.08278, Math.atan2(0.287, 0.958)],   // sul piazzale a nord, di fronte alla scritta
 ];
 const CENTRE = ['Piazza Libertà', 'Piazzale del Castello', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio', 'Chiosco in Piazza I Maggio'];
 

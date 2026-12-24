@@ -3,7 +3,7 @@
 // vedute aeree: mancano le facciate viste da terra, i prospetti restano semplici.
 import * as THREE from '../vendor/three.module.min.js';
 import { box, lathe, roof, rgb, oriented } from './geom.js';
-import { sheet, sides, wallSeg } from './monumenti.js';
+import { sheet, sides, wallSeg, terrenoFine } from './monumenti.js';
 
 const P2 = (x, z) => new THREE.Vector2(x, z);
 const PIETRA = '#ddd7c8', COPPI = '#a85b3f', SCURO = '#35302c', LEGNO = '#5c4330';
@@ -19,7 +19,36 @@ const ALBERI = [-2402, 6312];
 // il fronte della villa sul fiume: A a nord-ovest, B a sud-est; D lungo la facciata, N verso l'acqua
 const A = P2(-2455, 6311), B = P2(-2435, 6345), LUNGO = A.distanceTo(B), D = B.clone().sub(A).normalize(), N = P2(-D.y, D.x);
 const VILLA_PT = (u, n) => [A.x + D.x * u + N.x * n, A.y + D.y * u + N.y * n];
-const PONTILE = [-2490.5, 6353.5];
+const PONTILE = VILLA_PT(18.6, 50.6);
+// lo specchio d'acqua fra il muro della villa e il pontile: [u, distanza dalla facciata]
+const inAlveo = (x, z, orlo = 0) => {
+  const u = (x - A.x) * D.x + (z - A.y) * D.y, n = (x - A.x) * N.x + (z - A.y) * N.y;
+  return u > -8 - orlo && u < 45 + orlo && n > 24 - orlo && n < 50.5 + orlo;
+};
+const nelFiume = (x, z, semi = 10) => inAlveo(x, z) || STELLA.slice(1).some((b, i) => {
+  const [ax, az] = STELLA[i], dx = b[0] - ax, dz = b[1] - az;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(x - ax - dx * t, z - az - dz * t) < semi;
+});
+
+// il terreno attorno alla villa è tutto a una quota, col letto del fiume poco più basso
+function spianaRiva(city) {
+  const passo = 2.5, x0 = -2550, z0 = 6275, nx = 61, nz = 75, riva = city.ground(-2444, 6326), q = [];
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) q.push(nelFiume(x0 + i * passo, z0 + j * passo) ? riva - 0.45 : riva);
+  terrenoFine(city, { x0, z0, nx, nz, passo, q });
+  // il corso disegnato come canale qui lascia il posto allo specchio d'acqua
+  const dentro = (x, z) => x > -2566 && x < -2428 && z > 6300 && z < 6496;
+  city.waterways = city.waterways.flatMap(w => {
+    const tratti = [[]];
+    for (let i = 0; i < w.pts.length; i += 2) {
+      if (dentro(w.pts[i], w.pts[i + 1])) { if (tratti.at(-1).length) tratti.push([]); } else tratti.at(-1).push(w.pts[i], w.pts[i + 1]);
+    }
+    return tratti.filter(t => t.length >= 4).map(t => {
+      const x = t.filter((_, i) => !(i % 2)), z = t.filter((_, i) => i % 2);
+      return { ...w, pts: t, box: [Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z)] };
+    });
+  });
+}
 
 const nastro = (pts, semi) => pts.slice(1).map((b, i) => {
   const a = P2(...pts[i]), c = P2(...b), d = c.clone().sub(a).normalize(), n = P2(-d.y, d.x).multiplyScalar(semi);
@@ -32,6 +61,9 @@ const area = (city, kind, anello) => {
 };
 
 export function ariisPrima(city) {
+  spianaRiva(city);
+  area(city, 'water', [VILLA_PT(-8, 24), VILLA_PT(45, 24), VILLA_PT(45, 50.5), VILLA_PT(-8, 50.5)]);
+  city.areas.at(-1).own = true;
   for (const q of nastro(STELLA, 10)) { area(city, 'water', q.map(p => [p.x, p.y])); city.areas.at(-1).own = true; }
   area(city, 'paved', [[-2444, 6286], [-2416, 6270], [-2402, 6288], [-2414, 6302], [-2432, 6296]]);
   const alberi = [];
@@ -49,7 +81,7 @@ export function ariisPrima(city) {
   for (let i = 0; i < 26; i++) for (let j = 0; j < 36; j++) {
     const x = -2620 + i * 6.5 + Math.sin(i * 7.1 + j * 3.3) * 2.5, z = 6230 + j * 7.5 + Math.cos(i * 2.9 + j * 8.7) * 3;
     const d = distanza(STELLA, x, z);
-    if (d < 13 || d > 70 || (x > -2476 && z < 6350) || (x > -2466 && z >= 6350)) continue;
+    if (d < 13 || inAlveo(x, z, 3) || d > 70 || (x > -2476 && z < 6350) || (x > -2466 && z >= 6350)) continue;
     if (vie.some(v => distanza(v, x, z) < 5)) continue;
     if (distanza([[-2497, 6358], [-2445, 6328]], x, z) < 19) continue;       // la vista dalla riva
     alberi.push(x, z);
@@ -321,20 +353,15 @@ function riva(city, M, scene) {
   lathe(M.plain, px + N.x * 2.4 - D.x * 5.5, pz + N.y * 2.4 - D.y * 5.5, gp - 0.2, [[0.42, 0], [0.36, 1], [0.34, 1.05], [0.02, 1.06]], rgb('#8b7a63'), 9);
 
   // il riflesso: la facciata ribaltata, trasparente, stesa sull'acqua
-  const nelFiume = (x, z) => STELLA.slice(1).some((b, i) => {
-    const [ax, az] = STELLA[i], dx = b[0] - ax, dz = b[1] - az;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - ax - dx * t, z - az - dz * t) < 9.6;
-  });
   const pos = [], col = [];
   const pezzo = (u0, u1, y0, y1, colore) => {
-    const c = new THREE.Color(colore), P = (u, h) => { const [x, z] = VILLA_PT(u + Math.sin(h * 5) * 0.12, 29 + h * 1.15); return [x, city.height(x, z) + 0.14, z]; };
+    const c = new THREE.Color(colore), P = (u, h) => { const [x, z] = VILLA_PT(u + Math.sin(h * 5) * 0.14, 25.5 + h * 1.7); return [x, city.height(x, z) + 0.14, z]; };
     const passi = Math.max(1, Math.round((y1 - y0) / 0.7)), larghi = Math.max(1, Math.round((u1 - u0) / 1.5));
     for (let k = 0; k < passi; k++) for (let j = 0; j < larghi; j++) {
-      const a = y0 + (y1 - y0) * k / passi, b = y0 + (y1 - y0) * (k + 1) / passi - 0.2;
+      const a = y0 + (y1 - y0) * k / passi, b = y0 + (y1 - y0) * (k + 1) / passi - 0.04;
       const s = u0 + (u1 - u0) * j / larghi, t = u0 + (u1 - u0) * (j + 1) / larghi;
       const q = [P(s, a), P(t, b), P(t, a), P(s, a), P(s, b), P(t, b)];
-      if (!q.every(p => nelFiume(p[0], p[2]))) continue;              // solo sull'acqua, non sul prato
+      if (!q.every(p => nelFiume(p[0], p[2], 9.6))) continue;              // solo sull'acqua, non sul prato
       for (const p of q) { pos.push(...p); col.push(c.r, c.g, c.b); }
     }
   };
@@ -343,13 +370,13 @@ function riva(city, M, scene) {
   const luce = [];
   for (const u of [3.2, 6.6, 10, 13.4, 16.8, 21.2, 24.2, 26.8, 28.4, 31.2, 33.6, 37]) luce.push([u, 9.7, 11.5]);
   for (const u of [5, 11, 16, 28.4, 33.7]) luce.push([u, 5.9, 8]);
-  for (const [u, a, b] of luce) pezzo(u - 0.55, u + 0.55, a, b, '#e9dfc4');
-  pezzo(mezzo - 0.5, mezzo + 4.5, 0.3, 4.9, '#e6d6c0');
-  pezzo(27.4, 31.4, 0.3, 5.1, '#e6d6c0');
+  for (const [u, a, b] of luce) pezzo(u - 0.55, u + 0.55, a, b, '#b9ad98');
+  pezzo(mezzo - 0.5, mezzo + 4.5, 0.3, 4.9, '#c4ac94');
+  pezzo(27.4, 31.4, 0.3, 5.1, '#c4ac94');
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const acqua = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
+  const acqua = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide }));
   scene.add(acqua);
 }
 

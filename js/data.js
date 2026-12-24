@@ -78,6 +78,10 @@ function correzioniUdine(city) {
   city.buildings[15126].h = 15.5;           // Crédit Agricole
   city.buildings[15171].h = 15.5;           // lato nord di Piazza San Giacomo
   for (const i of [15114, 15115, 15116]) city.buildings[i].skip = true;
+  // largo dei Pecile: la casetta in mezzo alla strada non esiste; il palazzo d'angolo lo disegna js/pecile.js
+  city.buildings[15178].skip = true;
+  city.buildings[15179].own = true;          // i muri restano, il disegno no
+  city.trees = [...city.trees, -261, -117, -262, -125.5, -263.5, -134, -261, -77, -261.3, -68, -261.6, -59];
   // niente alberi davanti all'affaccio del Castello
   city.trees = city.trees.filter((v, i, a) => !nearBelvedere(a[i - i % 2], a[i - i % 2 + 1]));
   // niente alberi sopra il chiosco di Piazza I Maggio

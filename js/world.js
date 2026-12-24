@@ -9,6 +9,7 @@ import { trieste } from './trieste.js';
 import { grado } from './grado.js';
 import { monumenti } from './monumenti.js';
 import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
+import { pecile, STRISCE } from './pecile.js';
 import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
@@ -241,7 +242,7 @@ export class World {
     const fixed = [];
     c.buildings.forEach((b, i) => {
       if (c.landmarks.get(i) === 'Casa della Contadinanza') c.redHouse = b;
-      if (b.skip) return;
+      if (b.skip || b.own) return;
       b.style = udine ? MERCATOVECCHIO[i] : undefined;
       if (b.style) b.h = altezza(b.style);
       if (udine && i === 15144) b.h = 16.5;                      // come la sua foto
@@ -252,9 +253,9 @@ export class World {
     // la loggia di San Giovanni si costruisce a parte, non come le altre foto
     const loggia = this.photos.find(e => e.portico?.base && e.edificio === 15146);
     const flatPhotos = this.photos.filter(e => e !== loggia);
-    if (udine) planPortici(c, this.photos, b => !!b.landmark);
+    if (udine) planPortici(c, this.photos, b => !!b.landmark || b.own);
     else c.porticos = [];
-    this.addBuildings(fixed, this.scene, !udine ? (c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    this.addBuildings(fixed, this.scene, !udine ? (c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     if (udine) {
@@ -357,6 +358,13 @@ export class World {
       g.fillStyle = cobble; h.fillStyle = '#0f0'; g.fill(); h.fill();
       g.strokeStyle = '#cbc4b6'; g.lineWidth = 0.4; g.beginPath(); h.beginPath(); trace(PIAZZALE_OSPEDALE, true); g.stroke();
     }
+    // le strisce pedonali di largo dei Pecile
+    if (this.city.luogo === 'udine' && data.i === Math.floor(-256 / CHUNK) && data.j === Math.floor(-93 / CHUNK))
+      for (const banda of STRISCE) {
+        for (const c of [g, h]) c.beginPath();
+        trace(banda, true);
+        g.fillStyle = 'rgba(236,234,226,.92)'; h.fillStyle = '#000'; g.fill(); h.fill();
+      }
     // segnaletica: mezzeria e bordi
     g.lineCap = h.lineCap = 'butt';
     for (const r of roads)

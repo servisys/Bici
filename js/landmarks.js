@@ -1,5 +1,6 @@
 // Monumenti di Udine modellati a mano, nelle posizioni e piante reali.
 // Sono ricostruzioni semplificate, fatte a occhio su fotografie: non rilievi.
+import { portaTorriani } from './pecile.js';
 import { scalinata, inScala, inSlargo } from './salita.js';
 import { giacomoPiazza, RISE } from './sangiacomo.js';
 import { PARAPET, nearBelvedere } from './data.js';
@@ -162,6 +163,7 @@ export function buildLandmark(id, b, city, M) {
     if (Math.hypot(cx - 206.7, cz + 117.1) < 8) { portaManin(M, city, ring, lo); return; }
     // Porte-torri medievali: mattoni, arco, tetto a quattro falde
     const h = Math.min(20, Math.max(14, b.h));
+    if (Math.hypot(cx + 267, cz + 86) < 8) { portaTorriani(M, city, ring, lo, hi, h); return; }
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i], q = ring[(i + 1) % ring.length], len = p.distanceTo(q);
       const piece = (t0, t1, y) => {

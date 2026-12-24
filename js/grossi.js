@@ -1,5 +1,6 @@
 // I due mezzi grandi: la corriera e il treno. La corriera gira dove ci sta (è lunga 11 m);
 // il treno segue i binari veri, prende gli scambi con lo sterzo e si ferma dove finiscono.
+import { postoCorriera, postoTreno } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
 import { segmentDistance } from './data.js';
@@ -15,15 +16,6 @@ function scatola(parent, material, x, y, z, w, h, d) {
   return m;
 }
 // un cruscotto semplice, in coordinate dell’occhio
-function plancia(colore) {
-  const root = new THREE.Group(), m = liscio(colore, 20);
-  scatola(root, m, 0, -0.6, -0.9, 2.4, 0.22, 0.3);
-  for (const x of [-1.15, 1.15]) scatola(root, m, x, 0.05, -0.95, 0.07, 1.25, 0.05);
-  scatola(root, m, 0, 0.66, -0.95, 2.4, 0.09, 0.05);
-  root.visible = false;
-  return root;
-}
-
 export class Corriera extends Ride {
   constructor(city, scene) {
     super(city, scene);
@@ -33,11 +25,9 @@ export class Corriera extends Ride {
     root.add(c.root);
     this.wheels = c.wheels;
     this.guida = c.volante;
-    this.cabin = plancia('#2c3440');
-    this.volante = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 8, 32), liscio('#111214'));
-    this.volante.position.set(0, -0.52, -0.62);
-    this.volante.rotation.x = -1.0;
-    this.cabin.add(this.volante);
+    const posto = postoCorriera(this);
+    this.cabin = posto.root;
+    this.volante = posto.wheel;
   }
 
   place(x, z, heading) {
@@ -165,7 +155,7 @@ export class Treno extends Ride {
     Object.assign(this, { eye: 3.3, muso: 0.3, chase: { dist: 70, height: 16 }, lontana: true, drives: true, dietro: true, message: null });
     this.carri = CARRI.map((l, i) => carrozza(l, i === 0));
     this.model.root.add(...this.carri);
-    this.cabin = plancia('#39404a');
+    this.cabin = postoTreno(this);
     this.binari = !!city.rails?.length;
   }
 

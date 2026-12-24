@@ -1,5 +1,6 @@
 // Le due moto: da strada (veloce, carenata, pieghe lunghe) e da cross (alta, leggera, salta).
 // Si staccano da terra sulle rampe, sui dossi presi di slancio e col pulsante SALTA.
+import { postoMoto } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
 import { Bike } from './bike.js';
@@ -196,25 +197,6 @@ function modello(tipo) {
 }
 
 // quello che si vede in sella (coordinate dell'occhio)
-function cabina(tipo) {
-  const root = new THREE.Group(), bars = new THREE.Group(), T = TIPI[tipo];
-  const nero = liscio('#16171a', 20), carena = liscio(T.colore), cromo = liscio('#c3c9cf', 140);
-  bars.position.set(0, -0.34, -0.66);
-  root.add(bars);
-  tubo(bars, nero, [-0.36, 0, 0.02], [0.36, 0, 0.02], 0.018);
-  for (const s of [-1, 1]) {
-    tubo(bars, nero, [s * 0.27, 0, 0.02], [s * 0.38, 0, 0.02], 0.028);
-    palla(bars, nero, s * 0.31, 0.012, 0.05, 0.05, 0.038, 0.055);
-    tubo(bars, liscio(tipo === 'motocross' ? '#1d4fa8' : '#1c1d22', 25), [s * 0.31, 0, 0.09], [s * 0.42, -0.12, 0.36], 0.045, 0.06);
-    tubo(bars, cromo, [s * 0.09, -0.02, 0], [s * 0.1, -0.3, -0.08], 0.022);
-  }
-  palla(bars, carena, 0, -0.09, -0.06, 0.13, 0.07, 0.16);
-  pezzo(bars, new THREE.CylinderGeometry(0.055, 0.055, 0.015, 20), liscio('#eeeae0'), 0, 0.02, -0.03).rotation.x = 0.7;
-  if (tipo === 'motostrada') pezzo(bars, new THREE.BoxGeometry(0.34, 0.09, 0.012), new THREE.MeshPhongMaterial({ color: '#7fa3bd', transparent: true, opacity: 0.35 }), 0, 0.07, -0.14).rotation.x = -0.6;
-  root.visible = false;
-  return { root, bars };
-}
-
 export class Moto extends Ride {
   constructor(city, scene, tipo) {
     super(city, scene);
@@ -224,7 +206,7 @@ export class Moto extends Ride {
     this.model.root.add(this.tilt);
     this.moto = modello(tipo);
     this.tilt.add(this.moto.root);
-    const c = cabina(tipo);
+    const c = postoMoto(this, tipo, TIPI[tipo].colore);
     this.cabin = c.root;
     this.bars = c.bars;
   }

@@ -1,0 +1,83 @@
+{
+ "note": "Quote in metri, y del gioco (m s.l.m. meno 9.6). Lette dal DTM regionale (IODL 2.0): il DTM di solito toglie gli impalcati, quindi 'sopra' e' la quota di binari o strada ai lati del varco, non l'impalcato misurato. 'dislivello' = sopra - sotto. La luce libera non si legge. null = non si vede.",
+ "punti": [
+  {
+   "n": 21,
+   "xz": [
+    2904,
+    1897
+   ],
+   "via": "Salita di Contovello",
+   "tipo": "sotto",
+   "struttura": "ferrovia su ponte: il DTM mostra il terreno sotto per circa 60 m lungo i binari",
+   "sotto": 14.3,
+   "sopra": 26.8,
+   "dislivello": 12.5
+  },
+  {
+   "n": 22,
+   "xz": [
+    3195,
+    2212
+   ],
+   "via": "Via Aurelio Nicolodi",
+   "tipo": "sotto",
+   "struttura": "ferrovia su viadotto: il DTM mostra il terreno sotto per circa 70 m lungo i binari",
+   "sotto": 4.5,
+   "sopra": 22.2,
+   "dislivello": 17.7
+  },
+  {
+   "n": 23,
+   "xz": [
+    3464,
+    2720
+   ],
+   "via": "Via del Boveto",
+   "tipo": "sotto",
+   "struttura": "lungo i binari si legge solo il terreno (circa -0.8): la quota della ferrovia non si vede",
+   "sotto": -0.7,
+   "sopra": null,
+   "dislivello": null
+  },
+  {
+   "n": 25,
+   "xz": [
+    2831,
+    -194
+   ],
+   "via": "Strada regionale TS1 del Carso",
+   "tipo": "sopra",
+   "struttura": "due carreggiate in trincea (244.0 e 245.2) scavalcate da un rilevato",
+   "sotto": 244.0,
+   "sopra": 251.5,
+   "dislivello": 7.5
+  },
+  {
+   "n": 26,
+   "xz": [
+    2013,
+    -1050
+   ],
+   "via": "SP 35",
+   "tipo": "sopra",
+   "struttura": "galleria: la trincea finisce circa 40 m a nord-ovest (imbocco, fondo 230.6) e sopra il terreno e' continuo",
+   "sotto": 230.6,
+   "sopra": 238.6,
+   "dislivello": 8.0
+  },
+  {
+   "n": 29,
+   "xz": [
+    3133,
+    7
+   ],
+   "via": "SP 35 di Opicina",
+   "tipo": "sotto",
+   "struttura": "al punto il terreno e' continuo (copertura): trincee agli imbocchi a 248.7 (nord-ovest) e 252.6 (sud-est), il fondo sotto il punto non si vede",
+   "sotto": null,
+   "sopra": 257.0,
+   "dislivello": null
+  }
+ ]
+}

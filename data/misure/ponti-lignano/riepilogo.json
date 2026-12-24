@@ -1,0 +1,16 @@
+{
+ "note": "Quote in metri, y del gioco (m s.l.m. meno 0.0). Lette dal DTM regionale (IODL 2.0): il DTM toglie gli impalcati, quindi 'sotto' e' il fondo visibile nel varco e 'sopra' e' la quota ai lati del varco, non l'impalcato misurato. 'dislivello' = sopra - sotto. La luce libera NON si legge. null = non si legge o fuori dal rilievo.",
+ "punti": [
+  {
+   "n": 0,
+   "xz": [
+    -4127,
+    270
+   ],
+   "cosa": "Viale Europa in rilevato: viadotto lungo circa 250 m in asse (61,69), spalle a circa (-4210,176) e (-4046,361). Sopra: quota minima sulle spalle 5,4 (lato nord-ovest), 7,3 lato sud-est; sotto: terreno al punto 2,7 (strade laterali), 0,4 circa 35 m a sud-est. L'impalcato non si vede, quindi il dislivello e' un minimo",
+   "sotto": 2.7,
+   "sopra": 5.4,
+   "dislivello": 2.7
+  }
+ ]
+}

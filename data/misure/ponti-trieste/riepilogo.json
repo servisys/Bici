@@ -1,0 +1,31 @@
+{
+ "note": "Quote in metri, y del gioco (m s.l.m. meno 0.9). Lette dal DTM regionale (IODL 2.0): il DTM di solito toglie gli impalcati, quindi 'sopra' e' la quota di binari o strada ai lati del varco, non l'impalcato misurato. 'dislivello' = sopra - sotto. La luce libera non si legge. null = non si vede.",
+ "punti": [
+  {
+   "n": 0,
+   "xz": [
+    572,
+    1071
+   ],
+   "via": "Via del Broletto",
+   "tipo": "sotto",
+   "struttura": "ferrovia in rilevato, varco leggibile",
+   "sotto": 25.4,
+   "sopra": 30.3,
+   "dislivello": 4.9
+  },
+  {
+   "n": 1,
+   "xz": [
+    520,
+    1073
+   ],
+   "via": "Via San Marco",
+   "tipo": "sotto",
+   "struttura": "ferrovia in rilevato, varco leggibile",
+   "sotto": 24.3,
+   "sopra": 30.1,
+   "dislivello": 5.8
+  }
+ ]
+}

@@ -489,5 +489,5 @@ function tarvisio(city, M) {
   }
 }
 
-const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, talmassons: (city, M, scene) => { talmassonsComune(city, M, scene); ariis(city, M); }, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
+const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, talmassons: (city, M, scene) => { talmassonsComune(city, M, scene); ariis(city, M, scene); }, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
 export const monumenti = (city, M, scene) => MONUMENTI[city.luogo]?.(city, M, scene);

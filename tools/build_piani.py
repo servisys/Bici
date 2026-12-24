@@ -18,6 +18,10 @@ from build_luogo import LUOGHI
 
 DATA = os.path.join(os.path.dirname(__file__), '..', 'data')
 AUTO = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street'}
+# Fuori Udine, dove il rilievo (data/misure/ponti-<luogo>/) mostra che è la strada di sotto a stare
+# in trincea, o in galleria, e quella di sopra resta a terra: punto -> profondità
+TRINCEE = {'gemona': [((-1303, -1146), 4.7)], 'gorizia': [((-135, -387), 10.4)],
+           'costiera': [((2831, -194), 7.5), ((2013, -1050), 8.0)]}
 PENDENZA = 0.07          # rampe al 7%: la bici ci sale senza fermarsi
 
 
@@ -168,7 +172,10 @@ def main(luogo='udine'):
         auto = lambda r: not r['binario'] and r['classe'] in AUTO
         # due casi che il rilievo mostra al contrario dei dati: sotto viale Venezia è la tangenziale
         # a stare in trincea, e sotto via Cividale è la ferrovia
-        if (pt.distance(venezia) < 60 and auto(b) and auto(a)) or (pt.distance(cividale) < 40 and b['binario'] and auto(a)):
+        giu_h = next((d for q, d in TRINCEE.get(luogo, []) if pt.distance(Point(q)) < 45), None)
+        if giu_h and auto(a) and auto(b):
+            voglio.append((giu, su, pt, 'sotto', giu_h))
+        elif (pt.distance(venezia) < 60 and auto(b) and auto(a)) or (pt.distance(cividale) < 40 and b['binario'] and auto(a)):
             voglio.append((giu, su, pt, 'sotto', 4.8))
         elif auto(b) and (b['galleria'] or a['binario']) and (qui or b['g'].length < 150):     # le gallerie vere restano nel monte
             voglio.append((giu, su, pt, 'sotto', 4.8))
@@ -177,7 +184,8 @@ def main(luogo='udine'):
 
     opere = []
     for i, altro, pt, tipo, h in voglio:
-        fatta = next((o for o in opere if o['tipo'] == tipo and i in o['usati'] and o['linea'].distance(pt) < 2), None)
+        fatta = next((o for o in opere if o['tipo'] == tipo and i in o['usati'] and o['linea'].distance(pt) < 2
+                      and (qui or min(pt.distance(q) for q, _ in o['punti']) < 200)), None)     # incroci lontani: due opere, non un fossato unico
         if not fatta:
             strada = not pezzi[i]['binario']
             linea, usati = percorso(pezzi, nodi if strada else binari, tutti if strada else binari, i,
@@ -203,7 +211,7 @@ def main(luogo='udine'):
             s += [a - largo - 2, a + largo + 2]
         for j in o['usati']:
             p = pezzi[j]
-            if (p['ponte'] if o['tipo'] == 'sopra' else p['galleria']):
+            if (p['ponte'] if o['tipo'] == 'sopra' else p['galleria']) and (qui or p['g'].length < 150):     # non si scava una galleria lunga
                 a, b = sorted(linea.project(Point(p['g'].coords[k])) for k in (0, -1))
                 if a < max(s) + 30 and b > min(s) - 30:
                     s += [a, b]

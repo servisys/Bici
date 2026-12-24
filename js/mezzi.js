@@ -143,7 +143,8 @@ const CEILING = 450;
 export class Helicopter extends Ride {
   constructor(city, scene) {
     super(city, scene);
-    Object.assign(this, { eye: 1.5, chase: { dist: 15, height: 5 }, flies: true, vy: 0, blocked: false });
+    Object.assign(this, { eye: 1.5, chase: { dist: 15, height: 5 }, flies: true, vy: 0, blocked: false,
+      vel: VELOCITA.elicottero, salite: [10, 20], tetto: CEILING });
     this.surface = roofs(city);
     const red = mat('#c8102e'), white = mat('#e9ebee'), dark = mat('#22252a'), glass = mat('#3a5a78');
     const root = this.model.root;
@@ -178,13 +179,13 @@ export class Helicopter extends Ride {
   update(dt, input) {
     let y = this.y;
     const landed = y - this.ground < 0.05;
-    const [fermo, avanti, turbo, indietro] = VELOCITA.elicottero[input.slow ? 'piano' : 'vera'];
+    const [fermo, avanti, turbo, indietro] = this.vel[input.slow ? 'piano' : 'vera'];
     const want = input.pedal ? (input.sprint ? turbo : avanti) : input.brake ? indietro : fermo;
     this.speed = ease(this.speed, landed ? 0 : want, landed ? 6 : 1.1, dt);
     this.steer = ease(this.steer, input.steer, 6, dt);
     this.heading -= this.steer * 1.3 * dt;
-    this.vy = ease(this.vy, ((input.up ? 1 : 0) - (input.down ? 1 : 0)) * (input.sprint ? 20 : 10), 4, dt);
-    y = Math.min(this.city.height(this.x, this.z) + CEILING, y + this.vy * dt);
+    this.vy = ease(this.vy, ((input.up ? 1 : 0) - (input.down ? 1 : 0)) * this.salite[input.sprint ? 1 : 0], 4, dt);
+    y = Math.min(this.city.height(this.x, this.z) + this.tetto, y + this.vy * dt);
     const nx = this.x + Math.sin(this.heading) * this.speed * dt, nz = this.z + Math.cos(this.heading) * this.speed * dt;
     const under = this.surface(nx, nz);
     this.blocked = under > y + 0.6;                   // un edificio più alto di noi: ci si ferma

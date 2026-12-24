@@ -9,6 +9,7 @@ export const VELOCITA = {
   motostrada: { vera: [k(100), k(200)], piano: [k(50), k(90)] },
   motocross: { vera: [k(60), k(115)], piano: [k(35), k(60)] },
   // [ferma, avanti, turbo, indietro]
+  navicella: { vera: [0, k(360), k(900), k(-60)], piano: [0, k(90), k(180), k(-30)] },   // di fantasia
   elicottero: { vera: [0, k(200), k(240), k(-32)], piano: [0, k(60), k(110), k(-20)] },   // elicottero leggero
   // [crociera, gas, turbo, freno]
   aereo: { vera: [k(220), k(250), k(300), k(130)], piano: [k(120), k(150), k(180), k(90)] },   // aereo da turismo

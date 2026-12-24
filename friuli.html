@@ -19,6 +19,7 @@
 <meta name="twitter:description" content="Gira il Friuli nel browser: in bici, a piedi, in auto, in aereo, in elicottero o con le Frecce, sulle strade vere.">
 <meta name="twitter:image" content="https://xplore.layertre.it/assets/anteprima.jpg">
 <!-- marchio: fine -->
+<script src="js/cornice.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; background: #bcd9ee; font-family: system-ui, sans-serif; color: #1c1e22;
@@ -27,57 +28,57 @@
   #view { width: 100%; height: 100%; display: block; }
   .panel { background: rgba(255,255,255,.88); border-radius: 12px; padding: 8px 14px; box-shadow: 0 2px 10px #0003; }
   button, select { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; background: #fff; color: inherit; cursor: pointer; }
-  #hud { position: fixed; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); }
+  #hud { position: fixed; left: max(10px, var(--bordo-left, env(safe-area-inset-left))); top: max(10px, var(--bordo-top, env(safe-area-inset-top))); }
   #speed { font-size: 40px; font-weight: 800; }
   #hud small { color: #555; }
   #sky-chip { display: block; margin-top: 3px; padding: 2px 8px; font-size: 12px; border-radius: 8px; background: #eef0f3; white-space: nowrap; }
   #sky-btn { background: #eef0f3; font-size: 14px; }
-  #where { position: fixed; left: max(10px, env(safe-area-inset-left)); top: 122px; color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; max-width: 62vw; }
+  #where { position: fixed; left: max(10px, var(--bordo-left, env(safe-area-inset-left))); top: 122px; color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; max-width: 62vw; }
   #street { font-size: 20px; font-weight: 700; }
   #cross { font-size: 13px; }
   /* joypad: solo sugli schermi a tocco */
   #pad { display: none; }
   #pad > * { position: fixed; z-index: 2; touch-action: none; }
-  #stick { left: max(18px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%;
+  #stick { left: max(18px, var(--bordo-left, env(safe-area-inset-left))); bottom: max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 132px; height: 132px; border-radius: 50%;
     background: #1116; border: 2px solid #fff9; }
   #stick::before { content: "◀          ▶"; white-space: pre; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fffc; font-size: 15px; }
   #stick.yoke::before { content: "▲\A ◀          ▶\A ▼"; line-height: 3; text-align: center; }
   #knob { position: absolute; left: 36px; top: 36px; width: 56px; height: 56px; border-radius: 50%; background: #fffd; box-shadow: 0 2px 8px #0006; pointer-events: none; }
-  #pad button { border-radius: 50%; border: 2px solid #fff9; color: #fff; font-weight: 700; padding: 0; right: max(18px, env(safe-area-inset-right)); }
+  #pad button { border-radius: 50%; border: 2px solid #fff9; color: #fff; font-weight: 700; padding: 0; right: max(18px, var(--bordo-right, env(safe-area-inset-right))); }
   #pad button.on { filter: brightness(1.5); transform: scale(.94); }
-  #pedal { bottom: max(26px, env(safe-area-inset-bottom)); width: 92px; height: 92px; background: #1f8f4ecc; font-size: 16px; }
-  #pad #brake { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: max(26px, env(safe-area-inset-bottom)); width: 68px; height: 68px; background: #c8102ecc; font-size: 13px; }
-  #sprint { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 102px); width: 68px; height: 68px; background: #e06f00cc; font-size: 13px; }
-  #pad #up, #pad #down { right: auto; width: 68px; height: 68px; background: #1f5faecc; font-size: 15px; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 146px); }
-  #pad #jump { right: calc(max(18px, env(safe-area-inset-right)) + 178px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 8px); width: 68px; height: 68px; background: #c96a00cc; font-size: 13px; }
-  #pad #acro { right: calc(max(18px, env(safe-area-inset-right)) + 178px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #0f8a8acc; font-size: 13px; }
-  #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #6b2fa0cc; font-size: 12px; }
+  #pedal { bottom: max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 92px; height: 92px; background: #1f8f4ecc; font-size: 16px; }
+  #pad #brake { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 102px); bottom: max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 68px; height: 68px; background: #c8102ecc; font-size: 13px; }
+  #sprint { bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 102px); width: 68px; height: 68px; background: #e06f00cc; font-size: 13px; }
+  #pad #up, #pad #down { right: auto; width: 68px; height: 68px; background: #1f5faecc; font-size: 15px; bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 146px); }
+  #pad #jump { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 178px); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 8px); width: 68px; height: 68px; background: #c96a00cc; font-size: 13px; }
+  #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 178px); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 82px); width: 68px; height: 68px; background: #0f8a8acc; font-size: 13px; }
+  #pad #hand { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 102px); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 82px); width: 68px; height: 68px; background: #6b2fa0cc; font-size: 12px; }
   /* guardarsi attorno: sta a sinistra, sopra la leva; in elicottero accanto a SU e GIÙ */
-  #look { left: max(18px, env(safe-area-inset-left)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 156px); width: 60px; height: 60px;
+  #look { left: max(18px, var(--bordo-left, env(safe-area-inset-left))); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 156px); width: 60px; height: 60px;
     border-radius: 50%; border: 2px solid #fff9; background: #1116; display: flex; align-items: center; justify-content: center; font-size: 26px; }
   #look.on { background: #111b; transform: scale(1.1); }
-  #pad #up:not([hidden]) ~ #look { left: calc(max(18px, env(safe-area-inset-left)) + 160px); }
-  @media (orientation: portrait) { #look { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 136px); width: 52px; height: 52px; font-size: 22px; } }
+  #pad #up:not([hidden]) ~ #look { left: calc(max(18px, var(--bordo-left, env(safe-area-inset-left))) + 160px); }
+  @media (orientation: portrait) { #look { bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 136px); width: 52px; height: 52px; font-size: 22px; } }
   /* di traverso va a destra della leva, per non coprire il nome della via */
   @media (orientation: landscape) and (max-height: 500px) {
-    #look, #pad #up:not([hidden]) ~ #look { left: calc(max(18px, env(safe-area-inset-left)) + 138px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 20px); }
+    #look, #pad #up:not([hidden]) ~ #look { left: calc(max(18px, var(--bordo-left, env(safe-area-inset-left))) + 138px); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 20px); }
   }
   /* in verticale il logo Mapillary va sotto il nome della via, lontano dagli strumenti di volo */
-  @media (pointer: coarse) and (orientation: portrait) { body #mapillary { top: 178px; right: auto; left: max(10px, env(safe-area-inset-left)); } }
+  @media (pointer: coarse) and (orientation: portrait) { body #mapillary { top: 178px; right: auto; left: max(10px, var(--bordo-left, env(safe-area-inset-left))); } }
   /* interruttore "Piano": acceso resta verde */
-  #pad #slow { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 178px); width: 60px; height: 60px; background: #555c; font-size: 12px; }
-  #pad #slow.yoke { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: max(26px, env(safe-area-inset-bottom)); width: 68px; height: 68px; font-size: 13px; }
+  #pad #slow { right: max(18px, var(--bordo-right, env(safe-area-inset-right))); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 178px); width: 60px; height: 60px; background: #555c; font-size: 12px; }
+  #pad #slow.yoke { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 102px); bottom: max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 68px; height: 68px; font-size: 13px; }
   #pad #slow[aria-pressed="true"] { background: #1f8f4e; border-color: #fff; }
-  @media (orientation: landscape) and (max-height: 500px) { #pad #slow { right: calc(max(18px, env(safe-area-inset-right)) + 122px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 162px); } #pad #slow.yoke { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: max(26px, env(safe-area-inset-bottom)); } }
+  @media (orientation: landscape) and (max-height: 500px) { #pad #slow { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 122px); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 162px); } #pad #slow.yoke { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 102px); bottom: max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))); } }
   #btn-slow[aria-pressed="true"] { background: #bfe8cf !important; font-weight: 700; }
   @media (pointer: coarse) { #btn-slow { display: none; } }
-  #pad #up { left: max(18px, env(safe-area-inset-left)); }
-  #pad #down { left: calc(max(18px, env(safe-area-inset-left)) + 80px); }
-  #minimap { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top));
+  #pad #up { left: max(18px, var(--bordo-left, env(safe-area-inset-left))); }
+  #pad #down { left: calc(max(18px, var(--bordo-left, env(safe-area-inset-left))) + 80px); }
+  #minimap { position: fixed; right: max(10px, var(--bordo-right, env(safe-area-inset-right))); top: max(10px, var(--bordo-top, env(safe-area-inset-top)));
     width: 180px; height: 180px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 10px #0004; cursor: pointer; }
   #tools { position: fixed; right: 10px; top: 200px; display: flex; flex-direction: column; gap: 6px; }
   #tools button { font-size: 13px; padding: 7px 10px; background: rgba(255,255,255,.88); }
-  #mapillary { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 340px; z-index: 2; display: flex; align-items: center; gap: 6px;
+  #mapillary { position: fixed; right: max(10px, var(--bordo-right, env(safe-area-inset-right))); top: 340px; z-index: 2; display: flex; align-items: center; gap: 6px;
     background: #000a; color: #fff; text-decoration: none; font-size: 11px; padding: 6px 8px; border-radius: 8px; }
   #mapillary img { height: 14px; width: 61px; }
   #mission { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; white-space: nowrap; }
@@ -100,14 +101,14 @@
     #minimap { width: 120px; height: 120px; }
     #tools { top: 140px; }
     #mapillary { top: 275px; }
-    #mission { top: auto; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 190px); }
+    #mission { top: auto; bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 190px); }
   }
-  #enter { position: fixed; left: 50%; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 250px); transform: translateX(-50%); z-index: 3; font-size: 18px; white-space: nowrap; }
-  #pad #smoke { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 82px); width: 68px; height: 68px; background: #555c; font-size: 13px; }
+  #enter { position: fixed; left: 50%; bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 250px); transform: translateX(-50%); z-index: 3; font-size: 18px; white-space: nowrap; }
+  #pad #smoke { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 102px); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 82px); width: 68px; height: 68px; background: #555c; font-size: 13px; }
   #pad #smoke.active { background: linear-gradient(90deg, #139a4a 33%, #e8e8e8 33% 66%, #d3202c 66%); color: #111; }
   /* telefono di traverso: i comandi in alto si spostano accanto alla mappa, sennò coprono i pedali */
   @media (orientation: landscape) and (max-height: 500px) {
-    #tools { top: 10px; right: calc(max(10px, env(safe-area-inset-right)) + 196px); }
+    #tools { top: 10px; right: calc(max(10px, var(--bordo-right, env(safe-area-inset-right))) + 196px); }
   }
   #share { background: #eef0f3; font-weight: 700; }
   body:has(#menu:not([hidden])) #brand { display: none; }
@@ -116,7 +117,7 @@
   #brand img { height: 16px; width: 16px; vertical-align: -3px; margin-right: 5px; }
   .brand { align-self: flex-start; font-size: 14px; color: #1c1e22; text-decoration: none; }
   .brand span { text-decoration: underline; }
-  #brand { position: fixed; left: 50%; bottom: calc(max(26px, env(safe-area-inset-bottom)) - 20px); transform: translateX(-50%); z-index: 1;
+  #brand { position: fixed; left: 50%; bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) - 20px); transform: translateX(-50%); z-index: 1;
     font-size: 11px; line-height: 16px; white-space: nowrap; padding: 1px 8px; border-radius: 8px; background: rgba(255,255,255,.72); }
   /* schermata iniziale */
   .slogan { font-weight: 700; color: #c8102e; margin-top: -8px; }
@@ -166,8 +167,8 @@
   .arrivo #menu { visibility: hidden; }
   /* su telefono in verticale SALTA e ACRO stanno sopra la levetta, non sopra di lei */
   @media (max-width: 560px) {
-    #pad #jump { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 164px); }
-    #pad #acro { right: calc(max(18px, env(safe-area-inset-right)) + 178px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 164px); }
+    #pad #jump { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 102px); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 164px); }
+    #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 178px); bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 164px); }
   }
 </style>
 <script>try { if (sessionStorage.getItem('passaggio')) document.documentElement.classList.add('arrivo'); } catch {}</script>

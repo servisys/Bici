@@ -20,16 +20,16 @@ body.nuovi #stick { z-index: 3; pointer-events: auto; }
 body.nuovi #stick.sprint #knob { background: #ffa03a; }
 body.nuovi #stick::before { content: "▲\\A ◀          ▶\\A ▼"; white-space: pre; line-height: 3; text-align: center; }
 body.nuovi #pad #pedal, body.nuovi #pad #brake, body.nuovi #pad #sprint, body.nuovi #pad #up, body.nuovi #pad #down, body.nuovi #pad #slow { display: none; }
-body.nuovi[data-tipo=libero] #pad #pedal { display: block; right: max(18px, env(safe-area-inset-right)); bottom: max(30px, env(safe-area-inset-bottom)); }
-body.nuovi #pad #jump { right: max(18px, env(safe-area-inset-right)); bottom: max(34px, env(safe-area-inset-bottom)); width: 96px; height: 96px; font-size: 16px; }
-body.nuovi #pad #acro { right: calc(max(18px, env(safe-area-inset-right)) + 108px); bottom: max(34px, env(safe-area-inset-bottom)); width: 80px; height: 80px; font-size: 14px; }
-body.nuovi #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 14px); bottom: calc(max(34px, env(safe-area-inset-bottom)) + 110px); width: 80px; height: 80px; font-size: 13px; }
+body.nuovi[data-tipo=libero] #pad #pedal { display: block; right: max(18px, var(--bordo-right, env(safe-area-inset-right))); bottom: max(30px, var(--bordo-bottom, env(safe-area-inset-bottom))); }
+body.nuovi #pad #jump { right: max(18px, var(--bordo-right, env(safe-area-inset-right))); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 96px; height: 96px; font-size: 16px; }
+body.nuovi #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 108px); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 80px; height: 80px; font-size: 14px; }
+body.nuovi #pad #hand { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 14px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 110px); width: 80px; height: 80px; font-size: 13px; }
 body.nuovi[data-tipo=volo] #manetta, body.nuovi[data-tipo=elicottero] #manetta { display: block; }
-body.nuovi[data-tipo=volo] #pad #acro { right: calc(max(18px, env(safe-area-inset-right)) + 92px); bottom: calc(max(34px, env(safe-area-inset-bottom)) + 92px); }
-body.nuovi[data-tipo=volo] #pad #smoke { right: calc(max(18px, env(safe-area-inset-right)) + 92px); bottom: max(34px, env(safe-area-inset-bottom)); width: 80px; height: 80px; }
+body.nuovi[data-tipo=volo] #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 92px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 92px); }
+body.nuovi[data-tipo=volo] #pad #smoke { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 92px); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 80px; height: 80px; }
 body.nuovi[data-tipo=volo] #pad #hand, body.nuovi[data-tipo=elicottero] #pad #hand { display: none; }
 body.nuovi[data-tipo=elicottero] #stick::before { content: "SALI\\A ◀          ▶\\A SCENDI"; font-size: 12px; line-height: 3.8; }
-#manetta { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: max(34px, env(safe-area-inset-bottom)); width: 76px; height: 250px; z-index: 2;
+#manetta { position: fixed; right: max(18px, var(--bordo-right, env(safe-area-inset-right))); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 76px; height: 250px; z-index: 2;
   border-radius: 20px; background: #1117; border: 2px solid #fff9; touch-action: none; color: #fff; text-align: center; font: 700 12px system-ui, sans-serif; }
 #manetta .corsa { position: absolute; left: 0; right: 0; top: 46px; bottom: 26px; }
 #manetta .piena { position: absolute; left: 32px; width: 8px; bottom: 0; background: #ffb12b; border-radius: 4px; }
@@ -46,7 +46,7 @@ body.nuovi #tools.aperto #btn-slow:not([hidden]) { display: block; }
   body.nuovi #zona { width: 40%; height: 62%; bottom: 20px; }
   #manetta { height: min(200px, calc(100% - 178px)); min-height: 160px; }
   #manetta .corsa { top: 42px; bottom: 22px; }
-  body.nuovi #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 112px); bottom: calc(max(34px, env(safe-area-inset-bottom)) + 88px); width: 72px; height: 72px; }
+  body.nuovi #pad #hand { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 112px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 88px); width: 72px; height: 72px; }
 }
 `;
 
@@ -210,8 +210,29 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
   }
   applica();
 
+  let avuti = [];                                // pulsanti ricevuti dal riquadro di prima
   return {
     touch, stick, center,
+    // nello scambio fra carta e città (js/cornice.js): quello che si sta tenendo premuto
+    premuto: () => ({
+      x: stick.x, y: stick.y, steer: stick.steer, pull: stick.pull,
+      leva: stick.id !== null && stick.id !== 'ereditata', tasti: [...touch], manetta: manetta.v,
+      stile: base.style.cssText, pomo: pomo.style.transform,
+      attivo: premuti.size > 0 || stick.id !== null || manetta.id !== null,
+    }),
+    eredita(s) {
+      if (stick.id === null || stick.id === 'ereditata') {
+        if (s.leva) {
+          Object.assign(stick, { id: 'ereditata', x: s.x, y: s.y, steer: s.steer, pull: s.pull });
+          base.style.cssText = s.stile;
+          pomo.style.transform = s.pomo;
+        } else if (stick.id === 'ereditata') center();
+      }
+      for (const k of avuti) if (!s.tasti.includes(k)) touch.delete(k);
+      for (const k of s.tasti) touch.add(k);
+      avuti = s.tasti;
+      if (manetta.id === null) { manetta.v = s.manetta; disegnaLeva(); }
+    },
     // cambiando mezzo: quali comandi mostrare
     mezzo(nome, ride) {
       document.body.dataset.tipo = ride.veleggia ? 'libero' : ride.yoke ? 'volo' : ride.flies ? 'elicottero' : 'terra';

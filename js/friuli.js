@@ -6,7 +6,7 @@ import { sguardo } from './sguardo.js';
 // regione in scala vera, con un disegno semplificato.
 import { segnalino } from './segnalino.js';
 import { scegliCartelli } from './cartelli.js';
-import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
+import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia } from './passaggio.js';
 import { condivisione, sigla } from './condividi.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
@@ -373,7 +373,7 @@ async function start() {
   const lonLat = (x, z) => [R.origin[0] + x / (111320 * Math.cos(R.origin[1] * Math.PI / 180)), R.origin[1] - z / 111132];
   // chi è dentro una città ci entra, anche se è partito o è stato portato lì; solo per quella da
   // cui si è appena usciti bisogna andare più dentro, per non rimbalzare fra le due pagine
-  let soglie = null;
+  let soglie = null, avviata = null, fondi = {};
   function ingresso() {
     if (!DISPONIBILE) return;
     const [lon, lat] = lonLat(ride.x, ride.z);
@@ -384,8 +384,14 @@ async function start() {
       if (d < 90) delete soglie[t.id];
       // in volo si entra solo bassi e non troppo veloci: chi passa alto resta sulla carta
       const agl = ride.y - ground(ride.x, ride.z);
-      if (d > (soglie[t.id] || 170) && (!ride.flies || agl < 200 && ride.speed <= 90))
-        passa(t.id, { ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
+      const qui = () => ({ ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
+      // avvicinandosi la si prepara per tempo; quella appena lasciata solo se si torna indietro
+      const prima = fondi[t.id] ?? d, raggio = Math.max(700, Math.abs(ride.speed) * speedUp * 25);
+      fondi[t.id] = d;
+      const bassi = !ride.flies || agl < 400 && ride.speed <= 130;
+      if (bassi && d > -raggio && (d > prima + 1 || d > (soglie[t.id] || 170) - 100)) { prepara(t.id, qui()); avviata = t.id; }
+      else if (avviata === t.id && (d < -raggio - 300 || !bassi)) { lascia(); avviata = null; }
+      if (d > (soglie[t.id] || 170) && (!ride.flies || agl < 200 && ride.speed <= 90)) passa(t.id, qui());
     }
   }
 
@@ -476,6 +482,17 @@ async function start() {
     if (e.code === 'Escape') $('bigmap').hidden = true;
   });
   addEventListener('keyup', e => keys.delete(e.code));
+  // i comandi tenuti premuti passano di là insieme a noi
+  let tasti = [];
+  window.consegne = {
+    prendi: () => { const s = comandi.premuto(); return { ...s, keys: [...keys], attivo: s.attivo || keys.size > 0 }; },
+    dai: s => {
+      for (const k of tasti) if (!s.keys.includes(k)) keys.delete(k);
+      for (const k of s.keys) keys.add(k);
+      tasti = s.keys;
+      comandi.eredita(s);
+    },
+  };
   addEventListener('blur', () => keys.clear());
   const respawn = () => {
     const r = city.nearestRoad(ride.x, ride.z, 3000);
@@ -698,8 +715,8 @@ async function start() {
     const entra = punto => {
       $('scegli').hidden = true;
       const [lon, lat] = lonLat(ride.x, ride.z);
-      passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp });
-      if (!inPartenza()) location.href = `index.html?${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
+      playing = true;         // si continua a girare finché la città non è pronta
+      if (!passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp }, true)) location.href = `index.html?${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
     };
     const bottone = (testo, classe, fai) => Object.assign(document.createElement('button'), { type: 'button', textContent: testo, className: classe, onclick: fai });
     $('scegli-titolo').textContent = `Entra a ${name}`;
@@ -740,6 +757,18 @@ async function start() {
   at(+$('place').value)();
   $('loading').hidden = true;
   $('start').hidden = false;
+  if (IN_ANTICIPO) {
+    // si disegna già una volta il posto d'arrivo (il telefono prepara grafica e immagini), poi si aspetta
+    const [x, z] = xy(ARRIVO.lon, ARRIVO.lat), h = ARRIVO.heading;
+    choose(ARRIVO.mezzo, false);
+    ride.place(x, z, h);
+    updateRelief(x, z);
+    updateDetail(x, z, 9);
+    camera.position.set(x - Math.sin(h) * 12, ground(x, z) + 6 + (ARRIVO.agl || 0), z - Math.cos(h) * 12);
+    camera.lookAt(x, ground(x, z) + (ARRIVO.agl || 0), z);
+    renderer.render(scene, camera);
+    await attesa();
+  }
   if (ARRIVO) {
     // usciti da una città: stesso punto, stessa direzione e velocità
     let [x, z] = xy(ARRIVO.lon, ARRIVO.lat), heading = ARRIVO.heading;

@@ -32,7 +32,7 @@ import { dintorni } from './dintorni.js';
 import { atmosfera } from './meteo.js';
 import { condivisione, sigla } from './condividi.js';
 
-import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
+import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia } from './passaggio.js';
 
 const VERSION = 134;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
@@ -222,6 +222,17 @@ async function start() {
     if (e.code === 'Escape') { $('bigmap').hidden = true; }
   });
   addEventListener('keyup', e => keys.delete(e.code));
+  // i comandi tenuti premuti passano di là insieme a noi
+  let tasti = [];
+  window.consegne = {
+    prendi: () => { const s = comandi.premuto(); return { ...s, keys: [...keys], attivo: s.attivo || keys.size > 0 }; },
+    dai: s => {
+      for (const k of tasti) if (!s.keys.includes(k)) keys.delete(k);
+      for (const k of s.keys) keys.add(k);
+      tasti = s.keys;
+      comandi.eredita(s);
+    },
+  };
   addEventListener('blur', () => keys.clear());
   let viewMode = 0;
   const respawn = () => {
@@ -458,7 +469,7 @@ async function start() {
   // fuori Udine, oltre le case si vedono le montagne e il mare veri
   let monti = null;
   // (sui monti lontani il confine si vede di scorcio: sottile e leggero)
-  loadRegione({ tratto: 0.3, alfa: 0.5 }).then(R => {
+  const sfondo = loadRegione({ tratto: 0.3, alfa: 0.5 }).then(R => {
     const d = dintorni(R, city);
     world.circonda(d);
     const paesi = d.case();
@@ -552,7 +563,12 @@ async function start() {
     // di norma si esce andando verso fuori; ben oltre il bordo si esce comunque
     const bordo = Math.min(ride.x - T.x0, T.x0 + MW - ride.x, ride.z - T.z0, T.z0 + MH - ride.z);
     const fuori = d < -80 || d < prima && (ride.flies ? d < -20 || bordo < 100 : d < 60 || d < 150 && !city.onRoad(ride.x, ride.z));
-    if (fuori) passa('friuli', { ...stato(ride, mezzo, lon, lat, ride.y - city.height(ride.x, ride.z)), vista: viewMode, turbo: ARRIVO?.turbo });
+    const qui = () => ({ ...stato(ride, mezzo, lon, lat, ride.y - city.height(ride.x, ride.z)), vista: viewMode, turbo: ARRIVO?.turbo });
+    if (fuori) return void passa('friuli', qui());
+    // verso il bordo la carta si prepara per tempo; tornando dentro si lascia perdere
+    const margine = 250 + Math.abs(ride.speed) * 10;
+    if (d < margine && d < prima - 0.3) prepara('friuli', qui());
+    else if (d > margine + 200) lascia();
   }
 
   let fotoDa = -1e9;                            // ogni mezzo secondo: quali ortofoto servono
@@ -674,6 +690,19 @@ async function start() {
   $('start').hidden = false;
   if (udine && best()) $('record').textContent = `Record del giro: ${clock(best())}`;
   if (query.has('vai')) go(false);
+  if (IN_ANTICIPO) {
+    // si costruisce e si disegna già una volta il posto d'arrivo, poi si aspetta lo scambio
+    const [x, z] = city.fromLonLat(ARRIVO.lon, ARRIVO.lat), h = ARRIVO.heading;
+    choose(ARRIVO.mezzo, false);
+    teleport(x, z, h);
+    await sfondo;
+    world.update(x, z, 40);
+    textures.orto?.update(x, z);
+    camera.position.set(x - Math.sin(h) * 12, city.height(x, z) + 6 + (ARRIVO.agl || 0), z - Math.cos(h) * 12);
+    camera.lookAt(x, city.height(x, z) + (ARRIVO.agl || 0), z);
+    renderer.render(scene, camera);
+    await attesa();
+  }
   // arrivando dalla carta si riparte dallo stesso punto, a terra sulla strada più vicina
   if (ARRIVO) {
     let [x, z] = city.fromLonLat(ARRIVO.lon, ARRIVO.lat), heading = ARRIVO.heading;

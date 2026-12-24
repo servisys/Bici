@@ -3,14 +3,15 @@
 // immagini usate solo come riferimento; pianta dalla mappa.
 import * as THREE from '../vendor/three.module.min.js';
 import { lathe, box, rgb, oriented, hash } from './geom.js';
-import { sheet, wallSeg, terrenoFine } from './monumenti.js';
+import { sheet, wallSeg, terrenoFine, spianaStrade } from './monumenti.js';
+import MISURE from './misure-miramare.js';
 
 const P = (x, z) => new THREE.Vector2(x, z);
 const BIANCO = '#e8e4d8', ORLO = '#f4f1e8', SCURO = '#38302c', BASTIONE = '#a39a87', COPPI = '#a0523a';
-const TERRA = 8, MOLO = 1.3;                       // quote sul mare
+const TERRA = 11, MOLO = 2;                        // quote sul mare, dal rilievo LiDAR
 // il ripiano su cui stanno castello, terrazza e piazzale; dal mare finisce a picco
 const RIPIANO = [[-41, 34], [-8, 33], [8, -2], [-2, -22], [22, -24], [62, 5], [46, 60], [22, 75], [3, 79], [-30, 77], [-42, 71]];
-const MARE = [7, 8, 9, 10, 0, 1];                  // i lati a picco sul mare
+const MARE = [6, 7, 8, 9, 10, 0, 1];                  // i lati a picco sul mare
 const BRACCIO = [[-57, -23], [-50, -23], [-43, 34], [-41, 38], [-47, 40], [-50, 34]];
 
 function dentro(pti, x, z) {
@@ -27,21 +28,18 @@ const distLato = (x, z, [ax, az], [bx, bz]) => {
 };
 
 export function miramarePrima(city) {
-  const base = city.terrain.base, x0 = -90, z0 = -70, passo = 3, nx = 71, nz = 66;
-  const q = [];
+  // terreno misurato (LiDAR regionale, IODL 2.0): maglia di 2 m attorno al castello
+  const base = city.terrain.base, T = MISURE.terreno_dtm, r = T.righe_lungo_z;
+  const x0 = T.x0, z0 = T.z0, passo = T.passo, nx = r[0].length, nz = r.length, q = [];
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * passo, z = z0 + j * passo;
-      let y = city.ground(x, z) + base;
-      const d = Math.min(...RIPIANO.map((a, k) => distLato(x, z, a, RIPIANO[(k + 1) % RIPIANO.length])));
-      const sulMare = x < -8 && z < 33 || x < -43 || z > 78 && x < 22;  // darsena e mare aperto
-      if (dentro(RIPIANO, x, z)) y = TERRA;
-      else if (dentro(BRACCIO, x, z)) y = MOLO - 0.7;                  // sotto il piano del molo
-      else if (sulMare) y = 0;
-      else if (d < 24) y = y + (TERRA - y) * (1 - d / 24);             // il parco raccorda il piazzale
-      q.push(y - base);
+      let y = r[j][i] ?? -base;
+      if (dentro(RIPIANO, x, z)) y = TERRA - base;                     // piazzale e terrazza in piano
+      else if (dentro(BRACCIO, x, z)) y = MOLO - 0.7 - base;           // sotto il piano del molo
+      q.push(y);
     }
-  terrenoFine(city, { x0, z0, passo, nx, nz, q });
+  terrenoFine(city, spianaStrade(city, { x0, z0, passo, nx, nz, q }));   // i vialetti in piano
   // il mare è grande e la sua lastra d'acqua farebbe onde oblique: basta il
   // colore sul terreno
   for (const a of city.areas) if (a.kind === 'water') a.own = true;
@@ -100,7 +98,7 @@ function facciata(M, a, b, g, alto) {
 function castello(city, M, g) {
   const b = city.buildings.find((_, i) => city.landmarks.get(i) === 'Castello di Miramare');
   if (!b) return;
-  const ring = oriented(b.rings[0], false), ALTO = 14.5;
+  const ring = oriented(b.rings[0], false), ALTO = 17;
   // sheet() guarda fuori se il contorno gira in senso antiorario visto da sopra
   const punti = THREE.ShapeUtils.isClockWise(ring) ? ring : [...ring].reverse();
   const torrini = [];

@@ -101,6 +101,9 @@ function correzioniUdine(city) {
   city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 214, a[i - i % 2 + 1] + 374) > 10);
 }
 
+// i luoghi fuori Udine che hanno un data/piani-<luogo>.json
+const CON_PIANI = ['costiera', 'gemona', 'gorizia', 'lignano', 'pordenone', 'talmassons', 'tarvisio', 'tolmezzo', 'trieste'];
+
 export async function loadCity(url, luogo = 'udine') {
   // le correzioni fatte a mano valgono solo per Udine: stanno in quelle coordinate
   const udine = luogo === 'udine';
@@ -117,7 +120,8 @@ export async function loadCity(url, luogo = 'udine') {
   const linee = await fetch(new URL(udine ? 'linee.json' : `linee-${luogo}.json`, new URL(url, location.href))).then(r => r.ok ? r.json() : null);
   const T = raw.terrain;
   // sottopassi e cavalcavia (tools/build_piani.py), con i tratti in galleria che a raw mancano
-  const piani = udine ? await fetch(new URL('piani.json', new URL(url, location.href))).then(r => r.ok ? r.json() : null) : null;
+  const fp = udine ? 'piani.json' : CON_PIANI.includes(luogo) && `piani-${luogo}.json`;
+  const piani = fp ? await fetch(new URL(fp, new URL(url, location.href))).then(r => r.ok ? r.json() : null) : null;
   for (const [type, w, nome, pts] of piani?.strade ?? []) {
     let n = raw.names.indexOf(nome);
     if (n < 0) n = raw.names.push(nome) - 1;
@@ -200,7 +204,7 @@ export async function loadCity(url, luogo = 'udine') {
   if (udine) city.height = (x, z) => level(x, z) + ospedaleRise(x, z, city.upper);
   if (luogo === 'cividale') cividaleDeck(city);
   if (piani) city.piani = creaPiani(city, piani);
-  city.track = udine ? ride => { ospedaleTrack(city, ride); city.quota = ride.y; } : () => {};
+  city.track = udine ? ride => { ospedaleTrack(city, ride); city.quota = ride.y; } : piani ? ride => { city.quota = ride.y; } : () => {};
 
   const walls = new Grid(20);
   for (const b of city.buildings.filter(b => !b.skip && !b.ownWalls))

@@ -212,6 +212,7 @@ export class Moto extends Ride {
     const piega = this.loose ? this.steer * 0.3 : Math.max(-T.piega, Math.min(T.piega, Math.atan(s * yaw / G)));
     this.lean += (piega - this.lean) * Math.min(1, dt * 6);
     const px = this.x, pz = this.z;
+    this.da0x = px; this.da0z = pz;
     this.x += Math.sin(travel) * this.speed * dt;
     this.z += Math.cos(travel) * this.speed * dt;
     Bike.prototype.collide.call(this, travel);
@@ -232,7 +233,8 @@ export class Moto extends Ride {
     const T = TIPI[this.tipo], g = this.suolo(this.x, this.z), premuto = !!input.jump;
     if (!this.air) {
       const segue = (g - this.alto) / dt, libero = this.alto + this.vy * dt - G * dt * dt;
-      const stacco = Math.abs(this.speed) > 6 && this.vy - segue > T.scarto + 1.5 && libero > g;
+      const stacco = Math.abs(this.speed) > 6 && this.vy - segue > T.scarto + 1.5 && libero > g
+        && (quotaRampa(this.city, this.da0x, this.da0z) > 0 || !this.city.onRoad(this.x, this.z));
       if (premuto && !this.premuto) this.stacca(Math.max(0, this.vy) + T.salto);
       else if (stacco) this.stacca(this.vy);
       else { this.alto = g; this.vy = Math.max(-6, Math.min(7, segue)); }

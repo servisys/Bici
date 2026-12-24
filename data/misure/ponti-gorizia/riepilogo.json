@@ -1,0 +1,60 @@
+{
+ "note": "Quote in metri, y del gioco (m s.l.m. meno 83.9). Lette dal DTM regionale (IODL 2.0): il DTM toglie gli impalcati, quindi 'sotto' e' il fondo visibile nel varco e 'sopra' e' la quota ai lati del varco, non l'impalcato misurato. 'dislivello' = sopra - sotto. La luce libera NON si legge. null = non si legge o fuori dal rilievo.",
+ "punti": [
+  {
+   "n": 0,
+   "xz": [
+    -135,
+    -387
+   ],
+   "cosa": "Viale Venti Settembre (due carreggiate a ponte) sopra Via Italico Brass, che sta in basso: -12,7 ai due lati del viale; il viale resta a -2,3/-2,4 ai due lati del varco",
+   "sotto": -12.7,
+   "sopra": -2.3,
+   "dislivello": 10.4
+  },
+  {
+   "n": 1,
+   "xz": [
+    1318,
+    948
+   ],
+   "cosa": "fuori dal rilievo (oltre confine): nessun dato",
+   "sotto": null,
+   "sopra": null,
+   "dislivello": null
+  },
+  {
+   "n": 2,
+   "xz": [
+    1315,
+    979
+   ],
+   "cosa": "fuori dal rilievo (oltre confine): nessun dato",
+   "sotto": null,
+   "sopra": null,
+   "dislivello": null
+  },
+  {
+   "n": 3,
+   "xz": [
+    815,
+    -581
+   ],
+   "cosa": "il punto e' fuori dal rilievo (oltre confine); 03.json copre solo il lato italiano del quadrato",
+   "sotto": null,
+   "sopra": null,
+   "dislivello": null
+  },
+  {
+   "n": 4,
+   "xz": [
+    1564,
+    185
+   ],
+   "cosa": "fuori dal rilievo (oltre confine): nessun dato",
+   "sotto": null,
+   "sopra": null,
+   "dislivello": null
+  }
+ ]
+}

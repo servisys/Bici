@@ -5,10 +5,12 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { oriented, roof, lathe, box, rgb, hash } from './geom.js';
 import { segmentDistance } from './data.js';
+import { terrenoFine, spianaStrade } from './monumenti.js';
+import colleGemona from './colle-gemona.js';
 
 const DUOMO = 2174, CAMPANILE = 2175, CASTELLO = 2594, TORRE = 2593;
 const PROPRI = [DUOMO, CAMPANILE, CASTELLO, TORRE];
-const HILL = { x: 65, z: 99, top: 27, foot: 55, h: 9 };       // l'altura del castello
+const HILL = { x: 65, z: 99, foot: 55 };       // l'altura del castello
 
 const P2 = (x, z) => new THREE.Vector2(x, z);
 const wallSeg = (city, ax, az, bx, bz) => {
@@ -19,16 +21,11 @@ const wallSeg = (city, ax, az, bx, bz) => {
 const walls = (city, ring) => ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length]; wallSeg(city, a.x, a.y, b.x, b.y); });
 const centre = ring => ring.reduce((c, p) => c.addScaledVector(p, 1 / ring.length), P2(0, 0));
 
-// Prima di costruire la città: il modello del terreno, a maglie di 25 m, smussa
-// lo sperone del castello; gli si ridà un po' di altezza.
+// Prima di costruire la città: sul colle del castello il rilievo misurato
+// (LiDAR, ogni 5 m), con le strade in salita regolare e piane di traverso.
 export function gemonaTerrain(city) {
   for (const i of PROPRI) city.buildings[i].skip = true;
-  const dem = city.ground;
-  city.ground = (x, z) => {
-    const t = Math.max(0, Math.min(1, (HILL.foot - Math.hypot(x - HILL.x, z - HILL.z)) / (HILL.foot - HILL.top)));
-    return dem(x, z) + HILL.h * t * t * (3 - 2 * t);
-  };
-  city.fine = { x0: HILL.x - HILL.foot, z0: HILL.z - HILL.foot, x1: HILL.x + HILL.foot, z1: HILL.z + HILL.foot };
+  terrenoFine(city, spianaStrade(city, colleGemona));
 }
 
 // un pennello per una parete: F(a, y, fuori) con a lungo la parete

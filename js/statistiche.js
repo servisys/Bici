@@ -2,7 +2,7 @@
 import { LUOGHI } from './luogo.js';
 
 const SERVIZIO = 'https://xplore-stats.layertre.it/xplore/totali';
-const MEZZI = { bici: '🚲 Bici', piedi: '🚶 A piedi', auto: '🚗 Auto', aereo: '✈️ Aereo', elicottero: '🚁 Elicottero', frecce: '🛩️ Frecce', babbo: '🎅 Babbo Natale', motostrada: '🏍️ Moto', motocross: '🏁 Cross', corriera: '🚌 Corriera', treno: '🚆 Treno', navicella: '🚀 Airone', corvo: '🛸 Corvo' };
+const MEZZI = { bici: '🚲 Bici', piedi: '🚶 A piedi', auto: '🚗 Auto', aereo: '✈️ Aereo', elicottero: '🚁 Elicottero', frecce: '🛩️ Frecce', babbo: '🎅 Babbo Natale', motostrada: '🏍️ Moto', motocross: '🏁 Cross', corriera: '🚌 Corriera', treno: '🚆 Treno', navicella: '🚀 Airone', corvo: '🛸 Corvo', deltaplano: '🪁 Deltaplano', parapendio: '🪂 Parapendio', paracadute: '🤸 Paracadute' };
 const $ = id => document.getElementById(id);
 const el = (tag, text = '') => Object.assign(document.createElement(tag), { textContent: text });
 const num = n => Math.round(n).toLocaleString('it-IT');

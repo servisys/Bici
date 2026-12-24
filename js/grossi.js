@@ -349,7 +349,7 @@ export class Treno extends Ride {
   avviso() {
     if (!this.cartello) {
       this.cartello = document.createElement('div');
-      this.cartello.style.cssText = 'position:fixed;left:50%;top:max(96px,env(safe-area-inset-top));transform:translateX(-50%);z-index:4;background:#111c;color:#fff;border-radius:14px;padding:8px 14px;font:600 14px system-ui,sans-serif;text-align:center;pointer-events:none;white-space:nowrap';
+      this.cartello.style.cssText = 'position:fixed;left:50%;top:31%;transform:translateX(-50%);z-index:4;background:#111c;color:#fff;border-radius:14px;padding:8px 14px;font:600 14px system-ui,sans-serif;text-align:center;pointer-events:none;white-space:nowrap';
       document.body.append(this.cartello);
     }
     const s = this.scambio();

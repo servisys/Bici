@@ -23,6 +23,10 @@ export const RIQUADRI = {
     { url: 'assets/orto/ariis.jpg', x: -2911.3, z: 5811.1, side: 1022.0, lato: 1024.6 },
     { url: 'assets/orto/mulino-braida.jpg', x: -3313.9, z: 1344.7, side: 511.0, lato: 511.2 },
   ],
+  lauzacco: [
+    { url: 'assets/orto/lauzacco-layer-3.jpg', x: -619.1, z: -319.9, side: 1024 },
+    { url: 'assets/orto/lauzacco-villa-deciani-selvuzzis.jpg', x: 1466.4, z: -933.5, side: 512 },
+  ],
 };
 const SFUMA = 24;          // metri di passaggio graduale sul bordo di un riquadro
 const POSTI = 3;           // quante immagini al massimo stanno in memoria insieme

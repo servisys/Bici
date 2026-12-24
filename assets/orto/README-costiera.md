@@ -19,3 +19,5 @@ Elaborazione: riquadri WMS in CRS:84 uniti, ridotti e ricompressi in JPEG con `t
 
 - Il volo sulla costa è molto più scuro e con dominante magenta rispetto al resto della regione.
 - `costiera-sentiero-rilke` ha un triangolo bianco senza foto in mare, a sud-ovest: va mascherato prima di attivarlo.
+
+I file di questo gruppo sono stati poi schiariti e corretti nel colore per uniformarli al resto.

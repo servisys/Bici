@@ -27,6 +27,14 @@ export const RIQUADRI = {
     { url: 'assets/orto/lauzacco-layer-3.jpg', x: -619.1, z: -319.9, side: 1024 },
     { url: 'assets/orto/lauzacco-villa-deciani-selvuzzis.jpg', x: 1466.4, z: -933.5, side: 512 },
   ],
+  costiera: [
+    { url: 'assets/orto/costiera-sentiero-rilke.jpg', x: -8730.3, z: -8225.7, side: 1024, vuoti: true },
+    { url: 'assets/orto/costiera-barcola-i-topolini.jpg', x: 2062.3, z: 1215.4, side: 512 },
+    { url: 'assets/orto/costiera-faro-della-vittoria.jpg', x: 3189.6, z: 2810.1, side: 512 },
+    { url: 'assets/orto/costiera-castello-di-miramare.jpg', x: -188.4, z: -180.4, side: 512 },
+    { url: 'assets/orto/costiera-strada-costiera.jpg', x: -1827.2, z: -2868.7, side: 512 },
+    { url: 'assets/orto/costiera-baia-di-sistiana.jpg', x: -6464.6, z: -7698.5, side: 512 },
+  ],
 };
 const SFUMA = 24;          // metri di passaggio graduale sul bordo di un riquadro
 const POSTI = 3;           // quante immagini al massimo stanno in memoria insieme

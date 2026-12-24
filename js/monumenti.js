@@ -4,11 +4,13 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { oriented, lathe, box, roof, rgb } from './geom.js';
 import colleGorizia from './colle-gorizia.js';
+import { lauzacco } from './lauzacco.js';
 
 const SALTA = {
   pordenone: [2258, 2257, 2253],
   gorizia: [3073, 3074, 3075, 4785],
   tolmezzo: [721],
+  lauzacco: [344, 345],
   tarvisio: [298, 327, 328, 329, 1647],
 };
 
@@ -44,14 +46,14 @@ export function monumentiPrima(city) {
   }
 }
 
-function wallSeg(city, a, b) {
+export function wallSeg(city, a, b) {
   const s = [a.x, a.y, b.x, b.y];
   s.open = []; s.solid = true;
   city.walls.add(...s, s);
 }
 
 // parete da a a b vista da fuori (a a sinistra): u lungo la parete, y in quota
-function sheet(M, a, b) {
+export function sheet(M, a, b) {
   const len = a.distanceTo(b), d = b.clone().sub(a).divideScalar(len), n = P2(-d.y, d.x);
   const at = (u, y, off = 0) => [a.x + d.x * u + n.x * off, y, a.y + d.y * u + n.y * off];
   const quad = (mesh, u0, u1, y0, y1, off, c) => mesh.quad(at(u0, y0, off), at(u1, y0, off), at(u1, y1, off), at(u0, y1, off), rgb(c),
@@ -422,5 +424,5 @@ function tarvisio(city, M) {
   }
 }
 
-const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio };
+const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco };
 export const monumenti = (city, M, scene) => MONUMENTI[city.luogo]?.(city, M, scene);

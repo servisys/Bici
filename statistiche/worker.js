@@ -2,7 +2,7 @@
 // Salva solo somme per giorno, città e mezzo. Niente IP, cookie o identificativi nel database.
 // Istruzioni per metterlo online: statistiche/README.md
 const SITO = 'https://xplore.layertre.it';
-const LUOGHI = ['udine', 'cividale', 'gemona', 'grado', 'trieste', 'pordenone', 'gorizia', 'tolmezzo', 'tarvisio', 'friuli'];
+const LUOGHI = ['udine', 'lauzacco', 'cividale', 'gemona', 'grado', 'trieste', 'pordenone', 'gorizia', 'tolmezzo', 'tarvisio', 'friuli'];
 // metri al secondo oltre i quali un invio è falso (sulla carta del Friuli il tempo va anche x8)
 const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, frecce: 260, babbo: 30 };
 const MAX_SECONDI = 120;          // il gioco invia circa una volta al minuto

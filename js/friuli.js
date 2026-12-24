@@ -15,6 +15,7 @@ import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
 import { Babbo } from './lambretta.js';
+import { Corriera, Treno } from './grossi.js';
 import { Navicella } from './navicella.js';
 import { Moto } from './moto.js';
 import { Cockpit } from './cockpit.js';
@@ -320,14 +321,18 @@ async function start() {
     babbo: { name: '🎅 Babbo Natale', ride: new Babbo(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },     // in Lambretta
     motostrada: { name: '🏍️ Moto', ride: new Moto(city, scene, 'motostrada'), pad: ['GAS', 'FRENO', 'SPRINT'] },
     motocross: { name: '🏁 Cross', ride: new Moto(city, scene, 'motocross'), pad: ['GAS', 'FRENO', 'SPRINT'] },
-    navicella: { name: '🚀 Navicella', ride: new Navicella(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    navicella: { name: '🚀 Caccia Airone', ride: new Navicella(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    corvo: { name: '🛸 Caccia Corvo', ride: new Navicella(city, scene, 'corvo'), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    corriera: { name: '🚌 Corriera', ride: new Corriera(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    treno: { name: '🚆 Treno', ride: new Treno(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, MEZZI.treno.ride.cabin);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
   const smoke = () => {
+    if (ride.spara) { ride.spara(); return; }
     if (!ride.acrobatic) return;
     ride.smoke = !ride.smoke;
     $('smoke').classList.toggle('active', ride.smoke);
@@ -424,7 +429,9 @@ async function start() {
     $('pedal').textContent = go; $('brake').textContent = back; $('sprint').textContent = fast;
     $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
     $('stick').classList.toggle('yoke', !!ride.yoke);
-    $('smoke').hidden = !ride.acrobatic;
+    for (const m of Object.values(MEZZI)) m.ride.lascia?.();
+    $('smoke').hidden = !ride.acrobatic && !ride.spara;
+    $('smoke').textContent = ride.spara ? 'RAGGI' : 'FUMO';
     $('hand').hidden = !ride.skids;
     $('jump').hidden = !ride.jumps;
     $('slow').hidden = $('btn-slow').hidden = !VELOCITA[id];
@@ -594,13 +601,13 @@ async function start() {
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
-    for (const id of ['motostrada', 'motocross', 'navicella']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
+    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'corriera', 'treno']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 0) {
-      camera.position.set(ride.x, y + ride.eye, ride.z);
+      camera.position.set(ride.x + fx * (ride.muso || 0), y + ride.eye, ride.z + fz * (ride.muso || 0));
       const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6
         : y + Math.max(-2, Math.min(2, ground(ride.x + fx * 12, ride.z + fz * 12) - ground(ride.x, ride.z)));
-      camera.lookAt(ride.x + fx * 12, ahead + 0.7, ride.z + fz * 12);
+      camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.7, ride.z + fz * (12 + (ride.muso || 0)));
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;

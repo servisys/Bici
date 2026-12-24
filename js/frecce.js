@@ -201,10 +201,11 @@ export class Frecce extends Ride {
     this.camUp = new THREE.Vector3(0, 1, 0);
     this.camDir = new THREE.Vector3(0, 0, 1);
     this.cabin = new Cabina(true);
+    Object.assign(this, { vel: VELOCITA.frecce, tetto: 1100 });
   }
 
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, speed: VELOCITA.frecce[this.slow ? 'piano' : 'vera'][0], steer: 0, vy: 0, lean: 0, warn: '' });
+    Object.assign(this, { x, z, heading, speed: this.vel[this.slow ? 'piano' : 'vera'][0], steer: 0, vy: 0, lean: 0, warn: '' });
     this.q.setFromAxisAngle(Y, heading);
     this.object.position.set(x, this.city.height(x, z) + 130, z);
     this.camDir.set(Math.sin(heading), 0, Math.cos(heading));
@@ -214,7 +215,7 @@ export class Frecce extends Ride {
 
   update(dt, input) {
     const city = this.city, T = city.terrain, pos = this.object.position, q = this.q;
-    const [crociera, gas, turbo, freno] = VELOCITA.frecce[input.slow ? 'piano' : 'vera'];
+    const [crociera, gas, turbo, freno] = this.vel[input.slow ? 'piano' : 'vera'];
     const want = input.pedal ? (input.sprint ? turbo : gas) : input.brake ? freno : crociera;
     this.speed = ease(this.speed, want, 0.8, dt);
     this.steer = ease(this.steer, input.steer, 7, dt);
@@ -258,7 +259,7 @@ export class Frecce extends Ride {
     q.premultiply(Q.setFromAxisAngle(Y, turn * dt)).normalize();
 
     f.copy(Z).applyQuaternion(q);
-    const ceiling = city.height(pos.x, pos.z) + 1100;
+    const ceiling = city.height(pos.x, pos.z) + this.tetto;
     this.vy = f.y * this.speed;
     pos.x += f.x * this.speed * dt;
     pos.z += f.z * this.speed * dt;

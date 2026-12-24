@@ -12,6 +12,7 @@ import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
 import { Babbo } from './lambretta.js';
+import { Corriera, Treno } from './grossi.js';
 import { Navicella } from './navicella.js';
 import { Moto, disegnaRampe, RAMPE_UDINE } from './moto.js';
 import { makeTextures } from './textures.js';
@@ -28,7 +29,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 111;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 112;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -113,13 +114,16 @@ async function start() {
     babbo: { name: '🎅 Babbo Natale', ride: new Babbo(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },     // in Lambretta
     motostrada: { name: '🏍️ Moto', ride: new Moto(city, scene, 'motostrada'), pad: ['GAS', 'FRENO', 'SPRINT'] },
     motocross: { name: '🏁 Cross', ride: new Moto(city, scene, 'motocross'), pad: ['GAS', 'FRENO', 'SPRINT'] },
-    navicella: { name: '🚀 Navicella', ride: new Navicella(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    navicella: { name: '🚀 Caccia Airone', ride: new Navicella(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    corvo: { name: '🛸 Caccia Corvo', ride: new Navicella(city, scene, 'corvo'), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    corriera: { name: '🚌 Corriera', ride: new Corriera(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    treno: { name: '🚆 Treno', ride: new Treno(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   let mezzo = 'bici', ride = bike;
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   const abitacolo = new THREE.Group();
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, MEZZI.treno.ride.cabin);
   disegnaRampe(city, scene, udine ? RAMPE_UDINE : []);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
@@ -204,6 +208,7 @@ async function start() {
   $('btn-road').onclick = respawn;
   // il fumo tricolore: pulsante a schermo o tasto F
   const smoke = () => {
+    if (ride.spara) { ride.spara(); return; }
     if (!ride.acrobatic) return;
     ride.smoke = !ride.smoke;
     $('smoke').classList.toggle('active', ride.smoke);
@@ -238,7 +243,9 @@ async function start() {
     $('pedal').textContent = go; $('brake').textContent = back; $('sprint').textContent = fast;
     $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
     $('stick').classList.toggle('yoke', !!ride.yoke);
-    $('smoke').hidden = !ride.acrobatic;
+    for (const m of Object.values(MEZZI)) m.ride.lascia?.();
+    $('smoke').hidden = !ride.acrobatic && !ride.spara;
+    $('smoke').textContent = ride.spara ? 'RAGGI' : 'FUMO';
     $('hand').hidden = !ride.skids;
     $('jump').hidden = !ride.jumps;
     $('slow').hidden = $('btn-slow').hidden = !VELOCITA[id];
@@ -260,7 +267,7 @@ async function start() {
   $('btn-ride').onclick = () => {
     const ids = Object.keys(MEZZI);
     choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
-    toast(ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e TURBO accelerano, il pulsante PIANO dà l’andatura tranquilla' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
+    toast(ride.spara ? `${MEZZI[mezzo].name}: la leva è una cloche, su si scende e giù si sale. RAGGI (tasto F) spara` : ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e TURBO accelerano, il pulsante PIANO dà l’andatura tranquilla' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
   };
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
@@ -454,7 +461,7 @@ async function start() {
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
-    for (const id of ['motostrada', 'motocross', 'navicella']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
+    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'corriera', 'treno']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 2) {
       // dall'alto, per vedere tetti, strade e cortili
@@ -468,10 +475,10 @@ async function start() {
       return;
     }
     if (viewMode === 0) {
-      camera.position.set(ride.x, y + ride.eye, ride.z);
+      camera.position.set(ride.x + fx * (ride.muso || 0), y + ride.eye, ride.z + fz * (ride.muso || 0));
       // in volo si guarda un po' in basso, a terra segue la pendenza
       const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6 : y + Math.max(-2, Math.min(2, city.height(ride.x + fx * 12, ride.z + fz * 12) - city.height(ride.x, ride.z)));
-      camera.lookAt(ride.x + fx * 12, ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), ride.z + fz * 12);
+      camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), ride.z + fz * (12 + (ride.muso || 0)));
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;
@@ -480,7 +487,7 @@ async function start() {
     const full = ride.chase.dist;
     let dist = full;
     const bx = -fx * full, bz = -fz * full;
-    for (const w of ride.flies ? [] : city.walls.near(ride.x + bx / 2, ride.z + bz / 2, full / 2 + 1)) {
+    for (const w of ride.flies || ride.lontana ? [] : city.walls.near(ride.x + bx / 2, ride.z + bz / 2, full / 2 + 1)) {
       const [ax, az, cx, cz] = w;
       const den = bx * (cz - az) - bz * (cx - ax);
       if (w.step || Math.abs(den) < 1e-6) continue;

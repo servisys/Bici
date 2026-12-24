@@ -39,6 +39,15 @@ const COMANDI = {
   bici: { pc: STRADA.pc('pedala'), tocco: STRADA.tocco('PEDALA', 'SCATTO') },
   auto: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
   babbo: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
+  corriera: {
+    pc: [...STRADA.pc('accelera').filter(c => c[0] !== 'Spazio'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT').filter(c => c[0] !== 'DERAPA'), PIANO_TOCCO],
+    nota: 'È lunga 11 metri: nelle curve allarga, nei vicoli non passa.',
+  },
+  treno: {
+    pc: [['W ↑', 'accelera'], ['S ↓', 'frena; da fermo inverte la marcia'], ['A D ← →', 'scegli il binario agli scambi'], ['Maiusc', 'sprint'], PIANO_PC],
+    tocco: [['Levetta', 'scegli il binario agli scambi'], ['GAS', 'accelera'], ['FRENO', 'frena; da fermo inverte la marcia'], ['SPRINT', 'più veloce'], PIANO_TOCCO],
+    nota: 'Parte dal binario più vicino. Dove non ci sono ferrovie il treno non c’è.',
+  },
   motostrada: { pc: [...STRADA.pc('accelera'), ['J', 'salta'], PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ['SALTA', 'salta'], PIANO_TOCCO] },
   motocross: {
     pc: [...STRADA.pc('accelera'), ['J', 'salta'], PIANO_PC],
@@ -59,9 +68,16 @@ const COMANDI = {
     pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Spazio E', 'sali'], ['Q', 'scendi'], ['Maiusc', 'velocità massima, anche da solo'], PIANO_PC],
     tocco: [['Levetta', 'gira'], ['AVANTI', 'avanti'], ['INDIETRO', 'indietro'], ['SU', 'sali'], ['GIÙ', 'scendi'], ['TURBO', 'velocità massima, anche da solo'], PIANO_TOCCO],
   },  navicella: {
-    pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Spazio E', 'sali'], ['Q', 'scendi'], ['Maiusc', 'velocità massima, anche da solo'], PIANO_PC],
-    tocco: [['Levetta', 'gira'], ['AVANTI', 'avanti'], ['INDIETRO', 'indietro'], ['SU', 'sali'], ['GIÙ', 'scendi'], ['TURBO', 'velocità massima, anche da solo'], PIANO_TOCCO],
+    pc: [...CLOCHE_PC('rolli'), ['F', 'raggi']],
+    tocco: [...CLOCHE_TOCCO('rolli'), ['RAGGI', 'spara i raggi']],
+    nota: 'Si vola come un aereo: su si scende, giù si sale.',
   },
+  corvo: {
+    pc: [...CLOCHE_PC('rolli'), ['F', 'raggi']],
+    tocco: [...CLOCHE_TOCCO('rolli'), ['RAGGI', 'spara i raggi']],
+    nota: 'Si vola come un aereo: su si scende, giù si sale.',
+  },
+
 };
 const SEMPRE = {
   pc: [['M', 'mappa: clicca un punto per andarci'], ['C', 'cambia visuale'], ['R', 'torna in strada'], ['V', 'cambia mezzo'], ['T', 'cielo vero (ora e meteo di adesso) o giorno sereno'], ['H', 'legenda dei comandi: la nasconde o la richiama'], ['Tasto destro', 'tienilo e muovi il mouse per guardarti attorno']],

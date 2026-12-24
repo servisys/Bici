@@ -283,7 +283,7 @@ function canvasTexture(size, draw) {
   return t;
 }
 
-export function waterMaterial() {
+export function waterMaterial(mare) {
   let seed = 5;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const map = canvasTexture(256, (g, s) => {
@@ -314,6 +314,19 @@ export function waterMaterial() {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
       `outgoingLight = mix(outgoingLight, fogColor * vec3(0.88, 0.97, 1.1), pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * 0.75);
 #include <opaque_fragment>`);
+    if (!mare) return;
+    // sul mare, lontano o dall'alto l'acqua vicina sfuma nell'azzurro piatto del mare
+    // tutt'intorno, sennò il riquadro caricato si vede a gradoni
+    const azzurro = new THREE.Color(mare), k = v => v.toFixed(4);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+float lontano = smoothstep(60.0, 450.0, length(vViewPosition));
+diffuseColor = mix(diffuseColor, vec4(${k(azzurro.r)}, ${k(azzurro.g)}, ${k(azzurro.b)}, 1.0), lontano);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance *= 1.0 - lontano;`)
+      .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;',
+        'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - lontano) + totalEmissiveRadiance;')
+      .replace('* 0.75);', '* 0.75 * (1.0 - lontano));');
   };
   material.userData.flow = () => {
     const t = performance.now() / 1000;
@@ -331,7 +344,7 @@ export class Lines {
     if (gravelImage) gravel.needsUpdate = true;
     gravel.wrapS = gravel.wrapT = THREE.RepeatWrapping;
     gravel.colorSpace = THREE.SRGBColorSpace;
-    this.water = waterMaterial();
+    this.water = waterMaterial(city.mare);
     this.solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.accesa = new THREE.MeshBasicMaterial({ color: '#ff2a1f' });
     this.spenta = new THREE.MeshBasicMaterial({ color: '#4a1512' });

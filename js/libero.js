@@ -6,6 +6,8 @@ import { omino, inCaduta, appeso, sdraiato } from './omino.js';
 import { Pezzi, tra, palla, cassa, metallo, cromo, plastica, gomma } from './officina.js';
 import { modelloAereo } from './velivoli.js';
 
+// sul telefono non ci sono tasti da nominare
+const SPAZIO = matchMedia('(pointer: coarse)').matches ? '' : ' (spazio)';
 const G = 9.81, ZERO = new THREE.Vector3();
 const TIPI = {
   // trim: velocità a leva ferma; scende: m/s persi in volo tranquillo; quota: da dove si parte
@@ -225,7 +227,7 @@ export class Libero extends Ride {
       this.aereo.position.set(x, this.object.position.y + 6, z);
       this.aereo.rotation.y = heading;
       this.via = 0;
-      this.message = 'Sei saltato: apri il paracadute col tasto APRI (spazio) quando vuoi';
+      this.message = `Sei saltato: apri il paracadute col tasto APRI${SPAZIO} quando vuoi`;
     } else this.message = 'Cerca i fiocchi bianchi che salgono: girandoci dentro si prende quota';
     this.vesti();
   }
@@ -280,7 +282,7 @@ export class Libero extends Ride {
       if (sotto - y > 3) { this.speed = 0; this.heading += Math.PI; this.message = 'Contro un muro: ti sei girato'; y += 3; }
       else {
         const forte = this.vy < -3.2 || this.speed > T.trim + 3;
-        this.message = `${forte ? 'Atterraggio un po’ brusco' : 'Bell’atterraggio!'} Premi ${this.tipo === 'paracadute' ? 'APRI (spazio) per rilanciarti' : 'DECOLLA (spazio) per ripartire'}`;
+        this.message = `${forte ? 'Atterraggio un po’ brusco' : 'Bell’atterraggio!'} Premi ${this.tipo === 'paracadute' ? `APRI${SPAZIO} per rilanciarti` : `DECOLLA${SPAZIO} per ripartire`}`;
         this.fase = 'terra'; y = sotto; this.vy = 0; this.lean = 0;
         this.vesti();
       }
@@ -318,6 +320,7 @@ export class Libero extends Ride {
   strumento(quota) {
     if (!this.cartello) {
       this.cartello = document.createElement('div');
+      this.cartello.id = 'vario';
       this.cartello.style.cssText = 'position:fixed;left:50%;top:31%;transform:translateX(-50%);z-index:4;background:#111c;color:#fff;border-radius:14px;padding:6px 14px;font:700 15px system-ui,sans-serif;pointer-events:none;white-space:nowrap';
       document.body.append(this.cartello);
     }

@@ -34,7 +34,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia } from './passaggio.js';
 
-const VERSION = 134;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 136;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -305,7 +305,11 @@ async function start() {
   $('btn-ride').onclick = () => {
     const ids = Object.keys(MEZZI);
     choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
-    toast(ride.veleggia ? `${MEZZI[mezzo].name}: su si scende, giù si sale. Senza motore` : ride.spara ? `${MEZZI[mezzo].name}: la leva è una cloche, su si scende e giù si sale. RAGGI (tasto F) spara` : ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e TURBO accelerano, il pulsante PIANO dà l’andatura tranquilla' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
+    if (matchMedia('(pointer: coarse)').matches) {               // sul telefono: niente tasti da nominare
+      const nuovi = document.body.classList.contains('nuovi'), nome = MEZZI[mezzo].name;
+      toast(ride.veleggia ? `${nome}: su si scende, giù si sale. Senza motore` : ride.yoke ? `${nome}: la levetta è una cloche, su si scende e giù si sale. La velocità si regola ${nuovi ? 'con la manetta a destra' : 'con GAS e TURBO'}`
+        : ride.flies ? `${nome}: ${nuovi ? 'levetta avanti sali, indietro scendi; la velocità con la manetta a destra' : 'SU e GIÙ per salire e scendere'}` : nome, 4000);
+    } else toast(ride.veleggia ? `${MEZZI[mezzo].name}: su si scende, giù si sale. Senza motore` : ride.spara ? `${MEZZI[mezzo].name}: la leva è una cloche, su si scende e giù si sale. RAGGI (tasto F) spara` : ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e TURBO accelerano, il pulsante PIANO dà l’andatura tranquilla' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
   };
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 

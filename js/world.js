@@ -23,7 +23,7 @@ import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
 import { landmarkOf, buildLandmark, piazza, arcadeRun } from './landmarks.js';
 import { addPhotos, covered } from './photos.js';
 import { addChiosco } from './chiosco.js';
-import { GLSL as ORTO, ortoRoof } from './orto.js';
+import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 
 const CHUNK = 250;
@@ -86,17 +86,17 @@ function metricUV(material) {
 
 // Suolo vicino: la maschera dice dove sono asfalto (rosso), porfido (verde) e
 // lastre (blu), e lì si usa la foto a piena risoluzione invece del disegno.
-function groundShader(material, detail, mask, orto, orto2) {
+function groundShader(material, detail, mask, orto) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       tMask: mask, tAsphalt: { value: detail.asphalt }, tCobble: { value: detail.cobble },
       tPaving: { value: detail.paving }, tGrass: { value: detail.grass }, tEarth: { value: detail.earth },
     });
-    if (orto) Object.assign(shader.uniforms, { tOrto: { value: orto }, tOrto2: { value: orto2 || orto } });
+    if (orto) Object.assign(shader.uniforms, ortoUniforms(orto));
     const at = name => `texture2D(t${name}, vGround / ${detail[name.toLowerCase()].userData.metres.toFixed(2)}).rgb`;
     shader.vertexShader = 'varying vec2 vGround;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = position.xz;');
     shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\n'
-      + (orto ? 'uniform sampler2D tOrto;\n' + ORTO : '')
+      + (orto ? ortoGLSL(orto) : '')
       + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       {
         vec3 m = texture2D(tMask, vMapUv).rgb;
@@ -111,10 +111,11 @@ function groundShader(material, detail, mask, orto, orto2) {
         vec4 o = ortoSample(vGround);
         float open = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
         float away = smoothstep(18.0, 70.0, length(vViewPosition));   // da vicino la foto sarebbe sfocata
-        diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, open * o.a * away);` : ''}
+        float acqua = step(base.g * 0.6, base.b) * step(base.r * 1.5, base.g);   // fiumi e canali restano acqua
+        diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, open * o.a * away * (1.0 - acqua));` : ''}
       }`);
   };
-  material.customProgramCacheKey = () => orto ? 'ground-orto' : 'ground';
+  material.customProgramCacheKey = () => orto ? 'ground-' + ortoKey(orto) : 'ground';
 }
 
 // Platano spoglio: tronco chiaro a chiazze, rami e poche foglie secche
@@ -211,7 +212,7 @@ export class World {
     });
     this.mats.shade = contactMaterial();
     this.mats.flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // tetti piani
-    if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto, textures.orto2);
+    if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto);
     this.patterns = null;
     const solid = o => new THREE.MeshLambertMaterial(o);
     this.props = {
@@ -442,7 +443,7 @@ export class World {
     g.computeVertexNormals();
     const material = new THREE.MeshLambertMaterial();
     material.userData.mask = { value: null };
-    if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto, this.textures.orto2);
+    if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);
     const m = new THREE.Mesh(g, material);
     m.receiveShadow = true;
     return m;
@@ -725,7 +726,7 @@ export class World {
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) uv.push(i / n, j / n);
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const material = new THREE.MeshLambertMaterial({ map });
-    return new THREE.Mesh(g, this.textures.orto ? ortoRoof(material, this.textures.orto, this.textures.orto2) : material);
+    return new THREE.Mesh(g, this.textures.orto ? ortoRoof(material, this.textures.orto) : material);
   }
 
   far(x, z, on, budget = 3) {

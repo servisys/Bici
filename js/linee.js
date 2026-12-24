@@ -379,7 +379,7 @@ export class Lines {
   build(key) {
     const t = this.tiles.get(key);
     if (!t) return null;
-    const city = this.city, h = (x, z) => city.height(x, z);
+    const city = this.city, h = (x, z) => (city.sottoPontili ?? city.height)(x, z);      // l'acqua resta sotto i pontili
     const water = new Mesh(), solid = new Mesh(), stones = new Mesh(), fine = new Mesh();
     // punto a distanza o dall'asse, alto y sopra il terreno dell'asse
     const P = (p, o, y, base = h(p.x, p.z)) => [p.x + p.nx * o, base + y, p.z + p.nz * o];

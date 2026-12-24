@@ -34,7 +34,79 @@ function corpo(city, M, pianta, g, h, colore) {
   return punti;
 }
 
+// La mappa fa passare la roggia tra le case. Chi ci abita dice che gira a ovest
+// della casa a L di via del Molino: scende lungo il margine del borgo, passa la
+// strada lì accanto, la costeggia a sud e riprende il tracciato della mappa.
+const DEVIA = [[1563, -750], [1561, -705], [1569, -662], [1584, -625], [1588, -598], [1587, -575], [1586, -563],
+  [1587, -553], [1596, -552], [1625, -561], [1648, -567], [1663, -569], [1674, -567]];
+
+export function selvuzzisPrima(city) {
+  for (const w of city.waterways) {
+    const punti = [];
+    for (let i = 0; i < w.pts.length; i += 2) punti.push([w.pts[i], w.pts[i + 1]]);
+    const vicino = q => punti.findIndex(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < 3);
+    const a = vicino(DEVIA[0]), b = vicino(DEVIA.at(-1));
+    if (a < 0 || b <= a) continue;
+    w.pts = [...punti.slice(0, a), ...DEVIA, ...punti.slice(b + 1)].flat();
+    const x = w.pts.filter((_, i) => !(i % 2)), z = w.pts.filter((_, i) => i % 2);
+    w.box = [Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z)];
+  }
+  const alberi = [];
+  // gli alberi: il filare fitto lungo l'acqua e il parco a sud della villa
+  const filare = (punti, passo, lato, largo) => {
+    for (let i = 0; i + 1 < punti.length; i++) {
+      const [ax, az] = punti[i], [bx, bz] = punti[i + 1], L = Math.hypot(bx - ax, bz - az);
+      for (let t = passo / 2; t < L; t += passo) {
+        const o = lato + Math.sin(t * 7.3 + i) * largo, x = ax + (bx - ax) * t / L - (bz - az) / L * o, z = az + (bz - az) * t / L + (bx - ax) / L * o;
+        if (!city.roads.some(r => x > r.box[0] - 8 && x < r.box[2] + 8 && z > r.box[1] - 8 && z < r.box[3] + 8 && vicinoStrada(r, x, z)))
+          alberi.push(x, z);
+      }
+    }
+  };
+  const vicinoStrada = (r, x, z) => {
+    for (let i = 0; i + 3 < r.pts.length; i += 2) {
+      const [ax, az, bx, bz] = r.pts.slice(i, i + 4), dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < r.w / 2 + 2.5) return true;
+    }
+    return false;
+  };
+  const bordo = [[1529, -860], [1552, -777], ...DEVIA.slice(0, 6)];
+  for (const lato of [-4.5, 4.5]) filare(bordo, 7, lato, 1.5);
+  filare(bordo, 9, -11, 3);                                       // dal lato dei campi il bosco è più largo
+  filare([[1674, -567], [1769, -432]], 8, 4, 1.5);
+  for (let v = 16; v < 40; v += 7)
+    for (let u = 20; u < 48; u += 7) {
+      const p = P(u + Math.sin(u * v) * 2, v + Math.cos(u + v) * 2);
+      if (!city.buildings.some(b => p.x > b.box[0] - 3 && p.x < b.box[2] + 3 && p.y > b.box[1] - 3 && p.y < b.box[3] + 3)) alberi.push(p.x, p.y);
+    }
+  city.trees = [...city.trees, ...alberi];
+}
+
+// i pannelli solari sui due capannoni a est e la striscia d'erba dove si vola
+function campagna(city, M) {
+  for (const [a, b, h] of [[[1810, -603], [1853, -640], 0], [[1800, -630], [1832, -657], 0]]) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+    const y = Math.max(city.height(...a), city.height(...b));
+    for (let t = 3; t < L - 2; t += 4.2)
+      for (const s of [-2.2, 2.2]) {
+        const x = a[0] + dx * t / L - dz / L * s, z = a[1] + dz * t / L + dx / L * s;
+        const i = city.buildings.findIndex(o => x > o.box[0] && x < o.box[2] && z > o.box[1] && z < o.box[3]);
+        if (i >= 0) box(M.plain, x, y + city.buildings[i].h + 1.4 + h, z, 3.8, 0.15, 3.2, rgb('#2a3646'), Math.atan2(dz, dx));
+      }
+  }
+  // pista in erba, da via Peraria verso sud-est
+  const A = [1872, -632], B = [2000, -452], dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), n = Math.ceil(L / 5);
+  const Q = (t, s) => { const x = A[0] + dx * t - dz / L * s, z = A[1] + dz * t + dx / L * s; return [x, city.height(x, z) + 0.25, z]; };
+  for (let i = 0; i < n; i++) {
+    const t = i / n, u = (i + 1) / n;
+    M.plain.top(Q(t, -8), Q(t, 8), Q(u, 8), rgb('#7fa055'));
+    M.plain.top(Q(t, -8), Q(u, 8), Q(u, -8), rgb('#7fa055'));
+  }
+}
+
 export function selvuzzis(city, M) {
+  campagna(city, M);
   const c = P(31, 0), g = city.height(c.x, c.y);
   villa(city, M, g);
   ala(city, M);

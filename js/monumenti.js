@@ -6,6 +6,7 @@ import { oriented, lathe, box, roof, rgb } from './geom.js';
 import colleGorizia from './colle-gorizia.js';
 import colleTrieste from './colle-trieste.js';
 import { lauzacco } from './lauzacco.js';
+import { selvuzzisPrima } from './selvuzzis.js';
 
 const SALTA = {
   pordenone: [2258, 2257, 2253],
@@ -77,7 +78,10 @@ function spianaStrade(city, C) {
 export function monumentiPrima(city) {
   // i contorni servono ancora dopo: si salta solo il disegno generico
   for (const i of SALTA[city.luogo] || []) city.buildings[i].skip = true;
-  if (city.luogo === 'lauzacco') city.prato = true;      // campagna: attorno alle case è tutto verde
+  if (city.luogo === 'lauzacco') {
+    city.prato = true;                                // campagna: attorno alle case è tutto verde
+    selvuzzisPrima(city);                             // roggia e alberi di Selvuzzis
+  }
   if (city.luogo === 'trieste') terrenoFine(city, spianaStrade(city, colleTrieste));     // il colle di San Giusto
   if (city.luogo === 'gorizia') {                 // il colle del Castello e il suo prato
     terrenoFine(city, colleGorizia);

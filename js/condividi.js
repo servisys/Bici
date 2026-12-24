@@ -20,6 +20,7 @@ const INVITO = {
   babbo: 'Prova a girare con Babbo Natale in Lambretta',
   motostrada: 'Prova a guidare in moto', motocross: 'Prova a saltare con la moto da cross',
   navicella: 'Prova a volare col caccia spaziale Airone', corvo: 'Prova a volare col caccia spaziale Corvo',
+  deltaplano: 'Prova a volare in deltaplano', parapendio: 'Prova a volare in parapendio', paracadute: 'Prova a lanciarti col paracadute',
   corriera: 'Prova a guidare la corriera', treno: 'Prova a guidare il treno',
 };
 

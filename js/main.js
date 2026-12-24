@@ -13,6 +13,7 @@ import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
 import { Babbo } from './lambretta.js';
 import { Corriera, Treno } from './grossi.js';
+import { Libero } from './libero.js';
 import { Navicella } from './navicella.js';
 import { Moto, disegnaRampe, RAMPE_UDINE } from './moto.js';
 import { makeTextures } from './textures.js';
@@ -29,7 +30,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 114;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 115;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -116,6 +117,9 @@ async function start() {
     motocross: { name: '🏁 Cross', ride: new Moto(city, scene, 'motocross'), pad: ['GAS', 'FRENO', 'SPRINT'] },
     navicella: { name: '🚀 Caccia Airone', ride: new Navicella(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
     corvo: { name: '🛸 Caccia Corvo', ride: new Navicella(city, scene, 'corvo'), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    deltaplano: { name: '🪁 Deltaplano', ride: new Libero(city, scene, 'deltaplano'), pad: ['DECOLLA', '', ''] },
+    parapendio: { name: '🪂 Parapendio', ride: new Libero(city, scene, 'parapendio'), pad: ['DECOLLA', '', ''] },
+    paracadute: { name: '🤸 Paracadute', ride: new Libero(city, scene, 'paracadute'), pad: ['APRI', '', ''] },
     corriera: { name: '🚌 Corriera', ride: new Corriera(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
     treno: { name: '🚆 Treno', ride: new Treno(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
@@ -125,6 +129,7 @@ async function start() {
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   const abitacolo = new THREE.Group();
   abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, ...MEZZI.treno ? [MEZZI.treno.ride.cabin] : []);
+  for (const id of ['deltaplano', 'parapendio', 'paracadute']) abitacolo.add(MEZZI[id].ride.cabin);
   disegnaRampe(city, scene, udine ? RAMPE_UDINE : []);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
@@ -264,6 +269,7 @@ async function start() {
     $('smoke').hidden = !ride.acrobatic && !ride.spara;
     $('smoke').textContent = ride.spara ? 'RAGGI' : 'FUMO';
     $('hand').hidden = !ride.skids;
+    $('sprint').hidden = !!ride.veleggia;
     $('jump').hidden = !ride.jumps;
     $('slow').hidden = $('btn-slow').hidden = !VELOCITA[id];
     // in volo a cloche l'interruttore prende il posto del vecchio PIANO da tenere premuto
@@ -285,7 +291,7 @@ async function start() {
   $('btn-ride').onclick = () => {
     const ids = Object.keys(MEZZI);
     choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
-    toast(ride.spara ? `${MEZZI[mezzo].name}: la leva è una cloche, su si scende e giù si sale. RAGGI (tasto F) spara` : ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e TURBO accelerano, il pulsante PIANO dà l’andatura tranquilla' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
+    toast(ride.veleggia ? `${MEZZI[mezzo].name}: su si scende, giù si sale. Senza motore` : ride.spara ? `${MEZZI[mezzo].name}: la leva è una cloche, su si scende e giù si sale. RAGGI (tasto F) spara` : ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e TURBO accelerano, il pulsante PIANO dà l’andatura tranquilla' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
   };
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
@@ -479,7 +485,7 @@ async function start() {
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
-    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'corriera', 'treno']) if (MEZZI[id]) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
+    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'deltaplano', 'parapendio', 'paracadute', 'corriera', 'treno']) if (MEZZI[id]) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 2) {
       // dall'alto, per vedere tetti, strade e cortili

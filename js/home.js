@@ -8,8 +8,14 @@ const select = $('vehicle'), tiles = $('tiles'), menu = $('menu');
 function segna() {
   for (const b of tiles.children) b.setAttribute('aria-pressed', b.dataset.id === select.value);
 }
+// i mezzi sono tanti: a gruppi si trovano meglio anche sul telefono
+const GRUPPI = [
+  ['Su strada e rotaia', ['bici', 'piedi', 'auto', 'motostrada', 'motocross', 'babbo', 'corriera', 'treno']],
+  ['In volo', ['aereo', 'elicottero', 'frecce', 'deltaplano', 'parapendio', 'paracadute']],
+  ['Nello spazio', ['navicella', 'corvo']],
+];
 function riquadri() {
-  tiles.replaceChildren(...[...select.options].map(o => {
+  const crea = o => {
     const b = document.createElement('button'), spazio = o.text.indexOf(' ');
     const icona = document.createElement('span'), nome = document.createElement('small');
     icona.textContent = o.text.slice(0, spazio);
@@ -19,6 +25,15 @@ function riquadri() {
     b.append(icona, nome);
     b.onclick = () => { select.value = o.value; select.dispatchEvent(new Event('change')); };
     return b;
+  };
+  const opzioni = [...select.options];
+  tiles.replaceChildren(...GRUPPI.flatMap(([titolo, ids]) => {
+    const dentro = ids.map(id => opzioni.find(o => o.value === id)).filter(Boolean);
+    if (!dentro.length) return [];
+    const t = document.createElement('small');
+    t.textContent = titolo;
+    t.style.cssText = 'grid-column:1/-1;font-weight:700;color:#666;margin-top:4px';
+    return [t, ...dentro.map(crea)];
   }));
   segna();
 }
@@ -47,6 +62,21 @@ const COMANDI = {
     pc: [['W ↑', 'accelera'], ['S ↓', 'frena; da fermo inverte la marcia'], ['A D ← →', 'un tocco prima dello scambio sceglie il binario'], ['Maiusc', 'sprint'], PIANO_PC],
     tocco: [['Levetta', 'un tocco prima dello scambio sceglie il binario'], ['GAS', 'accelera'], ['FRENO', 'frena; da fermo inverte la marcia'], ['SPRINT', 'più veloce'], PIANO_TOCCO],
     nota: 'Parte dal binario più vicino. Dove non ci sono ferrovie il treno non c’è.',
+  },
+  deltaplano: {
+    pc: [['W ↑', 'picchia e corri'], ['S ↓', 'rallenta e sali un attimo'], ['A D ← →', 'vira'], ['Spazio', 'decolla di nuovo dopo l’atterraggio']],
+    tocco: [['Levetta', 'avanti scendi, indietro sali, di lato viri'], ['DECOLLA', 'riparti dopo l’atterraggio']],
+    nota: 'Senza motore: dentro i fiocchi bianchi l’aria sale.',
+  },
+  parapendio: {
+    pc: [['W ↑', 'accelera e scendi'], ['S ↓', 'frena'], ['A D ← →', 'vira'], ['Spazio', 'decolla di nuovo dopo l’atterraggio']],
+    tocco: [['Levetta', 'avanti scendi, indietro freni, di lato viri'], ['DECOLLA', 'riparti dopo l’atterraggio']],
+    nota: 'Lento e tranquillo: dentro i fiocchi bianchi si sale.',
+  },
+  paracadute: {
+    pc: [['Spazio', 'apri il paracadute'], ['W S ↑ ↓', 'in caduta ti sposti; aperto, tira (S) per frenare'], ['A D ← →', 'gira']],
+    tocco: [['APRI', 'apri il paracadute'], ['Levetta', 'guida; prima di toccare terra tirala indietro']],
+    nota: 'Si parte in caduta libera da 1400 m; a 200 m si apre da solo.',
   },
   motostrada: { pc: [...STRADA.pc('accelera'), ['J', 'salta'], PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ['SALTA', 'salta'], PIANO_TOCCO] },
   motocross: {

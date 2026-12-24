@@ -329,8 +329,8 @@ export class World {
         if (close) c.closePath();
       }
     };
-    const AREA = { field: this.city.prato ? '#8f9c58' : '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: this.city.acqua || this.city.mare || '#47766e' };
-    const order = ['field', 'green', 'wood', 'paved', 'pitch', 'water'];
+    const AREA = { field: this.city.prato ? '#8f9c58' : '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', sand: '#ddc993', water: this.city.acqua || this.city.mare || '#47766e' };
+    const order = ['field', 'sand', 'green', 'wood', 'paved', 'pitch', 'water'];
     for (const a of [...data.areas].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
       const cemento = a.kind === 'paved' && this.city.stadio && data.i >= -12 && data.i <= -10 && data.j >= -10 && data.j <= -8;
       g.fillStyle = cemento ? '#a9a79f' : AREA[a.kind];

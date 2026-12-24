@@ -12,6 +12,7 @@ import { selvuzzisPrima } from './selvuzzis.js';
 import { talmassonsComune } from './talmassons.js';
 import { piazzaPrima, mulinoPrima } from './talmassons2.js';
 import { ariis, ariisPrima } from './ariis.js';
+import { lignano, lignanoPrima } from './lignano.js';
 import { principato, principatoPrima } from './principato.js';
 
 const SALTA = {
@@ -98,6 +99,11 @@ export function monumentiPrima(city) {
     mulinoPrima(city);
     ariisPrima(city);
     principatoPrima(city);
+  }
+  if (city.luogo === 'lignano') {
+    city.prato = true;                                     // pinete e giardini
+    city.mare = '#4f93b8';
+    lignanoPrima(city);
   }
   if (city.luogo === 'costiera') {
     city.prato = true;
@@ -491,5 +497,5 @@ function tarvisio(city, M) {
   }
 }
 
-const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, talmassons: (city, M, scene) => { talmassonsComune(city, M, scene); ariis(city, M, scene); principato(city, M, scene); }, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
+const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, lignano, talmassons: (city, M, scene) => { talmassonsComune(city, M, scene); ariis(city, M, scene); principato(city, M, scene); }, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
 export const monumenti = (city, M, scene) => MONUMENTI[city.luogo]?.(city, M, scene);

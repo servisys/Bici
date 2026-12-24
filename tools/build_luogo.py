@@ -17,6 +17,8 @@ LUOGHI = {
     'pordenone': ((12.66050, 45.95600), (12.6420, 45.9460, 12.6790, 45.9685)),
     # Gorizia: il riquadro va oltre il confine, così la Transalpina resta intera
     'gorizia':   ((13.62300, 45.94400), (13.6070, 45.9350, 13.6440, 45.9620)),
+    # la penisola di Lignano: Sabbiadoro, Pineta e Riviera
+    'lignano':   ((13.13500, 45.68000), (13.0750, 45.6350, 13.1720, 45.7060)),
     'tolmezzo':  ((13.01900, 46.40000), (13.0020, 46.3890, 13.0380, 46.4120)),
     # fino al valico di Coccau, con un pezzo d'Austria oltre la linea
     'tarvisio':  ((13.58200, 46.50500), (13.5620, 46.4950, 13.6590, 46.5420)),
@@ -39,7 +41,11 @@ COMUNI = {'talmassons': [(13.1171, 45.9498), (13.099, 45.9452), (13.098, 45.9463
                        (13.1607, 45.8778), (13.1597, 45.8795), (13.1651, 45.8837), (13.1665, 45.8869), (13.1622, 45.894), (13.1592, 45.8959),
                        (13.1623, 45.9082), (13.1623, 45.922), (13.1655, 45.9266), (13.1433, 45.9325), (13.1405, 45.9408), (13.1381, 45.9398),
                        (13.1377, 45.9429), (13.1352, 45.9427), (13.134, 45.9447), (13.1293, 45.944), (13.1278, 45.9483), (13.1261, 45.9473),
-                       (13.1229, 45.9487), (13.1181, 45.9474), (13.1171, 45.9498)]}
+                       (13.1229, 45.9487), (13.1181, 45.9474), (13.1171, 45.9498)],
+          'lignano': [(13.0613, 45.6614), (13.0648, 45.6555), (13.0753, 45.6598), (13.0826, 45.6589), (13.0845, 45.6569), (13.0792, 45.6535), (13.0791, 45.6494),
+                    (13.0866, 45.6514), (13.1021, 45.6426), (13.1031, 45.6509), (13.109, 45.6623), (13.1485, 45.6897), (13.1533, 45.6948), (13.1532, 45.6981),
+                    (13.1461, 45.6998), (13.1344, 45.6923), (13.1129, 45.6863), (13.1072, 45.6856), (13.0982, 45.6896), (13.0968, 45.6821), (13.0884, 45.6808),
+                    (13.0671, 45.6708), (13.0613, 45.6614)]}
 
 # luoghi lunghi e stretti: si tengono solo edifici e strade entro FASCIA metri
 # da questa linea, che segue la costa (il riquadro intero peserebbe troppo)
@@ -50,7 +56,7 @@ FASCIE = {'costiera': [(13.7600, 45.6750), (13.7500, 45.6800), (13.7430, 45.6880
 FASCIA = 450
 
 # nei capoluoghi i palazzi alti sono veri
-PICCOLI = {'cividale', 'gemona', 'grado', 'tolmezzo', 'tarvisio', 'lauzacco', 'talmassons'}
+PICCOLI = {'cividale', 'gemona', 'grado', 'tolmezzo', 'tarvisio', 'lauzacco', 'talmassons', 'lignano'}
 
 
 def download(bb, cache):
@@ -165,6 +171,8 @@ def main(nome):
     for i, b in enumerate(data['buildings']):
         if nome in PICCOLI and b[1] == 0 and str(i) not in map(str, data['landmarks']) and b[0] > 90:
             b[0] = round(90 + (b[0] - 90) * 0.3)
+    if nome == 'lignano':          # il fondale del mare non serve: l'acqua sta a quota zero
+        data['terrain']['h'] = [max(0, h) for h in data['terrain']['h']]
     data['bbox'] = bb
     path = os.path.join(os.path.dirname(__file__), '..', 'data', nome + '.json')
     with open(path + '.tmp', 'w', encoding='utf-8') as f:

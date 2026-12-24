@@ -310,7 +310,7 @@ async function start() {
       if (close) g.closePath();
     };
     const fill = (rings, color) => { g.fillStyle = color; g.beginPath(); for (const r of rings) trace(r, true); g.fill('evenodd'); };
-    for (const a of city.areas) if (a.kind !== 'field' && a.kind !== 'paved') fill(a.rings, a.kind === 'water' ? '#8fbcd8' : '#bfd8a8');
+    for (const a of city.areas) if (a.kind !== 'field' && a.kind !== 'paved') fill(a.rings, a.kind === 'water' ? '#8fbcd8' : a.kind === 'sand' ? '#efe2bd' : '#bfd8a8');
     for (const b of city.buildings) if (!b.skip) fill([b.rings[0]], '#c9bba9');
     g.lineCap = g.lineJoin = 'round';
     const line = (p, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); trace(p); g.stroke(); };

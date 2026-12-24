@@ -13,10 +13,14 @@ from shapely.ops import unary_union
 from skimage.measure import find_contours
 
 RADICE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-LUOGHI = ['udine', 'lauzacco', 'talmassons', 'cividale', 'gemona', 'grado', 'trieste', 'costiera',
+LUOGHI = ['udine', 'lauzacco', 'talmassons', 'lignano', 'cividale', 'gemona', 'grado', 'trieste', 'costiera',
           'pordenone', 'gorizia', 'tolmezzo', 'tarvisio']
 MARGINE = 200     # metri oltre l'ultima strada
 
+
+# a Lignano la spiaggia e il faro stanno oltre l'ultima strada: lì non si deve uscire
+LARGHI = {'lignano': 400}
+EXTRA = {'lignano': [[(1356, -2000), (1513, -2046)]]}
 
 PASSO = 20        # metri per casella del reticolo di calcolo
 
@@ -36,6 +40,7 @@ def area(nome, margine=MARGINE, chiusura=300):
             punti.append((x / 10, z / 10))
         if len(punti) > 1:
             linee.append(punti)
+    linee += EXTRA.get(nome, [])
     orlo = 700
     x0 = min(x for l in linee for x, z in l) - orlo
     z0 = min(z for l in linee for x, z in l) - orlo
@@ -61,7 +66,7 @@ def area(nome, margine=MARGINE, chiusura=300):
     return anelli
 
 
-aree = {n: area(n) for n in LUOGHI}
+aree = {n: area(n, LARGHI.get(n, MARGINE)) for n in LUOGHI}
 # più stretto: dove finisce il suolo disegnato dalla città e cominciano i campi della carta
 suoli = {n: area(n, 60, 100) for n in LUOGHI}
 with open(os.path.join(RADICE, 'js', 'aree.js'), 'w') as f:

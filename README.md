@@ -18,7 +18,7 @@ Google tramite Cesium ion: richiede la chiave del proprio account.
 ## Link condivisibili
 
 Il pulsante **Condividi** in home crea un link con la scelta fatta:
-`?luogo=udine&mezzo=bici&da=bearzi` (luogo: udine, lauzacco, cividale, gemona, grado;
+`?luogo=udine&mezzo=bici&da=bearzi` (luogo: udine, lauzacco, lignano, cividale, gemona, grado;
 mezzo: bici, piedi, auto, aereo, elicottero, frecce; `da`: nome del luogo di
 partenza, vedi `js/condividi.js`). Per la carta:
 `friuli.html?mezzo=aereo&punto=tarvisio`.

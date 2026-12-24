@@ -9,6 +9,50 @@ const W = (u, v) => [C[0] + L[0] * u + E[0] * v, C[1] + L[1] * u + E[1] * v];
 const TURN = Math.atan2(L[1], L[0]);
 const clamp = v => Math.max(0, Math.min(1, v));
 export const PIAZZALE = [[-150, -142], [-150, 118], [150, 118], [150, -142]].flatMap(([u, v]) => W(u, v));
+// i parcheggi a est (piazzale Repubblica Argentina) e a sud, in coordinate del gioco
+export const PARCHEGGI = [
+  [-2611, -2148, -2527, -2139, -2468, -2099, -2478, -2057, -2537, -1945, -2562, -1921, -2625, -1910, -2628, -1987, -2625, -2113],
+  [-2765, -1857, -2688, -1903, -2559, -1913, -2530, -1875, -2562, -1833, -2660, -1770, -2716, -1770],
+];
+const dentro = (r, x, z) => {
+  let si = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+    if (r[i + 1] > z !== r[j + 1] > z && x < r[i] + (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1])) si = !si;
+  return si;
+};
+// le corsie: punti lungo le strade di servizio dentro i parcheggi, con direzione
+function corsie(city, passo, fai) {
+  for (const r of city.roads) for (let i = 0; i + 3 < r.pts.length; i += 2) {
+    const [ax, az, bx, bz] = r.pts.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az);
+    if (l < 4) continue;
+    const tx = (bx - ax) / l, tz = (bz - az) / l;
+    for (let d = passo / 2; d < l; d += passo) {
+      const x = ax + tx * d, z = az + tz * d;
+      if (PARCHEGGI.some(p => dentro(p, x, z))) fai(x, z, tx, tz);
+    }
+  }
+}
+function libero(city, x, z, raggio) {
+  return PARCHEGGI.some(p => dentro(p, x, z)) && !city.roads.some(r => r.pts.some((v, i) => {
+    if (i % 2 || i + 3 >= r.pts.length) return false;
+    const [ax, az, bx, bz] = r.pts.slice(i, i + 4), dx = bx - ax, dz = bz - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1));
+    return Math.hypot(x - ax - dx * t, z - az - dz * t) < raggio;
+  }));
+}
+export function alberiStadio(city) {
+  const nuovi = [];
+  // davanti al muro con la scritta niente alberi
+  city.trees = city.trees.filter((v, i, a) => {
+    const x = a[i - i % 2], z = a[i - i % 2 + 1], du = (x - C[0]) * L[0] + (z - C[1]) * L[1], dv = (x - C[0]) * E[0] + (z - C[1]) * E[1];
+    return !(du > -40 && du < 34 && dv < -96 && dv > -135);
+  });
+  corsie(city, 10, (x, z, tx, tz) => {
+    const px = x - tz * 8.3, pz = z + tx * 8.3;
+    if (libero(city, px, pz, 5.5) && !nuovi.some(([a, b]) => Math.hypot(a - px, b - pz) < 8)) nuovi.push([px, pz]);
+  });
+  city.trees = [...city.trees, ...nuovi.flat()];
+}
 
 // distanza dal bordo del terreno di gioco e della prima fila (rettangolo stondato); <= 0 dentro
 function fuoriCampo(x, z) {
@@ -80,13 +124,17 @@ function campo() {
 }
 
 const scaglie = () => tela(128, 128, g => {
-  g.fillStyle = '#c6cbd1'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#c3c8ce'; g.fillRect(0, 0, 128, 128);
+  let seed = 11;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   for (let y = 0; y < 8; y++) for (let x = -1; x < 8; x++) {
-    const px = x * 16 + (y % 2) * 8, py = y * 16;
-    for (const [c, p] of [['#eef1f4', [[0, 8], [8, 0], [16, 8]]], ['#8d949d', [[0, 8], [8, 16], [16, 8]]]]) {
+    const px = x * 16 + (y % 2) * 8, py = y * 16, luce = rnd();
+    const tono = v => { const c = Math.round(v + (luce - 0.5) * 50); return `rgb(${c},${c + 3},${c + 8})`; };
+    for (const [c, p] of [[tono(228), [[0, 8], [8, 0], [16, 8]]], [tono(132), [[0, 8], [8, 16], [16, 8]]]]) {
       g.fillStyle = c; g.beginPath(); p.forEach(([a, b], i) => i ? g.lineTo(px + a, py + b) : g.moveTo(px + a, py + b)); g.fill();
     }
   }
+  g.fillStyle = 'rgba(70,76,88,0.45)'; for (let y = 0; y < 128; y += 16) g.fillRect(0, y, 128, 2);
 });
 
 const pannelli = () => tela(64, 64, g => {
@@ -94,6 +142,8 @@ const pannelli = () => tela(64, 64, g => {
   g.strokeStyle = '#7d8aa3'; g.lineWidth = 1.5;
   for (let k = 0; k <= 64; k += 8) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, 64); g.stroke(); g.beginPath(); g.moveTo(0, k); g.lineTo(64, k); g.stroke(); }
 });
+
+const RIFLESSI = ['#b4ac9e', '#dcd8cf', '#ffffff', '#f3f8ff', '#d6e4fa', '#f0f6ff'];
 
 // ---- l'anello: punti corrispondenti della prima fila e della facciata, da nord-ovest a sud-ovest
 const COPPIE = [
@@ -116,7 +166,7 @@ function stazioni() {
 
 export function stadio(city, scene) {
   const F = city.stadio.campo;
-  const M = Object.fromEntries(['liscio', 'posti', 'scuri', 'scaglie', 'fv', 'erba', 'fari', 'prospetto', 'cartelli', 'rete', 'telo', 'fasce'].map(k => [k, new Mesh()]));
+  const M = Object.fromEntries(['liscio', 'posti', 'scuri', 'scaglie', 'fv', 'erba', 'fari', 'prospetto', 'cartelli', 'rete', 'telo', 'fasce', 'tende', 'stalli'].map(k => [k, new Mesh()]));
   const bianco = rgb('#ffffff');
   const P = (u, v, y) => { const [x, z] = W(u, v); return [x, y, z]; };
   const muro = (a, b) => { const s = [...W(...a), ...W(...b)]; s.open = []; s.solid = true; city.walls.add(...s, s); };
@@ -182,8 +232,14 @@ export function stadio(city, scene) {
     // facciata
     const na = fuori(a), nb = fuori(b), F2 = (st, n, [d, h]) => P(st.o[0] + n[0] * d, st.o[1] + n[1] * d, base + h * (gronda - base));
     for (let j = passaggio ? 1 : 0; j + 1 < PROFILO.length; j++)
-      M.scaglie.quad(F2(a, na, PROFILO[j]), F2(b, nb, PROFILO[j]), F2(b, nb, PROFILO[j + 1]), F2(a, na, PROFILO[j + 1]), bianco,
-        [s / 3, PROFILO[j][1] * 5, (s + lo) / 3, PROFILO[j][1] * 5, (s + lo) / 3, PROFILO[j + 1][1] * 5, s / 3, PROFILO[j + 1][1] * 5]);
+    {
+      // il metallo riflette il terreno in basso e il cielo in alto, con bagliori lungo la curva
+      const tinta = (x, q) => rgb(RIFLESSI[q]).multiplyScalar(1 + 0.16 * Math.sin(x / 11 + q * 0.9) + 0.08 * Math.sin(x / 3.7 - q));
+      const A = F2(a, na, PROFILO[j]), B = F2(b, nb, PROFILO[j]), Cb = F2(b, nb, PROFILO[j + 1]), D = F2(a, na, PROFILO[j + 1]);
+      const u0 = s / 6, u1 = (s + lo) / 6, v0 = PROFILO[j][1] * 2.6, v1 = PROFILO[j + 1][1] * 2.6;
+      M.scaglie.tri(A, B, Cb, bianco, [u0, v0, u1, v0, u1, v1], [tinta(s, j), tinta(s + lo, j), tinta(s + lo, j + 1)]);
+      M.scaglie.tri(A, Cb, D, bianco, [u0, v0, u1, v1, u0, v1], [tinta(s, j), tinta(s + lo, j + 1), tinta(s, j + 1)]);
+    }
     M.liscio.quad(F2(a, na, PROFILO[5]), F2(b, nb, PROFILO[5]), P(...lerp(b, 0.985), tetto - 4.5), P(...lerp(a, 0.985), tetto - 4.5), rgb('#dfe2e4'));
     const sotto = st => { const n = fuori(st); return [st.o[0] - n[0] * 2.6, st.o[1] - n[1] * 2.6]; };
     if (!passaggio) {                                                              // base scura rientrante
@@ -220,9 +276,17 @@ export function stadio(city, scene) {
     M.liscio.quad(P(a, -40, F - 0.3), P(b, -40, F - 0.3), P(b, -40, F + 1.3), P(a, -40, F + 1.3), rgb('#3c4b63'));
     M.liscio.quad(P(a, -68, F + 14), P(b, -68, F + 14), P(b, -68, F + 18), P(a, -68, F + 18), rgb('#3a3d43'));
     const su = u => arco(u) - 5.3, V0 = F - 1;                                    // il prospetto su viale Candolini
-    const t = u => (u - U0) / (U1 - U0), h = y => (y - V0) / (CRESTA - V0);
+    const t = u => (u - U0) / (U1 - U0) * 2, h = y => (y - V0) / (CRESTA - V0);
     M.prospetto.quad(P(a, -92, V0), P(b, -92, V0), P(b, -92, su(b)), P(a, -92, su(a)), bianco, [t(a), 0, t(b), 0, t(b), h(su(b)), t(a), h(su(a))]);
     M.liscio.quad(P(a, -93.1, arco(a) - 5.4), P(b, -93.1, arco(b) - 5.4), P(b, -93.1, arco(b) - 4.8), P(a, -93.1, arco(a) - 4.8), rgb('#c65a2e'));
+    const y0 = suolo((a + b) / 2, -95), dentro = Math.abs((a + b) / 2 - 8) > 19;      // non sul blocco centrale
+    if (dentro) {
+      const ma = a + 0.5, mb = b - 0.5, cima = Math.min(su(a), su(b)) - 0.5;
+      if (cima - y0 > 12) for (let y = Math.max(y0 + 11, cima - 7); y < cima; y += 0.9)      // pannelli a lamelle
+        M.liscio.quad(P(ma, -92.3, y), P(mb, -92.3, y), P(mb, -92.3, Math.min(cima, y + 0.7)), P(ma, -92.3, Math.min(cima, y + 0.7)), rgb('#f1f2ee'));
+      for (const q of [6.5, 11.5]) if (y0 + q + 2 < Math.min(su(a), su(b)) - 7)
+        M.tende.quad(P(ma, -92.2, y0 + q + 1.5), P(mb, -92.2, y0 + q + 1.5), P(mb, -94.6, y0 + q), P(ma, -94.6, y0 + q), bianco);
+    }
     // travi rosse sotto la copertura
     if (k % 2) M.liscio.quad(P(a, -42, arco(a) - 0.4), P(a, -90, arco(a) - 5.4), P(a, -90, arco(a) - 6.4), P(a, -42, arco(a) - 1.9), rgb('#8e2f2a'));
     for (const u of [a, a + la / 2]) faro(u, -44, arco(u) - 1.8, k % 4 === 1 && u === a);
@@ -253,9 +317,9 @@ export function stadio(city, scene) {
   }
   // blocco centrale con le finestre a nastro, e la torretta con la sfera bianca
   const yW = suolo(-2, -97);
-  box(M.liscio, ...P(-2, -95, yW - 0.5), 22, CRESTA - yW - 6, 4, rgb('#55565a'), TURN);
+  box(M.liscio, ...P(-2, -95, yW - 0.5), 22, CRESTA - yW - 6, 4, rgb('#8b8d91'), TURN);
   for (const y of [5, 9, 13]) box(M.liscio, ...P(-2, -97.05, yW + 3 + y), 19, 1.3, 0.2, rgb('#b9c9d6'), TURN);
-  box(M.liscio, ...P(22, -95.5, yW - 0.5), 6, CRESTA - yW + 1, 5, rgb('#4b4c50'), TURN);
+  box(M.liscio, ...P(22, -95.5, yW - 0.5), 6, CRESTA - yW + 1, 5, rgb('#7d7f83'), TURN);
   box(M.liscio, ...P(22, -98.6, CRESTA - 7), 6.5, 3.2, 2, rgb('#d8d9d6'), TURN);
   box(M.liscio, ...P(22, -95.5, CRESTA + 0.5), 0.3, 2.4, 0.3, rgb('#8c9096'));
   const sfera = new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 10), new THREE.MeshLambertMaterial({ color: '#f4f5f2', emissive: '#44443f' }));
@@ -263,9 +327,10 @@ export function stadio(city, scene) {
   scene.add(sfera);
   muro([-13, -97], [9, -97]); muro([19, -98], [25, -98]);
   // il muro chiaro davanti, con la scritta e il cancello aperto
-  const yM = suolo(-2, -108);
+  const yM = Math.max(...[-30, -22, -15, -8, -2, 12, 26].map(u => suolo(u, -108)));
   for (const [a, b] of [[-30, -8], [-2, 26]]) {
-    M.liscio.quad(P(a, -108, yM - 0.3), P(b, -108, yM - 0.3), P(b, -108, yM + 2.2), P(a, -108, yM + 2.2), rgb('#c9cac6'));
+    const y0 = Math.min(suolo(a, -108), suolo(b, -108)) - 0.5;
+    M.liscio.quad(P(a, -108, y0), P(b, -108, y0), P(b, -108, yM + 2.8), P(a, -108, yM + 2.8), rgb('#d4d5d1'));
     muro([a, -108], [b, -108]);
   }
   for (let k = 0; k < 8; k++) box(M.liscio, ...P(-30 + k * 8 + (k > 3 ? 4 : 0), -110, yM), 0.14, 11, 0.14, rgb('#dfe2e4'));
@@ -305,6 +370,14 @@ export function stadio(city, scene) {
     const uv = p => [(p[0] * L[0] + p[2] * L[1]) / 6, (p[0] * E[0] + p[2] * E[1]) / 6];
     for (const t of [[c[0], c[1], c[2]], [c[1], c[3], c[2]]]) dove.top(...t, colore, t.flatMap(uv));
   }
+  // gli stalli, ai due lati di ogni corsia
+  corsie(city, 2.6, (x, z, tx, tz) => {
+    for (const lato of [-1, 1]) {
+      const P = (d, s) => { const a = x - tz * d * lato + tx * s, b = z + tx * d * lato + tz * s; return [a, city.height(a, b) + 0.07, b]; };
+      if (!libero(city, x - tz * 5.6 * lato, z + tx * 5.6 * lato, 4.5)) continue;
+      M.stalli.top(P(3.4, -0.07), P(8, -0.07), P(8, 0.07), bianco); M.stalli.top(P(3.4, -0.07), P(8, 0.07), P(3.4, 0.07), bianco);
+    }
+  });
   // le palazzine a ovest, basse e grigie
   for (const [i, alto] of [[7863, 5], [7864, 3.5], [7837, 3.5]]) {
     const r = city.buildings[i].rings[0], n = r.length / 2, y = Math.min(...Array.from({ length: n }, (_, k) => city.height(r[2 * k], r[2 * k + 1])));
@@ -324,10 +397,12 @@ export function stadio(city, scene) {
     liscio: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     posti: mat(seggiolini(['#e8e8e4', '#e8e8e4', '#2d5fa8', '#1d1f24', '#c9363a', '#e2b31f', '#7aa0c8'])),
     scuri: mat(seggiolini(['#2b2e35', '#2b2e35', '#44484f', '#1d3a66', '#8a8d93'])),
-    scaglie: new THREE.MeshPhongMaterial({ map: scaglie(), vertexColors: true, side: THREE.DoubleSide, specular: '#9aa4b2', shininess: 28, emissive: '#2c3036' }), fv: mat(pannelli()), erba: mat(campo()),
+    scaglie: new THREE.MeshPhongMaterial({ map: scaglie(), vertexColors: true, side: THREE.DoubleSide, specular: '#dfe6f0', shininess: 16, emissive: '#474b50' }), fv: mat(pannelli()), erba: mat(campo()),
     fasce: mat(tela(64, 64, g => { g.fillStyle = '#d9d8cf'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#5f8340'; for (let k = 0; k < 64; k += 32) g.fillRect(k, 0, 18, 64); })),
+    tende: new THREE.MeshLambertMaterial({ color: '#f4f4f0', emissive: '#6a6a66', side: THREE.DoubleSide }),
+    stalli: new THREE.MeshLambertMaterial({ color: '#dcdcd6', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
     fari: new THREE.MeshLambertMaterial({ color: '#d9dcd6', emissive: '#4a3d18' }),
-    prospetto: mat(prospetto()), cartelli: mat(cartelloni()),
+    prospetto: mat(prospetto(), { emissive: '#55565a' }), cartelli: mat(cartelloni()),
     rete: mat(tela(32, 32, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 32); g.fillRect(16, 0, 8, 32); g.fillRect(0, 0, 32, 2); }), { alphaTest: 0.5 }),
     telo: mat(tela(64, 64, g => { g.fillStyle = '#2c6b3f'; for (let k = 0; k < 64; k += 8) { g.fillRect(k, 0, 3, 64); g.fillRect(0, k, 64, 1); } g.fillRect(0, 0, 64, 6); }), { alphaTest: 0.5 }),
   };
@@ -347,27 +422,26 @@ export function stadio(city, scene) {
   for (const k of ['erba', 'fasce']) Object.assign(materiali[k], { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   for (const [k, m] of Object.entries(M)) if (!m.empty) scene.add(m.build(materiali[k]));
   scritta(city, scene, S, gronda);
-  const ins = new THREE.Mesh(new THREE.PlaneGeometry(13, 1.3), new THREE.MeshLambertMaterial({ transparent: true, map: tela(640, 64, g => {
-    g.fillStyle = '#55585e'; g.font = 'bold 54px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STADIO FRIULI', 320, 34, 630);
+  const muroOvest = Math.max(...[-30, -22, -15, -8, -2, 12, 26].map(u => suolo(u, -108)));
+  const ins = new THREE.Mesh(new THREE.PlaneGeometry(17, 1.7), new THREE.MeshLambertMaterial({ transparent: true, map: tela(640, 64, g => {
+    g.fillStyle = '#3f434a'; g.font = 'bold 54px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STADIO FRIULI', 320, 34, 630);
   }, false) }));
-  ins.position.set(...P(-15, -108.1, suolo(-15, -108) + 1.4));
-  ins.lookAt(...P(-15, -130, suolo(-15, -108) + 1.4));
+  ins.position.set(...P(-15, -108.1, muroOvest + 1.5));
+  ins.lookAt(...P(-15, -130, muroOvest + 1.5));
   scene.add(ins);
 }
 
 // il prospetto ovest: campate grigio scuro, pannelli bianchi in alto, tende inclinate su due livelli
 function prospetto() {
-  return tela(1024, 256, g => {
-    g.fillStyle = '#5b5c60'; g.fillRect(0, 0, 1024, 256);
-    for (let k = 0; k < 16; k++) {
+  return tela(512, 256, g => {
+    g.fillStyle = '#85878b'; g.fillRect(0, 0, 512, 256);
+    for (let k = 0; k < 8; k++) {
       const x = k * 64;
-      g.fillStyle = k % 2 ? '#48494e' : '#525358'; g.fillRect(x + 6, 0, 52, 256);
-      g.fillStyle = '#e9e9e5'; g.fillRect(x + 8, 40, 48, 46);
-      g.fillStyle = '#bfc0bc'; for (let y = 44; y < 86; y += 6) g.fillRect(x + 8, y, 48, 1.5);
-      for (const y of [128, 178]) { g.fillStyle = '#f1f1ec'; g.fillRect(x + 4, y, 56, 13); g.fillStyle = '#2d3138'; g.fillRect(x + 8, y + 13, 48, 16); }
-      g.fillStyle = '#8d8f93'; g.fillRect(x, 0, 5, 256);
+      g.fillStyle = k % 2 ? '#74767b' : '#7d7f84'; g.fillRect(x + 6, 0, 52, 256);
+      for (const y of [96, 150, 204]) { g.fillStyle = '#3d444f'; g.fillRect(x + 9, y, 46, 17); g.fillStyle = '#9aa7b6'; g.fillRect(x + 31, y, 2, 17); }
+      g.fillStyle = '#b2b3b4'; g.fillRect(x, 0, 6, 256);
     }
-  }, false);
+  });
 }
 
 const cartelloni = () => tela(512, 48, g => {

@@ -308,10 +308,11 @@ export function waterMaterial() {
   });
   const material = new THREE.MeshPhongMaterial({ map, normalMap, specular: '#7fa8a6', shininess: 60, transparent: true, opacity: 0.9, emissive: '#0b2a28', side: THREE.DoubleSide });
   material.normalScale.set(0.4, 0.4);
-  // il cielo si riflette di più quando l'acqua si guarda di taglio
+  // il cielo si riflette di più quando l'acqua si guarda di taglio: il colore è quello
+  // dell'orizzonte in quel momento (sta nella foschia), sennò di notte il mare resta chiaro
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
-      `outgoingLight = mix(outgoingLight, vec3(0.55, 0.72, 0.9), pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * 0.75);
+      `outgoingLight = mix(outgoingLight, fogColor * vec3(0.88, 0.97, 1.1), pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * 0.75);
 #include <opaque_fragment>`);
   };
   material.userData.flow = () => {

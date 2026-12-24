@@ -44,6 +44,18 @@ export function dintorni(R, city) {
       if (Math.abs(p[i] - 198) < 15 && Math.abs(p[i + 1] - 184) < 15 && Math.abs(p[i + 2] - 166) < 15) { p[i] = 176; p[i + 1] = 178; p[i + 2] = 116; }
     g.putImageData(img, 0, 0);
   }
+  // sulle mappe piccole l'acqua della carta prende lo stesso azzurro di quella della città,
+  // sennò accanto al mare resta una macchia sfocata col bordo netto
+  const cartina = document.createElement('canvas');
+  cartina.width = carta.width; cartina.height = carta.height;
+  {
+    const g = cartina.getContext('2d', { willReadFrequently: true });
+    g.drawImage(carta, 0, 0);
+    const img = g.getImageData(0, 0, carta.width, carta.height), p = img.data;
+    for (let i = 0; i < p.length; i += 4)
+      if (p[i + 2] > p[i] + 30) { p[i] = 143; p[i + 1] = 188; p[i + 2] = 216; }
+    g.putImageData(img, 0, 0);
+  }
 
   // tutto il piano meno la città
   const fuori = new Path2D();
@@ -112,7 +124,7 @@ export function dintorni(R, city) {
     disegna(g, largo = 0) {
       g.save();
       g.clip(fuori, 'evenodd');
-      g.drawImage(carta, (R.x0 + u0 / scala - ox) / k, R.z0 + v0 / scala - oz, carta.width / scala / k, carta.height / scala);
+      g.drawImage(largo ? cartina : carta, (R.x0 + u0 / scala - ox) / k, R.z0 + v0 / scala - oz, carta.width / scala / k, carta.height / scala);
       g.lineCap = g.lineJoin = 'round';
       g.setLineDash([]);
       for (const kind of [3, 2, 1, 0]) {

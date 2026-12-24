@@ -218,7 +218,6 @@ export class Moto extends Ride {
     Bike.prototype.collide.call(this, travel);
     if (city.inPortico?.(this.x, this.z) && !city.onRoad(this.x, this.z)) { this.x = px; this.z = pz; this.speed *= -0.2; }
     this.distance += Math.hypot(this.x - px, this.z - pz);
-    this.salta(dt, input);
     if (!this.air && Math.abs(this.speed) > 1.5 && (input.hand || Math.abs(this.drift) > 0.15)) this.marks.draw(this.x, this.z, this.heading);
     else this.marks.lift();
     for (const [i, w] of this.moto.wheels.entries()) if (i || !input.hand) w.rotation.x += s * dt / T.ruota;
@@ -228,38 +227,8 @@ export class Moto extends Ride {
     this.sync();
   }
 
-  // verticale: a terra si segue il suolo; se il suolo scappa via più in fretta della gravità, si vola
-  salta(dt, input) {
-    const T = TIPI[this.tipo], g = this.suolo(this.x, this.z), premuto = !!input.jump;
-    if (!this.air) {
-      const segue = (g - this.alto) / dt, libero = this.alto + this.vy * dt - G * dt * dt;
-      const stacco = Math.abs(this.speed) > 6 && this.vy - segue > T.scarto + 1.5 && libero > g
-        && (quotaRampa(this.city, this.da0x, this.da0z) > 0 || !this.city.onRoad(this.x, this.z));
-      if (premuto && !this.premuto) this.stacca(Math.max(0, this.vy) + T.salto);
-      else if (stacco) this.stacca(this.vy);
-      else { this.alto = g; this.vy = Math.max(-6, Math.min(7, segue)); }
-    }
-    if (this.air) {
-      this.vy -= G * dt;
-      this.alto += this.vy * dt;
-      this.volo += dt;
-      if (this.alto <= g) {
-        const colpo = -this.vy - Math.max(0, (this.alto - g) / dt), metri = Math.hypot(this.x - this.da[0], this.z - this.da[1]);
-        this.air = false; this.alto = g; this.vy = 0;
-        if (colpo > (this.tipo === 'motocross' ? 11 : 8)) this.speed *= 0.6;
-        if (metri > 7) {
-          this.record = Math.max(this.record || 0, metri);
-          this.message = `Salto di ${Math.round(metri)} metri${metri >= this.record ? ', il tuo migliore!' : ''}`;
-        }
-      }
-    }
-    this.premuto = premuto;
-  }
-
-  stacca(vy) { Object.assign(this, { air: true, vy, volo: 0, da: [this.x, this.z] }); }
-
   sync() {
-    this.object.position.set(this.x, this.alto, this.z);
+    this.object.position.set(this.x, this.air ? this.alto : this.suolo(this.x, this.z), this.z);
     this.object.rotation.y = this.heading;
     this.tilt.rotation.set(-(this.pendenza || 0), 0, this.lean, 'YXZ');
     this.moto.sterzo.rotation.y = -this.steer * 0.3;

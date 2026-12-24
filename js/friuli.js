@@ -19,6 +19,7 @@ import { Corriera } from './grossi.js';
 import { Libero } from './libero.js';
 import { Navicella } from './navicella.js';
 import { Moto } from './moto.js';
+import { acrobazie } from './salti.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
 import { atmosfera } from './meteo.js';
@@ -333,6 +334,7 @@ async function start() {
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin);
   for (const id of ['deltaplano', 'parapendio', 'paracadute']) abitacolo.add(MEZZI[id].ride.cabin);
+  for (const [id, m] of Object.entries(MEZZI)) acrobazie(m.ride, id, city);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
   const smoke = () => {
@@ -432,13 +434,14 @@ async function start() {
     const [go, back, fast] = MEZZI[id].pad;
     $('pedal').textContent = go; $('brake').textContent = back; $('sprint').textContent = fast;
     $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
-    $('stick').classList.toggle('yoke', !!ride.yoke);
+    $('stick').classList.toggle('yoke', !!ride.yoke || !!ride.acro);
     for (const m of Object.values(MEZZI)) m.ride.lascia?.();
     $('smoke').hidden = !ride.acrobatic && !ride.spara;
     $('smoke').textContent = ride.spara ? 'RAGGI' : 'FUMO';
     $('hand').hidden = !ride.skids;
     $('sprint').hidden = !!ride.veleggia;
     $('jump').hidden = !ride.jumps;
+    $('acro').hidden = !ride.acro;
     $('slow').hidden = $('btn-slow').hidden = !VELOCITA[id];
     // in volo a cloche l'interruttore prende il posto del vecchio PIANO da tenere premuto
     $('slow').classList.toggle('yoke', !!ride.yoke);
@@ -481,7 +484,7 @@ async function start() {
     if (e.pointerId !== stick.id) return;
     const r = $('stick').getBoundingClientRect();
     stick.steer = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width * 0.36)));
-    stick.pull = ride.yoke ? Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height * 0.36))) : 0;
+    stick.pull = ride.yoke || ride.acro ? Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height * 0.36))) : 0;
     $('knob').style.transform = `translate(${stick.steer * r.width * 0.3}px, ${stick.pull * r.height * 0.3}px)`;
   };
   function center() { stick.id = null; stick.steer = 0; stick.pull = 0; $('knob').style.transform = ''; }
@@ -639,6 +642,7 @@ async function start() {
       const input = ride.yoke ? {
         steer, slow: piano,
         pitch: Math.max(-1, Math.min(1, (key('KeyS', 'ArrowDown') ? 1 : 0) - (key('KeyW', 'ArrowUp') ? 1 : 0) + stick.pull)),
+        trick: down('KeyK'),
         pedal: touch.has('KeyW') || key('KeyE', 'Space', 'PageUp') || down('ShiftLeft', 'ShiftRight'),      // TURBO basta da solo
         brake: touch.has('KeyS') || key('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
@@ -651,6 +655,7 @@ async function start() {
         brake: down('KeyS', 'ArrowDown') || !ride.flies && !ride.skids && down('Space'),
         hand: !!ride.skids && down('Space'),
         jump: down('KeyJ'),
+        trick: down('KeyK'), tira: stick.pull, su: key('KeyW', 'ArrowUp'), giu: down('KeyS', 'ArrowDown'),
         up: down('Space', 'KeyE', 'PageUp'),
         down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),

@@ -16,6 +16,7 @@ import { Corriera, Treno } from './grossi.js';
 import { Libero } from './libero.js';
 import { Navicella } from './navicella.js';
 import { Moto, disegnaRampe, RAMPE_UDINE } from './moto.js';
+import { acrobazie, postiRampe } from './salti.js';
 import { Traffico } from './traffico.js';
 import { makeTextures } from './textures.js';
 import { makeSky, HORIZON } from './sky.js';
@@ -31,7 +32,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 120;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 121;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -147,7 +148,7 @@ async function start() {
   const abitacolo = new THREE.Group();
   abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, ...MEZZI.treno ? [MEZZI.treno.ride.cabin] : []);
   for (const id of ['deltaplano', 'parapendio', 'paracadute']) abitacolo.add(MEZZI[id].ride.cabin);
-  disegnaRampe(city, scene, udine ? RAMPE_UDINE : []);
+  for (const [id, m] of Object.entries(MEZZI)) acrobazie(m.ride, id, city);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
   scene.add(camera);
@@ -171,6 +172,7 @@ async function start() {
     const heading = ahead(r.heading) >= ahead(r.heading + Math.PI) ? r.heading : r.heading + Math.PI;
     return { name, x: r.x, z: r.z, heading };
   });
+  disegnaRampe(city, scene, udine ? RAMPE_UDINE : postiRampe(city, places, (x, z) => world.lines.busy(x, z)));
   // le stazioni stanno in fondo all'elenco dei luoghi: le propone solo il treno
   const stazioni = (STAZIONI[LUOGO] || []).map(([name, lon, lat]) => {
     const [x, z] = city.fromLonLat(lon, lat);
@@ -226,7 +228,7 @@ async function start() {
     if (e.pointerId !== stick.id) return;
     const r = $('stick').getBoundingClientRect();
     stick.steer = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width * 0.36)));
-    stick.pull = ride.yoke ? Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height * 0.36))) : 0;
+    stick.pull = ride.yoke || ride.acro ? Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height * 0.36))) : 0;
     $('knob').style.transform = `translate(${stick.steer * r.width * 0.3}px, ${stick.pull * r.height * 0.3}px)`;
   };
   const center = () => { stick.id = null; stick.steer = 0; stick.pull = 0; $('knob').style.transform = ''; };
@@ -281,13 +283,14 @@ async function start() {
     const [go, back, fast] = MEZZI[id].pad;
     $('pedal').textContent = go; $('brake').textContent = back; $('sprint').textContent = fast;
     $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
-    $('stick').classList.toggle('yoke', !!ride.yoke);
+    $('stick').classList.toggle('yoke', !!ride.yoke || !!ride.acro);
     for (const m of Object.values(MEZZI)) m.ride.lascia?.();
     $('smoke').hidden = !ride.acrobatic && !ride.spara;
     $('smoke').textContent = ride.spara ? 'RAGGI' : 'FUMO';
     $('hand').hidden = !ride.skids;
     $('sprint').hidden = !!ride.veleggia;
     $('jump').hidden = !ride.jumps;
+    $('acro').hidden = !ride.acro;
     $('slow').hidden = $('btn-slow').hidden = !VELOCITA[id];
     // in volo a cloche l'interruttore prende il posto del vecchio PIANO da tenere premuto
     $('slow').classList.toggle('yoke', !!ride.yoke);
@@ -488,7 +491,15 @@ async function start() {
   const camTarget = new THREE.Vector3();
 
   let prima = null;
+  // durante un’acrobazia, chi guarda dal posto di guida passa dietro per vederla
   function placeCamera(dt) {
+    const vista = viewMode;
+    if (vista === 0 && ride.esterna) viewMode = 1;
+    inquadra(dt);
+    viewMode = vista;
+  }
+
+  function inquadra(dt) {
     // in volo la telecamera si sposta insieme al mezzo, sennò a velocità vera resterebbe indietro
     if (camPos && prima && ride.flies) { camPos.x += ride.x - prima[0]; camPos.y += ride.y - prima[1]; camPos.z += ride.z - prima[2]; }
     prima = [ride.x, ride.y, ride.z];
@@ -575,6 +586,7 @@ async function start() {
       ride.update(dt, ride.yoke ? {
         steer, slow: piano,
         pitch: Math.max(-1, Math.min(1, (key('KeyS', 'ArrowDown') ? 1 : 0) - (key('KeyW', 'ArrowUp') ? 1 : 0) + stick.pull)),
+        trick: down('KeyK'),
         pedal: touch.has('KeyW') || key('KeyE', 'Space', 'PageUp') || down('ShiftLeft', 'ShiftRight'),      // TURBO basta da solo
         brake: touch.has('KeyS') || key('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
@@ -587,6 +599,7 @@ async function start() {
         brake: down('KeyS', 'ArrowDown') || !ride.flies && !ride.skids && down('Space'),
         hand: !!ride.skids && down('Space'),
         jump: down('KeyJ'),
+        trick: down('KeyK'), tira: stick.pull, su: key('KeyW', 'ArrowUp'), giu: down('KeyS', 'ArrowDown'),
         up: down('Space', 'KeyE', 'PageUp'),
         down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
@@ -607,7 +620,7 @@ async function start() {
     world.far(ride.x, ride.z, high > 0);
     placeCamera(dt);
     if (viewMode === 0 && ride.yoke) camera.rotateX(-Cabina.chino(innerWidth, innerHeight));
-    occhi.applica(dt, ride, viewMode === 0, ride.flies ? null : city.walls, (x, z) => city.height(x, z));
+    occhi.applica(dt, ride, viewMode === 0 && !ride.esterna, ride.flies ? null : city.walls, (x, z) => city.height(x, z));
     if (ride.yoke && ride.cabin.visible) {
       const suolo = ride.y - city.height(ride.x, ride.z);
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));

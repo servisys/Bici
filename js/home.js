@@ -50,10 +50,16 @@ const STRADA = {
 };
 const CLOCHE_PC = lato => [['W ↑', 'scendi'], ['S ↓', 'sali'], ['A D ← →', lato], ['E', 'accelera'], ['Q', 'rallenta'], ['Maiusc', 'velocità massima, anche da solo'], PIANO_PC];
 const CLOCHE_TOCCO = lato => [['Levetta', `cloche: avanti scendi, indietro sali, di lato ${lato}`], ['GAS', 'accelera'], ['TURBO', 'velocità massima, anche da solo'], PIANO_TOCCO];
+// salti e acrobazie, uguali per tutti i mezzi di terra
+const SALTI_PC = [['J', 'salta'], ['K in aria', 'acrobazia: A o D avvitamento, S indietro, W avanti, da sola table top'], ['K a terra', 'tenuto, impennata']];
+const SALTI_TOCCO = [['SALTA', 'salta'], ['ACRO in aria', 'con la levetta di lato avvitamento, indietro o avanti salto mortale, ferma table top'], ['ACRO a terra', 'tenuto, impennata']];
+const ARIA_PC = ['K', 'acrobazia: giro della morte, tenendo A o D il tonneau'];
+const ARIA_TOCCO = ['ACRO', 'giro della morte, con la levetta di lato il tonneau'];
+
 const COMANDI = {
-  bici: { pc: STRADA.pc('pedala'), tocco: STRADA.tocco('PEDALA', 'SCATTO') },
-  auto: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
-  babbo: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
+  bici: { pc: [...STRADA.pc('pedala'), ...SALTI_PC], tocco: [...STRADA.tocco('PEDALA', 'SCATTO'), ...SALTI_TOCCO] },
+  auto: { pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO], nota: 'ACRO tenuto in velocità la mette su due ruote.' },
+  babbo: { pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO] },
   corriera: {
     pc: [...STRADA.pc('accelera').filter(c => c[0] !== 'Spazio'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT').filter(c => c[0] !== 'DERAPA'), PIANO_TOCCO],
     nota: 'È lunga 11 metri: nelle curve allarga, nei vicoli non passa.',
@@ -74,24 +80,24 @@ const COMANDI = {
     nota: 'Lento e tranquillo: dentro i fiocchi bianchi si sale.',
   },
   paracadute: {
-    pc: [['Spazio', 'apri il paracadute'], ['W S ↑ ↓', 'in caduta ti sposti; aperto, tira (S) per frenare'], ['A D ← →', 'gira']],
-    tocco: [['APRI', 'apri il paracadute'], ['Levetta', 'guida; prima di toccare terra tirala indietro']],
+    pc: [['Spazio', 'apri il paracadute'], ['W S ↑ ↓', 'in caduta ti sposti; aperto, tira (S) per frenare'], ['A D ← →', 'gira'], ['K', 'in caduta libera: capriole e avvitamento']],
+    tocco: [['APRI', 'apri il paracadute'], ['ACRO', 'in caduta libera: capriole e, di lato, avvitamento'], ['Levetta', 'guida; prima di toccare terra tirala indietro']],
     nota: 'Si parte in caduta libera da 1400 m; a 200 m si apre da solo.',
   },
-  motostrada: { pc: [...STRADA.pc('accelera'), ['J', 'salta'], PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ['SALTA', 'salta'], PIANO_TOCCO] },
+  motostrada: { pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO] },
   motocross: {
-    pc: [...STRADA.pc('accelera'), ['J', 'salta'], PIANO_PC],
-    tocco: [...STRADA.tocco('GAS', 'SPRINT'), ['SALTA', 'salta'], PIANO_TOCCO],
+    pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC],
+    tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO],
     nota: 'Sulle rampe si vola: prendile dritto e con lo sprint.',
   },
   piedi: {
-    pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Maiusc', 'corri']],
-    tocco: [['Levetta', 'gira'], ['AVANTI', 'cammina'], ['INDIETRO', 'torna indietro'], ['CORRI', 'corri']],
+    pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Maiusc', 'corri'], ['J', 'salta'], ['K', 'capriola; con A, D o S cambia figura']],
+    tocco: [['Levetta', 'gira'], ['AVANTI', 'cammina'], ['INDIETRO', 'torna indietro'], ['CORRI', 'corri'], ['SALTA', 'salta'], ['ACRO', 'capriola; con la levetta cambi figura']],
   },
-  aereo: { pc: CLOCHE_PC('vira'), tocco: CLOCHE_TOCCO('viri') },
+  aereo: { pc: [...CLOCHE_PC('vira'), ARIA_PC], tocco: [...CLOCHE_TOCCO('viri'), ARIA_TOCCO] },
   frecce: {
-    pc: [...CLOCHE_PC('rollio'), ['F', 'fumo tricolore']],
-    tocco: [...CLOCHE_TOCCO('rolli'), ['FUMO', 'tricolore sì o no']],
+    pc: [...CLOCHE_PC('rollio'), ['F', 'fumo tricolore'], ARIA_PC],
+    tocco: [...CLOCHE_TOCCO('rolli'), ['FUMO', 'tricolore sì o no'], ARIA_TOCCO],
     nota: 'Tieni la cloche indietro per il giro della morte.',
   },
   elicottero: {
@@ -99,12 +105,12 @@ const COMANDI = {
     tocco: [['Levetta', 'gira'], ['AVANTI', 'avanti'], ['INDIETRO', 'indietro'], ['SU', 'sali'], ['GIÙ', 'scendi'], ['TURBO', 'velocità massima, anche da solo'], PIANO_TOCCO],
   },  navicella: {
     pc: [...CLOCHE_PC('rolli'), ['F', 'raggi']],
-    tocco: [...CLOCHE_TOCCO('rolli'), ['RAGGI', 'spara i raggi']],
+    tocco: [...CLOCHE_TOCCO('rolli'), ['RAGGI', 'spara i raggi'], ARIA_TOCCO],
     nota: 'Si vola come un aereo: su si scende, giù si sale.',
   },
   corvo: {
     pc: [...CLOCHE_PC('rolli'), ['F', 'raggi']],
-    tocco: [...CLOCHE_TOCCO('rolli'), ['RAGGI', 'spara i raggi']],
+    tocco: [...CLOCHE_TOCCO('rolli'), ['RAGGI', 'spara i raggi'], ARIA_TOCCO],
     nota: 'Si vola come un aereo: su si scende, giù si sale.',
   },
 

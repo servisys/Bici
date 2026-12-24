@@ -1,6 +1,7 @@
 // Monumenti di Udine modellati a mano, nelle posizioni e piante reali.
 // Sono ricostruzioni semplificate, fatte a occhio su fotografie: non rilievi.
 import { portaTorriani } from './pecile.js';
+import { facciataNord, davanti, piazzale, torretta } from './castello.js';
 import { scalinata, inScala, inSlargo } from './salita.js';
 import { giacomoPiazza, RISE } from './sangiacomo.js';
 import { PARAPET, nearBelvedere } from './data.js';
@@ -200,12 +201,19 @@ export function buildLandmark(id, b, city, M) {
     sanFrancesco(M, city, ring, lo, hi);
   } else if (id === 'castello') {
     // Palazzo cinquecentesco chiaro: basamento in pietra e tre piani di finestre
-    walls(M.stone, ring, lo - 0.3, hi + 5.5, STONE, 4, 2.7, low(STONE));
-    walls(M.palace, ring, hi + 5.5, hi + 21.5, rgb('#fbf6ea'), 4.4, 5.33);
-    for (const y of [5.5, 21.2])
-      walls(M.plain, inflate(ring, 0.35), hi + y, hi + y + 0.45, STONE, 4, 1);
-    roof(M.tiles, M.plain, ring, [], hi + 21.6, TERRA, { depth: 9, slope: 0.38, eave: 0.9 });
-    castello(M, lo, hi);
+    // la facciata sul piazzale ha il suo modello (js/castello.js): qui gli altri tre lati
+    const y0 = facciataNord(city, M), [mx, mz] = davanti(35.3, 0);
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length], n = Math.max(1, Math.round(p.distanceTo(q) / 4.4));
+      if (Math.hypot((p.x + q.x) / 2 - mx, (p.y + q.y) / 2 - mz) < 6) return;
+      city.walls.add(p.x, p.y, q.x, q.y, [p.x, p.y, q.x, q.y]);
+      M.stone.wall(p, q, lo - 0.3, y0 + 5.5, STONE, 0, n, 0, (y0 + 5.8 - lo) / 2.7, low(STONE));
+      M.palace.wall(p, q, y0 + 5.5, y0 + 21.4, rgb('#fbf6ea'), 0, n, 0, 3);
+    });
+    for (const y of [5.5, 21])
+      walls(M.plain, inflate(ring, 0.3), y0 + y, y0 + y + 0.4, STONE, 4, 1);
+    roof(M.tiles, M.plain, ring, [], y0 + 21.4, TERRA, { depth: 12, slope: 0.4, eave: 0.9 });
+    castello(M, lo, y0);
   } else if (id === 'contadinanza') {
     contadinanza(M, city, lo);
   } else if (id === 'duomo') {
@@ -241,6 +249,8 @@ export function piazza(city, M) {
   giardinoDuomo(city, M);
   colle(city, M);
   belvedere(city, M);
+  piazzale(city, M, city.prato_castello);
+  torretta(city, M, city.buildings[15222]);
   grazie(city, M);
 }
 
@@ -944,26 +954,6 @@ function castello(M, lo, hi) {
     box(M.plain, c[0], hi + 9.4, c[2], 0.2, 0.9, 0.2, STONE, city.turn);
   }
 
-  const lawn = face([10.7, -138.6], [71.1, -176.2]);
-  for (let k = -3; k <= 3; k++) {
-    lawn.arch(lawn.len / 2 + k * 5, 2.1, lo, hi + 2.8, STONE, 0.15);
-    lawn.arch(lawn.len / 2 + k * 5, 1.7, lo, hi + 2.8, DARK, 0.2);
-  }
-  for (const s of [-1, 1])                                            // scalone a doppia rampa
-    for (let k = 0; k < 20; k++) {
-      const c = lawn.P(lawn.len / 2 + s * (14 - k * 0.6), 0, 2.2), y = hi + (k + 1) * 0.3;
-      box(M.stone, c[0], lo - 0.3, c[2], 0.62, y - lo + 0.3, 2, STONE, lawn.turn);
-      box(M.plain, c[0] + 0, y + 0.9, c[2], 0.62, 0.15, 0.15, STONE, lawn.turn);
-    }
-  const landing = lawn.P(lawn.len / 2, 0, 2.2);
-  box(M.stone, landing[0], lo - 0.3, landing[2], 4.6, hi + 6 - lo + 0.3, 2, STONE, lawn.turn);
-
-  const x = 25, z = -133, turn = city.turn;                            // torretta
-  box(M.stone, x, hi + 21.6, z, 4, 7, 4, rgb('#e9e2d0'), turn);
-  box(M.plain, x, hi + 28.6, z, 4.8, 0.4, 4.8, STONE, turn);
-  box(M.plain, x, hi + 29, z, 2.6, 2.4, 2.6, rgb('#e9e2d0'), turn);
-  lathe(M.plain, x, z, hi + 31.4, [[1.6, 0], [1.3, 0.8], [0.15, 1.6], [0.07, 6]], LEAD, 10);
-  box(M.plain, x + 0.8, hi + 36.4, z, 1.5, 0.9, 0.06, rgb('#c23a32'), turn);
 }
 
 // Il colle: muri di sostegno con l'edera verso la città, cipressi e cedri, il
@@ -979,7 +969,7 @@ function colle(city, M) {
     for (let k = 0; k < 70; k++) {
       const [x0, z0] = around(-0.3 + k * 0.053, r), [x1, z1] = around(-0.3 + (k + 1) * 0.053, r);
       const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-      if (!free(x, z, 2.5)) continue;
+      if (!free(x, z, 2.5) || city.height(x, z) > 29.5) continue;         // non sul piazzale
       const y = Math.min(city.height(x0, z0), city.height(x1, z1)) - 0.8;
       box(M.stone, x, y, z, Math.hypot(x1 - x0, z1 - z0) + 0.15, 3.2, 0.7, rgb('#b9b2a2'), Math.atan2(z1 - z0, x1 - x0));
       if (k % 3 === 0) foliage(M.plain, x0, z0, x1, z1, y + 2.6, rnd);
@@ -987,17 +977,11 @@ function colle(city, M) {
     }
   for (let k = 0; k < 55; k++) {                                         // cipressi e cedri
     const [x, z] = around(-0.4 + rnd() * 3.9, 45 + rnd() * 28);
-    if (!free(x, z, 2.5) || nearBelvedere(x, z)) continue;
+    if (!free(x, z, 2.5) || nearBelvedere(x, z) || city.height(x, z) > 29.5) continue;
     const y = city.height(x, z) - 0.3, h = 9 + rnd() * 6;
     if (k % 3) lathe(M.plain, x, z, y, [[0.5, 0], [1.5, h * 0.25], [1.2, h * 0.6], [0.5, h * 0.85], [0.01, h]], rgb(k % 2 ? '#263d29' : '#31472c'), 8);
     else for (let t = 0; t < 4; t++)                                     // cedro a palchi
       lathe(M.plain, x, z, y + 2 + t * h * 0.17, [[0.01, 0], [4.2 - t * 0.8, 0.4], [0.01, h * 0.24]], rgb('#3d5540'), 9);
-  }
-  const x = 27, z = -196, y = city.height(x, z);                          // pozzo sul prato
-  if (free(x, z, 1.5)) {
-    lathe(M.stone, x, z, y, [[2, 0], [2, 0.3], [1.1, 0.3], [1.1, 1.3], [0.85, 1.3], [0.85, 0.5], [0.01, 0.5]], STONE, 12);
-    const s = [x - 1.2, z, x + 1.2, z];
-    city.walls.add(...s, s);
   }
 }
 
@@ -1022,11 +1006,11 @@ function belvedere(city, M) {
 function contadinanza(M, city, lo) {
   const p = [21.1, -231.1], q = [41.5, -216.9], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
   const d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [-d[1], d[0]];     // n: fuori dalla loggia
-  const DEPTH = 19, IN = 3.4, y0 = lo, mid = y0 + 4.4, top = y0 + 8.8;
+  const DEPTH = 19, IN = 3.4, y0 = Math.max(lo, city.height(31 + n[0] * 3, -224 + n[1] * 3)), mid = y0 + 4.4, top = y0 + 8.8;
   const turn = Math.atan2(d[1], d[0]);
   const xz = (u, v) => new THREE.Vector2(p[0] + d[0] * u + n[0] * v, p[1] + d[1] * u + n[1] * v);   // v > 0 fuori
   const at = (u, v, y) => { const c = xz(u, v); return [c.x, y, c.y]; };
-  const OCRA = rgb('#d98a4e'), PIETRA = rgb('#ddd5c4'), GRONDA = rgb('#3e2d22'), SCURO = rgb('#3a2c22');
+  const OCRA = rgb('#c4664a'), PIETRA = rgb('#ddd5c4'), GRONDA = rgb('#3e2d22'), SCURO = rgb('#3a2c22');
   const wall = (mesh, u0, v0, u1, v1, a, b, color) => mesh.quad(at(u0, v0, a), at(u1, v1, a), at(u1, v1, b), at(u0, v0, b), color);
   const win = (u, v, y, w, h) => {
     M.plain.quad(at(u - w / 2 - 0.12, v, y - 0.12), at(u + w / 2 + 0.12, v, y - 0.12), at(u + w / 2 + 0.12, v, y + h + 0.12), at(u - w / 2 - 0.12, v, y + h + 0.12), PIETRA);

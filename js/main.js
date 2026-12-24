@@ -22,7 +22,7 @@ import { orizzonte } from './orizzonte.js';
 import { atmosfera } from './meteo.js';
 import { condivisione, sigla } from './condividi.js';
 
-const VERSION = 75;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 76;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 const PLACES = [   // nome, longitudine, latitudine
   ['Piazza Libertà', 13.23545, 46.06310],

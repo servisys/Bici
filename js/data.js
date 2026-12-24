@@ -11,7 +11,7 @@ import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 
 // parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
-export const PARAPET = [[9, -140], [2, -154], [-2, -168], [-4, -182], [-4, -198], [-2, -214], [2, -230], [8, -240], [14, -245], [21, -242]];
+export const PARAPET = [[7, -140], [-1, -148], [-9, -155], [-15, -163], [-19, -171], [-18, -186], [-16, -195], [-20, -202], [-15, -211], [-11, -219], [-7, -228], [4, -234], [14, -242], [21, -244]];      // ciglio del piazzale nel rilievo
 export const nearBelvedere = (x, z) => PARAPET.some((p, i) => i && segmentDistance(x, z, ...PARAPET[i - 1], ...p).d < 34);
 // Coordinate in metri: x verso est, z verso sud, origine in Piazza Libertà.
 
@@ -83,6 +83,9 @@ function correzioniUdine(city) {
   city.buildings[15178].skip = true;
   city.buildings[15179].own = true;          // i muri restano, il disegno no
   city.trees = [...city.trees, -261, -117, -262, -125.5, -263.5, -134, -261, -77, -261.3, -68, -261.6, -59];
+  // Castello: la facciata nord mette i suoi muri (il portico è aperto); la torretta ha il suo modello
+  city.buildings[15234].ownWalls = true;
+  city.buildings[15222].skip = true;
   // niente alberi davanti all'affaccio del Castello
   city.trees = city.trees.filter((v, i, a) => !nearBelvedere(a[i - i % 2], a[i - i % 2 + 1]));
   // niente alberi sopra il chiosco di Piazza I Maggio
@@ -125,6 +128,8 @@ export async function loadCity(url, luogo = 'udine') {
       const r = rings.map(unpack);
       city.areas.push({ kind, rings: r, box: bbox(r[0]) });
     }
+  // il prato del piazzale del Castello: attorno ha il vialetto in ghiaia e il bordo in mattoni
+  if (udine) city.prato_castello = city.areas.find(a => a.kind === 'green' && Math.abs(a.box[0] + 13) < 2 && Math.abs(a.box[1] + 224) < 2)?.rings[0];
   city.ground = (x, z) => {
     const gx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell));
     const gz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));
@@ -168,7 +173,7 @@ export async function loadCity(url, luogo = 'udine') {
   city.track = udine ? ride => ospedaleTrack(city, ride) : () => {};
 
   const walls = new Grid(20);
-  for (const b of city.buildings.filter(b => !b.skip))
+  for (const b of city.buildings.filter(b => !b.skip && !b.ownWalls))
     for (const r of b.rings)
       for (let i = 0; i < r.length; i += 2) {
         const j = (i + 2) % r.length;

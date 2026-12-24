@@ -358,6 +358,13 @@ export class World {
       g.fillStyle = cobble; h.fillStyle = '#0f0'; g.fill(); h.fill();
       g.strokeStyle = '#cbc4b6'; g.lineWidth = 0.4; g.beginPath(); h.beginPath(); trace(PIAZZALE_OSPEDALE, true); g.stroke();
     }
+    const prato = this.city.prato_castello;
+    if (prato && data.j === -1 && (data.i === -1 || data.i === 0)) {
+      const giro = () => { for (const c of [g, h]) c.beginPath(); trace(prato, true); };
+      giro(); g.strokeStyle = gravel; h.strokeStyle = code(gravel); g.lineWidth = h.lineWidth = 8; g.stroke(); h.stroke();
+      giro(); g.fillStyle = grass; h.fillStyle = code(grass); g.fill(); h.fill();
+      giro(); g.strokeStyle = '#9a5446'; h.strokeStyle = '#000'; g.lineWidth = h.lineWidth = 0.45; g.stroke(); h.stroke();
+    }
     // le strisce pedonali di largo dei Pecile
     if (this.city.luogo === 'udine' && data.i === Math.floor(-256 / CHUNK) && data.j === Math.floor(-93 / CHUNK))
       for (const banda of STRISCE) {

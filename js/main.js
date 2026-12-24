@@ -17,45 +17,23 @@ import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto } from './orto.js';
-import { LUOGHI, LUOGO } from './luogo.js';
+import { LUOGHI, LUOGO, partenze, alfabetico } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { atmosfera } from './meteo.js';
 import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 89;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 90;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
-const PLACES = [   // nome, longitudine, latitudine
-  ['Piazza Libertà', 13.23545, 46.06310],
-  ['Castello di Udine', 13.23607, 46.06441],
-  ['Duomo', 13.23726, 46.06251],
-  ['Piazza Matteotti', 13.23390, 46.06380],
-  ['Piazza Primo Maggio', 13.23800, 46.06530],
-  ['Porta Manin', 13.23813, 46.06415],
-  ['Teatro Nuovo Giovanni da Udine', 13.24467, 46.06546],
-  ['Porta Aquileia', 13.24465, 46.05787],
-  ['Stazione ferroviaria', 13.24180, 46.05600],
-  ['Tempio Ossario', 13.22781, 46.06099],
-  ['Porta Villalta', 13.22635, 46.06709],
-  ['Parco del Cormor', 13.20800, 46.07300],
-  ['Via Mercatovecchio', 13.23450, 46.06390],
-  ['Salita al Castello', 13.23583, 46.06382],
-  ['Piazza San Giacomo', 13.23370, 46.06300],
-  ['Via Vittorio Veneto', 13.23630, 46.06275],
-  ['Chiosco in Piazza I Maggio', 13.23806, 46.06632],
-  ['Piazzale del Castello', 13.23547, 46.06486, -Math.PI / 2],   // affaccio: posizione e direzione esatte
-  ['Ospedale', 13.228136, 46.076110, Math.atan2(0.42, -0.9075)],   // ai piedi della rampa
-  ['Istituto Bearzi', 13.249381, 46.078460, Math.atan2(-30, -52)],   // nel cortile
-  ['Stadio', 13.19974, 46.08278, Math.atan2(0.287, 0.958)],   // sul piazzale a nord, di fronte alla scritta
-];
-const CENTRE = ['Piazza Libertà', 'Piazzale del Castello', 'Via Mercatovecchio', 'Salita al Castello', 'Piazza San Giacomo', 'Via Vittorio Veneto', 'Piazza Primo Maggio', 'Chiosco in Piazza I Maggio'];
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
 const $ = id => document.getElementById(id);
 
 async function start() {
   document.title = udine ? TITOLO : `${NOME} – ${luogo.titolo}`;
+  // città in ordine alfabetico; la carta di tutto il Friuli, che non è una città, resta in fondo
+  $('where-to').append(...[...$('where-to').options].sort((a, b) => (a.value === 'friuli') - (b.value === 'friuli') || alfabetico(a.text, b.text)));
   $('where-to').value = LUOGO;
   $('where-to').onchange = e => {
     const v = e.target.value;
@@ -144,7 +122,7 @@ async function start() {
   abitacolo.add(cockpit.root);
 
   // ---- luoghi di partenza, appoggiati alla strada più vicina
-  const places = (udine ? PLACES : luogo.luoghi).map(([name, lon, lat, facing]) => {
+  const places = luogo.luoghi.map(([name, lon, lat, facing]) => {
     const [x, z] = city.fromLonLat(lon, lat);
     if (facing !== undefined) return { name, x, z, heading: facing };
     // prima le strade vere, altrimenti vicoli e vialetti
@@ -160,9 +138,8 @@ async function start() {
     const heading = ahead(r.heading) >= ahead(r.heading + Math.PI) ? r.heading : r.heading + Math.PI;
     return { name, x: r.x, z: r.z, heading };
   });
-  // prima i luoghi della zona curata in centro
-  const rank = p => CENTRE.includes(p.name) ? CENTRE.indexOf(p.name) : CENTRE.length;
-  for (const [i, p] of [...places.entries()].sort((a, b) => rank(a[1]) - rank(b[1]))) $('place').add(new Option(p.name, i));
+  for (const p of partenze(LUOGO).sort((a, b) => alfabetico(a.nome, b.nome))) $('place').add(new Option(p.nome, p.i));
+  $('place').value = partenze(LUOGO)[0].i;      // all'apertura resta scelta la solita
 
   const teleport = (x, z, heading) => {
     city.upper = false;
@@ -627,9 +604,16 @@ async function start() {
       const r = city.nearestRoad(x, z, 150, r => r.type !== 0 && r.type !== 6);
       if (r) { x = r.x; z = r.z; heading = verso(r.heading, heading); }
     }
-    teleport(x, z, heading);
-    riprendi(ride, ARRIVO, city.height(x, z));
-    viewMode = ARRIVO.vista ?? viewMode;
+    // scelto un punto di partenza dalla carta: si va lì, da fermi
+    const scelto = places.find(p => sigla(p.name) === ARRIVO.punto);
+    if (scelto) {
+      teleport(scelto.x, scelto.z, scelto.heading);
+      ride.distance = ARRIVO.distance;
+    } else {
+      teleport(x, z, heading);
+      riprendi(ride, ARRIVO, city.height(x, z));
+      viewMode = ARRIVO.vista ?? viewMode;
+    }
     $('menu').hidden = true;
     playing = true;
     toast(`Sei entrato a ${luogo.nome}`);

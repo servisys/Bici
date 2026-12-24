@@ -3,7 +3,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
 import { Bike } from './bike.js';
-import { VELOCITA } from './velocita.js';
+import { VELOCITA, FRENO_MOTORE } from './velocita.js';
 import { slide, Skid } from './derapata.js';
 import { vernice, cromo, plastica, gomma, fanale } from './officina.js';
 
@@ -338,7 +338,8 @@ export class Babbo extends Ride {
         : Math.min(top, v + (input.sprint ? 3 : 2.2) * (1 - v / (top * 1.15)) * dt);
     }
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 6 * dt) : Math.max(-1.4, v - 2 * dt);
-    else next = Math.abs(v) < 0.3 && Math.abs(slope) < 0.05 ? 0 : v - Math.sign(v) * (0.5 + 0.003 * v * v) * dt - slope * G * 0.4 * dt;
+    else if (input.aria) next = v;
+    else next = Math.abs(v) < 0.3 && Math.abs(slope) < 0.05 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.babbo + 0.0015 * v * v) * dt - slope * G * 0.4 * dt;
     this.speed = Math.max(-1.4, Math.min(VELOCITA.babbo.vera[1], next));
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 7);
     const s = this.speed;

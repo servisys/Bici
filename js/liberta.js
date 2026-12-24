@@ -51,8 +51,6 @@ export function setTerrace(city) {
   city.ground = (x, z) => {
     if (x < -42 || x > 68 || z < -76 || z > 14) return base(x, z);
     if (inside(x, z)) return street(x) - 0.1;
-    // lungo il lato ovest il colle sbucava dal pavimento: il terreno lì sta sotto (lo copre il palazzo accanto)
-    if (WEST.some((a, i) => i && segmentDistance(x, z, ...WEST[i - 1], ...a).d < 3)) return Math.min(base(x, z), street(x) - 0.1);
     return lionelloGround(x, z, x < -14 || z > 8 ? base(x, z) : around(x, z));
   };
   const around = (x, z) => {
@@ -107,12 +105,41 @@ export function terrace(city, M, figure) {
     const at = t => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
     for (let k = 0; k < n; k++) {
       const a = at(k / n), b = at((k + 1) / n), m = at((k + 0.5) / n);
-      const top = west ? Math.max(TOP, city.slope0(...m)) + 0.85 : TOP + 0.12;
-      M.stone.quad(V(a, street(a[0]) - 0.6), V(b, street(b[0]) - 0.6), V(b, top), V(a, top), STONE);
-      box(M.stone, m[0], top, m[1], len / n + 0.02, 0.16, 0.5, COPING, turn);
       solid(a, b);
+      // verso la salita: dove il dislivello è piccolo, gradini bassi; dove la strada è più alta, muro e parapetto
+      let fuori, strada;
+      if (west) {
+        fuori = [-(q[1] - p[1]) / len, (q[0] - p[0]) / len];
+        if (inside(m[0] + fuori[0] * 0.3, m[1] + fuori[1] * 0.3)) fuori = [-fuori[0], -fuori[1]];
+        // la quota più alta sul bordo, perché il terreno non buchi i gradini
+        strada = Math.max(...[a, m, b].map(([x, z]) => city.height(x + fuori[0] * 0.3, z + fuori[1] * 0.3))) + 0.08;
+      }
+      const bassi = west && strada - TOP <= 1.3;
+      const top = !west ? TOP + 0.12 : bassi ? Math.max(strada, street(m[0])) : strada + 0.85;
+      // se la strada è più alta, il fronte del muro arretra di poco più di una maglia del terreno,
+      // che altrimenti sbucherebbe nella piazza, e sopra resta una fascia di pietra
+      const ciglio = west && strada > TOP + 0.35 ? 1.3 : 0;
+      const dentro = c => ciglio ? [c[0] - fuori[0] * ciglio, c[1] - fuori[1] * ciglio] : c;
+      // il ciglio segue la pendenza della strada, senza scalini tra un pezzo e l'altro
+      const quota = c => ciglio ? city.height(c[0] + fuori[0] * 0.3, c[1] + fuori[1] * 0.3) + 0.08 + (bassi ? 0 : 0.85) : top;
+      const basso = c => V(dentro(c), street(c[0]) - 0.6), alto = c => V(dentro(c), quota(c));
+      M.stone.quad(basso(a), basso(b), alto(b), alto(a), STONE);
+      if (ciglio && bassi) M.stone.top(V(a, quota(a)), V(b, quota(b)), alto(b), COPING), M.stone.top(V(a, quota(a)), alto(b), alto(a), COPING);
+      if (ciglio && !bassi) M.stone.quad(V(a, TOP), V(b, TOP), V(b, quota(b)), V(a, quota(a)), STONE), M.stone.top(V(a, quota(a)), V(b, quota(b)), alto(b), COPING), M.stone.top(V(a, quota(a)), alto(b), alto(a), COPING);
+      if (!bassi) { box(M.stone, m[0], top, m[1], len / n + 0.02, 0.16, 0.5, COPING, turn); continue; }
+      // alzate di 17 cm: verso la strada se la piazza è più alta, verso la piazza se è più alta la strada
+      const su = strada > TOP, salto = Math.abs(strada - TOP), quanti = salto < 0.25 ? 0 : Math.ceil(salto / 0.17), verso = su ? -1 : 1;
+      for (let i = 0; i < quanti; i++) {
+        const d = verso * (0.16 + i * 0.32) - ciglio, y = su ? strada - i * salto / quanti : TOP - (i + 1) * salto / (quanti + 1);
+        const x = m[0] + fuori[0] * d, z = m[1] + fuori[1] * d, base = su ? TOP - 0.1 : strada - 0.4;
+        box(M.stone, x, base, z, len / n + 0.06, y - base - 0.05, 0.32, RISER, turn);
+        box(M.plain, x, y - 0.06, z, len / n + 0.1, 0.07, 0.35, COPING, turn);
+      }
     }
-    if (west) box(M.stone, p[0], street(p[0]), p[1], 0.7, Math.max(TOP, city.slope0(...p)) + 1.35 - street(p[0]), 0.7, COPING, turn);
+    if (west) {
+      const h = city.height(...p);
+      if (h - TOP > 1.3) box(M.stone, p[0], street(p[0]), p[1], 0.7, h + 1.35 - street(p[0]), 0.7, COPING, turn);
+    }
   });
 
   // gradinata sul lato strada: a = inizio e b = fine sul bordo, out = verso cui scende

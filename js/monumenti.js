@@ -19,7 +19,7 @@ const DARK = '#35302c', STONE = '#d8cfbb', ROOF = '#a5533a', WOOD = '#5c4330';
 
 // Sovrappone al terreno (maglia di 25 m) una griglia fine del rilievo, sfumata
 // sui bordi. Stessa triangolazione della maglia disegnata, così coincidono.
-function terrenoFine(city, C) {
+export function terrenoFine(city, C) {
   const base = city.ground, x1 = C.x0 + (C.nx - 1) * C.passo, z1 = C.z0 + (C.nz - 1) * C.passo;
   const h = C.q.map((q, k) => {
     const x = C.x0 + k % C.nx * C.passo, z = C.z0 + Math.floor(k / C.nx) * C.passo;

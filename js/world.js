@@ -397,7 +397,8 @@ export class World {
 
   ground(data) {
     // attorno a Piazza Libertà la maglia è fitta, per il piano strada ai piedi del terrapieno
-    const g0 = this.city.gorge?.box || this.city.fine, deep = g0 && (data.i + 1) * CHUNK > g0.x0 && data.i * CHUNK < g0.x1 && (data.j + 1) * CHUNK > g0.z0 && data.j * CHUNK < g0.z1;
+    const fitte = this.city.gorge?.box ? [this.city.gorge.box] : this.city.fitte ?? (this.city.fine ? [this.city.fine] : []);
+    const deep = fitte.some(g0 => (data.i + 1) * CHUNK > g0.x0 && data.i * CHUNK < g0.x1 && (data.j + 1) * CHUNK > g0.z0 && data.j * CHUNK < g0.z1);
     // sulla salita al Castello, maglia ancora più fitta
     const n = this.city.luogo === 'udine' && (data.i === 0 || data.i === -1) && data.j === -1 ? 200 : deep ? (this.city.gorge ? 125 : 50) : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10, step = CHUNK / n, pos = [], uv = [], idx = [];
     for (let j = 0; j <= n; j++)

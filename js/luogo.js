@@ -57,6 +57,7 @@ export const LUOGHI = {
       ['Castello di Miramare', 13.71337, 45.70232, -1.9],
       ['Strada Costiera', 13.69229, 45.72651, -2.4],
       ['Baia di Sistiana', 13.63264, 45.76997],
+      ['Sentiero Rilke', 13.60968, 45.77252],
       ['Duino', 13.60390, 45.77230],
     ],
   },

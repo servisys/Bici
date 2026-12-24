@@ -7,6 +7,7 @@ import colleGorizia from './colle-gorizia.js';
 import colleTrieste from './colle-trieste.js';
 import { lauzacco } from './lauzacco.js';
 import { miramare, miramarePrima } from './miramare.js';
+import { costiera, costieraPrima } from './costiera.js';
 import { selvuzzisPrima } from './selvuzzis.js';
 
 const SALTA = {
@@ -30,6 +31,7 @@ export function terrenoFine(city, C) {
     return base(x, z) * (1 - peso) + q * peso;
   });
   city.fine = { x0: C.x0, x1, z0: C.z0, z1 };
+  (city.fitte ??= []).push(city.fine);            // dove il suolo va disegnato a maglia fitta
   city.ground = (x, z) => {
     if (x <= C.x0 || x >= x1 || z <= C.z0 || z >= z1) return base(x, z);
     const gx = (x - C.x0) / C.passo, gz = (z - C.z0) / C.passo;
@@ -86,6 +88,7 @@ export function monumentiPrima(city) {
   if (city.luogo === 'costiera') {
     city.prato = true;
     miramarePrima(city);                               // il promontorio di Miramare
+    costieraPrima(city);                               // Duino e i Topolini
   }
   if (city.luogo === 'trieste') terrenoFine(city, spianaStrade(city, colleTrieste));     // il colle di San Giusto
   if (city.luogo === 'gorizia') {                 // il colle del Castello e il suo prato
@@ -473,5 +476,5 @@ function tarvisio(city, M) {
   }
 }
 
-const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, costiera: miramare };
+const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
 export const monumenti = (city, M, scene) => MONUMENTI[city.luogo]?.(city, M, scene);

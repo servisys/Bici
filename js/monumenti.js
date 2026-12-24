@@ -87,7 +87,11 @@ export function monumentiPrima(city) {
     city.prato = true;                                // campagna: attorno alle case è tutto verde
     selvuzzisPrima(city);                             // roggia e alberi di Selvuzzis
   }
-  if (city.luogo === 'talmassons') city.prato = true;     // campagna e risorgive
+  if (city.luogo === 'talmassons') {
+    city.prato = true;                                     // campagna e risorgive
+    // il sagrato di San Lorenzo, in lastre grigie, fino alla strada
+    city.areas.push({ kind: 'paved', rings: [[14.1, 45.3, 28.9, 36.4, 34, 33.5, 43, 48, 23.3, 59.9]], box: [14.1, 33.5, 43, 59.9] });
+  }
   if (city.luogo === 'costiera') {
     city.prato = true;
     city.mare = '#4f93b8';                             // lo stesso azzurro dello sfondo lontano

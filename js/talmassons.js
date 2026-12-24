@@ -7,6 +7,7 @@ import { box, lathe, roof, rgb } from './geom.js';
 import { sheet, shell, capanna, sides, ringOf, centro, wallSeg } from './monumenti.js';
 
 const P2 = (x, z) => new THREE.Vector2(x, z);
+const FACCIATA = [24.75, 41.15], FUORI = [0.516, 0.857];     // San Lorenzo
 const PIETRA = '#d9d1bf', TETTO = '#a5533a', SCURO = '#35302c', LEGNO = '#5c4330';
 
 // timpano triangolare con la sua cornice
@@ -96,18 +97,117 @@ function campanile(city, M, i, alto, { scarpa = false, serliana = false, ora = f
   box(M.plain, c.x, y + alto - 0.45, c.y, 0.55, 0.12, 0.12, rgb(SCURO), turn);
 }
 
-// San Lorenzo Martire: quattro colonne ioniche, timpano, due statue in nicchia
+// San Lorenzo Martire, rifatta su una foto: facciata bianca con quattro colonne
+// ioniche su plinti, trabeazione dentellata, timpano col rosone, due statue in
+// nicchia, la targa e il portale verde; il campanile con gli oculi e la bifora
 function talmassons(city, M) {
-  const MURO = '#ead9b4';
-  const { y, facciata } = chiesa(city, M, 656, [24.75, 41.15], [0.516, 0.857], { lunga: 40, w: 6.8, gronda: 12, colmo: 15.5, basso: 7, muro: MURO });
-  const f = facciata(7.4);
-  f.quad(M.plain, 0, 14.8, y - 1, y + 12, 0, MURO);
-  colonne(M, f, [1.2, 4.6, 10.2, 13.6], y, y + 10.4);
-  f.quad(M.stone, 0, 14.8, y + 10.4, y + 12, 0.55, PIETRA);
-  timpano(M, f, 0.2, 14.6, y + 12.6, 3.4, MURO, 0.4);
-  portale(M, f, 7.4, y, 1.3, 4.4);
-  for (const u of [2.9, 11.9]) nicchia(M, f, u, y + 3.6);
-  campanile(city, M, 653, 37, { ora: true });
+  const MURO = '#eeebe4', CHIARA = '#ddd8cc', VERDE = '#2f4538', S = 6.3;
+  const { y, facciata } = chiesa(city, M, 656, FACCIATA, FUORI, { lunga: 40, w: S, gronda: 15.6, colmo: 16.8, basso: 9, muro: MURO });
+  const f = facciata(S), C = S, mesh = M.plain;
+  f.quad(mesh, 0, 2 * S, y - 1, y + 17, 0, MURO);
+  // cornicione in cima, mensoline scure e la prima fila di coppi; in cima la croce
+  f.quad(M.stone, -0.3, 2 * S + 0.3, y + 16.4, y + 17, 0.45, CHIARA);
+  for (let u = 0.5; u < 2 * S; u += 1.4) f.quad(mesh, u - 0.09, u + 0.09, y + 16.55, y + 16.85, 0.5, SCURO);
+  f.quad(M.tiles, -0.45, 2 * S + 0.45, y + 17, y + 17.35, 0.6, TETTO);
+  f.quad(mesh, C - 0.05, C + 0.05, y + 17.3, y + 18.3, 0.3, SCURO);
+  f.quad(mesh, C - 0.3, C + 0.3, y + 17.9, y + 18, 0.3, SCURO);
+  for (const u of [0.25, 2 * S - 0.25]) f.quad(mesh, u - 0.08, u + 0.08, y, y + 16.4, 0.12, '#4a443e');
+  // plinti e colonne tonde col capitello ionico
+  for (const du of [-5, -2.5, 2.5, 5]) {
+    const u = C + du;
+    f.quad(M.stone, u - 0.72, u + 0.72, y, y + 2.6, 0.75, CHIARA);
+    f.quad(M.stone, u - 0.8, u + 0.8, y + 2.6, y + 2.9, 0.82, PIETRA);
+    f.quad(M.stone, u - 0.48, u + 0.48, y + 0.45, y + 2.1, 0.79, '#e8e4da');
+    const [x, , z] = f.at(u, 0, 0.4);
+    lathe(mesh, x, z, y + 2.9, [[0.56, 0], [0.45, 0.25], [0.46, 3], [0.38, 7.5], [0.5, 7.65]], rgb('#f3f1eb'), 14);
+    f.quad(M.stone, u - 0.62, u + 0.62, y + 10.55, y + 10.95, 0.92, PIETRA);
+    for (const q of [-0.5, 0.5]) f.disc(u + q, y + 10.5, 0.22, 0.95, CHIARA);
+  }
+  // trabeazione con i dentelli, timpano e rosone
+  f.quad(M.stone, C - 5.75, C + 5.75, y + 10.95, y + 11.6, 0.75, CHIARA);
+  f.quad(mesh, C - 5.75, C + 5.75, y + 11.6, y + 12.2, 0.7, MURO);
+  for (let du = -5.6; du < 5.65; du += 0.4) f.quad(M.stone, C + du, C + du + 0.2, y + 12.2, y + 12.45, 0.92, PIETRA);
+  f.quad(M.stone, C - 6.1, C + 6.1, y + 12.45, y + 12.85, 1, CHIARA);
+  timpano(M, f, C - 5.9, C + 5.9, y + 13.2, 2.7, MURO, 0.55);
+  f.disc(C, y + 14.15, 0.55, 0.7, '#b7a88a'); f.disc(C, y + 14.15, 0.22, 0.75, '#8f8166');
+  // la targa
+  f.quad(M.stone, C - 1.6, C + 1.6, y + 8.6, y + 9.65, 0.1, '#b7ab92');
+  f.quad(mesh, C - 1.45, C + 1.45, y + 8.73, y + 9.52, 0.15, '#e6e0d0');
+  for (const [q, w] of [[9.35, 0.45], [9.12, 0.75], [8.9, 1.05]]) f.quad(mesh, C - w, C + w, y + q - 0.05, y + q + 0.05, 0.19, '#6f675a');
+  // portale: porta verde scuro, stipiti e architrave con la cornice
+  f.quad(M.stone, C - 1.4, C + 1.4, y, y + 4.75, 0.12, CHIARA);
+  f.quad(mesh, C - 0.95, C + 0.95, y, y + 4.1, 0.18, VERDE);
+  f.quad(mesh, C - 0.03, C + 0.03, y, y + 4.1, 0.2, '#1c2a23');
+  f.quad(M.stone, C - 1.9, C + 1.9, y + 5.1, y + 5.4, 0.45, PIETRA);
+  for (const du of [-3.75, 3.75]) {
+    f.arch(C + du, y + 4.3, 0.68, 1.75, 0.09, CHIARA); f.arch(C + du, y + 4.4, 0.54, 1.65, 0.13, '#b9b5ab');
+    f.quad(M.stone, C + du - 0.8, C + du + 0.8, y + 4.1, y + 4.35, 0.35, PIETRA);
+    statua(M.stone, f, C + du, y + 4.35);
+  }
+  campanileTalmassons(city, M, 653);
+  sagrato(city, M, y);
+}
+
+function campanileTalmassons(city, M, i) {
+  const c = centro(ringOf(city, i)), y = city.height(c.x, c.y), L = 5;
+  const e = P2(FUORI[0], FUORI[1]).normalize(), s = P2(-e.y, e.x), turn = Math.atan2(e.y, e.x);
+  const FUSTO = '#bdb7a6', SPIGOLO = '#a7a398', OCRA = '#cdb684';
+  const blocco = (mesh, q, h, lato, colore) => box(mesh, c.x, y + q, c.y, lato, h, lato, rgb(colore), turn);
+  const facce = lato => sides([[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => P2(c.x + (e.x * a + s.x * b) * lato / 2, c.y + (e.y * a + s.y * b) * lato / 2)))
+    .map(([a, b]) => ({ f: sheet(M, a, b), a, b }));
+  blocco(M.plain, -2, 27.8, L, FUSTO);
+  for (const { f, a, b } of facce(L)) {
+    const m = L / 2;
+    for (const u of [0.25, L - 0.25]) f.quad(M.stone, u - 0.25, u + 0.25, y, y + 25.76, 0.05, SPIGOLO);
+    for (const q of [6.2, 9.7, 13.3, 16.7, 20.2]) { f.disc(m, y + q, 0.46, 0.08, PIETRA); f.disc(m, y + q, 0.27, 0.11, SCURO); }
+    // orologio coi numeri
+    f.disc(m, y + 23.3, 1.25, 0.08, '#b5a684'); f.disc(m, y + 23.3, 1.05, 0.11, '#efeadb');
+    for (let k = 0; k < 12; k++) { const t = k / 12 * Math.PI * 2; f.disc(m + Math.cos(t) * 0.85, y + 23.3 + Math.sin(t) * 0.85, 0.07, 0.14, SCURO); }
+    f.quad(M.plain, m - 0.05, m + 0.05, y + 23.3, y + 24.14, 0.15, SCURO);
+    f.quad(M.plain, m, m + 0.55, y + 23.24, y + 23.35, 0.15, SCURO);
+    wallSeg(city, a, b);
+  }
+  blocco(M.stone, 25.76, 0.62, L + 0.6, PIETRA);
+  blocco(M.plain, 26.38, 4.98, L - 0.15, OCRA);
+  for (const { f } of facce(L - 0.15)) {
+    const m = (L - 0.15) / 2;
+    for (const u of [0.28, L - 0.43]) f.quad(M.stone, u - 0.28, u + 0.28, y + 26.38, y + 31.36, 0.07, SPIGOLO);
+    for (const du of [-0.78, 0.78]) f.arch(m + du, y + 27.44, 0.6, 1.8, 0.07, SCURO);
+    f.quad(M.stone, m - 0.13, m + 0.13, y + 27.22, y + 29.57, 0.14, PIETRA);
+    f.quad(M.stone, m - 1.5, m + 1.5, y + 27.22, y + 27.44, 0.16, PIETRA);
+    for (let du = -1.35; du <= 1.4; du += 0.3) f.quad(M.stone, m + du - 0.06, m + du + 0.06, y + 26.54, y + 27.22, 0.14, PIETRA);
+  }
+  blocco(M.stone, 31.36, 0.56, L + 0.8, PIETRA);
+  for (const { f } of facce(L + 0.5)) {
+    for (let u = 0.15; u < L + 0.4; u += 0.42) f.quad(M.stone, u - 0.08, u + 0.08, y + 31.92, y + 32.59, 0, PIETRA);
+    f.quad(M.stone, 0, L + 0.5, y + 32.59, y + 32.82, 0.02, PIETRA);
+  }
+  blocco(M.plain, 31.92, 2.8, 3.4, '#cbc4b0');
+  for (const { f } of facce(3.4)) { f.disc(1.7, y + 33.49, 0.36, 0.06, PIETRA); f.disc(1.7, y + 33.49, 0.2, 0.09, SCURO); }
+  blocco(M.stone, 34.72, 0.45, 3.8, PIETRA);
+  lathe(M.stone, c.x, c.y, y + 35.17, [[1.95, 0], [0.16, 5.8]], rgb('#b4b0a2'), 4, turn + Math.PI / 4);
+  lathe(M.plain, c.x, c.y, y + 40.88, [[0.1, 0], [0.28, 0.25], [0.04, 0.5]], rgb('#8d8a7c'), 8);
+  box(M.plain, c.x, y + 41.33, c.y, 0.1, 1.3, 0.1, rgb(SCURO), turn);
+  box(M.plain, c.x, y + 42.22, c.y, 0.1, 0.1, 0.8, rgb(SCURO), turn);
+  // il portoncino ad arco, verso la piazza
+  const m = c.clone().addScaledVector(e, L / 2 + 0.02), d = P2(e.y, -e.x);
+  const f = sheet(M, m.clone().addScaledVector(d, -1.2), m.clone().addScaledVector(d, 1.2));
+  f.arch(1.2, y, 0.75, 2.2, 0.08, PIETRA); f.arch(1.2, y, 0.58, 2.1, 0.11, '#7d8178');
+}
+
+// davanti alla chiesa: l'aiuola con la ringhiera lungo la curva della strada
+function sagrato(city, M, y) {
+  const e = P2(...FUORI).normalize(), d = P2(e.y, -e.x), m = P2(...FACCIATA);
+  const turn = Math.atan2(e.y, e.x);
+  for (let q = 1.5; q <= 9; q += 1.5) {
+    const p = m.clone().addScaledVector(d, -7.6).addScaledVector(e, q), g = city.height(p.x, p.y);
+    box(M.stone, p.x, g, p.y, 1.5, 0.3, 1.1, rgb(PIETRA), turn);
+    box(M.plain, p.x, g + 0.3, p.y, 1.5, 0.25, 0.8, rgb(q % 3 ? '#5f7d3c' : '#6f8a45'), turn);
+    for (const k of [-0.4, 0.3]) box(M.plain, p.x + e.x * k, g + 0.55, p.y + e.y * k, 0.14, 0.14, 0.14, rgb(k < 0 ? '#e8b54a' : '#d9667a'), turn);
+    const r = p.clone().addScaledVector(d, 0.75);
+    box(M.plain, r.x, g, r.y, 0.08, 1.1, 0.08, rgb('#8d9096'), turn);
+    box(M.plain, r.x, g + 1.05, r.y, 1.5, 0.08, 0.08, rgb('#8d9096'), turn);
+  }
 }
 
 // Santa Maria Annunziata a Flambro: facciata a salienti, semicolonne e statue sul timpano

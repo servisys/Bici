@@ -80,11 +80,11 @@ export function bearzi(city, M, scene) {
   const asphalt = new Mesh();
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  own.asphalt = [asphalt, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#26262a', map: canvasTexture(256, 256, g => {
-    g.fillStyle = '#bcbcba'; g.fillRect(0, 0, 256, 256);
+  own.asphalt = [asphalt, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#1c1c22', map: canvasTexture(256, 256, g => {
+    g.fillStyle = '#8e909a'; g.fillRect(0, 0, 256, 256);
     for (let k = 0; k < 9000; k++) {
-      const c = 160 + Math.floor(rnd() * 56);
-      g.fillStyle = `rgb(${c},${c},${c + 3})`;
+      const c = 122 + Math.floor(rnd() * 48);
+      g.fillStyle = `rgb(${c - 3},${c - 1},${c + 7})`;
       g.fillRect(rnd() * 256, rnd() * 256, 1.5 + rnd() * 1.5, 1.5 + rnd() * 1.5);
     }
   }) })];
@@ -286,6 +286,11 @@ export function bearzi(city, M, scene) {
     for (const h of [1.05, 0.2]) bar(a, b, y + P + h, 0.06, rail);
     for (let d = 0; d <= len; d += 0.32) { const p = along(d); box(M.plain, p.x, y + P, p.y, 0.035, 1.05, 0.035, rail, angle); }
     for (const p of [a, b]) bar(p, at(p, DEEP), y + P + 1.05, 0.06, rail);
+    for (let k = 1; k < n; k += 2) {                 // vasi con le piante
+      const p = at(along(k * bay), 0.7);
+      lathe(M.plain, p.x, p.y, y + P, [[0.2, 0], [0.32, 0.5]], rgb('#b06a48'), 8);
+      lathe(M.plain, p.x, p.y, y + P + 0.45, [[0.18, 0], [0.42, 0.35], [0.3, 0.75], [0.05, 1]], GRASS, 8);
+    }
   }
 
   // ---- il resto del corpo verso nord, le ali dietro la chiesa e le casette
@@ -405,17 +410,56 @@ export function bearzi(city, M, scene) {
       const P = q.map(p => { const over = Math.max(0, (p.x - 1059) * 0.814 - (p.y + 1770) * 0.581); return v(p.x - 0.814 * over, p.y + 0.581 * over); });
       asphalt.quad(...P.slice().reverse().map(p => [p.x, floor(p.x, p.y) + 0.06, p.y]), W, P.slice().reverse().flatMap(p => [p.x / 4, p.y / 4]));
     }
-    const box4 = (a0, a1, b0, b1) => [[a0, b0, a1, b0], [a1, b0, a1, b1], [a1, b1, a0, b1], [a0, b1, a0, b0]].forEach(([p, q, r, t]) => stripe(at(p, q), at(r, t), 0.1));
-    const goal = (a, b, w) => {                      // porte con il palo rivolto al campo
-      const p = at(a, b - w / 2), q = at(a, b + w / 2), y = floor(p.x, p.y);
+    // pittura a terra: rettangolo colorato che segue il terreno
+    const paint = (a0, a1, b0, b1, color) => {
+      const na = Math.ceil((a1 - a0) / 3), nb = Math.ceil((b1 - b0) / 3);
+      for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) {
+        const q = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]].map(([h, k]) => at(a0 + (a1 - a0) * h / na, b0 + (b1 - b0) * k / nb));
+        M.plain.quad(...q.map(p => [p.x, floor(p.x, p.y) + 0.085, p.y]), color);
+      }
+    };
+    const YELLOW = rgb('#e3bd2f');
+    const line = (a0, b0, a1, b1, color = YELLOW, width = 0.14, lift = 0.11) => stripe(at(a0, b0), at(a1, b1), width, color, lift);
+    const arc = (a, b, r, from, to) => {             // angoli misurati da "a" verso "b"
+      for (let k = 0; k < 24; k++) {
+        const t0 = from + (to - from) * k / 24, t1 = from + (to - from) * (k + 1) / 24;
+        line(a + Math.cos(t0) * r, b + Math.sin(t0) * r, a + Math.cos(t1) * r, b + Math.sin(t1) * r);
+      }
+    };
+    const goal = (a, b, w) => {                      // porta parallela al portico
+      const p = at(a - w / 2, b), q = at(a + w / 2, b), y = floor(p.x, p.y);
       post(p, y, 2.3, LINE); post(q, y, 2.3, LINE); bar(p, q, y + 2.3, 0.1, LINE);
     };
-    // tre porte davanti alla palestra e tre davanti alla pensilina
-    for (const a of [6, 65]) { goal(a, 17, 3.6); goal(a, 27, 6.5); goal(a, 37, 3.6); box4(a < 30 ? a : a - 9, a < 30 ? a + 9 : a, 20, 34); }
-    for (const b of [12, 42]) stripe(at(4, b), at(67, b), 0.12);
-    stripe(at(35, 10), at(35, 44), 0.1);
-    stripe(at(4, 27), at(67, 27), 0.1, rgb('#d9b53c'), 0.105);
-    circle(at(35, 27), 4.5);
+    // due campetti di traverso, con le porte lato portico e lato giardino e le righe gialle
+    const B0 = 11.5, B1 = 42.5, BM = (B0 + B1) / 2;
+    for (const c of [24, 52]) {
+      line(c - 11, B0, c - 11, B1); line(c + 11, B0, c + 11, B1);
+      line(c - 11, B0, c + 11, B0); line(c - 11, B1, c + 11, B1); line(c - 11, BM, c + 11, BM);
+      arc(c, BM, 3.6, 0, Math.PI * 2);
+      arc(c, B1, 7, Math.PI, Math.PI * 2);
+      arc(c, B0, 7, 0, Math.PI);
+      goal(c, B1, 3.6); goal(c, B0, 3.6);
+    }
+    // le righe bianche, più sottili, del campo nel senso lungo
+    for (const b of [15, 39]) line(14, b, 66, b, LINE, 0.07, 0.105);
+    for (const a of [14, 40, 66]) line(a, 15, a, 39, LINE, 0.07, 0.105);
+    // pallavolo davanti alla vetrata: fasce azzurra, mattone, verde e blu dal portico in fuori
+    for (const [b0, b1, color] of [[36.5, 42.5, '#62a4d8'], [33.5, 36.5, '#a9654f'], [30.5, 33.5, '#4f8f62'], [24.5, 30.5, '#2a6cc0']]) paint(2.5, 11.5, b0, b1, rgb(color));
+    for (const b of [24.5, 30.5, 36.5, 42.5]) line(2.5, b, 11.5, b, LINE, 0.07, 0.105);
+    for (const a of [2.5, 11.5]) line(a, 24.5, a, 42.5, LINE, 0.07, 0.105);
+    for (const a of [1.8, 12.2]) { const p = at(a, 33.5); post(p, floor(p.x, p.y), 2.55, rgb('#1f4f9e'), 0.16); }
+    for (const h of [2.43, 1.45]) { const p = at(1.8, 33.5); bar(p, at(12.2, 33.5), floor(p.x, p.y) + h, 0.04, LINE); }
+    // la scritta bianca sulla fascia azzurra, leggibile dal cortile
+    {
+      const map = canvasTexture(1024, 96, (g, w, h) => {
+        g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = 'bold 66px Arial, sans-serif'; g.fillText('PERCHÉ IO VI AMI ASSAI', w / 2, h / 2, w - 16);
+      });
+      const words = new Mesh();
+      const q = [[11, 37], [3, 37], [3, 37.85], [11, 37.85]].map(p => at(...p));
+      words.quad(...q.map(p => [p.x, floor(p.x, p.y) + 0.12, p.y]), W, [0, 0, 1, 0, 1, 1, 0, 1]);
+      scene.add(words.build(new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
+    }
     // il canestro sul lato del giardino
     {
       const p = at(12, 10), y = floor(p.x, p.y), f = at(12, 11.6);

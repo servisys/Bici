@@ -26,12 +26,12 @@ function barre(dove, righe, nome, valore) {
 }
 
 // tutti gli ultimi 30 giorni, anche quelli senza partite
-function giorni(righe, dal) {
+function giorni(righe) {
   const trovati = new Map(righe.map(r => [r.giorno, r]));
   const elenco = [];
   for (let i = 29; i >= 0; i--) {
     const g = new Date(Date.now() - i * 86400000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
-    if (g >= dal) elenco.push(trovati.get(g) || { giorno: g, partite: 0, secondi: 0 });
+    elenco.push(trovati.get(g) || { giorno: g, partite: 0, secondi: 0 });
   }
   const max = Math.max(1, ...elenco.map(r => r.partite));
   $('giorni').replaceChildren(...elenco.map(r => {
@@ -42,8 +42,8 @@ function giorni(righe, dal) {
     col.append(barra);
     return col;
   }));
-  $('da').textContent = elenco.length ? data(elenco[0].giorno) : '';
-  $('a').textContent = elenco.length > 1 ? data(elenco.at(-1).giorno) : '';
+  $('da').textContent = data(elenco[0].giorno);
+  $('a').textContent = data(elenco.at(-1).giorno);
   $('tabella').replaceChildren(...[...elenco].reverse().map(r => {
     const tr = el('tr');
     tr.append(el('td', data(r.giorno)), el('td', num(r.partite)), el('td', num(r.secondi / 60)));
@@ -61,10 +61,11 @@ async function carica() {
   $('partite').textContent = num(tot('partite'));
   $('ore').textContent = num(secondi < 3600 ? secondi / 60 : secondi / 3600);
   $('ore-nome').textContent = secondi < 3600 ? 'minuti di gioco' : 'ore di gioco';
-  $('km').textContent = num(tot('metri') / 1000);
+  const km = tot('metri') / 1000;
+  $('km').textContent = km < 100 ? km.toLocaleString('it-IT', { maximumFractionDigits: 1 }) : num(km);
   barre('citta', somma(uso, 'partite', 'luogo'), k => k === 'friuli' ? 'Carta del Friuli' : LUOGHI[k]?.nome || k, num);
   barre('mezzi', somma(uso, 'secondi', 'mezzo'), k => MEZZI[k] || k, tempo);
-  giorni(ultimi, dal);
+  giorni(ultimi);
   $('dal').textContent = `Conteggi dal ${new Date(`${dal}T12:00:00`).toLocaleDateString('it-IT')}, aggiornati ogni 5 minuti.`;
   $('dati').hidden = false;
   $('stato').hidden = true;

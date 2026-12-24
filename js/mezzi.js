@@ -6,7 +6,7 @@ import { segmentDistance } from './data.js';
 import { VELOCITA } from './velocita.js';
 import { slide, Skid } from './derapata.js';
 import { Mesh, rgb } from './geom.js';
-import { carShape, wheel } from './carshape.js';
+import { modelloAuto } from './auto.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 
 const mat = color => new THREE.MeshLambertMaterial({ color });
@@ -211,17 +211,10 @@ export class Car extends Ride {
     Object.assign(this, { eye: 1.3, chase: { dist: 8.5, height: 2.6 }, drives: true, skids: true, drift: 0, loose: 0 });
     this.marks = new Skid(city, scene, [[-0.8, -1.32], [0.8, -1.32]], 0.19);
     const red = mat('#c8102e'), dark = mat('#1d2025');
-    const root = this.model.root, paint = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    const shape = draw => { const M = new Mesh(); draw(M); return M.build(paint); };
-    root.add(shape(M => carShape(M, rgb('#c8102e'), false)));
-    this.wheels = [];
-    for (const x of [-0.8, 0.8])
-      for (const z of [-1.32, 1.32]) {
-        const w = shape(M => wheel(M, 0, 0, 0));
-        w.position.set(x, 0.36, z);
-        root.add(w);
-        this.wheels.push(w);
-      }
+    const auto = modelloAuto();
+    this.model.root.add(auto.root);
+    this.wheels = auto.wheels;
+    this.sterza = auto.sterza;
     // dall'abitacolo: cofano, plancia e volante (coordinate dell'occhio)
     this.cabin = new THREE.Group();
     const soft = mat('#3a3f47');
@@ -276,6 +269,7 @@ export class Car extends Ride {
     if (Math.abs(this.speed) > 1.5 && (input.hand || Math.abs(this.drift) > 0.15)) this.marks.draw(this.x, this.z, this.heading);
     else this.marks.lift();
     this.wheel.rotation.z = -this.steer * 1.6;
+    this.sterza(this.steer);
     this.sync(slope);
   }
 

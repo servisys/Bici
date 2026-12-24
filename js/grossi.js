@@ -361,7 +361,24 @@ export class Treno extends Ride {
   }
 
   // cambiando mezzo l'avviso sparisce
-  lascia() { if (this.cartello) this.cartello.hidden = true; }
+  lascia() { if (this.cartello) this.cartello.hidden = true; this.city.treno = null; }
+
+  // i punti di binario occupati, dalla coda fin dove il treno arriva fra pochi secondi:
+  // lì i passaggi a livello sono chiusi
+  occupato() {
+    const avanti = this.s + Math.max(90, this.speed * 9), punti = [];
+    for (let s = Math.max(0, this.s - LUNGO - 3); s < Math.min(avanti, this.fine); s += 4) punti.push(this.punto(s));
+    punti.push(this.punto(Math.min(avanti, this.fine)));
+    let a = this.via[this.via.length - 2], b = this.via[this.via.length - 1];
+    for (let d = this.fine; d < avanti;) {                    // oltre il tratto già steso, seguendo lo scambio scelto
+      const scelte = this.uscite(a, b);
+      if (!scelte.length) break;
+      const c = this.preferita(scelte, this.scelta).c, l = this.dist(b, c), B = this.nodi[b], C = this.nodi[c];
+      for (let q = 0; q < l && d + q < avanti; q += 4) punti.push([B.x + (C.x - B.x) * q / l, B.z + (C.z - B.z) * q / l]);
+      d += l; a = b; b = c;
+    }
+    return punti;
+  }
 
   // la coda diventa la testa
   gira() {
@@ -432,6 +449,7 @@ export class Treno extends Ride {
     const [x, z] = this.punto(this.s), [dx, dz] = this.punto(this.s - 6);
     Object.assign(this, { x, z, heading: Math.atan2(x - dx, z - dz) });
     const y = q(x, z);
+    this.city.treno = this.occupato();
     this.object.position.set(x, y, z);
     this.object.rotation.set(0, this.heading, 0);
     const c = Math.cos(this.heading), sn = Math.sin(this.heading);

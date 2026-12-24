@@ -1,7 +1,7 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
 import { setTerrace, cutRoads } from './liberta.js';
 import { setSalita } from './salita.js';
-import { setStadio } from './stadio.js';
+import { setStadio, alberiStadio } from './stadio.js';
 import { cividaleTerrain, cividaleDeck } from './cividale.js';
 import { gemonaTerrain } from './gemona.js';
 import { triestePrima } from './trieste.js';
@@ -159,6 +159,7 @@ export async function loadCity(url, luogo = 'udine') {
     setTerrace(city);                          // Piazza Libertà rialzata
     setSalita(city);                           // la salita al Castello in piano di traverso
     setStadio(city, stadioUdine);              // stadio: terreno dal rilievo, campo in piano
+    alberiStadio(city);                        // filari nei parcheggi
     cutRoads(city, inSanGiacomo, [-176, -36, -115, 25]);     // e Piazza San Giacomo
   } else {
     if (luogo === 'cividale') cividaleTerrain(city);        // la forra del Natisone

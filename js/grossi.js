@@ -376,7 +376,14 @@ export class Treno extends Ride {
   }
 
   sync() {
-    const q = (x, z) => this.city.height(x, z) + 0.05;
+    // sui binari vale la quota della linea, anche dove è su due piani (rilevati, trincee)
+    const q = (x, z) => {
+      const mia = this.city.quota;
+      this.city.quota = null;
+      const y = this.city.height(x, z) + 0.05;
+      this.city.quota = mia;
+      return y;
+    };
     const [x, z] = this.punto(this.s), [dx, dz] = this.punto(this.s - 6);
     Object.assign(this, { x, z, heading: Math.atan2(x - dx, z - dz) });
     const y = q(x, z);

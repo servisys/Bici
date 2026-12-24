@@ -22,6 +22,17 @@ AUTO = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 
 # in trincea, o in galleria, e quella di sopra resta a terra: punto -> profondità
 TRINCEE = {'gemona': [((-1303, -1146), 4.7)], 'gorizia': [((-135, -387), 10.4)],
            'costiera': [((2831, -194), 7.5), ((2013, -1050), 8.0)]}
+# Dove il rilievo mostra che è la ferrovia a stare in alto (rilevato o viadotto) e la strada resta a
+# terra: per ogni linea la larghezza del corpo ferroviario e i punti (x, z, quota dei binari).
+# Fuori dai punti i binari scendono al 3% finché ritrovano il terreno.
+RILEVATI = {
+    'gemona': [(12, [(-985, 1251, -66.8)])],
+    'trieste': [(24, [(572, 1071, 30.3), (520, 1073, 30.1)])],
+    # Boveto: la quota dei binari non si legge, la dà la pendenza dagli altri due
+    'costiera': [(22, [(3195, 2212, 22.2), (2904, 1897, 26.8)])],
+}
+STRADE_SOTTO = {'costiera': [(3464, 2720)]}       # altre strade che passano sotto quei binari
+FERRO = 0.03
 PENDENZA = 0.07          # rampe al 7%: la bici ci sale senza fermarsi
 
 
@@ -138,6 +149,78 @@ def percorso(pezzi, nodi, tutti, i, lunghezza):
     return LineString(linea), usati
 
 
+def svolgi(a):
+    x = z = 0
+    out = []
+    for k in range(0, len(a), 2):
+        x, z = x + a[k], z + a[k + 1]
+        out.append((x / 10, z / 10))
+    return out
+
+
+def segui(segmenti, partenza, verso, lunghezza):
+    """I punti del binario a partire dal segmento, sempre il più diritto."""
+    a, b = segmenti[partenza] if verso > 0 else segmenti[partenza][::-1]
+    out, usati, fatto = [a, b], {partenza}, 0.0
+    while fatto < lunghezza:
+        capo, dietro = out[-1], out[-2]
+        ux, uz = capo[0] - dietro[0], capo[1] - dietro[1]
+        scelta, meglio = None, 0.85
+        for j, sg in enumerate(segmenti):
+            if j in usati:
+                continue
+            for p, q in (sg, sg[::-1]):
+                if math.dist(p, capo) < 1.2:
+                    vx, vz = q[0] - p[0], q[1] - p[1]
+                    c = (ux * vx + uz * vz) / ((math.hypot(ux, uz) * math.hypot(vx, vz)) or 1)
+                    if c > meglio:
+                        scelta, meglio = (j, q), c
+        if not scelta:
+            break
+        usati.add(scelta[0])
+        fatto += math.dist(capo, scelta[1])
+        out.append(scelta[1])
+    d = math.dist(out[-1], out[-2]) or 1
+    if fatto < lunghezza:          # i dati si interrompono: si prosegue diritto
+        k = (lunghezza - fatto) / d
+        out.append((out[-1][0] + (out[-1][0] - out[-2][0]) * k, out[-1][1] + (out[-1][1] - out[-2][1]) * k))
+    return out
+
+
+def rilevati(luogo, pezzi):
+    """Le opere dei binari rialzati, con la quota assoluta (q) invece del dislivello."""
+    with open(os.path.join(DATA, f'linee-{luogo}.json'), encoding='utf-8') as f:
+        rails = json.load(f)['rails']
+    segmenti = []
+    for _, a in rails:
+        p = svolgi(a)
+        segmenti += [(p[i], p[i + 1]) for i in range(len(p) - 1) if math.dist(p[i], p[i + 1]) > 0.05]
+    out = []
+    for w, punti in RILEVATI.get(luogo, []):
+        primo = Point(punti[0][:2])
+        k = min(range(len(segmenti)), key=lambda i: LineString(segmenti[i]).distance(primo))
+        indietro = segui(segmenti, k, -1, 900)
+        avanti = segui(segmenti, k, 1, 900)
+        linea = LineString(indietro[::-1][:-2] + avanti)
+        sq = sorted((linea.project(Point(x, z)), y) for x, z, y in punti)
+        lungo = max(y for _, y in sq)
+        da, a = max(0, sq[0][0] - 650), min(linea.length, sq[-1][0] + 650)
+        tratto = substring(linea, da, a).simplify(0.2)
+        # le strade sotto, per lasciare il varco e non piantarci i piloni
+        sotto = []
+        for p in pezzi:
+            if p['binario'] or p['classe'] not in ROADS or not p['g'].intersects(tratto):
+                continue
+            c = p['g'].intersection(tratto.buffer(w / 2 + 6))
+            for ln in [c] if c.geom_type == 'LineString' else list(getattr(c, 'geoms', [])):
+                if ln.length > 2:
+                    sotto.append([0, round(ROADS[p['classe']][1] * 10), pack(ln.simplify(0.3).coords)])
+        out.append({'t': 'sopra', 'b': 1, 'n': 'ferrovia', 'w': w * 10, 'h': 50, 's0': 0, 's1': 0, 'L0': 10, 'L1': 10,
+                    'g': round(FERRO * 1000), 'q': [[round((s - da) * 10), round(y * 10)] for s, y in sq],
+                    'p': pack(tratto.coords), 'x': sotto})
+    return out
+
+
 def main(luogo='udine'):
     qui = luogo == 'udine'
     riquadro = (13.17, 46.02, 13.30, 46.12)
@@ -166,9 +249,15 @@ def main(luogo='udine'):
     venezia, cividale = (misure[17][0], misure[14][0]) if qui else (Point(1e9, 0), Point(1e9, 0))
 
     # quale strada si sposta, e in che direzione
+    a_terra = set()
     voglio = []                             # (pezzo, punto, tipo, dislivello, larghezza di ciò che passa)
     for pt, su, giu in incroci(pezzi):
         a, b = pezzi[su], pezzi[giu]
+        # qui sta in alto la ferrovia (RILEVATI): la strada non si scava
+        in_alto = [(x, z) for _, l in RILEVATI.get(luogo, []) for x, z, _ in l] + STRADE_SOTTO.get(luogo, [])
+        if a['binario'] and any(pt.distance(Point(q)) < 45 for q in in_alto):
+            a_terra.add(giu)
+            continue
         auto = lambda r: not r['binario'] and r['classe'] in AUTO
         # due casi che il rilievo mostra al contrario dei dati: sotto viale Venezia è la tangenziale
         # a stare in trincea, e sotto via Cividale è la ferrovia
@@ -254,7 +343,7 @@ def main(luogo='udine'):
         if len(pts) > 1:
             nel_gioco.append(LineString(pts))
     albero = STRtree(nel_gioco)
-    scavati = {j for o in opere if o['tipo'] == 'sotto' for j in o['usati']}
+    scavati = {j for o in opere if o['tipo'] == 'sotto' for j in o['usati']} | a_terra
     for i, p in enumerate(pezzi):
         if p['binario'] or p['classe'] not in AUTO or p['g'].length < 2 or not (qui or i in scavati):
             continue
@@ -264,6 +353,8 @@ def main(luogo='udine'):
             t, w = ROADS[p['classe']]
             mancanti.append([t, round(w * 10), p['nome'], pack(g.simplify(0.4).coords)])
 
+    if not qui:
+        out += rilevati(luogo, pezzi)
     if not qui and not out:
         print(luogo, 'nessuna opera')
         if os.path.exists(os.path.join(DATA, f'piani-{luogo}.json')):

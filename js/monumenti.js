@@ -100,6 +100,8 @@ export function monumentiPrima(city) {
     ariisPrima(city);
     principatoPrima(city);
   }
+  // il mare di Grado e Trieste, dello stesso azzurro dello sfondo lontano
+  if (city.luogo === 'grado' || city.luogo === 'trieste') city.mare = '#4f93b8';
   if (city.luogo === 'lignano') {
     city.prato = true;                                     // pinete e giardini
     city.mare = '#4f93b8';

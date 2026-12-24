@@ -208,7 +208,7 @@ async function start() {
   };
 
   // ---- comandi
-  const { touch, stick, center } = joypad(() => ride);
+  const comandi = joypad(() => ride), { touch, stick } = comandi;
   const keys = new Set();
   const down = (...codes) => codes.some(c => keys.has(c) || touch.has(c));
   addEventListener('keydown', e => {
@@ -279,7 +279,7 @@ async function start() {
     $('slow').classList.toggle('yoke', !!ride.yoke);
     $('brake').hidden = !!ride.yoke;
     for (const m of Object.values(MEZZI)) m.ride.slow = piano;
-    center();
+    comandi.mezzo(id, ride);
     $('btn-ride').textContent = MEZZI[id].name;
     $('vehicle').value = id;
     riempiPartenze();
@@ -566,7 +566,7 @@ async function start() {
       // in aereo W/S e frecce muovono la cloche; la manetta è sui pulsanti, o E e Q
       const key = (...codes) => codes.some(c => keys.has(c));
       ride.slow = piano;
-      ride.update(dt, ride.yoke ? {
+      ride.update(dt, comandi.completa(ride.yoke ? {
         steer, slow: piano,
         pitch: Math.max(-1, Math.min(1, (key('KeyS', 'ArrowDown') ? 1 : 0) - (key('KeyW', 'ArrowUp') ? 1 : 0) + stick.pull)),
         trick: down('KeyK'),
@@ -586,7 +586,7 @@ async function start() {
         up: down('Space', 'KeyE', 'PageUp'),
         down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
-      });
+      }, ride));
       const urto = traffico.update(dt, ride, mezzo, camera);
       if (urto) toast(urto, 1500);
       tour.update(dt);

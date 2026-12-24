@@ -4,7 +4,7 @@ import { Cabina } from './cabina.js';
 import { postoAuto } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
-import { VELOCITA, FRENO_MOTORE } from './velocita.js';
+import { VELOCITA, FRENO_MOTORE, daManetta, daCollettivo } from './velocita.js';
 import { slide, Skid } from './derapata.js';
 import { Mesh, rgb } from './geom.js';
 import { modelloAuto } from './auto.js';
@@ -78,7 +78,7 @@ export class Walker extends Ride {
   }
 
   update(dt, input) {
-    const want = input.pedal ? (input.sprint ? 4.2 : 1.4) : input.brake ? -1.1 : 0;      // 5 km/h, di corsa 15
+    const want = input.pedal ? (input.sprint ? 4.2 : 1.4 * (input.gas ?? 1)) : input.brake ? -1.1 : 0;      // 5 km/h, di corsa 15
     this.speed = ease(this.speed, want, 7, dt);
     if (!want && Math.abs(this.speed) < 0.1) this.speed = 0;
     this.steer = ease(this.steer, input.steer, 9, dt);
@@ -167,7 +167,8 @@ export class Helicopter extends Ride {
     let y = this.y;
     const landed = y - this.ground < 0.05;
     const [fermo, avanti, turbo, indietro] = this.vel[input.slow ? 'piano' : 'vera'];
-    const want = input.pedal ? (input.sprint ? turbo : avanti) : input.brake ? indietro : fermo;
+    const want = input.manetta !== undefined ? daCollettivo(input.manetta, this.vel[input.slow ? 'piano' : 'vera'])
+      : input.pedal ? (input.sprint ? turbo : avanti) : input.brake ? indietro : fermo;
     this.speed = ease(this.speed, landed ? 0 : want, landed ? 6 : 1.1, dt);
     this.steer = ease(this.steer, input.steer, 6, dt);
     this.heading -= this.steer * 1.3 * dt;
@@ -226,7 +227,7 @@ export class Car extends Ride {
     let next = v;
     if (input.hand) next = v;                      // ruote dietro bloccate: gas e freno non contano
     else if (input.pedal) {
-      const top = VELOCITA.auto[input.slow ? 'piano' : 'vera'][input.sprint ? 1 : 0];
+      const top = VELOCITA.auto[input.slow ? 'piano' : 'vera'][input.sprint ? 1 : 0] * (input.sprint ? 1 : input.gas ?? 1);
       next = v < 0 ? Math.min(0, v + 9 * dt) : v > top ? Math.max(top, v - 4 * dt)
         : Math.min(top, v + (input.sprint ? 6 : 3.2) * (1 - v / (top * 1.1)) * dt);
     }
@@ -305,7 +306,8 @@ export class Plane extends Ride {
     const city = this.city, T = city.terrain;
     let y = this.y;
     const [crociera, gas, turbo, freno] = VELOCITA.aereo[input.slow ? 'piano' : 'vera'];
-    const want = input.pedal ? (input.sprint ? turbo : gas) : input.brake ? freno : crociera;
+    const want = input.manetta !== undefined ? daManetta(input.manetta, [crociera, gas, turbo, freno])
+      : input.pedal ? (input.sprint ? turbo : gas) : input.brake ? freno : crociera;
     this.speed = ease(this.speed, want, 0.7, dt);
     let steer = input.steer;
     this.warn = '';

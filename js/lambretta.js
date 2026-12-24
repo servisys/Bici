@@ -333,7 +333,7 @@ export class Babbo extends Ride {
     let next = v;
     if (input.hand) next = v;
     else if (input.pedal) {
-      const top = input.sprint ? massima : avanti;
+      const top = input.sprint ? massima : avanti * (input.gas ?? 1);
       next = v < 0 ? Math.min(0, v + 8 * dt) : v > top ? Math.max(top, v - 3 * dt)
         : Math.min(top, v + (input.sprint ? 3 : 2.2) * (1 - v / (top * 1.15)) * dt);
     }

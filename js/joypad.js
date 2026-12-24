@@ -1,15 +1,100 @@
-// Il joypad a schermo, uguale nelle città e sulla carta del Friuli. Ogni dito è seguito per conto
-// suo (per numero), ascoltando tutta la finestra: se il telefono interrompe un tocco senza avvisare
-// il pulsante (gesti di sistema, dito che scivola sul bordo), il comando si rilascia lo stesso.
+// Il joypad a schermo, uguale nelle città e sulla carta del Friuli.
+// Comandi "nuovi": a terra gas e freno stanno nella levetta (nasce dove si appoggia il pollice);
+// in volo c'è una manetta a destra che resta dove la si lascia. "Classici": levetta e pulsanti.
+// Ogni dito è seguito per conto suo (per numero), ascoltando tutta la finestra: se il telefono
+// interrompe un tocco senza avvisare il pulsante, il comando si rilascia lo stesso.
+import { VELOCITA } from './velocita.js';
+
 const $ = id => document.getElementById(id);
-const limita = v => Math.max(-1, Math.min(1, v));
+const limita = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
+const leggi = (k, altro) => { try { return localStorage.getItem(k) || altro; } catch { return altro; } };
+const scrivi = (k, v) => { try { localStorage.setItem(k, v); } catch { /* navigazione privata */ } };
+const STERZI = { dolce: 0.7, normale: 1, pronto: 1.4 };
+const aTocco = matchMedia('(pointer: coarse)').matches;
+
+const STILE = `
+#zona, #manetta, #btn-altro { display: none; }
+#knob { display: flex; align-items: center; justify-content: center; font: 700 11px system-ui, sans-serif; color: #222; }
+body.nuovi #zona { display: block; left: 0; bottom: 44px; width: 52%; height: 34%; z-index: 1; touch-action: none; }
+body.nuovi #stick { z-index: 3; pointer-events: auto; }
+body.nuovi #stick.sprint #knob { background: #ffa03a; }
+body.nuovi #stick::before { content: "▲\\A ◀          ▶\\A ▼"; white-space: pre; line-height: 3; text-align: center; }
+body.nuovi #pad #pedal, body.nuovi #pad #brake, body.nuovi #pad #sprint, body.nuovi #pad #up, body.nuovi #pad #down, body.nuovi #pad #slow { display: none; }
+body.nuovi[data-tipo=libero] #pad #pedal { display: block; right: max(18px, env(safe-area-inset-right)); bottom: max(30px, env(safe-area-inset-bottom)); }
+body.nuovi #pad #jump { right: max(18px, env(safe-area-inset-right)); bottom: max(34px, env(safe-area-inset-bottom)); width: 96px; height: 96px; font-size: 16px; }
+body.nuovi #pad #acro { right: calc(max(18px, env(safe-area-inset-right)) + 108px); bottom: max(34px, env(safe-area-inset-bottom)); width: 80px; height: 80px; font-size: 14px; }
+body.nuovi #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 14px); bottom: calc(max(34px, env(safe-area-inset-bottom)) + 110px); width: 80px; height: 80px; font-size: 13px; }
+body.nuovi[data-tipo=volo] #manetta, body.nuovi[data-tipo=elicottero] #manetta { display: block; }
+body.nuovi[data-tipo=volo] #pad #acro { right: calc(max(18px, env(safe-area-inset-right)) + 92px); bottom: calc(max(34px, env(safe-area-inset-bottom)) + 92px); }
+body.nuovi[data-tipo=volo] #pad #smoke { right: calc(max(18px, env(safe-area-inset-right)) + 92px); bottom: max(34px, env(safe-area-inset-bottom)); width: 80px; height: 80px; }
+body.nuovi[data-tipo=volo] #pad #hand, body.nuovi[data-tipo=elicottero] #pad #hand { display: none; }
+body.nuovi[data-tipo=elicottero] #stick::before { content: "SALI\\A ◀          ▶\\A SCENDI"; font-size: 12px; line-height: 3.8; }
+#manetta { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: max(34px, env(safe-area-inset-bottom)); width: 76px; height: 250px; z-index: 2;
+  border-radius: 20px; background: #1117; border: 2px solid #fff9; touch-action: none; color: #fff; text-align: center; font: 700 12px system-ui, sans-serif; }
+#manetta .corsa { position: absolute; left: 0; right: 0; top: 46px; bottom: 26px; }
+#manetta .piena { position: absolute; left: 32px; width: 8px; bottom: 0; background: #ffb12b; border-radius: 4px; }
+#manetta .tacca { position: absolute; left: 14px; width: 44px; height: 2px; background: #fff8; }
+#manetta .maniglia { position: absolute; left: 8px; width: 56px; height: 30px; margin-bottom: -15px; border-radius: 9px; background: #fffd; box-shadow: 0 2px 8px #0006; }
+#manetta b { position: absolute; left: 0; right: 0; top: 7px; font-size: 19px; }
+#manetta small { position: absolute; left: 0; right: 0; top: 29px; font-size: 10px; }
+#manetta i { position: absolute; left: 0; right: 0; bottom: 6px; font-style: normal; }
+/* la colonna in alto a destra si raccoglie: restano il mezzo e "Altro" */
+body.nuovi #btn-altro { display: block; }
+body.nuovi #tools:not(.aperto) button:not(#btn-ride):not(#btn-altro) { display: none; }
+body.nuovi #tools.aperto #btn-slow:not([hidden]) { display: block; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.nuovi #zona { width: 40%; height: 62%; bottom: 20px; }
+  #manetta { height: min(200px, calc(100% - 178px)); min-height: 160px; }
+  #manetta .corsa { top: 42px; bottom: 22px; }
+  body.nuovi #pad #hand { right: calc(max(18px, env(safe-area-inset-right)) + 112px); bottom: calc(max(34px, env(safe-area-inset-bottom)) + 88px); width: 72px; height: 72px; }
+}
+`;
 
 export function joypad(mezzo) {                  // mezzo(): quello che si sta guidando
   const touch = new Set();                       // i tasti "premuti" dai pulsanti a schermo
   const premuti = new Map();                     // dito → pulsante
-  const stick = { id: null, x: 0, y: 0, steer: 0, pull: 0 };
-  const base = $('stick'), pomo = $('knob');
+  const stick = { id: null, x: 0, y: 0, steer: 0, pull: 0, ox: 0, oy: 0 };
+  const manetta = { id: null, v: 0, nome: '', piano: false };
+  const base = $('stick'), pomo = $('knob'), pad = $('pad');
+  let nuovi = aTocco && leggi('comandi') !== 'classici', sterzo = leggi('sterzo', 'normale');
+  if (!STERZI[sterzo]) sterzo = 'normale';
 
+  document.head.append(Object.assign(document.createElement('style'), { textContent: STILE }));
+  const zona = Object.assign(document.createElement('div'), { id: 'zona' });
+  const leva = Object.assign(document.createElement('div'), { id: 'manetta' });
+  leva.setAttribute('aria-label', 'Manetta: la velocità resta dove la lasci');
+  leva.innerHTML = '<b></b><small>km/h</small><div class="corsa"><div class="piena"></div><div class="tacca"></div><div class="maniglia"></div></div><i>GAS</i>';
+  pad.append(zona, leva);
+  const parte = s => leva.querySelector(s);
+
+  // ---- manetta: 0 in basso, 1 in alto
+  const andature = () => VELOCITA[manetta.nome]?.[manetta.piano ? 'piano' : 'vera'];
+  const obiettivo = () => {
+    const a = andature();
+    if (!a) return 0;
+    const [c, , turbo, freno] = a;
+    if (manetta.nome !== 'elicottero') return freno + manetta.v * (turbo - freno);
+    return manetta.v < 0.2 ? freno * (1 - manetta.v / 0.2) : turbo * (manetta.v - 0.2) / 0.8;
+  };
+  const disegnaLeva = () => {
+    parte('.piena').style.height = parte('.maniglia').style.bottom = `${manetta.v * 100}%`;
+    parte('b').textContent = Math.round(obiettivo() * 3.6);
+  };
+  // di partenza: andatura di crociera, o fermo in elicottero
+  const riposo = () => {
+    const a = andature();
+    if (!a) return 0;
+    return manetta.nome === 'elicottero' ? 0.2 : (a[0] - a[3]) / (a[2] - a[3]);
+  };
+  const spingi = e => {
+    const r = parte('.corsa').getBoundingClientRect();
+    manetta.v = limita(1 - (e.clientY - r.top) / r.height, 0, 1);
+    if (manetta.nome === 'elicottero' && Math.abs(manetta.v - 0.2) < 0.05) manetta.v = 0.2;       // lo scatto del "fermo"
+    disegnaLeva();
+  };
+  leva.addEventListener('pointerdown', e => { e.preventDefault(); manetta.id = e.pointerId; spingi(e); });
+
+  // ---- pulsanti
   const lascia = id => {
     const b = premuti.get(id);
     if (!b) return;
@@ -18,9 +103,6 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
     touch.delete(b.dataset.key);
     b.classList.remove('on');
   };
-  const center = () => { stick.id = null; stick.x = stick.y = stick.steer = stick.pull = 0; pomo.style.transform = ''; };
-  const tutto = () => { for (const id of [...premuti.keys()]) lascia(id); center(); };
-
   for (const b of document.querySelectorAll('[data-key]'))
     b.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -29,37 +111,134 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
       b.classList.add('on');
     });
 
+  // ---- levetta
+  const center = () => {
+    stick.id = null;
+    stick.x = stick.y = stick.steer = stick.pull = 0;
+    pomo.style.transform = '';
+    pomo.textContent = '';
+    base.classList.remove('sprint');
+    base.style.left = base.style.bottom = '';
+  };
   const piega = e => {
-    const r = base.getBoundingClientRect(), mezzeria = r.width * 0.36;
-    stick.x = limita((e.clientX - r.left - r.width / 2) / mezzeria);
-    stick.y = limita((e.clientY - r.top - r.height / 2) / mezzeria);
-    const ride = mezzo();
-    stick.pull = ride.yoke || ride.acro ? stick.y : 0;
+    const ride = mezzo(), corsa = base.offsetWidth * 0.36;
+    stick.x = limita((e.clientX - stick.ox) / corsa);
+    const y = (e.clientY - stick.oy) / corsa;
+    stick.y = limita(y, -2, 2);
+    const verticale = nuovi ? !ride.flies || ride.yoke : ride.yoke || ride.acro;
+    stick.pull = ride.yoke || ride.acro ? limita(y) : 0;
     // zona morta al centro, poi sempre più deciso; in velocità lo sterzo si ammorbidisce
     const oltre = Math.max(0, Math.abs(stick.x) - 0.1) / 0.9;
     const calma = ride.flies ? 1 : 1 / (1 + Math.max(0, Math.abs(ride.speed || 0) - 12) / 35);
-    stick.steer = Math.sign(stick.x) * oltre ** 1.5 * calma;
-    pomo.style.transform = `translate(${stick.x * r.width * 0.3}px, ${(ride.yoke || ride.acro ? stick.y : 0) * r.height * 0.3}px)`;
+    stick.steer = limita(Math.sign(stick.x) * oltre ** 1.5 * calma * STERZI[sterzo]);
+    pomo.style.transform = `translate(${stick.x * base.offsetWidth * 0.3}px, ${(verticale || nuovi ? limita(y) : 0) * base.offsetHeight * 0.3}px)`;
+    if (!nuovi || ride.veleggia || ride.yoke) return;
+    const su = -stick.y, scatto = su > 1.25;
+    base.classList.toggle('sprint', scatto && !ride.flies);
+    pomo.textContent = ride.flies ? '' : scatto ? 'SPRINT' : su > 0.12 ? 'GAS' : stick.y > 0.4 ? 'FRENO' : '';
+  };
+  const prendi = (e, ox, oy) => {
+    e.preventDefault();
+    stick.id = e.pointerId;                      // l'ultimo dito comanda: la levetta non resta mai "occupata"
+    stick.ox = ox; stick.oy = oy;
+    piega(e);
   };
   base.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    stick.id = e.pointerId;                      // l'ultimo dito comanda: non resta mai "occupata"
-    piega(e);
+    const r = base.getBoundingClientRect();
+    prendi(e, r.left + r.width / 2, r.top + r.height / 2);
+  });
+  // nasce dove si appoggia il pollice
+  zona.addEventListener('pointerdown', e => {
+    const meta = base.offsetWidth / 2;
+    base.style.left = `${limita(e.clientX - meta, 6, innerWidth / 2)}px`;
+    base.style.bottom = `${limita(innerHeight - e.clientY - meta, 26, innerHeight / 2)}px`;
+    prendi(e, e.clientX, e.clientY);
   });
 
-  addEventListener('pointermove', e => { if (e.pointerId === stick.id) piega(e); }, { passive: true });
+  addEventListener('pointermove', e => {
+    if (e.pointerId === stick.id) piega(e);
+    if (e.pointerId === manetta.id) spingi(e);
+  }, { passive: true });
   for (const ev of ['pointerup', 'pointercancel'])
-    addEventListener(ev, e => { lascia(e.pointerId); if (e.pointerId === stick.id) center(); }, true);
+    addEventListener(ev, e => {
+      lascia(e.pointerId);
+      if (e.pointerId === stick.id) center();
+      if (e.pointerId === manetta.id) manetta.id = null;
+    }, true);
   // rete di sicurezza: se non resta nessun dito sullo schermo, niente può restare premuto
+  const tutto = () => { for (const id of [...premuti.keys()]) lascia(id); center(); manetta.id = null; };
   for (const ev of ['touchend', 'touchcancel'])
     addEventListener(ev, e => { if (!e.touches.length) setTimeout(tutto, 0); }, { capture: true, passive: true });
   addEventListener('blur', tutto);
   addEventListener('pagehide', tutto);
   document.addEventListener('visibilitychange', () => { if (document.hidden) tutto(); });
   // niente lente, menu o zoom di iOS tenendo premuto sui comandi
-  $('pad').addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-  $('pad').addEventListener('contextmenu', e => e.preventDefault());
+  pad.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  pad.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('gesturestart', e => e.preventDefault());
+  // lo schermo non si spegne mentre si guida
+  let sveglio = null;
+  pad.addEventListener('pointerdown', () => {
+    if (!sveglio || sveglio.released) navigator.wakeLock?.request('screen').then(s => { sveglio = s; }).catch(() => {});
+  });
 
-  return { touch, stick, center };
+  // ---- colonna in alto a destra raccolta, e scelte nel menu
+  const colonna = $('tools'), altro = Object.assign(document.createElement('button'), { id: 'btn-altro', textContent: '☰ Altro' });
+  colonna.append(altro);
+  colonna.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    colonna.classList.toggle('aperto', b === altro && !colonna.classList.contains('aperto'));
+    altro.textContent = colonna.classList.contains('aperto') ? '✕ Chiudi' : '☰ Altro';
+  });
+  const applica = () => { document.body.classList.toggle('nuovi', nuovi); tutto(); };
+  if (aTocco) {
+    const tasto = testo => Object.assign(document.createElement('button'), { type: 'button', textContent: testo, style: 'background:#eef0f3;font-size:14px' });
+    const quali = tasto(''), quanto = tasto('');
+    const scritte = () => {
+      quali.textContent = nuovi ? '🕹️ Comandi sul telefono: nuovi' : '🕹️ Comandi sul telefono: classici';
+      quanto.textContent = `↔️ Sterzo: ${sterzo}`;
+    };
+    quali.onclick = () => { nuovi = !nuovi; scrivi('comandi', nuovi ? 'nuovi' : 'classici'); applica(); scritte(); };
+    quanto.onclick = () => {
+      const tutti = Object.keys(STERZI);
+      sterzo = tutti[(tutti.indexOf(sterzo) + 1) % tutti.length];
+      scrivi('sterzo', sterzo);
+      scritte();
+    };
+    scritte();
+    $('share').before(quali, quanto);
+  }
+  applica();
+
+  return {
+    touch, stick, center,
+    // cambiando mezzo: quali comandi mostrare
+    mezzo(nome, ride) {
+      document.body.dataset.tipo = ride.veleggia ? 'libero' : ride.yoke ? 'volo' : ride.flies ? 'elicottero' : 'terra';
+      manetta.nome = nome;
+      manetta.v = riposo();
+      tutto();
+      disegnaLeva();
+    },
+    // aggiunge ai comandi letti dalla tastiera quelli analogici di levetta e manetta
+    completa(input, ride) {
+      if (!nuovi) return input;
+      if (ride.veleggia) return input;
+      if (ride.flies) {
+        if (manetta.piano !== !!input.slow) { manetta.piano = !!input.slow; disegnaLeva(); }
+        if (!input.pedal && !input.brake) input.manetta = manetta.v;
+        input.sprint ||= manetta.v > 0.92;
+        if (!ride.yoke) { input.up ||= stick.y < -0.35; input.down ||= stick.y > 0.35; }
+        return input;
+      }
+      if (stick.id === null) return input;
+      const su = -stick.y;
+      if (su > 0.12) {
+        input.pedal = true;
+        input.gas = Math.min(1, 0.25 + 0.75 * (su - 0.12) / 0.6);      // in diagonale si arriva lo stesso in fondo
+        if (su > 1.25) input.sprint = true;
+      } else if (stick.y > 0.4) input.brake = true;
+      return input;
+    },
+  };
 }

@@ -53,11 +53,12 @@ function aTerra(ride, id, tipo, city) {
 
   const stacca = (vy, input) => {
     Object.assign(s, { aria: true, vy, figure: [], figura: null, da: [ride.x, ride.z], marcia: { pedal: input.pedal, sprint: input.sprint },
-      su: !input.su, giu: !input.giu });                    // conta solo un tasto premuto dopo lo stacco
+      su: !input.su, giu: !input.giu, libera: Math.abs(input.tira || 0) < 0.4 });                    // conta solo un tasto premuto dopo lo stacco
     if (s.alto === null) s.alto = ride.y;
   };
 
-  const comincia = input => {
+  const comincia = dati => {
+    const input = s.libera ? dati : { ...dati, tira: 0 };
     const nome = Math.abs(input.steer) > 0.4 ? 'vite' : input.tira > 0.4 || input.giu && s.giu ? 'indietro'
       : input.tira < -0.4 || input.su && s.su ? 'avanti' : tipo === 'piedi' ? 'stella' : 'piega';
     s.figura = { ...FIGURE[nome], t: 0, verso: nome === 'vite' && input.steer > 0 ? -1 : 1 };
@@ -124,6 +125,7 @@ function aTerra(ride, id, tipo, city) {
     if (s.aria) {
       s.vy -= G * dt;
       s.alto += s.vy * dt;
+      if (Math.abs(input.tira || 0) < 0.4) s.libera = true;
       if (!input.su) s.su = true;
       if (!input.giu) s.giu = true;
       if (s.figura) {

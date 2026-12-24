@@ -234,7 +234,7 @@ export class Moto extends Ride {
     let next = v;
     if (this.air || input.hand) next = v;                        // in volo né gas né freno
     else if (input.pedal) {
-      const top = (input.sprint ? massima : avanti) * (strada || this.tipo === 'motocross' ? 1 : 0.6);
+      const top = (input.sprint ? massima : avanti * (input.gas ?? 1)) * (strada || this.tipo === 'motocross' ? 1 : 0.6);
       next = v < 0 ? Math.min(0, v + 9 * dt) : v > top ? Math.max(top, v - 5 * dt)
         : Math.min(top, v + T.spinta[input.sprint ? 1 : 0] * (1 - v / (top * 1.12)) * dt);
     }

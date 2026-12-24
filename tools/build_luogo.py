@@ -83,13 +83,23 @@ def sfoltisci(raw, linea):
         raw[chiave] = [r for r in raw[chiave] if vera.intersects(wkb.loads(r['geometry']))]
 
 
-def ritaglia(raw, confine):
+# borghi fuori dal comune da tenere lo stesso: i loro edifici vanno in coda, così
+# gli indici di quelli del comune (usati da js/) non cambiano
+VICINI = {'talmassons': [(13.0750, 45.8680), (13.0995, 45.8680), (13.0995, 45.8785), (13.0750, 45.8785)]}   # Ariis
+
+
+def ritaglia(raw, confine, vicino=None):
     from shapely import wkb
     from shapely.geometry import Polygon
     from shapely.prepared import prep
     dentro = prep(Polygon(confine).buffer(0.0015))
     for chiave in ('buildings', 'segments'):
-        raw[chiave] = [r for r in raw[chiave] if dentro.intersects(wkb.loads(r['geometry']))]
+        forme = [(r, wkb.loads(r['geometry'])) for r in raw[chiave]]
+        tenuti = [r for r, g in forme if dentro.intersects(g)]
+        if vicino:
+            borgo = prep(Polygon(vicino))
+            tenuti += [r for r, g in forme if borgo.intersects(g) and not dentro.intersects(g)]
+        raw[chiave] = tenuti
 
 
 def spiana(data):
@@ -147,7 +157,7 @@ def main(nome):
     if nome in FASCIE:
         sfoltisci(raw, FASCIE[nome])
     if nome in COMUNI:
-        ritaglia(raw, COMUNI[nome])
+        ritaglia(raw, COMUNI[nome], VICINI.get(nome))
     data = U.build(raw)
     if nome in FASCIE:
         spiana(data)

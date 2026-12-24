@@ -11,6 +11,7 @@ import { costiera, costieraPrima } from './costiera.js';
 import { selvuzzisPrima } from './selvuzzis.js';
 import { talmassonsComune } from './talmassons.js';
 import { piazzaPrima, mulinoPrima } from './talmassons2.js';
+import { ariis, ariisPrima } from './ariis.js';
 
 const SALTA = {
   pordenone: [2258, 2257, 2253],
@@ -18,7 +19,7 @@ const SALTA = {
   tolmezzo: [721],
   lauzacco: [369, 370, 662],
   tarvisio: [298, 327, 328, 329, 1647],
-  talmassons: [653, 656, 714, 1099, 1313, 1359, 2592, 2594, 2745, 2891, 2926, 2927],
+  talmassons: [653, 656, 714, 1099, 1313, 1359, 2592, 2594, 2745, 2891, 2926, 2927, 3235, 3236, 3239, 3241],
 };
 
 const P2 = (x, z) => new THREE.Vector2(x, z);
@@ -94,6 +95,7 @@ export function monumentiPrima(city) {
     city.areas.push({ kind: 'paved', rings: [[14.1, 45.3, 28.9, 36.4, 34, 33.5, 43, 48, 23.3, 59.9]], box: [14.1, 33.5, 43, 59.9] });
     piazzaPrima(city);
     mulinoPrima(city);
+    ariisPrima(city);
   }
   if (city.luogo === 'costiera') {
     city.prato = true;
@@ -487,5 +489,5 @@ function tarvisio(city, M) {
   }
 }
 
-const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, talmassons: talmassonsComune, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
+const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, talmassons: (city, M, scene) => { talmassonsComune(city, M, scene); ariis(city, M); }, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
 export const monumenti = (city, M, scene) => MONUMENTI[city.luogo]?.(city, M, scene);

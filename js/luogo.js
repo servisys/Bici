@@ -150,6 +150,18 @@ export const LUOGHI = {
     ],
   },
 };
+// col treno si parte dalle stazioni vere (posizioni da Overture Maps), sul binario
+export const STAZIONI = {
+  udine: [['Stazione di Udine', 13.24193, 46.05593], ['Stazione di San Gottardo', 13.28455, 46.07562]],
+  lauzacco: [['Ferrovia di Lauzacco', 13.26361, 45.97196]],
+  cividale: [['Stazione di Cividale', 13.42373, 46.09514]],
+  gemona: [['Stazione di Gemona', 13.12835, 46.27442]],
+  trieste: [['Trieste Centrale', 13.77158, 45.65830]],
+  costiera: [['Stazione di Miramare', 13.71967, 45.70497], ['Stazione di Aurisina', 13.68765, 45.75396], ['Stazione di Sistiana-Visogliano', 13.64573, 45.77479]],
+  pordenone: [['Stazione di Pordenone', 12.65422, 45.95649]],
+  gorizia: [['Stazione di Nova Gorica', 13.63528, 45.95523]],
+  tarvisio: [['Stazione di Tarvisio Boscoverde', 13.60719, 46.50634]],
+};
 const chiesto = new URLSearchParams(location.search).get('luogo');
 export const LUOGO = Object.hasOwn(LUOGHI, chiesto) ? chiesto : 'udine';
 

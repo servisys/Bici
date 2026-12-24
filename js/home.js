@@ -44,8 +44,8 @@ const COMANDI = {
     nota: 'È lunga 11 metri: nelle curve allarga, nei vicoli non passa.',
   },
   treno: {
-    pc: [['W ↑', 'accelera'], ['S ↓', 'frena; da fermo inverte la marcia'], ['A D ← →', 'scegli il binario agli scambi'], ['Maiusc', 'sprint'], PIANO_PC],
-    tocco: [['Levetta', 'scegli il binario agli scambi'], ['GAS', 'accelera'], ['FRENO', 'frena; da fermo inverte la marcia'], ['SPRINT', 'più veloce'], PIANO_TOCCO],
+    pc: [['W ↑', 'accelera'], ['S ↓', 'frena; da fermo inverte la marcia'], ['A D ← →', 'un tocco prima dello scambio sceglie il binario'], ['Maiusc', 'sprint'], PIANO_PC],
+    tocco: [['Levetta', 'un tocco prima dello scambio sceglie il binario'], ['GAS', 'accelera'], ['FRENO', 'frena; da fermo inverte la marcia'], ['SPRINT', 'più veloce'], PIANO_TOCCO],
     nota: 'Parte dal binario più vicino. Dove non ci sono ferrovie il treno non c’è.',
   },
   motostrada: { pc: [...STRADA.pc('accelera'), ['J', 'salta'], PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ['SALTA', 'salta'], PIANO_TOCCO] },

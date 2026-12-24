@@ -20,7 +20,7 @@ import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto, RIQUADRI } from './orto.js';
-import { LUOGHI, LUOGO, partenze, alfabetico } from './luogo.js';
+import { LUOGHI, LUOGO, STAZIONI, partenze, alfabetico } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { loadRegione } from './regione.js';
 import { dintorni } from './dintorni.js';
@@ -29,7 +29,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 113;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 114;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -119,11 +119,12 @@ async function start() {
     corriera: { name: '🚌 Corriera', ride: new Corriera(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
     treno: { name: '🚆 Treno', ride: new Treno(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
+  if (!city.rails.length) delete MEZZI.treno;          // senza binari il treno non si propone
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   let mezzo = 'bici', ride = bike;
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   const abitacolo = new THREE.Group();
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, MEZZI.treno.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, ...MEZZI.treno ? [MEZZI.treno.ride.cabin] : []);
   disegnaRampe(city, scene, udine ? RAMPE_UDINE : []);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
@@ -148,8 +149,24 @@ async function start() {
     const heading = ahead(r.heading) >= ahead(r.heading + Math.PI) ? r.heading : r.heading + Math.PI;
     return { name, x: r.x, z: r.z, heading };
   });
-  for (const p of partenze(LUOGO).sort((a, b) => alfabetico(a.nome, b.nome))) $('place').add(new Option(p.nome, p.i));
-  $('place').value = partenze(LUOGO)[0].i;      // all'apertura resta scelta la solita
+  // le stazioni stanno in fondo all'elenco dei luoghi: le propone solo il treno
+  const stazioni = (STAZIONI[LUOGO] || []).map(([name, lon, lat]) => {
+    const [x, z] = city.fromLonLat(lon, lat);
+    return { name, x, z, heading: 0 };
+  });
+  const primaStazione = places.length;
+  places.push(...stazioni);
+  let elenco = null;
+  function riempiPartenze() {
+    const treno = $('vehicle').value === 'treno' && stazioni.length > 0;
+    if (treno === elenco) return;
+    elenco = treno;
+    const lista = treno ? stazioni.map((p, i) => ({ nome: p.name, i: primaStazione + i })) : partenze(LUOGO);
+    $('place').replaceChildren(...[...lista].sort((a, b) => alfabetico(a.nome, b.nome)).map(p => new Option(p.nome, p.i)));
+    $('place').value = lista[0].i;              // all'apertura resta scelta la solita
+  }
+  riempiPartenze();
+  $('vehicle').addEventListener('change', riempiPartenze);
 
   const teleport = (x, z, heading) => {
     city.upper = false;
@@ -256,6 +273,7 @@ async function start() {
     center();
     $('btn-ride').textContent = MEZZI[id].name;
     $('vehicle').value = id;
+    riempiPartenze();
     viewMode = ride.flies || ride.dietro ? 1 : 0;     // elicottero e Babbo Natale: visti da dietro
     camPos = null;
     if (!move || from === ride) return;
@@ -461,7 +479,7 @@ async function start() {
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
-    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'corriera', 'treno']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
+    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'corriera', 'treno']) if (MEZZI[id]) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 2) {
       // dall'alto, per vedere tetti, strade e cortili
@@ -620,8 +638,9 @@ async function start() {
   // chi arriva dalla carta del Friuli (vai=1) parte subito, con lo stesso mezzo
   const query = new URLSearchParams(location.search);
   if (Object.hasOwn(MEZZI, query.get('mezzo'))) $('vehicle').value = query.get('mezzo');
+  riempiPartenze();
   const da = places.findIndex(p => sigla(p.name) === query.get('da'));
-  if (da >= 0) $('place').value = da;
+  if (da >= 0 && [...$('place').options].some(o => +o.value === da)) $('place').value = da;
   choose($('vehicle').value, false);
   const start0 = places[+$('place').value];
   teleport(start0.x, start0.z, start0.heading);

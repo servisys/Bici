@@ -53,11 +53,11 @@ export const LUOGHI = {
       ['Flumignano (chiesa)', 13.14341, 45.92223, -2.96],
       ['Sant’Andrat del Cormor (chiesa)', 13.15609, 45.91824, -1.87],
       ['Mulino Braida', 13.07645, 45.91501, 1.16],
-      ['Ariis, fiume Stella', 13.08378, 45.87220, 2.11],
+      ['Ariis, fiume Stella', 13.08382, 45.87221, 2.09],
       ['Ariis: Villa Ottelio Savorgnan', 13.08427, 45.87231, 2.53],
       ['Ariis: cancello di Villa Ottelio', 13.08502, 45.87209, -3.04],
       ['Ariis: chiesa e barchesse', 13.08480, 45.87210, 1.76],
-      ['Ariis: Principato di Ariis', 13.08624, 45.87231, 2.03],
+      ['Ariis: Principato di Ariis', 13.08680, 45.87236, -2.52],
     ],
   },
   cividale: {

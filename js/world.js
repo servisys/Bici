@@ -10,6 +10,7 @@ import { grado } from './grado.js';
 import { monumenti } from './monumenti.js';
 import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
 import { pecile, STRISCE } from './pecile.js';
+import { stadio, PIAZZALE } from './stadio.js';
 import { carShape } from './carshape.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
@@ -255,7 +256,7 @@ export class World {
     const flatPhotos = this.photos.filter(e => e !== loggia);
     if (udine) planPortici(c, this.photos, b => !!b.landmark || b.own);
     else c.porticos = [];
-    this.addBuildings(fixed, this.scene, !udine ? (c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    this.addBuildings(fixed, this.scene, !udine ? (c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); stadio(c, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     if (udine) {
@@ -319,12 +320,17 @@ export class World {
     const AREA = { field: this.city.prato ? '#8f9c58' : '#b3a566', green: grass, wood: grass, paved: paving, pitch: '#7aa36a', water: this.city.mare || '#47766e' };
     const order = ['field', 'green', 'wood', 'paved', 'pitch', 'water'];
     for (const a of [...data.areas].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
-      g.fillStyle = AREA[a.kind];
-      h.fillStyle = code(AREA[a.kind]);
+      const cemento = a.kind === 'paved' && this.city.stadio && data.i >= -12 && data.i <= -10 && data.j >= -10 && data.j <= -8;
+      g.fillStyle = cemento ? '#a9a79f' : AREA[a.kind];
+      h.fillStyle = code(g.fillStyle);
       g.beginPath(); h.beginPath();
       for (const r of a.rings) trace(r, true);
       g.fill('evenodd'); h.fill('evenodd');
       if (a.kind === 'wood') { g.fillStyle = 'rgba(30,60,20,.35)'; g.fill('evenodd'); }
+    }
+    if (this.city.stadio) {                        // il piazzale dello stadio è in cemento chiaro
+      g.fillStyle = '#aaa9a2'; h.fillStyle = '#000';
+      g.beginPath(); h.beginPath(); trace(PIAZZALE, true); g.fill(); h.fill();
     }
     g.lineJoin = g.lineCap = h.lineJoin = h.lineCap = 'round';
     const stroke = (pts, width, style) => {
@@ -400,7 +406,9 @@ export class World {
     const fitte = this.city.gorge?.box ? [this.city.gorge.box] : this.city.fitte ?? (this.city.fine ? [this.city.fine] : []);
     const deep = fitte.some(g0 => (data.i + 1) * CHUNK > g0.x0 && data.i * CHUNK < g0.x1 && (data.j + 1) * CHUNK > g0.z0 && data.j * CHUNK < g0.z1);
     // sulla salita al Castello, maglia ancora più fitta
-    const n = this.city.luogo === 'udine' && (data.i === 0 || data.i === -1) && data.j === -1 ? 200 : deep ? (this.city.gorge ? 125 : 50) : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10, step = CHUNK / n, pos = [], uv = [], idx = [];
+    // allo stadio il terreno scende verso il campo: maglia fitta anche lì
+    const stadio = this.city.luogo === 'udine' && data.i >= -12 && data.i <= -11 && data.j >= -9 && data.j <= -8;
+    const n = stadio ? 100 : this.city.luogo === 'udine' && (data.i === 0 || data.i === -1) && data.j === -1 ? 200 : deep ? (this.city.gorge ? 125 : 50) : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10, step = CHUNK / n, pos = [], uv = [], idx = [];
     for (let j = 0; j <= n; j++)
       for (let i = 0; i <= n; i++) {
         const x = data.i * CHUNK + i * step, z = data.j * CHUNK + j * step;

@@ -1,12 +1,14 @@
 // Caricamento dei dati di Udine e funzioni geometriche: quota, strade, muri.
 import { setTerrace, cutRoads } from './liberta.js';
 import { setSalita } from './salita.js';
+import { setStadio } from './stadio.js';
 import { cividaleTerrain, cividaleDeck } from './cividale.js';
 import { gemonaTerrain } from './gemona.js';
 import { triestePrima } from './trieste.js';
 import { gradoPrima } from './grado.js';
 import { monumentiPrima, terrenoFine } from './monumenti.js';
 import colleUdine from './colle-udine.js';
+import stadioUdine from './terreno-stadio.js';
 import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 
@@ -83,6 +85,10 @@ function correzioniUdine(city) {
   city.buildings[15178].skip = true;
   city.buildings[15179].own = true;          // i muri restano, il disegno no
   city.trees = [...city.trees, -261, -117, -262, -125.5, -263.5, -134, -261, -77, -261.3, -68, -261.6, -59];
+  // stadio e PalaCarnera: li disegna js/stadio.js, con i suoi muri
+  for (const i of [7831, 7862, 7849, 7837, 7863, 7864]) city.buildings[i].skip = true;
+  // attorno al palazzetto: pezzi senza misura, sono le sue scale e i contrafforti
+  for (const i of [7832, 7833, 7834, 7835, 7836, 7839, 7840, 7841, 7842, 7843, 7844, 7846, 7847, 7848, 7853, 7861]) city.buildings[i].skip = true;
   // Castello: la facciata nord mette i suoi muri (il portico è aperto); la torretta ha il suo modello
   city.buildings[15234].ownWalls = true;
   city.buildings[15222].skip = true;
@@ -152,6 +158,7 @@ export async function loadCity(url, luogo = 'udine') {
     terrenoFine(city, { ...colleUdine, q: colleUdine.q.map(q => q < -5 ? -3.9 : q) });
     setTerrace(city);                          // Piazza Libertà rialzata
     setSalita(city);                           // la salita al Castello in piano di traverso
+    setStadio(city, stadioUdine);              // stadio: terreno dal rilievo, campo in piano
     cutRoads(city, inSanGiacomo, [-176, -36, -115, 25]);     // e Piazza San Giacomo
   } else {
     if (luogo === 'cividale') cividaleTerrain(city);        // la forra del Natisone

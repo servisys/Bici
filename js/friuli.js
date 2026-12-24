@@ -4,6 +4,7 @@ import { sguardo } from './sguardo.js';
 // La carta del Friuli percorribile: stessi mezzi della città, su tutta la
 // regione in scala vera, con un disegno semplificato.
 import { segnalino } from './segnalino.js';
+import { scegliCartelli } from './cartelli.js';
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 import { condivisione, sigla } from './condividi.js';
 import * as THREE from '../vendor/three.module.min.js';
@@ -276,7 +277,7 @@ async function start() {
     g.fillText(text, 14, 32);
     const map = new THREE.CanvasTexture(c);
     map.colorSpace = THREE.SRGBColorSpace;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: !big, fog: false }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false, fog: false }));
     const k = 0.00085;
     s.scale.set(c.width * k, c.height * k, 1);
     s.center.set(0.5, 0);
@@ -289,12 +290,15 @@ async function start() {
     scene.add(sprite);
     return { id, name: l.nome, x, z, sprite };
   });
+  // quelli fra cui scegliere a ogni fotogramma (vedi js/cartelli.js)
+  const cartelli = towns.map(t => ({ sprite: t.sprite, nome: t.name, tipo: 'citta' }));
   // i nomi di là dal confine
   for (const [nome, lon, lat] of [['SLOVENIJA · Slovenia', 13.82, 46.03], ['SLOVENIJA · Slovenia', 13.64, 46.36],
     ['ÖSTERREICH · Austria', 13.05, 46.70], ['ÖSTERREICH · Austria', 13.62, 46.58], ['VENETO', 12.33, 46.02], ['VENETO', 12.82, 45.66]]) {
     const [x, z] = xy(lon, lat), sprite = label(nome, false);
     sprite.position.set(x, ground(x, z) + 320, z);
     scene.add(sprite);
+    cartelli.push({ sprite, nome, tipo: 'estero' });
   }
   const villages = R.places.filter(([n, x, z]) => !towns.some(t => Math.hypot(t.x - x, t.z - z) < 1500))
     .map(([name, x, z]) => ({ name, x, z, sprite: null }));
@@ -647,6 +651,7 @@ async function start() {
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
     cielo.muovi(dt, ride);
     sky.position.copy(camera.position);
+    scegliCartelli(camera, innerWidth, innerHeight, ride.x, ride.z, cartelli);
     renderer.render(scene, camera);
     if ((hudTime += dt) > 0.15) {
       hudTime = 0;
@@ -663,8 +668,8 @@ async function start() {
           v.sprite = label(v.name, false);
           v.sprite.position.set(v.x, ground(v.x, v.z) + 70, v.z);
           scene.add(v.sprite);
+          cartelli.push({ sprite: v.sprite, nome: v.name, tipo: 'paese' });
         }
-        if (v.sprite) v.sprite.visible = d < 9000;
       }
       let prossima = towns[0];
       for (const t of towns) if (Math.hypot(t.x - ride.x, t.z - ride.z) < Math.hypot(prossima.x - ride.x, prossima.z - ride.z)) prossima = t;

@@ -7,6 +7,7 @@ import { VELOCITA } from './velocita.js';
 import { slide, Skid } from './derapata.js';
 import { Mesh, rgb } from './geom.js';
 import { modelloAuto } from './auto.js';
+import { modelloAereo, modelloElicottero } from './velivoli.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 
 const mat = color => new THREE.MeshLambertMaterial({ color });
@@ -146,24 +147,9 @@ export class Helicopter extends Ride {
     Object.assign(this, { eye: 1.5, chase: { dist: 15, height: 5 }, flies: true, vy: 0, blocked: false,
       vel: VELOCITA.elicottero, salite: [10, 20], tetto: CEILING });
     this.surface = roofs(city);
-    const red = mat('#c8102e'), white = mat('#e9ebee'), dark = mat('#22252a'), glass = mat('#3a5a78');
-    const root = this.model.root;
-    part(root, new THREE.SphereGeometry(1.3, 20, 14), red, 0, 1.6, 0.2).scale.set(0.9, 0.9, 1.45);
-    part(root, new THREE.SphereGeometry(1.02, 18, 12), glass, 0, 1.75, 1.15).scale.set(0.93, 0.85, 1);
-    part(root, new THREE.CylinderGeometry(0.12, 0.34, 4, 10), white, 0, 1.85, -3.1).rotation.x = Math.PI / 2;
-    part(root, new THREE.BoxGeometry(0.1, 1.3, 0.55), red, 0, 2.25, -5);
-    part(root, new THREE.CylinderGeometry(0.16, 0.16, 0.7, 8), dark, 0, 2.9, 0);
-    for (const s of [-1, 1]) {
-      part(root, new THREE.CylinderGeometry(0.07, 0.07, 3.2, 8), dark, s * 1, 0.12, 0.3).rotation.x = Math.PI / 2;
-      for (const z of [-0.6, 1.1]) part(root, new THREE.CylinderGeometry(0.05, 0.05, 1, 6), dark, s * 0.85, 0.55, z).rotation.z = s * 0.35;
-    }
-    this.rotor = new THREE.Group();
-    this.rotor.position.y = 3.3;
-    for (const a of [0, Math.PI / 2]) part(this.rotor, new THREE.BoxGeometry(9.5, 0.05, 0.28), dark, 0, 0, 0).rotation.y = a;
-    this.tail = new THREE.Group();
-    this.tail.position.set(0.18, 2.25, -5);
-    for (const a of [0, Math.PI / 2]) part(this.tail, new THREE.BoxGeometry(0.04, 1.6, 0.14), dark, 0, 0, 0).rotation.x = a;
-    root.add(this.rotor, this.tail);
+    const parti = modelloElicottero(this.model.root);
+    this.rotor = parti.rotore;
+    this.tail = parti.coda;
   }
 
   // si parte già in volo, 30 m sopra quello che c'è sotto
@@ -311,20 +297,8 @@ export class Plane extends Ride {
     super(city, scene);
     Object.assign(this, { eye: 1.2, chase: { dist: 19, height: 4.5 }, flies: true, yoke: true, vy: 0, warn: '' });
     this.surface = roofs(city);
-    const white = mat('#eef0f3'), red = mat('#c8102e'), dark = mat('#22252a'), glass = mat('#3a5a78');
-    const root = this.model.root;
-    part(root, new THREE.CylinderGeometry(0.65, 0.22, 6.6, 14), white, 0, 1.2, -0.6).rotation.x = Math.PI / 2;
-    part(root, new THREE.CylinderGeometry(0.45, 0.65, 1.2, 14), red, 0, 1.2, 3.3).rotation.x = Math.PI / 2;
-    part(root, new THREE.SphereGeometry(0.62, 14, 10), glass, 0, 1.6, 0.9).scale.set(0.9, 0.8, 1.6);
-    part(root, new THREE.BoxGeometry(11, 0.14, 1.5), white, 0, 1.95, 0.7);
-    for (const s of [-1, 1]) part(root, new THREE.BoxGeometry(1.3, 0.16, 1.52), red, s * 4.9, 1.96, 0.7);
-    part(root, new THREE.BoxGeometry(3.8, 0.1, 0.9), white, 0, 1.35, -3.6);
-    part(root, new THREE.BoxGeometry(0.12, 1.5, 1), red, 0, 2.1, -3.6);
-    this.prop = new THREE.Group();
     this.cabin = new Cabina(false);
-    this.prop.position.set(0, 1.2, 3.98);
-    part(this.prop, new THREE.BoxGeometry(2.1, 0.16, 0.06), dark, 0, 0, 0);
-    root.add(this.prop);
+    this.prop = modelloAereo(this.model.root);
   }
 
   // si parte in volo, 150 m sopra il punto scelto

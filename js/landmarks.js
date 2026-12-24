@@ -1,5 +1,6 @@
 // Monumenti di Udine modellati a mano, nelle posizioni e piante reali.
 // Sono ricostruzioni semplificate, fatte a occhio su fotografie: non rilievi.
+import { scalinata, inScala, inSlargo } from './salita.js';
 import { giacomoPiazza, RISE } from './sangiacomo.js';
 import { PARAPET, nearBelvedere } from './data.js';
 import { terrace, TOP as PIAZZA } from './liberta.js';
@@ -230,6 +231,7 @@ export function piazza(city, M) {
   primoMaggio(city, M);
   torreAronco(city, M);
   salita(city, M);
+  scalinata(city, M, foliage);
   portico(city, M);
   arcoBollani(city, M);
   sanGiacomo(city, M);
@@ -509,11 +511,10 @@ function portico(city, M) {
     const nx = -(bz - az) / l, nz = (bx - ax) / l;
     for (let j = 0; j < steps; j++) {
       const t0 = j / steps - 0.02, t1 = (j + 1) / steps + 0.02;
-      const P = (t, off) => { const x = ax + (bx - ax) * t + nx * off, z = az + (bz - az) * t + nz * off; return [x, city.height(x, z) + 0.07, z]; };
+      const P = (t, off) => { const x = ax + (bx - ax) * t + nx * off, z = az + (bz - az) * t + nz * off; return [x, city.height(x, z) + 0.11, z]; };
       const strip = (mesh, o0, o1, color) => mesh.quad(P(t0, o0), P(t1, o0), P(t1, o1), P(t0, o1), color);
       strip(M.stone, -1.6, 1.6, rgb('#c98d7c'));
       for (const s of [-1, 1]) { strip(M.stone, s * 1.75, s * 3, rgb('#9a9a8c')); strip(M.plain, s * 1.6, s * 1.75, rgb('#c9c4b6')); }
-      if (i % 2 === 0 && j === 0) strip(M.plain, -3, 3, rgb('#77746c'));       // canaletta
     }
   }
 }
@@ -535,11 +536,13 @@ function salita(city, M) {
         const at = t => [ax + (bx - ax) * t + nx * off, az + (bz - az) * t + nz * off];
         const [x0, z0] = at(k / steps), [x1, z1] = at((k + 1) / steps);
         const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-        if (city.onRoad(x, z)) continue;          // lascia liberi gli incroci
+        if (city.onRoad(x, z) || inScala(x, z, 0.9) || inSlargo(x, z)) continue;          // lascia liberi gli incroci e la scalinata
         const y = city.height(x, z) - 0.3, turn = Math.atan2(z1 - z0, x1 - x0), l = Math.hypot(x1 - x0, z1 - z0) + 0.1;
-        box(M.stone, x, y, z, l, 1.7, 0.5, rgb('#9a9384'), turn);
-        box(M.lawn, x, y + 1.7, z, l, 0.25, 0.8, rgb('#ffffff'), turn);        // erba in cima
-        if (k % 2 === 0) foliage(M.plain, x0, z0, x1, z1, y + 1.45, rnd);
+        // il muro regge il colle: alto quanto il terreno subito dietro
+        const alto = Math.max(1.7, Math.min(4.5, city.slope0(x + nx * 2.5, z + nz * 2.5) - y + 0.3));
+        box(M.stone, x, y - 0.3, z, l, alto + 0.3, 0.5, rgb('#9a9384'), turn);
+        box(M.lawn, x, y + alto, z, l, 0.25, 0.8, rgb('#ffffff'), turn);        // erba in cima
+        if (k % 2 === 0) foliage(M.plain, x0, z0, x1, z1, y + alto - 0.25, rnd);
         city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);
       }
     }
@@ -675,6 +678,11 @@ function arcoBollani(city, M) {
   block(0.35, 2.45, y0 - 0.3, y0 + 10.2);
   block(6.5, 8.65, y0 - 0.3, y0 + 10.2);
   block(2.45, 6.5, y0 + 6.4, y0 + 10.2);
+  // l'anta in ferro nero, aperta contro lo stipite di destra
+  const dir = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len], hinge = at(6.42);
+  const lungo = t => [hinge[0] + dir[0] * (0.45 + t), hinge[1] + dir[1] * (0.45 + t)];
+  for (let t = 0; t <= 1.9; t += 0.16) { const [x, z] = lungo(t); box(M.plain, x, y0, z, 0.04, 3.5, 0.04, DARK); }
+  for (const h of [0.2, 1.5, 3.2]) { const [x, z] = lungo(0.95); box(M.plain, x, y0 + h, z, 1.95, 0.08, 0.05, DARK, Math.atan2(dir[1], dir[0])); }
   for (const [u0, u1] of [[0, 2.5], [6.45, len]]) {                     // pilastri
     const s = [...at(u0), ...at(u1)];
     city.walls.add(...s, s);

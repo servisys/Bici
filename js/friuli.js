@@ -29,7 +29,7 @@ const ROADS = [                  // autostrada, principale, secondaria, locale
   { w: 6, color: rgb('#83817b'), line: null },
 ];
 const LIFT = 0.7;                // la strada sta un po' sopra il prato
-const TOWNS = ['udine', 'lauzacco', 'cividale', 'gemona', 'grado', 'trieste', 'pordenone', 'gorizia', 'tolmezzo', 'tarvisio'];
+const TOWNS = ['udine', 'lauzacco', 'cividale', 'gemona', 'grado', 'trieste', 'costiera', 'pordenone', 'gorizia', 'tolmezzo', 'tarvisio'];
 const EXTRA = [['Tarvisio', 13.5786, 46.5047], ['Tolmezzo', 13.0187, 46.4015], ['San Daniele', 13.0107, 46.1585],
   ['Palmanova', 13.3100, 45.9054], ['Lignano', 13.1440, 45.6900], ['Aquileia', 13.3676, 45.7690], ['Pordenone', 12.6597, 45.9569]];
 const $ = id => document.getElementById(id);

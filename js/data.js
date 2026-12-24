@@ -121,6 +121,7 @@ export async function loadCity(url, luogo = 'udine') {
     trees: unpack(raw.trees),
     boundary: raw.boundary.map(unpack),
     luogo,
+    terrain: T,
   };
   if (udine) correzioniUdine(city);
   for (const [kind, list] of Object.entries(raw.areas))

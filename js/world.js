@@ -112,7 +112,7 @@ function groundShader(material, detail, mask, orto) {
         float open = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
         float away = smoothstep(18.0, 70.0, length(vViewPosition));   // da vicino la foto sarebbe sfocata
         float acqua = step(base.g * 0.6, base.b) * step(base.r * 1.5, base.g);   // fiumi e canali restano acqua...
-        acqua *= 1.0 - smoothstep(12.0, 40.0, cameraPosition.y - vQuota);           // ...ma dall'alto vale la foto
+        ${orto.mare ? '' : 'acqua *= 1.0 - smoothstep(12.0, 40.0, cameraPosition.y - vQuota);'}   // ...ma dall'alto, se non è mare, vale la foto
         diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, open * o.a * away * (1.0 - acqua));` : ''}
       }`);
   };
@@ -213,6 +213,7 @@ export class World {
     });
     this.mats.shade = contactMaterial();
     this.mats.flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // tetti piani
+    if (textures.orto) textures.orto.mare = !!city.mare;
     if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto);
     this.patterns = null;
     const solid = o => new THREE.MeshLambertMaterial(o);

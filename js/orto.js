@@ -10,6 +10,13 @@ export const RIQUADRI = {
   udine: [
     { url: 'assets/orto/centro.jpg', x: -384, z: -640, side: 1024 },
     { url: 'assets/orto/bearzi.jpg', x: 853.9, z: -2086, side: 512 },          // via Don Bosco
+    { url: 'assets/orto/udine-ospedale.jpg', x: -736.0, z: -1796.0, side: 512 },
+    { url: 'assets/orto/udine-stadio.jpg', x: -3217.0, z: -2562.0, side: 1024 },
+    { url: 'assets/orto/udine-volontari.jpg', x: -296.0, z: -1466.0, side: 512 },
+    { url: 'assets/orto/udine-porta-aquileia.jpg', x: -37.8, z: 173.1, side: 1024 },
+    { url: 'assets/orto/udine-tempio-ossario.jpg', x: -1158.5, z: -616.5, side: 1024 },
+    { url: 'assets/orto/udine-teatro-nuovo-giovanni-da-udine.jpg', x: 456.2, z: -518.3, side: 512 },
+    { url: 'assets/orto/udine-parco-del-cormor.jpg', x: -2376.3, z: -1356.2, side: 512 },
   ],
   talmassons: [
     { url: 'assets/orto/talmassons.jpg', x: -535.0, z: -534.5, side: 1023.6, lato: 1024.6 },
@@ -20,6 +27,31 @@ export const RIQUADRI = {
 const SFUMA = 24;          // metri di passaggio graduale sul bordo di un riquadro
 const POSTI = 3;           // quante immagini al massimo stanno in memoria insieme
 const CARICA = 700, SCARICA = 1000;      // distanza in metri dal riquadro
+
+const telefono = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+// Sui telefoni le immagini grandi si dimezzano; nelle zone senza foto (nere oltre
+// confine, bianche in mare) diventa trasparente e resta il suolo del gioco.
+function ritocca(t, vuoti) {
+  const lato = telefono ? Math.min(2048, t.image.width) : t.image.width;
+  const c = document.createElement('canvas');
+  c.width = c.height = lato;
+  const g = c.getContext('2d', { willReadFrequently: !!vuoti });
+  g.drawImage(t.image, 0, 0, lato, lato);
+  if (vuoti) {
+    const d = g.getImageData(0, 0, lato, lato), a = d.data, via = new Uint8Array(lato * lato);
+    for (let i = 0; i < via.length; i++) {
+      const r = a[4 * i], v = a[4 * i + 1], b = a[4 * i + 2];
+      via[i] = Math.max(r, v, b) < 10 || Math.min(r, v, b) > 247;
+    }
+    // due pixel di margine, per l'alone che la compressione lascia sul bordo
+    for (let i = 0; i < via.length; i++) if (via[i] === 1) for (const k of [i - 2, i + 2, i - 2 * lato, i + 2 * lato]) if (via[k] === 0) via[k] = 2;
+    for (let i = 0; i < via.length; i++) if (via[i]) a[4 * i + 3] = 0;
+    g.putImageData(d, 0, 0);
+  }
+  t.dispose();
+  return new THREE.CanvasTexture(c);
+}
 
 const distanza = (r, x, z) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.side), Math.max(r.z - z, 0, z - r.z - (r.lato ?? r.side)));
 
@@ -54,6 +86,7 @@ export function loadOrto(luogo) {
         p.r = r;
         loader.load(r.url, t => {
           if (p.r !== r) { t.dispose(); return; }        // nel frattempo ci si è allontanati
+          if (r.vuoti || telefono && t.image.width > 2048) t = ritocca(t, r.vuoti);
           t.colorSpace = THREE.SRGBColorSpace;
           t.flipY = false;
           t.anisotropy = 8;
@@ -71,7 +104,8 @@ export function ortoGLSL(orto) {
   return orto.posti.map((_, i) => `uniform sampler2D tOrto${i};\nuniform vec4 qOrto${i};\n`).join('') + `
   vec4 ortoUno(sampler2D t, vec2 p, vec4 q) {
     vec2 u = (p - q.xy) / q.zw, b = min(u, 1.0 - u) * q.zw;
-    return vec4(texture2D(t, u).rgb, clamp(min(b.x, b.y) / ${SFUMA.toFixed(1)}, 0.0, 1.0));
+    vec4 c = texture2D(t, u);
+    return vec4(c.rgb, c.a * clamp(min(b.x, b.y) / ${SFUMA.toFixed(1)}, 0.0, 1.0));
   }
   void ortoSopra(inout vec4 o, inout float nitido, vec4 a, float lato) {
     if (a.a <= 0.0) return;

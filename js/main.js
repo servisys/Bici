@@ -16,7 +16,7 @@ import { makeTextures } from './textures.js';
 import { makeSky, HORIZON } from './sky.js';
 import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
-import { loadOrto } from './orto.js';
+import { loadOrto, RIQUADRI } from './orto.js';
 import { LUOGHI, LUOGO, partenze, alfabetico } from './luogo.js';
 import { orizzonte } from './orizzonte.js';
 import { loadRegione } from './regione.js';
@@ -26,7 +26,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso } from './passaggio.js';
 
-const VERSION = 102;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 103;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -46,7 +46,7 @@ async function start() {
     $('intro').textContent = luogo.testo;
     $('tour').hidden = true;
     for (const p of document.querySelectorAll('.solo-udine')) p.hidden = true;
-    for (const p of document.querySelectorAll(`.solo-${LUOGO}`)) p.hidden = false;
+    for (const p of document.querySelectorAll('.solo-orto')) p.hidden = !RIQUADRI[LUOGO];
   }
   const [city, local, street] = await Promise.all([loadCity(`data/${LUOGO}.json`, LUOGO),
     udine ? loadPhotos('data/facciate.json') : [], udine ? loadPhotos('data/mapillary.json') : []]);

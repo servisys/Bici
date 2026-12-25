@@ -417,6 +417,15 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     y: y => dentro ? y + oy : y,
     z: z => dentro ? z + oz : z,
     esci,
+    get conTraffico() { return conTraffico; },
+    set conTraffico(su) { conTraffico = su; if (dentro) traffico.attiva(su); },
+    // il treno senza rete regionale sta solo sui binari della città: si entra e si posa in un colpo (punto della carta)
+    posa(ride, x, z, heading) {
+      if (!this.sopra(x, z)) return false;
+      if (!dentro) { entra(ride); tettiGiusti(ride); }
+      ride.place((x - ox) / k, z - oz, heading ?? ride.heading);
+      return true;
+    },
     // un luogo della città nelle sue coordinate, appoggiato alla strada come nella sua pagina
     luogo(lon, lat, facing) {
       if (facing !== undefined) { const [x, z] = citta.fromLonLat(lon, lat); return { x, z }; }
@@ -460,8 +469,9 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       // le distanze dai contorni non servono a ogni fotogramma
       if (!scelta || performance.now() - scelteDa > 500) { scelta = vicina(x, z); scelteDa = performance.now(); }
       let via = null;
+      const legato = dentro && ride.sulBinario && !ride.mappa && ride.via;      // quel treno resta nella sua città
       // lontano da quella in memoria (o ormai dentro un'altra): si butta, e si prepara la nuova
-      if (citta && daCambiare(x, z, scelta)) {
+      if (citta && !legato && daCambiare(x, z, scelta)) {
         if (dentro) { via = inCarta; esci(ride); }
         scarica();
       }
@@ -471,7 +481,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       if (regge > 0 && performance.now() - regge > 20000) { segna(false); regge = -1; }
       let spostato = via;
       const lx = (x - ox) / k, lz = z - oz, bordo = dentro ? 0 : 40;
-      const sopra = lx > x0 + bordo && lx < x1 - bordo && lz > z0 + bordo && lz < z1 - bordo;
+      const sopra = legato || lx > x0 + bordo && lx < x1 - bordo && lz > z0 + bordo && lz < z1 - bordo;
       if (sopra && !dentro) { entra(ride); tettiGiusti(ride); spostato = inCitta; }
       else if (!sopra && dentro) { spostato = inCarta; esci(ride); }
       // case semplici di tutta la città, poche per volta: è quello che si vede da lontano

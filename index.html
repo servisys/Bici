@@ -21,6 +21,15 @@
 <!-- marchio: fine -->
 <!-- aggiunto alla Home del telefono: tutte le pagine del gioco restano dentro la stessa app -->
 <link rel="manifest" href="manifest.webmanifest">
+<!-- l'indirizzo senza altro apre la mappa unica, con tutte le città; i link a un luogo restano. Se lì il
+     telefono è appena caduto (js/unica.js) si resta qui -->
+<script>
+  try {
+    const q = new URLSearchParams(location.search);
+    if (!['luogo', 'da', 'mezzo', 'vai'].some(k => q.has(k)) && q.get('unica') !== 'no' && !sessionStorage.getItem('passaggio')
+      && !(Date.now() - localStorage.getItem('unica-caduta') < 600000)) location.replace('friuli.html' + location.search);
+  } catch {}
+</script>
 <script src="js/cornice.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }

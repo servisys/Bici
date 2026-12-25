@@ -6,7 +6,8 @@ import { ARRIVO } from './passaggio.js';
 const SERVIZIO = 'https://xplore-stats.layertre.it/xplore/evento';
 const $ = id => document.getElementById(id);
 const carta = location.pathname.endsWith('friuli.html');
-const luogo = carta ? 'friuli' : LUOGO;
+// sulla mappa unica si è "in una città" finché ci si sta dentro
+let luogo = carta ? 'friuli' : LUOGO;
 const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, frecce: 260, babbo: 30, motostrada: 80, motocross: 60, corriera: 40, treno: 80, navicella: 300, corvo: 300, deltaplano: 60, parapendio: 40, paracadute: 90 };
 
 // passando fra carta e città la partita continua: non se ne conta un'altra
@@ -32,6 +33,11 @@ setInterval(() => {
   if (!$('menu').hidden || $('start').hidden || document.hidden) return;
   const adesso = $('vehicle').value;
   if (!Object.hasOwn(MAX_MS, adesso)) return;
+  const dove = carta ? document.body.dataset.citta || 'friuli' : LUOGO;
+  if (dove !== luogo) {
+    if (mezzo) invia();           // quel che si è fatto finora va al posto di prima
+    luogo = dove;
+  }
   if (adesso !== mezzo) {
     if (mezzo && (secondi || nuova)) invia();
     mezzo = adesso;

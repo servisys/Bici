@@ -59,8 +59,8 @@ async function start() {
   // Le città stanno dentro la carta (js/unica.js): ci si arriva senza cambiare pagina. Con ?unica=no,
   // o se l'ultima volta il telefono è caduto proprio lì, si torna al passaggio a pagine separate
   const UNICA = unicaPermessa() ? [...TOWNS] : null;
-  // in prova con ?prova=treno: treno dalle stazioni e giro dei monumenti anche qui
-  const BINARI = !!UNICA && new URLSearchParams(location.search).get('prova') === 'treno';
+  // in prova con ?prova=treno: il treno va su tutta la rete regionale, non solo nelle città
+  const REGIONALE = !!UNICA && new URLSearchParams(location.search).get('prova') === 'treno';
   if (UNICA && matchMedia('(pointer: coarse)').matches && R.map.image.width > 2048) {
     const intera = R.map.image, meta = Object.assign(document.createElement('canvas'), { width: intera.width >> 1, height: intera.height >> 1 });
     meta.getContext('2d').drawImage(intera, 0, 0, meta.width, meta.height);
@@ -94,7 +94,7 @@ async function start() {
     }
   }
   // col treno in prova i binari sono quelli completi (con le gallerie, che non si disegnano)
-  const rete = BINARI ? await caricaBinari((x, z) => R.ground(x, z)).catch(e => console.warn(e)) : null;
+  const rete = REGIONALE ? await caricaBinari((x, z) => R.ground(x, z)).catch(e => console.warn(e)) : null;
   for (const [ax, az, bx, bz] of rete ? rete.segmenti : []) tile(tileKey((ax + bx) / 2, (az + bz) / 2)).rails.push([ax, az, bx, bz]);
   for (const packed of rete ? [] : R.rails) {
     const p = unpack(packed);
@@ -413,8 +413,10 @@ async function start() {
     paracadute: { name: '🤸 Paracadute', ride: new Libero(city, quadro, 'paracadute'), pad: ['APRI', '', ''] },
     corriera: { name: '🚌 Corriera', ride: new Corriera(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
+  // il treno: dentro le città, sui loro binari; con la rete regionale anche sulla carta
+  const treno = UNICA && new Treno(city, quadro);
+  if (treno) MEZZI.treno = { name: '🚆 Treno', ride: treno, pad: ['GAS', 'FRENO', 'SPRINT'] };
   if (rete) {
-    const treno = new Treno(city, quadro);
     const sopra = (x, z) => unica.sopra(wx(x), wz(z));       // lì la quota la dà la città
     treno.mappa = {
       rete,
@@ -427,7 +429,6 @@ async function start() {
         return unica.dentro && sopra(x, z) ? strada : R.ground(wx(x), wz(z)) + 0.65 - alto;
       },
     };
-    MEZZI.treno = { name: '🚆 Treno', ride: treno, pad: ['GAS', 'FRENO', 'SPRINT'] };
   }
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
@@ -482,7 +483,7 @@ async function start() {
   $('vehicle').addEventListener('change', riempiLuoghi);
 
   // ---- il giro dei monumenti, quando si parte da Udine
-  const giro = BINARI && creaGiro({ scena: quadro, mezzo: () => mezzo, avviso: (testo, ms) => toast(testo, ms) });
+  const giro = !!UNICA && creaGiro({ scena: quadro, mezzo: () => mezzo, avviso: (testo, ms) => toast(testo, ms) });
   let bottoneGiro = null, record = null;
   if (giro) {
     bottoneGiro = Object.assign(document.createElement('button'), { type: 'button', className: 'secondary', textContent: 'Giro dei monumenti a tempo', hidden: true });
@@ -541,6 +542,10 @@ async function start() {
 
   // "esatto": il punto e la direzione sono quelli dati, senza appoggiarsi alla strada vicina
   const teleport = (x, z, heading, esatto) => {
+    if (ride.sulBinario && unica && !rete) {
+      if (unica.posa(ride, x, z, heading)) { prima = null; camPos = null; soglie = null; updateRelief(x, z); updateDetail(x, z, 9); return; }
+      if (playing) return toast('Il treno resta sui binari della città');
+    }
     if (unica?.esci(ride)) prima = null;
     const q = !esatto && !ride.flies && !ride.sulBinario && (unica?.sopra(x, z) ? unica.strada(x, z, 600) : city.nearestRoad(x, z, 1500, r => r.kind > 0));
     if (q) { x = q.x; z = q.z; heading ??= q.heading; }
@@ -656,7 +661,8 @@ async function start() {
   $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
   // il pulsante apre l'elenco; il tasto V passa al mezzo dopo.
   // Il treno si propone solo stando in una città che ha i binari
-  const offerti = () => Object.entries(MEZZI);
+  // senza la rete regionale il treno si propone solo stando in una città che ha i binari
+  const offerti = () => Object.entries(MEZZI).filter(([id]) => rete || id !== 'treno' || id === mezzo || unica?.dentro && city.rails?.length);
   const successivo = () => { const ids = offerti().map(([id]) => id); cambia(ids[(ids.indexOf(mezzo) + 1) % ids.length]); };
   $('btn-ride').onclick = () => sceltaMezzo(Object.fromEntries(offerti()), mezzo, cambia);
   function cambia(id) {
@@ -668,6 +674,23 @@ async function start() {
     $('btn-fast').textContent = `⏩ ×${speedUp}`;
     toast(speedUp === 1 ? 'Tempo normale' : `Tempo accelerato ${speedUp} volte`);
   };
+  // auto, ciclisti e pedoni delle città: si spengono dal menu, come nelle loro pagine
+  if (unica) {
+    const bottone = Object.assign(document.createElement('button'), { type: 'button', id: 'traffic-btn' });
+    bottone.style.cssText = 'background:#eef0f3;font-size:14px';
+    const scritta = su => {
+      bottone.textContent = su ? '🚗 Traffico e pedoni: sì' : '🚫 Traffico e pedoni: no';
+      bottone.setAttribute('aria-pressed', su);
+    };
+    bottone.onclick = () => {
+      const su = !unica.conTraffico;
+      unica.conTraffico = su;
+      try { localStorage.setItem('traffico', su ? '1' : '0'); } catch { /* navigazione privata */ }
+      scritta(su);
+    };
+    scritta(unica.conTraffico);
+    $('share').before(bottone);
+  }
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; riempiLuoghi(); };
 
   // ---- mappa: la carta con le strade principali, disegnata una volta
@@ -846,6 +869,7 @@ async function start() {
       if ((controllo += dt * speedUp) > 0.2) { controllo = 0; ingresso(); }
     }
     const spostato = unica?.aggiorna(ride, { dt: playing ? dt : 0, mezzo, camera });
+    if (unica) document.body.dataset.citta = unica.dentro ? unica.id : '';     // per il contatore
     if (spostato) {
       if (camPos) spostato(camPos);
       prima = null;

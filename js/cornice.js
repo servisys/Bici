@@ -34,11 +34,13 @@
   window.ios = /iP(hone|ad|od)/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform);
   try { if (window.parent !== window && window.parent.xplore) { tieniNota(); return void window.parent.xplore.bordi(document.documentElement); } }
   catch { /* dentro il sito di qualcun altro: la cornice la facciamo noi */ }
-  // Su iPhone e iPad la preparazione dietro le quinte è una prova da accendere nel menu: due
-  // mappe insieme, prima di alleggerire le tele, finivano la memoria (terreno nero, pagina che
-  // si ricarica). Spenta, c'è una pagina sola, con le nuvole.
-  try { if (window.ios && localStorage.getItem('precarico') !== '1') return void tieniNota(); }
-  catch { return void tieniNota(); }
+  // Su iPhone e iPad niente preparazione dietro le quinte: due mappe insieme fanno cadere
+  // Safari (provato due volte). Una pagina sola, con le nuvole. Si cancella anche la vecchia
+  // opzione di prova (v153), che altrimenti resterebbe accesa senza un menu da cui spegnerla.
+  if (window.ios) {
+    try { localStorage.removeItem('precarico'); } catch { /* niente */ }
+    return void tieniNota();
+  }
   // Se il telefono uccide la pagina (memoria finita) Safari la ricarica da solo: invece di
   // ritrovarsi chissà dove, si riparte dal punto annotato poco prima. Ricaricando o chiudendo
   // apposta l'annotazione viene cancellata, e tutto va come sempre.

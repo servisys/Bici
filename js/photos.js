@@ -54,6 +54,20 @@ function ends(e, photos, off) {
 // fin dove arrivano gli archi bucati di una foto, in metri da terra
 export const arches = e => e.portico?.luci?.length ? Math.max(...e.portico.luci.map(l => l[2])) + 0.6 : /\/lionello-/.test(e.file) ? 6.6 : 0;
 
+// Sul telefono le foto si riducono a 1024 punti: piene, in centro a Udine occupavano centinaia
+// di MB e Safari ricaricava la pagina. Si fa solo quando una foto sta per essere disegnata
+const MASSIMO = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 1024 : Infinity;
+function riduci(map) {
+  const img = map.image, lato = Math.max(img.width, img.height);
+  if (map.userData.ridotta || !(lato > MASSIMO)) { map.userData.ridotta = true; return; }
+  map.userData.ridotta = true;
+  const tela = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * MASSIMO / lato), height: Math.round(img.height * MASSIMO / lato) });
+  tela.getContext('2d').drawImage(img, 0, 0, tela.width, tela.height);
+  map.image = tela;
+  map.needsUpdate = true;
+  map.onUpdate = () => { tela.width = tela.height = 0; map.onUpdate = null; };      // la tela ha fatto il suo
+}
+
 export function addPhotos(photos, city, scene) {
   const loader = new THREE.TextureLoader();
   for (const e of photos) {
@@ -71,7 +85,9 @@ export function addPhotos(photos, city, scene) {
           a[0], yp, a[1], b[0], yq, b[1], b[0], yq + (top - yq) * v, b[1], a[0], yp + (top - yp) * v, a[1]], 3));
         g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, v, 0, v], 2));
         g.setIndex([0, 1, 2, 0, 2, 3]);
-        scene.add(new THREE.Mesh(g, material));
+        const m = new THREE.Mesh(g, material);
+        m.onBeforeRender = () => riduci(map);
+        scene.add(m);
       };
       // davanti al muro e alla gronda, che sporge di 45 cm
       plane(0.6, e.h, new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: 0.5 }));

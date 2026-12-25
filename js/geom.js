@@ -4,6 +4,11 @@ import * as THREE from '../vendor/three.module.min.js';
 export const hash = (x, z) => Math.abs(Math.floor(x * 7.31 + z * 13.77));
 export const rgb = c => new THREE.Color(c);
 
+// (una funzione sola per tutti: questa geometria non si ricarica più dopo dispose)
+function butta() { this.array = null; }
+// se il telefono perde la scheda grafica (succede tornando al gioco) non si può ricaricarla: si riapre
+globalThis.document?.addEventListener('webglcontextrestored', () => location.reload(), true);
+
 export class Mesh {  // accumulatore di triangoli con colore per vertice
   constructor() { this.p = []; this.c = []; this.uv = []; }
   get empty() { return !this.p.length; }
@@ -38,6 +43,11 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.computeVertexNormals();
+    // Passati alla scheda grafica, i numeri nella memoria della pagina non servono più (a Udine
+    // sono un paio di centinaia di MB). Il volume che li contiene si calcola prima
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    for (const a of Object.values(g.attributes)) a.onUpload(butta);
     const m = new THREE.Mesh(g, material);
     m.castShadow = m.receiveShadow = true;
     return m;

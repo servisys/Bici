@@ -151,13 +151,13 @@ function rete(rails) {
 const CARRI = [15, 19, 19], STACCO = 0.9, LUNGO = CARRI.reduce((a, b) => a + b + STACCO, 0);
 
 export class Treno extends Ride {
+  get sulBinario() { return true; }          // non lascia la città: fuori non ci sono binari
   constructor(city, scene) {
     super(city, scene);
     Object.assign(this, { eye: 3.3, muso: 0.3, chase: { dist: 70, height: 16 }, lontana: true, drives: true, dietro: true, message: null });
     this.carri = CARRI.map((l, i) => carrozza(l, i === 0));
     this.model.root.add(...this.carri);
     this.cabin = postoTreno(this);
-    this.binari = !!city.rails?.length;
   }
 
   // si mette sul binario più vicino
@@ -167,6 +167,9 @@ export class Treno extends Ride {
     this.scelta = 0;
     this.appena = false;
     this.lascia();
+    // nella carta unica i binari cambiano con la città
+    if (this.rotaie !== this.city.rails) { this.rotaie = this.city.rails; this.nodi = null; this.via = null; }
+    this.binari = !!this.rotaie?.length;
     if (!this.binari) {
       Object.assign(this, { x, z, heading, via: null, message: 'Qui non ci sono binari: il treno si guida dove passa la ferrovia' });
       this.object.position.set(x, this.city.height(x, z), z);

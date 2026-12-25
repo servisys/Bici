@@ -28,9 +28,9 @@ const INVITO = {
 export function condivisione(button, selects, dati) {
   const link = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}?${new URLSearchParams(dati().params)}`;
   // anche l'indirizzo nella barra segue la scelta
-  // nella barra resta anche ?unica= (le prove): ricaricando non si torna al gioco di prima
-  const unica = new URLSearchParams(location.search).get('unica');
-  const barra = () => link() + (unica ? `&unica=${encodeURIComponent(unica)}` : '');
+  // nella barra restano anche ?unica= e ?prova= (le prove): ricaricando non si torna al gioco di prima
+  const query = new URLSearchParams(location.search);
+  const barra = () => link() + ['unica', 'prova'].filter(k => query.get(k)).map(k => `&${k}=${encodeURIComponent(query.get(k))}`).join('');
   for (const s of selects) s.addEventListener('change', () => history.replaceState(null, '', barra()));
   const label = button.textContent;
   let timer;

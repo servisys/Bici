@@ -56,6 +56,21 @@ export const LUOGHI = {
       ['Riviera', 13.10095, 45.65604, -2.42],
     ],
   },
+  palmanova: {
+    nome: 'Palmanova', titolo: 'Palmanova', lon: 13.31000, lat: 45.90540,
+    testo: 'La città fortezza a forma di stella: Piazza Grande col Duomo e lo stendardo, le tre porte monumentali, i bastioni e il fossato. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    luoghi: [
+      ['Piazza Grande', 13.30995, 45.90495, 0.0],
+    ],
+  },
+  aquileia: {
+    nome: 'Aquileia', titolo: 'Aquileia', lon: 13.36900, lat: 45.76970,
+    testo: 'La città romana e la sua basilica: il campanile, il battistero, le colonne del Foro e la Via Sacra fra i cipressi. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    luoghi: [
+      ['Basilica', 13.36990, 45.76950, 1.9],
+      ['Foro romano', 13.36680, 45.77175, -2.7],
+    ],
+  },
   talmassons: {
     nome: 'Talmassons', titolo: 'Talmassons', lon: 13.11600, lat: 45.92940,
     testo: 'Il Comune di Talmassons, fra campi e risorgive: il capoluogo, Flambro, Flumignano e Sant’Andrat del Cormor, e a sud Ariis, sullo Stella. È una prima versione: i dettagli arrivano un po’ alla volta.',
@@ -169,6 +184,7 @@ export const STAZIONI = {
   udine: [['Stazione di Udine', 13.24193, 46.05593], ['Stazione di San Gottardo', 13.28455, 46.07562]],
   lauzacco: [['Ferrovia di Lauzacco', 13.26361, 45.97196]],
   cividale: [['Stazione di Cividale', 13.42373, 46.09514]],
+  palmanova: [['Stazione di Palmanova', 13.29654, 45.90672]],
   gemona: [['Stazione di Gemona', 13.12835, 46.27442]],
   trieste: [['Trieste Centrale', 13.77158, 45.65830]],
   costiera: [['Stazione di Miramare', 13.71967, 45.70497], ['Stazione di Aurisina', 13.68765, 45.75396], ['Stazione di Sistiana-Visogliano', 13.64573, 45.77479]],

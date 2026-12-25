@@ -11,6 +11,8 @@ import { costiera, costieraPrima } from './costiera.js';
 import { selvuzzisPrima } from './selvuzzis.js';
 import { talmassonsComune } from './talmassons.js';
 import { piazzaPrima, mulinoPrima } from './talmassons2.js';
+import { palmanova, palmanovaPrima } from './palmanova.js';
+import { aquileia, aquileiaPrima } from './aquileia.js';
 import { ariis, ariisPrima } from './ariis.js';
 import { lignano, lignanoPrima } from './lignano.js';
 import { principato, principatoPrima } from './principato.js';
@@ -100,6 +102,8 @@ export function monumentiPrima(city) {
     ariisPrima(city);
     principatoPrima(city);
   }
+  if (city.luogo === 'palmanova') palmanovaPrima(city);
+  if (city.luogo === 'aquileia') aquileiaPrima(city);
   // il mare di Grado e Trieste, dello stesso azzurro dello sfondo lontano
   if (city.luogo === 'grado' || city.luogo === 'trieste') city.mare = '#4f93b8';
   if (city.luogo === 'lignano') {
@@ -499,5 +503,5 @@ function tarvisio(city, M) {
   }
 }
 
-const MONUMENTI = { pordenone, gorizia, tolmezzo, tarvisio, lauzacco, lignano, talmassons: (city, M, scene) => { talmassonsComune(city, M, scene); ariis(city, M, scene); principato(city, M, scene); }, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
+const MONUMENTI = { palmanova, aquileia, pordenone, gorizia, tolmezzo, tarvisio, lauzacco, lignano, talmassons: (city, M, scene) => { talmassonsComune(city, M, scene); ariis(city, M, scene); principato(city, M, scene); }, costiera: (city, M) => { miramare(city, M); costiera(city, M); } };
 export const monumenti = (city, M, scene) => MONUMENTI[city.luogo]?.(city, M, scene);

@@ -28,6 +28,10 @@ LUOGHI = {
     'costiera':  ((13.71250, 45.70300), (13.5920, 45.6720, 13.7660, 45.7830)),
     # tutto il Comune di Talmassons, con Flambro, Flumignano e Sant'Andrat del Cormor
     'talmassons': ((13.11600, 45.92940), (13.0590, 45.8680, 13.1680, 45.9520)),
+    # Palmanova: la fortezza a stella coi rivellini e la stazione
+    'palmanova': ((13.31000, 45.90540), (13.2910, 45.8920, 13.3300, 45.9190)),
+    # Aquileia: basilica, foro, porto fluviale e sepolcreto
+    'aquileia':  ((13.36900, 45.76970), (13.3500, 45.7550, 13.3900, 45.7850)),
 }
 
 # comuni di campagna: del riquadro si tiene solo quello che sta dentro il confine comunale
@@ -56,7 +60,7 @@ FASCIE = {'costiera': [(13.7600, 45.6750), (13.7500, 45.6800), (13.7430, 45.6880
 FASCIA = 450
 
 # nei capoluoghi i palazzi alti sono veri
-PICCOLI = {'cividale', 'gemona', 'grado', 'tolmezzo', 'tarvisio', 'lauzacco', 'talmassons', 'lignano'}
+PICCOLI = {'cividale', 'gemona', 'grado', 'tolmezzo', 'tarvisio', 'lauzacco', 'talmassons', 'lignano', 'palmanova', 'aquileia'}
 
 
 def download(bb, cache):
@@ -160,6 +164,9 @@ def main(nome):
     raw = download(bb, os.path.join(os.environ.get('CACHE', '/tmp'), nome + '.pkl'))
     from shapely.geometry import box
     raw['boundary'] = box(*bb).wkb
+    if nome == 'palmanova':        # sotto le porte monumentali la strada passa: non è una galleria
+        for seg in raw['segments']:
+            seg['road_flags'] = [f for f in seg.get('road_flags') or [] if 'is_covered' not in (f.get('values') or [])] or None
     if nome in FASCIE:
         sfoltisci(raw, FASCIE[nome])
     if nome in COMUNI:

@@ -14,7 +14,7 @@ from skimage.measure import find_contours
 
 RADICE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 LUOGHI = ['udine', 'lauzacco', 'talmassons', 'lignano', 'cividale', 'gemona', 'grado', 'trieste', 'costiera',
-          'pordenone', 'gorizia', 'tolmezzo', 'tarvisio']
+          'pordenone', 'gorizia', 'tolmezzo', 'tarvisio', 'palmanova', 'aquileia']
 MARGINE = 200     # metri oltre l'ultima strada
 
 

@@ -20,6 +20,9 @@
   };
   try { if (window.parent !== window && window.parent.xplore) { tieniNota(); return void window.parent.xplore.bordi(document.documentElement); } }
   catch { /* dentro il sito di qualcun altro: la cornice la facciamo noi */ }
+  // Su iPhone e iPad per ora niente preparazione dietro le quinte: due mappe insieme finivano
+  // la memoria (terreno nero, pagina che si ricarica). Una pagina sola, con la schermata.
+  if (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) return void tieniNota();
   // Se il telefono uccide la pagina (memoria finita) Safari la ricarica da solo: invece di
   // ritrovarsi chissà dove, si riparte dal punto annotato poco prima. Ricaricando o chiudendo
   // apposta l'annotazione viene cancellata, e tutto va come sempre.

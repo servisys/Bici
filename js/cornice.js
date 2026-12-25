@@ -46,7 +46,7 @@
   const viewport = document.querySelector('meta[name=viewport]')?.content || 'width=device-width, initial-scale=1, viewport-fit=cover';
   const titolo = document.title || 'Xplore';
   window.stop();            // il resto di questa pagina non serve: lo carica il riquadro
-  document.documentElement.innerHTML = `<head><meta charset="utf-8"><meta name="viewport" content="${viewport}"><title></title><style>
+  document.documentElement.innerHTML = `<head><meta charset="utf-8"><meta name="viewport" content="${viewport}"><title></title><link rel="manifest" href="manifest.webmanifest"><style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd9ee; }
     iframe { position: fixed; left: 0; top: 0; width: 100%; height: 100%; border: 0; z-index: 1; }
     #bordi { position: fixed; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }

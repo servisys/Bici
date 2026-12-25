@@ -40,21 +40,55 @@
   </style>${foto ? `<img alt="" src="${foto}">` : ''}<i></i><i></i><i></i><i></i>`;
   const buona = f => typeof f === 'string' && f.startsWith('data:image/jpeg;base64,') ? f : '';
   const colore = t => /^\d{1,3},\d{1,3},\d{1,3}$/.test(t) ? t : '205,221,234';
+  // sfocatura a mano (Safari non ha i filtri sulle tele): tre passate di media, per righe e colonne
+  function sfoca(p, w, h, r) {
+    const riga = new Float32Array(Math.max(w, h));
+    const passa = (inizio, passo, n) => {
+      for (let k = 0; k < 3; k++) {
+        const primo = inizio + k;
+        for (let i = 0; i < n; i++) riga[i] = p[primo + i * passo];
+        let somma = 0;
+        for (let i = -r; i <= r; i++) somma += riga[Math.max(0, Math.min(n - 1, i))];
+        for (let i = 0; i < n; i++) {
+          p[primo + i * passo] = somma / (2 * r + 1);
+          somma += riga[Math.min(n - 1, i + r + 1)] - riga[Math.max(0, i - r)];
+        }
+      }
+    };
+    for (let giro = 0; giro < 3; giro++) {
+      for (let y = 0; y < h; y++) passa(y * w * 4, 4, w);
+      for (let x = 0; x < w; x++) passa(x * 4, w * 4, h);
+    }
+  }
+
   // prima di lasciare questa pagina: la stessa copertura, che sale in mezzo secondo
   const copri = () => {
     const stato = { foto: '', tinta: colore('') };
     try {
       const g = window.gioco, vista = g.renderer.domElement;
       g.renderer.render(g.scene, g.camera);       // l'immagine si può leggere solo appena disegnata
-      const c = document.createElement('canvas');
-      c.width = 40; c.height = Math.max(1, Math.round(40 * vista.height / vista.width));
-      const x = c.getContext('2d', { willReadFrequently: true });
-      x.drawImage(vista, 0, 0, c.width, c.height);
-      const p = x.getImageData(0, 0, c.width, c.height).data, somma = [0, 0, 0];
+      // si rimpicciolisce a metà per volta, si sfoca davvero e si ringrandisce un poco: stirata
+      // così com'era, sullo schermo del telefono si vedevano i quadretti. Pesa pochi KB.
+      const tela = (da, w, h) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.imageSmoothingQuality = 'high';
+        x.drawImage(da, 0, 0, w, h);
+        return c;
+      };
+      const W = 96, H = Math.max(1, Math.round(W * vista.height / vista.width));
+      let c = vista;
+      while (c.width > W * 2) c = tela(c, c.width >> 1, c.height >> 1);
+      c = tela(c, W, H);
+      const x = c.getContext('2d'), immagine = x.getImageData(0, 0, W, H), p = immagine.data;
+      sfoca(p, W, H, 3);
+      x.putImageData(immagine, 0, 0);
+      const somma = [0, 0, 0];
       for (let i = 0; i < p.length; i += 4) for (let k = 0; k < 3; k++) somma[k] += p[i + k];
       // le nuvole hanno il colore della scena, un po' più chiaro: di notte non abbagliano
       stato.tinta = somma.map(v => Math.round((v / (p.length / 4)) * 0.55 + 255 * 0.45 * Math.min(1, v / (p.length / 4) / 110 + 0.15))).join(',');
-      stato.foto = c.toDataURL('image/jpeg', 0.7);
+      stato.foto = tela(tela(c, W * 2, H * 2), W * 3, H * 3).toDataURL('image/jpeg', 0.85);
     } catch { /* senza fotografia: solo nuvole */ }
     const d = document.createElement('div');
     d.id = 'avvio';

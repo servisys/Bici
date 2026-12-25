@@ -170,15 +170,15 @@ export function controllaTele(tela) {
   document.body.append(avviso);
 }
 
-// Le nuvole al posto della schermata sono una prova, spenta finché non la si accende dal menu.
+// Le nuvole al posto della schermata sono accese di base; dal menu si possono spegnere.
 // Il pulsante c'è solo dove non si prepara dietro le quinte (iPhone e iPad).
 function conNuvole() {
-  try { return localStorage.getItem('nuvole') === '1'; } catch { return false; }
+  try { return localStorage.getItem('nuvole') !== '0'; } catch { return true; }
 }
 const prima = document.getElementById('share');
 if (!cornice && prima) {
   const b = Object.assign(document.createElement('button'), { type: 'button', style: 'background:#eef0f3;font-size:14px' });
-  const scritta = () => { b.textContent = `☁️ Nuvole tra le mappe (prova): ${conNuvole() ? 'sì' : 'no'}`; };
+  const scritta = () => { b.textContent = `☁️ Nuvole tra le mappe: ${conNuvole() ? 'sì' : 'no'}`; };
   b.onclick = () => { try { localStorage.setItem('nuvole', conNuvole() ? '0' : '1'); } catch { /* navigazione privata */ } scritta(); };
   scritta();
   prima.before(b);

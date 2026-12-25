@@ -26,6 +26,7 @@ import { Cockpit } from './cockpit.js';
 import { loadPhotos, showCredits } from './photos.js';
 import { loadOrto, RIQUADRI } from './orto.js';
 import { LUOGHI, LUOGO, STAZIONI, partenze, alfabetico } from './luogo.js';
+import { creaGiro, TAPPE } from './giro.js';
 import { orizzonte } from './orizzonte.js';
 import { loadRegione } from './regione.js';
 import { dintorni } from './dintorni.js';
@@ -34,7 +35,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 170;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 171;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -416,49 +417,7 @@ async function start() {
   };
 
   // ---- giro dei monumenti a tempo
-  const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(3, 3, 120, 20, 1, true),
-    new THREE.MeshBasicMaterial({ color: '#ff8a00', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, fog: false }));
-  beam.visible = false;
-  scene.add(beam);
-  const key = () => mezzo === 'bici' ? 'udine-giro' : `udine-giro-${mezzo}`;   // un record per mezzo
-  const best = () => { try { return +localStorage.getItem(key()) || 0; } catch { return 0; } };
-  const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  const tour = {
-    active: false, time: 0, step: 0,
-    stops: [1, 2, 5, 6, 8, 7, 9, 10, 0].map(i => places[i]),
-    target() { return this.active ? this.stops[this.step] : null; },
-    begin() { this.active = true; this.time = 0; this.step = 0; this.show(); },
-    stop() { this.active = false; beam.visible = false; $('mission').hidden = true; },
-    show() {
-      const t = this.target();
-      beam.visible = true;
-      beam.position.set(t.x, city.height(t.x, t.z) + 60, t.z);
-    },
-    update(dt) {
-      if (!this.active) return;
-      this.time += dt;
-      let t = this.target();
-      const d = Math.hypot(t.x - ride.x, t.z - ride.z);
-      if (d < 15) {
-        if (++this.step === this.stops.length) {
-          const record = !best() || this.time < best();
-          if (record) try { localStorage.setItem(key(), this.time); } catch { /* navigazione privata */ }
-          toast(`Giro completato in ${clock(this.time)}${record ? ' · nuovo record!' : ''}`, 8000);
-          return this.stop();
-        }
-        toast(`${t.name} raggiunto!`);
-        this.show();
-        t = this.target();
-      }
-      // freccia relativa alla direzione di marcia
-      const angle = ride.heading - Math.atan2(t.x - ride.x, t.z - ride.z);
-      $('mission').hidden = false;
-      $('arrow').style.transform = `rotate(${angle}rad)`;
-      $('goal').textContent = `${this.step + 1}/${this.stops.length} ${t.name}`;
-      $('goaldist').textContent = `${Math.round(Math.hypot(t.x - ride.x, t.z - ride.z))} m · ${clock(this.time)}`;
-    },
-  };
+  const tour = creaGiro({ scena: scene, mezzo: () => mezzo, avviso: (testo, ms) => toast(testo, ms) });
 
   let toastTimer;
   function toast(text, ms = 2500) {
@@ -621,7 +580,7 @@ async function start() {
       }, ride));
       const urto = traffico.update(dt, ride, mezzo, camera);
       if (urto) toast(urto, 1500);
-      tour.update(dt);
+      tour.update(dt, ride);
       if (ride.message) { toast(ride.message, 2500); ride.message = null; }
       uscita(dt);
     }
@@ -680,7 +639,7 @@ async function start() {
     tour.stop();
     choose($('vehicle').value, false);
     teleport(p.x, p.z, p.heading);
-    if (withTour) tour.begin();
+    if (withTour) tour.begin(TAPPE.map(i => places[i]), (x, z) => city.height(x, z));
     $('menu').hidden = true;
     playing = true;
     document.activeElement?.blur();
@@ -704,7 +663,7 @@ async function start() {
   });
   $('loading').hidden = true;
   $('start').hidden = false;
-  if (udine && best()) $('record').textContent = `Record del giro: ${clock(best())}`;
+  if (udine) $('record').textContent = tour.record();
   if (query.has('vai')) go(false);
   if (IN_ANTICIPO) {
     // si costruisce e si disegna già una volta il posto d'arrivo, poi si aspetta lo scambio

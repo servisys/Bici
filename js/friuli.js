@@ -1,5 +1,6 @@
 import { joypad } from './joypad.js';
 import { VELOCITA } from './velocita.js';
+import { creaGiro, TAPPE } from './giro.js';
 import { Cabina, letture } from './cabina.js';
 import { sguardo } from './sguardo.js';
 // La carta del Friuli percorribile: stessi mezzi della città, su tutta la
@@ -18,7 +19,7 @@ import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
 import { Babbo } from './lambretta.js';
-import { Corriera } from './grossi.js';
+import { Corriera, Treno } from './grossi.js';
 import { Libero } from './libero.js';
 import { Navicella } from './navicella.js';
 import { Moto } from './moto.js';
@@ -26,7 +27,7 @@ import { acrobazie } from './salti.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
 import { atmosfera } from './meteo.js';
-import { LUOGHI, partenze, alfabetico } from './luogo.js';
+import { LUOGHI, STAZIONI, partenze, alfabetico } from './luogo.js';
 import { tratteggia } from './confine.js';
 import { hash, rgb, Mesh } from './geom.js';
 
@@ -56,6 +57,8 @@ async function start() {
   // Le città stanno dentro la carta (js/unica.js): ci si arriva senza cambiare pagina. Con ?unica=no,
   // o se l'ultima volta il telefono è caduto proprio lì, si torna al passaggio a pagine separate
   const UNICA = unicaPermessa() ? [...TOWNS] : null;
+  // in prova con ?prova=treno: treno dalle stazioni e giro dei monumenti anche qui
+  const BINARI = !!UNICA && new URLSearchParams(location.search).get('prova') === 'treno';
   if (UNICA && matchMedia('(pointer: coarse)').matches && R.map.image.width > 2048) {
     const intera = R.map.image, meta = Object.assign(document.createElement('canvas'), { width: intera.width >> 1, height: intera.height >> 1 });
     meta.getContext('2d').drawImage(intera, 0, 0, meta.width, meta.height);
@@ -397,9 +400,10 @@ async function start() {
     paracadute: { name: '🤸 Paracadute', ride: new Libero(city, quadro, 'paracadute'), pad: ['APRI', '', ''] },
     corriera: { name: '🚌 Corriera', ride: new Corriera(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
+  if (BINARI) MEZZI.treno = { name: '🚆 Treno', ride: new Treno(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
-  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin);
+  abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, ...MEZZI.treno ? [MEZZI.treno.ride.cabin] : []);
   for (const id of ['deltaplano', 'parapendio', 'paracadute']) abitacolo.add(MEZZI[id].ride.cabin);
   for (const [id, m] of Object.entries(MEZZI)) acrobazie(m.ride, id, city);
   camera.add(abitacolo);
@@ -422,15 +426,48 @@ async function start() {
 
   // per le città dettagliate si sceglie anche il punto di partenza: gli stessi del loro menu
   const punti = id => partenze(id).map(({ nome }) => [nome, sigla(nome)]).sort((a, b) => alfabetico(a[0], b[0]));
+  const colTreno = () => $('vehicle').value === 'treno';
+  const stazioni = id => (STAZIONI[id] || []).map(([n]) => [n, sigla(n)]);
   const riempiPunti = fuori => {
     const p = places[+$('place').value];
     $('spot-label').hidden = !p.id;
-    $('spot').replaceChildren(...p.id ? [...punti(p.id), ['Sulla carta, appena fuori città', '']].map(([n, v]) => new Option(n, v)) : []);
+    // il treno parte solo da una stazione
+    const elenco = !p.id ? [] : colTreno() ? stazioni(p.id) : [...punti(p.id), ['Sulla carta, appena fuori città', '']];
+    $('spot').replaceChildren(...elenco.map(([n, v]) => new Option(n, v)));
     // all'apertura resta scelta la partenza di sempre, non la prima in alfabeto
-    if (p.id) $('spot').value = fuori ? '' : sigla(partenze(p.id)[0].nome);
+    if (p.id) $('spot').value = colTreno() ? elenco[0][1] : fuori ? '' : sigla(partenze(p.id)[0].nome);
+    aggiornaGiro();
+  };
+  // col treno restano i soli luoghi che hanno una stazione
+  let soloStazioni = false;
+  const riempiLuoghi = () => {
+    if (colTreno() === soloStazioni) return aggiornaGiro();
+    soloStazioni = colTreno();
+    const scelto = +$('place').value;
+    const elenco = [...places.entries()].filter(([, p]) => !soloStazioni || STAZIONI[p.id]).sort((a, b) => alfabetico(a[1].name, b[1].name));
+    $('place').replaceChildren(...elenco.map(([i, p]) => new Option(p.name, i)));
+    $('place').value = elenco.some(([i]) => i === scelto) ? scelto : places.findIndex(p => p.id === 'udine');
+    riempiPunti(false);
   };
   const inCitta = () => places[+$('place').value].id && $('spot').value;
   $('place').addEventListener('change', () => riempiPunti(false));
+  $('vehicle').addEventListener('change', riempiLuoghi);
+
+  // ---- il giro dei monumenti, quando si parte da Udine
+  const giro = BINARI && creaGiro({ scena: quadro, mezzo: () => mezzo, avviso: (testo, ms) => toast(testo, ms) });
+  let bottoneGiro = null, record = null;
+  if (giro) {
+    bottoneGiro = Object.assign(document.createElement('button'), { type: 'button', className: 'secondary', textContent: 'Giro dei monumenti a tempo', hidden: true });
+    bottoneGiro.style.cssText = 'background:#e06f00;color:#fff;font-weight:700';
+    record = document.createElement('p');
+    $('free').after(bottoneGiro, record);
+  }
+  function aggiornaGiro() {
+    if (!bottoneGiro) return;
+    bottoneGiro.hidden = places[+$('place').value].id !== 'udine' || colTreno();
+    record.textContent = bottoneGiro.hidden ? '' : giro.record();
+    record.hidden = !record.textContent;
+  }
 
   // ---- avvicinandosi a una città ci si entra
   const lonLat = (x, z) => [R.origin[0] + x / (111320 * Math.cos(R.origin[1] * Math.PI / 180)), R.origin[1] - z / 111132];
@@ -476,6 +513,10 @@ async function start() {
 
   // "esatto": il punto e la direzione sono quelli dati, senza appoggiarsi alla strada vicina
   const teleport = (x, z, heading, esatto) => {
+    if (ride.sulBinario && unica) {
+      if (unica.posa(ride, x, z, heading)) { prima = null; camPos = null; soglie = null; updateRelief(x, z); updateDetail(x, z, 9); return; }
+      if (playing) return toast('Il treno resta sui binari della città');
+    }
     if (unica?.esci(ride)) prima = null;
     const q = !esatto && !ride.flies && (unica?.sopra(x, z) ? unica.strada(x, z, 600) : city.nearestRoad(x, z, 1500, r => r.kind > 0));
     if (q) { x = q.x; z = q.z; heading ??= q.heading; }
@@ -590,7 +631,8 @@ async function start() {
   $('btn-road').onclick = respawn;
   $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
   $('btn-ride').onclick = () => {
-    const ids = Object.keys(MEZZI);
+    // il treno si propone solo stando in una città che ha i binari
+    const ids = Object.keys(MEZZI).filter(id => id !== 'treno' || id === mezzo || unica?.dentro && city.rails?.length);
     choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
     toast(MEZZI[mezzo].name);
   };
@@ -599,7 +641,7 @@ async function start() {
     $('btn-fast').textContent = `⏩ ×${speedUp}`;
     toast(speedUp === 1 ? 'Tempo normale' : `Tempo accelerato ${speedUp} volte`);
   };
-  $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
+  $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; riempiLuoghi(); };
 
   // ---- mappa: la carta con le strade principali, disegnata una volta
   const SCALE = (matchMedia('(pointer: coarse)').matches ? 1600 : 2600) / R.tex[0];   // iPhone: poca memoria per le tele
@@ -665,6 +707,7 @@ async function start() {
   $('minimap').onclick = toggleMap;
   $('closemap').onclick = toggleMap;
   big.onclick = e => {
+    if (giro && giro.active) return;      // durante il giro a tempo non ci si teletrasporta
     const r = big.getBoundingClientRect();
     teleport((e.clientX - r.left) * big.width / r.width / SCALE + R.x0, (e.clientY - r.top) * big.height / r.height / SCALE + R.z0);
     toggleMap();
@@ -696,7 +739,7 @@ async function start() {
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
-    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'deltaplano', 'parapendio', 'paracadute', 'corriera']) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
+    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'deltaplano', 'parapendio', 'paracadute', 'corriera', 'treno']) if (MEZZI[id]) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 0) {
       camera.position.set(ride.x + fx * (ride.muso || 0), y + ride.eye, ride.z + fz * (ride.muso || 0));
@@ -708,11 +751,11 @@ async function start() {
       return;
     }
     // in città, a terra: dall'alto più da vicino, e se un muro si mette in mezzo la telecamera si avvicina
-    const inCitta = unica?.dentro && !ride.flies;
+    const inCitta = unica?.dentro && !ride.flies;          // (il treno è lungo: i muri non lo stringono)
     const full = viewMode === 2 ? (inCitta ? 38 : 190) : ride.chase.dist;
     let dist = full;
     const bx = -fx * full, bz = -fz * full;
-    for (const w of inCitta && viewMode === 1 ? city.walls.near(ride.x + bx / 2, ride.z + bz / 2, full / 2 + 1) : []) {
+    for (const w of inCitta && viewMode === 1 && !ride.lontana ? city.walls.near(ride.x + bx / 2, ride.z + bz / 2, full / 2 + 1) : []) {
       const [ax, az, cx, cz] = w;
       const den = bx * (cz - az) - bz * (cx - ax);
       if (w.step || Math.abs(den) < 1e-6) continue;
@@ -769,6 +812,10 @@ async function start() {
       if (camPos) spostato(camPos);
       prima = null;
     }
+    if (giro && giro.active) {
+      if (unica.id !== 'udine' || profondita('udine', ...lonLat(wx(ride.x), wz(ride.z))) < -500) { giro.stop(); toast('Giro interrotto: sei uscito da Udine'); }
+      else if (playing && unica.dentro) giro.update(dt, ride);
+    }
     const gx = wx(ride.x), gz = wz(ride.z);
     updateRelief(gx, gz);
     updateDetail(gx, gz);
@@ -785,6 +832,8 @@ async function start() {
     luceRiflessi(hemi.intensity / 1.9);
     camera.getWorldPosition(sky.position);
     scegliCartelli(camera, innerWidth, innerHeight, gx, gz, cartelli);
+    // a terra dentro una città i cartelli coprono le case: si vedono solo volando o fuori
+    if (unica?.dentro && !ride.flies) for (const c of cartelli) c.sprite.visible = false;
     renderer.render(scene, camera);
     if ((hudTime += dt) > 0.15) {
       hudTime = 0;
@@ -838,6 +887,7 @@ async function start() {
   };
 
   const go = start => {
+    if (giro) giro.stop();
     choose($('vehicle').value, false);
     start();
     $('menu').hidden = true;
@@ -853,8 +903,20 @@ async function start() {
     location.href = `index.html?${p.id === 'udine' ? '' : `luogo=${p.id}&`}mezzo=${$('vehicle').value}&da=${$('spot').value}&vai=1`;
   };
 
+  if (bottoneGiro) bottoneGiro.onclick = async () => {
+    const p = places.find(p => p.id === 'udine');
+    await dentroLaCarta(p, sigla(partenze('udine')[0].nome));
+    if (unica.id !== 'udine' || !unica.pronta) return;
+    const citta = unica.stato.citta;
+    giro.begin(TAPPE.map(i => {
+      const [name, lon, lat, facing] = LUOGHI.udine.luoghi[i];
+      return { name, ...unica.luogo(lon, lat, facing) };
+    }), (x, z) => citta.height(x, z));
+  };
+
   async function dentroLaCarta(p, punto) {
-    const [, lon, lat, facing] = LUOGHI[p.id].luoghi.find(([nome]) => sigla(nome) === punto);
+    const treno = colTreno();
+    const [, lon, lat, facing] = (treno ? STAZIONI[p.id].map(s => [...s, 0]) : LUOGHI[p.id].luoghi).find(([nome]) => sigla(nome) === punto);
     const [x, z] = xy(lon, lat), bottone = $('free'), testo = bottone.textContent;
     bottone.disabled = true;
     bottone.textContent = 'Carico la città…';
@@ -882,6 +944,7 @@ async function start() {
   $('place').value = Math.max(0, punto >= 0 ? punto : from);
   // chi è appena uscito da una città di norma resta sulla carta
   riempiPunti(from >= 0 && punto < 0);
+  riempiLuoghi();
   const chiesto = query.get('partenza');
   if ([...$('spot').options].some(o => o.value === chiesto)) $('spot').value = chiesto;
   condivisione($('share'), [$('vehicle'), $('place'), $('spot')], () => {

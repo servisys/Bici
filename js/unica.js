@@ -16,6 +16,8 @@ import { Traffico } from './traffico.js';
 import { Mesh, rgb } from './geom.js';
 import { dintorni } from './dintorni.js';
 import { roofs } from './mezzi.js';
+import { disegnaRampe, RAMPE_UDINE } from './moto.js';
+import { postiRampe } from './salti.js';
 import { respiro } from './passaggio.js';
 import { LUOGHI } from './luogo.js';
 import { SUOLI } from './aree.js';
@@ -321,6 +323,11 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     traffico = new Traffico(c, gruppo, world.lines.barriere);
     traffico.attiva(false);
     raccordo(c, sfumato);
+    // le rampe per saltare, come nella pagina della città
+    disegnaRampe(c, gruppo, udine ? RAMPE_UDINE : postiRampe(c, LUOGHI[id].luoghi.map(([, lon, lat]) => {
+      const [x, z] = c.fromLonLat(lon, lat);
+      return { x, z };
+    }), (x, z) => world.lines.busy(x, z)));
     coda.push(...[...world.index].filter(([, cella]) => cella.buildings.length));
     citta = c;
   }
@@ -389,6 +396,20 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     strada(x, z, max) {
       const q = citta.nearestRoad((x - ox) / k, z - oz, max, r => r.type !== 0 && r.type !== 6);
       return q && { ...q, x: q.x * k + ox, z: q.z + oz };
+    },
+    // una partenza del menu, messa sulla strada e girata come fa la pagina della città
+    partenza(lon, lat) {
+      const [x, z] = citta.fromLonLat(lon, lat);
+      const r = citta.nearestRoad(x, z, 90, r => [1, 2, 4].includes(r.type) && r.name > 0)
+        || citta.nearestRoad(x, z, 150, r => r.type !== 0 && r.type !== 6);
+      if (!r) return { x: x * k + ox, z: z + oz, heading: 0 };
+      const avanti = h => {                 // dalla parte in cui la strada prosegue più a lungo
+        let d = 0;
+        while (d < 60 && citta.onRoad(r.x + Math.sin(h) * (d + 3), r.z + Math.cos(h) * (d + 3))) d += 3;
+        return d;
+      };
+      const heading = avanti(r.heading) >= avanti(r.heading + Math.PI) ? r.heading : r.heading + Math.PI;
+      return { x: r.x * k + ox, z: r.z + oz, heading };
     },
     // chi arriva da vicino aspetta che la città ci sia
     async carica(x, z) {

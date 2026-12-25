@@ -449,9 +449,10 @@ async function start() {
     if (!bassi || d < -raggio - 300 || d < -100 && d < prima - 1 || fermoDa && Date.now() - fermoDa > 12000) { lascia(); avviata = null; }
   }
 
-  const teleport = (x, z, heading) => {
+  // "esatto": il punto e la direzione sono quelli dati, senza appoggiarsi alla strada vicina
+  const teleport = (x, z, heading, esatto) => {
     if (unica?.esci(ride)) prima = null;
-    const q = !ride.flies && (unica?.sopra(x, z) ? unica.strada(x, z, 600) : city.nearestRoad(x, z, 1500, r => r.kind > 0));
+    const q = !esatto && !ride.flies && (unica?.sopra(x, z) ? unica.strada(x, z, 600) : city.nearestRoad(x, z, 1500, r => r.kind > 0));
     if (q) { x = q.x; z = q.z; heading ??= q.heading; }
     ride.place(x, z, heading ?? 0);
     camPos = null;
@@ -820,8 +821,32 @@ async function start() {
   $('free').onclick = () => {
     const p = places[+$('place').value];
     if (!inCitta()) return go(at(+$('place').value));
+    // Grado e Udine stanno qui dentro: si parte senza cambiare pagina
+    if (UNICA?.includes(p.id)) return dentroLaCarta(p, $('spot').value);
     location.href = `index.html?${p.id === 'udine' ? '' : `luogo=${p.id}&`}mezzo=${$('vehicle').value}&da=${$('spot').value}&vai=1`;
   };
+
+  async function dentroLaCarta(p, punto) {
+    const [, lon, lat, facing] = LUOGHI[p.id].luoghi.find(([nome]) => sigla(nome) === punto);
+    const [x, z] = xy(lon, lat), bottone = $('free'), testo = bottone.textContent;
+    bottone.disabled = true;
+    bottone.textContent = 'Carico la città…';
+    choose($('vehicle').value, false);
+    teleport(x, z, facing, true);       // ci si sposta subito: è da lì che si capisce quale città preparare
+    try {
+      await unica.carica(x, z);
+    } catch (e) {
+      console.warn(e);                  // non si è caricata: la pagina della città, come prima
+      location.href = `index.html?${p.id === 'udine' ? '' : `luogo=${p.id}&`}mezzo=${$('vehicle').value}&da=${punto}&vai=1`;
+      return;
+    } finally {
+      bottone.disabled = false;
+      bottone.textContent = testo;
+    }
+    // con una direzione assegnata il punto è quello esatto, sennò si cerca la strada
+    const q = facing !== undefined ? { x, z, heading: facing } : unica.partenza(lon, lat);
+    go(() => teleport(q.x, q.z, q.heading, true));
+  }
 
   const query = new URLSearchParams(location.search);
   if (Object.hasOwn(MEZZI, query.get('mezzo'))) $('vehicle').value = query.get('mezzo');

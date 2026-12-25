@@ -17,6 +17,7 @@ import { dintorni } from './dintorni.js';
 import { roofs } from './mezzi.js';
 import { respiro } from './passaggio.js';
 import { LUOGHI } from './luogo.js';
+import { SUOLI } from './aree.js';
 
 // Si può mettere in gioco? Il segno si scrive quando si comincia a costruire la città e si
 // toglie se la pagina se ne va per bene o se la città regge per un po': se al riavvio c'è
@@ -45,21 +46,24 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   // ---- quello che la carta disegna sotto la città non si disegna, punto per punto. (Abbassarne
   // i vertici, come nella prima prova, lasciava al bordo una fessura larga e senza disegno.)
   const rettangolo = { value: new THREE.Vector4(1, 1, -1, -1) };
-  // al bordo il suolo della città sfuma nel disegno della carta: stesso colore e stessa grana
+  // al bordo il suolo della città sfuma nel disegno della carta: stesso colore e stessa grana.
+  // Lo stesso fuori dal confine comunale (lì il suolo della città appiattiva il verde della carta
+  // in macchie scure) e nella striscia vuota subito dentro, che restava un piazzale grigio.
   const carta = {
     uCarta: { value: R.map }, uOrigine: { value: new THREE.Vector2(R.x0, R.z0) }, uLato: { value: new THREE.Vector2(...R.tex) },
     confini: { value: new THREE.Vector4(1, 1, -1, -1) },
+    fuori: { value: null }, quadrato: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
   function sfuma(material) {
     const prima = material.onBeforeCompile, chiave = material.customProgramCacheKey.call(material);
     material.onBeforeCompile = (shader, renderer) => {
       prima.call(material, shader, renderer);
-      Object.assign(shader.uniforms, { uCarta: carta.uCarta, uOrigine: carta.uOrigine, uLato: carta.uLato, uConfini: carta.confini });
+      Object.assign(shader.uniforms, { uCarta: carta.uCarta, uOrigine: carta.uOrigine, uLato: carta.uLato, uConfini: carta.confini, uFuori: carta.fuori, uQuadrato: carta.quadrato });
       shader.vertexShader = 'varying vec2 vCarta;\n' + shader.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n vCarta = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      shader.fragmentShader = `uniform sampler2D uCarta;
+      shader.fragmentShader = `uniform sampler2D uCarta, uFuori;
         uniform vec2 uOrigine, uLato;
-        uniform vec4 uConfini;
+        uniform vec4 uConfini, uQuadrato;
         varying vec2 vCarta;
         float granaC(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           #define HC(o) fract(sin(dot(mod(i + o, 289.0), vec2(127.1, 311.7))) * 43758.5453)
@@ -67,7 +71,8 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
       ` + shader.fragmentShader.replace('#include <normal_fragment_begin>', `{
           float orlo = min(min(vCarta.x - uConfini.x, uConfini.z - vCarta.x), min(vCarta.y - uConfini.y, uConfini.w - vCarta.y));
           if (orlo < 0.0) discard;                 // più in là c'è la carta
-          float m = 1.0 - smoothstep(30.0, ${SFUMA.toFixed(1)}, orlo);
+          float m = max(1.0 - smoothstep(30.0, ${SFUMA.toFixed(1)}, orlo),
+                        texture2D(uFuori, (vCarta - uQuadrato.xy) / uQuadrato.zw).r);   // oltre il confine comunale
           // l'asfalto (scuro e senza colore) resta: è la strada che continua quella della carta
           vec3 c = diffuseColor.rgb;
           float tinta = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
@@ -103,9 +108,9 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
     material.customProgramCacheKey = () => `unica-${chiave}`;
   }
 
-  // Le strade della città, nel tratto in cui il suolo sfuma, disegnate come quelle della carta:
+  // Le strade della città, dove il suolo sfuma (al bordo dei dati e al confine comunale), disegnate come quelle della carta:
   // sennò fra la fine di queste e l'asfalto della città restava un buco
-  function raccordo(c) {
+  function raccordo(c, sfumato) {
     const M = new Mesh(), grigio = rgb('#616369'), bianco = rgb('#f2f2f2');
     const orlo = (x, z) => Math.min(x - dati.x0, dati.x1 - x, z - dati.z0, dati.z1 - z);
     for (const strada of c.roads) {
@@ -117,7 +122,7 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
         for (let j = 0; j < n; j++) {
           const x = ax + dx * j / n, z = az + dz * j / n, X = ax + dx * (j + 1) / n, Z = az + dz * (j + 1) / n;
           const dentroDi = orlo((x + X) / 2, (z + Z) / 2);
-          if (dentroDi < -20 || dentroDi > SFUMA) continue;
+          if (dentroDi < -20 || dentroDi > SFUMA && !sfumato((x + X) / 2, (z + Z) / 2)) continue;
           const striscia = (w, su, colore) => {
             const sx = -dz / lungo * w / 2, sz = dx / lungo * w / 2;
             const P = (x, z) => [x, c.height(x, z) + su, z];
@@ -128,6 +133,24 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
         }
       }
     }
+    // le strade della carta dove la città non ha le sue (i suoi dati finiscono un po' prima o un
+    // po' dopo il confine): sennò lì la strada si interrompeva
+    for (const [, , a] of R.roads)
+      for (let i = 2, x = a[0], z = a[1]; i < a.length; i += 2) {
+        const ax = (x / 10 - ox) / k, az = z / 10 - oz;
+        x += a[i]; z += a[i + 1];
+        const dx = (x / 10 - ox) / k - ax, dz = z / 10 - oz - az, lungo = Math.hypot(dx, dz);
+        if (!lungo || orlo(ax + dx / 2, az + dz / 2) < -lungo / 2 - 20) continue;
+        const n = Math.ceil(lungo / 20);
+        for (let j = 0; j < n; j++) {
+          const px = ax + dx * (j + 0.5) / n, pz = az + dz * (j + 0.5) / n;
+          if (orlo(px, pz) < -20 || !sfumato(px, pz) || c.nearestRoad(px, pz, 12)) continue;
+          const sx = -dz / lungo * 3, sz = dx / lungo * 3;
+          const P = (x, z) => [x, c.height(x, z) + 0.22, z];
+          const da = [ax + dx * j / n, az + dz * j / n], fino = [ax + dx * (j + 1) / n, az + dz * (j + 1) / n];
+          M.quad(P(da[0] - sx, da[1] - sz), P(fino[0] - sx, fino[1] - sz), P(fino[0] + sx, fino[1] + sz), P(da[0] + sx, da[1] + sz), grigio);
+        }
+      }
     if (!M.empty) gruppo.add(M.build(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
 
@@ -135,6 +158,51 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   let conTraffico = new URLSearchParams(location.search).get('traffico') !== 'no';
   try { if (localStorage.getItem('traffico') === '0') conTraffico = false; } catch { /* navigazione privata */ }
   addEventListener('pagehide', () => segna(false));
+
+  // bianco dove il suolo è quello della carta; ai mezzi toni la sfumatura
+  function fuoriCitta(c, T) {
+    const W = (T.nx - 1) * T.cell, D = (T.nz - 1) * T.cell, passo = 25;
+    const tela = Object.assign(document.createElement('canvas'), { width: Math.ceil(W / passo), height: Math.ceil(D / passo) });
+    const g = tela.getContext('2d');
+    g.setTransform(tela.width / W, 0, 0, tela.height / D, -T.x0 * tela.width / W, -T.z0 * tela.height / D);
+    const contorno = new Path2D();
+    for (const anello of SUOLI[id] || []) {
+      for (let i = 0; i < anello.length; i += 2) {
+        const [x, z] = c.fromLonLat(anello[i], anello[i + 1]);
+        if (i) contorno.lineTo(x, z); else contorno.moveTo(x, z);
+      }
+      contorno.closePath();
+    }
+    g.fillStyle = '#000'; g.fillRect(T.x0, T.z0, W, D);
+    if (SUOLI[id]) {
+      g.fillStyle = '#fff';
+      const esterno = new Path2D(contorno);
+      esterno.rect(T.x0 - 100, T.z0 - 100, W + 200, D + 200);
+      g.fill(esterno, 'evenodd');
+      g.save();
+      g.clip(contorno, 'evenodd');
+      g.lineJoin = 'round';
+      for (const [largo, tono] of [[700, '#555'], [550, '#aaa'], [420, '#fff']]) { g.lineWidth = largo; g.strokeStyle = tono; g.stroke(contorno); }
+      // dove ci sono case resta la città, anche sul confine
+      g.fillStyle = '#000';
+      for (const b of c.buildings) {
+        const p = b.rings[0];
+        g.beginPath(); g.arc(p[0], p[1], 60, 0, 7); g.fill();
+      }
+      g.restore();
+    }
+    const t = new THREE.CanvasTexture(tela);
+    t.flipY = false;
+    t.generateMipmaps = false;
+    t.minFilter = THREE.LinearFilter;
+    carta.fuori.value = t;
+    carta.quadrato.value.set(ox + k * T.x0, oz + T.z0, k * W, D);
+    const punti = g.getImageData(0, 0, tela.width, tela.height).data;
+    return (x, z) => {
+      const i = Math.floor((x - T.x0) / W * tela.width), j = Math.floor((z - T.z0) / D * tela.height);
+      return i >= 0 && i < tela.width && j >= 0 && j < tela.height && punti[4 * (j * tela.width + i)] > 100;
+    };
+  }
 
   // Il rilievo della città (LiDAR) e quello della carta (a maglie larghe) non coincidono: al
   // bordo resterebbe un gradino. Lì il terreno della città si porta alla quota della carta.
@@ -196,12 +264,13 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
     rettangolo.value.set(ox + k * dati.x0 + 2, oz + dati.z0 + 2, ox + k * dati.x1 - 2, oz + dati.z1 - 2);
     carta.confini.value.set(ox + k * dati.x0, oz + dati.z0, ox + k * dati.x1, oz + dati.z1);
     raccordaRilievo(c);
+    const sfumato = fuoriCitta(c, T);
     world = new World(c, gruppo, textures, foto);
     if (udine) spegniSanGiacomo();           // fuori città quelle coordinate non vogliono dire niente
-    world.circonda(dintorni(R, c, id));       // fuori dai suoi confini il suolo è quello della carta
+    world.circonda(dintorni(R, c, id, '#55585e'));       // fuori dai suoi confini il suolo è quello della carta
     traffico = new Traffico(c, gruppo, world.lines.barriere);
     traffico.attiva(false);
-    raccordo(c);
+    raccordo(c, sfumato);
     coda.push(...[...world.index].filter(([, cella]) => cella.buildings.length));
     citta = c;
   }

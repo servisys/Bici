@@ -8,7 +8,8 @@ import { LUOGHI, LUOGO } from './luogo.js';
 
 const STRADE = [[14, '#55585e'], [9, '#616369'], [8, '#6b6c70'], [6, '#83817b']];     // come sulla carta
 
-export function dintorni(R, city, luogo = LUOGO) {
+// "asfalto": un colore solo, scuro, per tutte le strade (nella carta unica lo shader le riconosce così)
+export function dintorni(R, city, luogo = LUOGO, asfalto) {
   const here = LUOGHI[luogo], cos = g => Math.cos(g * Math.PI / 180);
   // origine della città in coordinate della carta, e rapporto fra le due scale est-ovest
   const ox = (here.lon - R.origin[0]) * 111320 * cos(R.origin[1]), oz = (R.origin[1] - here.lat) * 111132;
@@ -128,7 +129,7 @@ export function dintorni(R, city, luogo = LUOGO) {
       g.lineCap = g.lineJoin = 'round';
       g.setLineDash([]);
       for (const kind of [3, 2, 1, 0]) {
-        g.strokeStyle = largo ? '#ffffff' : STRADE[kind][1];
+        g.strokeStyle = largo ? '#ffffff' : asfalto || STRADE[kind][1];
         g.lineWidth = Math.max(STRADE[kind][0], largo);
         g.beginPath();
         for (const p of strade[kind]) {

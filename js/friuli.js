@@ -8,6 +8,7 @@ import { segnalino } from './segnalino.js';
 import { scegliCartelli } from './cartelli.js';
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, riscalda, controllaTele } from './passaggio.js';
 import { condivisione, sigla } from './condividi.js';
+import { cittaUnica } from './unica.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
 import { segmentDistance } from './data.js';
@@ -52,6 +53,17 @@ function unpack(a) {
 async function start() {
   spegniSanGiacomo();
   const R = await loadRegione();
+  // prova della mappa unica (js/unica.js): una città dentro la carta, solo con ?unica=grado
+  const UNICA = new URLSearchParams(location.search).get('unica') === 'grado' ? 'grado' : null;
+  // e per farle posto, sul telefono la carta a metà risoluzione (50 MB di tele in meno)
+  if (UNICA && matchMedia('(pointer: coarse)').matches && R.map.image.width > 2048) {
+    const intera = R.map.image, meta = Object.assign(document.createElement('canvas'), { width: intera.width >> 1, height: intera.height >> 1 });
+    meta.getContext('2d').drawImage(intera, 0, 0, meta.width, meta.height);
+    R.map.dispose();
+    R.map.image = meta;
+    R.map.needsUpdate = true;
+    if (intera instanceof HTMLCanvasElement) intera.width = intera.height = 0;
+  }
   await window.avvio?.passo('Disegno la carta del Friuli…', 62);
   const xy = (lon, lat) => [(lon - R.origin[0]) * 111320 * Math.cos(R.origin[1] * Math.PI / 180), (R.origin[1] - lat) * 111132];
   const tileM = TILE * R.cell, tileKey = (x, z) => `${Math.floor((x - R.x0) / tileM)},${Math.floor((z - R.z0) / tileM)}`;
@@ -96,7 +108,7 @@ async function start() {
 
   // ---- quello che i mezzi chiedono a una città
   const ground = R.ground;
-  const city = {
+  const regione = {
     buildings: [], areas: [], names: R.names,
     terrain: { x0: R.x0, z0: R.z0, nx: R.nx, nz: R.nz, cell: R.cell },
     ground, height: (x, z) => ground(x, z) + (onRoad(x, z) ? LIFT : 0), altitude: (x, z) => ground(x, z),
@@ -113,6 +125,9 @@ async function start() {
     },
   };
 
+  // "city" è quello che i mezzi hanno in mano: la carta, o la città quando ci si è sopra
+  const city = UNICA ? { ...regione } : regione;
+
   // ---- scena
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, logarithmicDepthBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
@@ -127,8 +142,10 @@ async function start() {
   sun.position.set(0.45, 0.62, 0.64);
   scene.add(sun);
   const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 90000);
-  scene.add(camera);
-  const pin = segnalino(scene);
+  const quadro = UNICA ? new THREE.Group() : scene;      // mezzi e telecamera
+  if (UNICA) scene.add(quadro);
+  quadro.add(camera);
+  const pin = segnalino(quadro);
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
@@ -313,27 +330,35 @@ async function start() {
   const villages = R.places.filter(([n, x, z]) => !towns.some(t => Math.hypot(t.x - x, t.z - z) < 1500))
     .map(([name, x, z]) => ({ name, x, z, sprite: null }));
 
+  const unica = UNICA && cittaUnica({ id: UNICA, R, xy, scene, quadro, mondo: city, regione, avviso: text => toast(text) });
+  if (unica) {
+    unica.abbassa(material, unica.disco);
+    unica.abbassa(flat, unica.disco);
+    for (const m of [bodyMat, roofMat, crowns.material]) unica.abbassa(m, unica.ovunque);
+  }
+  const dx = () => unica ? unica.dx : 0, dz = () => unica ? unica.dz : 0;
+
   // ---- mezzi
-  const bike = new Bike(city, scene);
+  const bike = new Bike(city, quadro);
   const cockpit = new Cockpit();
   const abitacolo = new THREE.Group();
   abitacolo.add(cockpit.root);
   const MEZZI = {
     bici: { name: '🚲 Bici', ride: bike, pad: ['PEDALA', 'FRENO', 'SCATTO'] },
-    piedi: { name: '🚶 A piedi', ride: new Walker(city, scene), pad: ['AVANTI', 'INDIETRO', 'CORRI'] },
-    auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
-    aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },
-    elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
-    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },
-    babbo: { name: '🎅 Babbo Natale', ride: new Babbo(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },     // in Lambretta
-    motostrada: { name: '🏍️ Moto', ride: new Moto(city, scene, 'motostrada'), pad: ['GAS', 'FRENO', 'SPRINT'] },
-    motocross: { name: '🏁 Cross', ride: new Moto(city, scene, 'motocross'), pad: ['GAS', 'FRENO', 'SPRINT'] },
-    navicella: { name: '🚀 Caccia Airone', ride: new Navicella(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
-    corvo: { name: '🛸 Caccia Corvo', ride: new Navicella(city, scene, 'corvo'), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
-    deltaplano: { name: '🪁 Deltaplano', ride: new Libero(city, scene, 'deltaplano'), pad: ['DECOLLA', '', ''] },
-    parapendio: { name: '🪂 Parapendio', ride: new Libero(city, scene, 'parapendio'), pad: ['DECOLLA', '', ''] },
-    paracadute: { name: '🤸 Paracadute', ride: new Libero(city, scene, 'paracadute'), pad: ['APRI', '', ''] },
-    corriera: { name: '🚌 Corriera', ride: new Corriera(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    piedi: { name: '🚶 A piedi', ride: new Walker(city, quadro), pad: ['AVANTI', 'INDIETRO', 'CORRI'] },
+    auto: { name: '🚗 Auto', ride: new Car(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    aereo: { name: '✈️ Aereo', ride: new Plane(city, quadro), pad: ['GAS', 'FRENA', 'TURBO'] },
+    elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, quadro), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, quadro), pad: ['GAS', 'FRENA', 'TURBO'] },
+    babbo: { name: '🎅 Babbo Natale', ride: new Babbo(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] },     // in Lambretta
+    motostrada: { name: '🏍️ Moto', ride: new Moto(city, quadro, 'motostrada'), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    motocross: { name: '🏁 Cross', ride: new Moto(city, quadro, 'motocross'), pad: ['GAS', 'FRENO', 'SPRINT'] },
+    navicella: { name: '🚀 Caccia Airone', ride: new Navicella(city, quadro), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    corvo: { name: '🛸 Caccia Corvo', ride: new Navicella(city, quadro, 'corvo'), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
+    deltaplano: { name: '🪁 Deltaplano', ride: new Libero(city, quadro, 'deltaplano'), pad: ['DECOLLA', '', ''] },
+    parapendio: { name: '🪂 Parapendio', ride: new Libero(city, quadro, 'parapendio'), pad: ['DECOLLA', '', ''] },
+    paracadute: { name: '🤸 Paracadute', ride: new Libero(city, quadro, 'paracadute'), pad: ['APRI', '', ''] },
+    corriera: { name: '🚌 Corriera', ride: new Corriera(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
@@ -377,16 +402,17 @@ async function start() {
   let soglie = null, avviata = null, fermoDa = 0, fondi = {}, detto = 0;
   function ingresso() {
     if (!DISPONIBILE) return;
-    const [lon, lat] = lonLat(ride.x, ride.z);
+    const gx = ride.x + dx(), gz = ride.z + dz(), [lon, lat] = lonLat(gx, gz);
     soglie ||= {};      // di norma 170; di più solo per la città da cui si è appena usciti
-    const agl = ride.y - ground(ride.x, ride.z), mosso = Math.abs(ride.speed) > 1;
+    const agl = ride.y - city.ground(ride.x, ride.z), mosso = Math.abs(ride.speed) > 1;
     const bassi = !ride.flies || agl < 1500 && ride.speed <= 210;
     // da lontano: la città deve essere pronta quando si arriva al suo confine
     const raggio = Math.max(2500, Math.abs(ride.speed) * speedUp * 40);
     const qui = () => ({ ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
     let vicina = null, avviataD = null;          // se ne prepara una sola: quella in cui si è più dentro
     for (const t of towns) {
-      if (Math.hypot(t.x - ride.x, t.z - ride.z) > 16000) { delete soglie[t.id]; continue; }
+      if (t.id === UNICA) continue;                 // è già qui dentro
+      if (Math.hypot(t.x - gx, t.z - gz) > 16000) { delete soglie[t.id]; continue; }
       const d = profondita(t.id, lon, lat), prima = fondi[t.id] ?? d;
       fondi[t.id] = d;
       if (d < 90) delete soglie[t.id];
@@ -412,7 +438,8 @@ async function start() {
   }
 
   const teleport = (x, z, heading) => {
-    const q = !ride.flies && city.nearestRoad(x, z, 1500, r => r.kind > 0);
+    if (unica?.esci(ride)) prima = null;
+    const q = !ride.flies && (unica?.sopra(x, z) ? unica.strada(x, z, 600) : city.nearestRoad(x, z, 1500, r => r.kind > 0));
     if (q) { x = q.x; z = q.z; heading ??= q.heading; }
     ride.place(x, z, heading ?? 0);
     camPos = null;
@@ -427,7 +454,7 @@ async function start() {
     for (let raggio = 1300; raggio <= 10000 && !best; raggio += 300)
       for (let a = 0; a < 16; a++) {
         const h = a * Math.PI / 8;
-        const q = city.nearestRoad(p.x + Math.sin(h) * raggio, p.z + Math.cos(h) * raggio, 300, r => r.kind > 0 && r.kind < 3);
+        const q = regione.nearestRoad(p.x + Math.sin(h) * raggio, p.z + Math.cos(h) * raggio, 300, r => r.kind > 0 && r.kind < 3);
         if (q && profondita(p.id, ...lonLat(q.x, q.z)) < -60 && (!best || q.road.w > best.road.w)) best = q;
       }
     if (!best) return teleport(p.x, p.z);
@@ -454,6 +481,14 @@ async function start() {
   andatura();
   function choose(id, move = true) {
     const from = ride;
+    if (from !== MEZZI[id].ride && unica?.dentro) {          // si scende dalla città per il cambio
+      const q = { x: from.x + unica.dx, z: from.z + unica.dz, heading: from.heading, distance: from.distance };
+      unica.esci(from);
+      choose(id, false);
+      teleport(q.x, q.z, q.heading);
+      ride.distance = q.distance;
+      return;
+    }
     mezzo = id;
     ride = MEZZI[id].ride;
     for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
@@ -479,7 +514,7 @@ async function start() {
     viewMode = ride.flies || ride !== bike ? 1 : 0;
     camPos = null;
     if (!move || from === ride) return;
-    teleport(from.x, from.z, from.heading);
+    teleport(from.x + dx(), from.z + dz(), from.heading);
     ride.distance = from.distance;
   }
 
@@ -512,7 +547,7 @@ async function start() {
   addEventListener('blur', () => keys.clear());
   const respawn = () => {
     const r = city.nearestRoad(ride.x, ride.z, 3000);
-    if (r) teleport(r.x, r.z, r.heading);
+    if (r) teleport(r.x + dx(), r.z + dz(), r.heading);
   };
   $('btn-road').onclick = respawn;
   $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
@@ -561,7 +596,7 @@ async function start() {
   const mini = $('minimap').getContext('2d');
   function drawMini() {
     const size = mini.canvas.width, zoom = 3;
-    const [px, py] = toMap(ride.x, ride.z);
+    const [px, py] = toMap(ride.x + dx(), ride.z + dz());
     mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
     mini.save();
     mini.translate(size / 2, size / 2); mini.scale(zoom, zoom); mini.translate(-px, -py);
@@ -584,8 +619,8 @@ async function start() {
       g.beginPath(); g.arc(x, y, p.id ? 10 : 6, 0, 7); g.fill();
       g.fillStyle = '#222';
     }
-    marker(g, ...toMap(ride.x, ride.z), Math.PI - ride.heading, 26);
-    const [cx, cy] = toMap(ride.x, ride.z), box = $('bigscroll');
+    marker(g, ...toMap(ride.x + dx(), ride.z + dz()), Math.PI - ride.heading, 26);
+    const [cx, cy] = toMap(ride.x + dx(), ride.z + dz()), box = $('bigscroll');
     box.scrollLeft = cx - box.clientWidth / 2;
     box.scrollTop = cy - box.clientHeight / 2;
   }
@@ -628,7 +663,7 @@ async function start() {
     if (viewMode === 0) {
       camera.position.set(ride.x + fx * (ride.muso || 0), y + ride.eye, ride.z + fz * (ride.muso || 0));
       const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6
-        : y + Math.max(-2, Math.min(2, ground(ride.x + fx * 12, ride.z + fz * 12) - ground(ride.x, ride.z)));
+        : y + Math.max(-2, Math.min(2, city.ground(ride.x + fx * 12, ride.z + fz * 12) - city.ground(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.7, ride.z + fz * (12 + (ride.muso || 0)));
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
@@ -636,7 +671,7 @@ async function start() {
     }
     const dist = viewMode === 2 ? 190 : ride.chase.dist, high = viewMode === 2 ? 230 : ride.chase.height;
     const x = ride.x - fx * dist, z = ride.z - fz * dist;
-    const want = new THREE.Vector3(x, Math.max(y, ground(x, z) + 1) + high, z);
+    const want = new THREE.Vector3(x, Math.max(y, city.ground(x, z) + 1) + high, z);
     // col tempo accelerato la telecamera non deve restare indietro
     if (!camPos) camPos = want.clone();
     camPos.lerp(want, 1 - Math.exp(-dt * 6 * speedUp));      // (in volo è già stata spostata col mezzo)
@@ -678,32 +713,38 @@ async function start() {
       if (ride.message) { toast(ride.message, 2500); ride.message = null; }
       if ((controllo += dt * speedUp) > 0.2) { controllo = 0; ingresso(); }
     }
-    updateRelief(ride.x, ride.z);
-    updateDetail(ride.x, ride.z);
-    updateTrees(ride.x, ride.z);
+    const spostato = unica?.aggiorna(ride);
+    if (spostato) {
+      if (camPos) camPos.add(new THREE.Vector3(...spostato));
+      prima = null;
+    }
+    const gx = ride.x + dx(), gz = ride.z + dz();
+    updateRelief(gx, gz);
+    updateDetail(gx, gz);
+    updateTrees(gx, gz);
     placeCamera(dt);
     if (viewMode === 0 && ride.yoke) camera.rotateX(-Cabina.chino(innerWidth, innerHeight));
-    occhi.applica(dt, ride, viewMode === 0, null, ground);
+    occhi.applica(dt, ride, viewMode === 0, null, city.ground);
     if (ride.yoke && ride.cabin.visible) {
-      const suolo = ride.y - ground(ride.x, ride.z);
+      const suolo = ride.y - city.ground(ride.x, ride.z);
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
     }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
-    cielo.muovi(dt, ride);
+    cielo.muovi(dt, unica ? { x: gx, y: ride.y + unica.dy, z: gz, heading: ride.heading } : ride);
     luceRiflessi(hemi.intensity / 1.9);
-    sky.position.copy(camera.position);
-    scegliCartelli(camera, innerWidth, innerHeight, ride.x, ride.z, cartelli);
+    camera.getWorldPosition(sky.position);
+    scegliCartelli(camera, innerWidth, innerHeight, gx, gz, cartelli);
     renderer.render(scene, camera);
     if ((hudTime += dt) > 0.15) {
       hudTime = 0;
       $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);
       $('km').textContent = (ride.distance / 1000).toFixed(2);
-      $('alt').textContent = Math.round(ground(ride.x, ride.z) + (ride.flies ? ride.y - city.height(ride.x, ride.z) : 0));
-      const r = city.nearestRoad(ride.x, ride.z, 30, o => R.names[o.name] !== '');
-      $('street').textContent = r ? R.names[r.road.name] : '';
+      $('alt').textContent = Math.round(city.altitude(ride.x, ride.z) + (ride.flies ? ride.y - city.height(ride.x, ride.z) : 0));
+      const r = city.nearestRoad(ride.x, ride.z, 30, o => city.names[o.name]);
+      $('street').textContent = r ? city.names[r.road.name] : '';
       let closest = null;
       for (const v of villages) {
-        const d = Math.hypot(v.x - ride.x, v.z - ride.z);
+        const d = Math.hypot(v.x - gx, v.z - gz);
         if (!closest || d < closest.d) closest = { v, d };
         if (d < 9000 && !v.sprite) {
           v.sprite = label(v.name, false);
@@ -713,11 +754,11 @@ async function start() {
         }
       }
       let prossima = towns[0];
-      for (const t of towns) if (Math.hypot(t.x - ride.x, t.z - ride.z) < Math.hypot(prossima.x - ride.x, prossima.z - ride.z)) prossima = t;
+      for (const t of towns) if (Math.hypot(t.x - gx, t.z - gz) < Math.hypot(prossima.x - gx, prossima.z - gz)) prossima = t;
       cielo.luogo(prossima.id);
-      there = towns.find(t => Math.hypot(t.x - ride.x, t.z - ride.z) < 1100) || null;
+      there = towns.find(t => Math.hypot(t.x - gx, t.z - gz) < 1100) || null;
       $('cross').textContent = there ? `sei a ${there.name}` : closest && closest.d < 4000 ? `vicino a ${closest.v.name}` : '';
-      $('enter').hidden = !there || !playing;
+      $('enter').hidden = !there || !playing || there.id === UNICA;
       if (there) $('enter').textContent = `Entra a ${there.name} ▶`;
       drawMini();
     }
@@ -731,9 +772,9 @@ async function start() {
     keys.clear(); touch.clear();
     const entra = punto => {
       $('scegli').hidden = true;
-      const [lon, lat] = lonLat(ride.x, ride.z);
+      const [lon, lat] = lonLat(ride.x + dx(), ride.z + dz());
       playing = true;         // si continua a girare finché la città non è pronta
-      if (!passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp }, true)) location.href = `index.html?${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
+      if (!passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - city.ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp }, true)) location.href = `index.html?${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
     };
     const bottone = (testo, classe, fai) => Object.assign(document.createElement('button'), { type: 'button', textContent: testo, className: classe, onclick: fai });
     $('scegli-titolo').textContent = `Entra a ${name}`;
@@ -812,7 +853,7 @@ async function start() {
   } else if (from >= 0 && query.has('mezzo')) go(at(from));
   requestAnimationFrame(frame);
   window.avvio?.fine();
-  window.gioco = { city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };
+  window.gioco = { unica, city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };
 }
 
 start().catch(e => {

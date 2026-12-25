@@ -9,11 +9,26 @@ import { loadCity } from './data.js';
 import { World } from './world.js';
 import { makeTextures } from './textures.js';
 import { loadOrto } from './orto.js';
+import { Traffico } from './traffico.js';
 import { Mesh, rgb } from './geom.js';
 import { dintorni } from './dintorni.js';
 import { roofs } from './mezzi.js';
 import { respiro } from './passaggio.js';
 import { LUOGHI } from './luogo.js';
+
+// Si può mettere in gioco? Il segno si scrive quando si comincia a costruire la città e si
+// toglie se la pagina se ne va per bene o se la città regge per un po': se al riavvio c'è
+// ancora, lì il telefono è caduto
+const SEGNO = 'unica-caduta';
+export function unicaPermessa() {
+  const chiesto = new URLSearchParams(location.search).get('unica');
+  if (chiesto === 'no') return false;
+  try {
+    const t = +localStorage.getItem(SEGNO);
+    return chiesto !== null || !(Date.now() - t < 600000);
+  } catch { return true; }
+}
+const segna = su => { try { su ? localStorage.setItem(SEGNO, Date.now()) : localStorage.removeItem(SEGNO); } catch { /* niente */ } };
 
 const CARICA = 7000;       // metri dal centro a cui la città si comincia a costruire
 const SFUMA = 220;         // metri dal bordo in cui il suolo della città diventa quello della carta
@@ -114,8 +129,14 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
     if (!M.empty) gruppo.add(M.build(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
 
+  let lavoro = null, traffico = null, regge = 0;
+  let conTraffico = new URLSearchParams(location.search).get('traffico') !== 'no';
+  try { if (localStorage.getItem('traffico') === '0') conTraffico = false; } catch { /* navigazione privata */ }
+  addEventListener('pagehide', () => segna(false));
+
   async function costruisci() {
     iniziata = true;
+    segna(true);
     const c = await loadCity(`data/${id}.json`, id);
     await respiro();
     textures = await makeTextures();
@@ -130,6 +151,8 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
     c.aperta = true;                  // oltre il bordo si continua: niente virata di ritorno degli aerei
     world = new World(c, gruppo, textures);
     world.circonda(dintorni(R, c, id));       // fuori dai suoi confini il suolo è quello della carta
+    traffico = new Traffico(c, gruppo, world.lines.barriere);
+    traffico.attiva(false);
     const T = c.terrain;
     x0 = T.x0; z0 = T.z0; x1 = T.x0 + (T.nx - 1) * T.cell; z1 = T.z0 + (T.nz - 1) * T.cell;
     // il disegno della città finisce dove finiscono i suoi dati, un po' dentro il rilievo
@@ -164,6 +187,7 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   function entra(ride) {
     dentro = true;
     metti(citta);
+    traffico.attiva(conTraffico);
     quadro.position.set(ox, oy, oz);
     quadro.scale.x = k;
     sposta(ride, inCitta);
@@ -176,6 +200,7 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   function esci(ride) {
     if (!dentro) return false;
     dentro = false;
+    traffico.attiva(false);
     metti(regione);
     quadro.position.set(0, 0, 0);
     quadro.scale.x = 1;
@@ -201,12 +226,18 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
       const q = citta.nearestRoad((x - ox) / k, z - oz, max, r => r.type !== 0 && r.type !== 6);
       return q && { ...q, x: q.x * k + ox, z: q.z + oz };
     },
+    // chi arriva da vicino aspetta che la città ci sia
+    async carica(x, z) {
+      if (Math.hypot(x - cx, z - cz) < CARICA) await (lavoro ||= costruisci());
+    },
     // a ogni fotogramma; se il riferimento è cambiato restituisce come riportarci un punto
-    aggiorna(ride, budget = 1) {
+    aggiorna(ride, { dt, mezzo, camera }) {
       const x = this.x(ride.x), z = this.z(ride.z);
       if (!iniziata && Math.hypot(x - cx, z - cz) < CARICA)
-        costruisci().catch(e => { console.warn(e); avviso('La città non si è caricata'); });
+        (lavoro = costruisci()).catch(e => { console.warn(e); segna(false); avviso('La città non si è caricata'); });
       if (!citta) return null;
+      regge ||= performance.now();
+      if (regge > 0 && performance.now() - regge > 20000) { segna(false); regge = -1; }
       let spostato = null;
       const lx = (x - ox) / k, lz = z - oz, bordo = dentro ? 0 : 40;
       const sopra = lx > x0 + bordo && lx < x1 - bordo && lz > z0 + bordo && lz < z1 - bordo;
@@ -222,13 +253,17 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
       const ax = lx + Math.sin(ride.heading) * avanti, az = lz + Math.cos(ride.heading) * avanti;
       // il suolo della carta si abbassa solo quando quello della città è tutto costruito
       const intorno = ax > x0 - 700 && ax < x1 + 700 && az > z0 - 700 && az < z1 + 700;
-      const completa = world.update(ax, az, budget, veloce);
+      const completa = world.update(ax, az, 1, veloce);
       disco.value.set(ox + ax * k, oz + az, !intorno ? 0 : completa ? 560 : disco.value.z);
       for (const [chiave, g] of lontane) g.visible = !world.chunks.has(chiave);
       for (const { ground } of world.chunks.values())
         if (!sfumati.has(ground.material)) { sfuma(ground.material); ground.material.needsUpdate = true; sfumati.add(ground.material); }
       if (textures.orto && performance.now() - fotoDa > 500) { fotoDa = performance.now(); textures.orto.update(lx, lz); }
-      if (dentro) citta.track(ride);
+      if (dentro) {
+        citta.track(ride);
+        const urto = dt && traffico.update(dt, ride, mezzo, camera);
+        if (urto) avviso(urto);
+      }
       return spostato;
     },
   };

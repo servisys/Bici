@@ -8,7 +8,7 @@ import { segnalino } from './segnalino.js';
 import { scegliCartelli } from './cartelli.js';
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, riscalda, controllaTele } from './passaggio.js';
 import { condivisione, sigla } from './condividi.js';
-import { cittaUnica } from './unica.js';
+import { cittaUnica, unicaPermessa } from './unica.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
 import { segmentDistance } from './data.js';
@@ -53,8 +53,9 @@ function unpack(a) {
 async function start() {
   spegniSanGiacomo();
   const R = await loadRegione();
-  // prova della mappa unica (js/unica.js): una città dentro la carta, solo con ?unica=grado
-  const UNICA = new URLSearchParams(location.search).get('unica') === 'grado' ? 'grado' : null;
+  // Grado sta dentro la carta (js/unica.js): ci si arriva senza cambiare pagina. Con ?unica=no,
+  // o se l'ultima volta il telefono è caduto proprio lì, si torna al passaggio di prima
+  const UNICA = unicaPermessa() ? 'grado' : null;
   // e per farle posto, sul telefono la carta a metà risoluzione (50 MB di tele in meno)
   if (UNICA && matchMedia('(pointer: coarse)').matches && R.map.image.width > 2048) {
     const intera = R.map.image, meta = Object.assign(document.createElement('canvas'), { width: intera.width >> 1, height: intera.height >> 1 });
@@ -422,7 +423,7 @@ async function start() {
     const qui = () => ({ ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
     let vicina = null, avviataD = null;          // se ne prepara una sola: quella in cui si è più dentro
     for (const t of towns) {
-      if (t.id === UNICA) continue;                 // è già qui dentro
+      if (t.id === UNICA) continue;                 // è già qui dentro (se cede, al prossimo avvio no)
       if (Math.hypot(t.x - gx, t.z - gz) > 16000) { delete soglie[t.id]; continue; }
       const d = profondita(t.id, lon, lat), prima = fondi[t.id] ?? d;
       fondi[t.id] = d;
@@ -724,7 +725,7 @@ async function start() {
       if (ride.message) { toast(ride.message, 2500); ride.message = null; }
       if ((controllo += dt * speedUp) > 0.2) { controllo = 0; ingresso(); }
     }
-    const spostato = unica?.aggiorna(ride);
+    const spostato = unica?.aggiorna(ride, { dt: playing ? dt : 0, mezzo, camera });
     if (spostato) {
       if (camPos) spostato(camPos);
       prima = null;
@@ -852,6 +853,7 @@ async function start() {
     updateRelief(x, z);
     updateDetail(x, z, 9);
     riprendi(ride, ARRIVO, ground(x, z));
+    if (unica) await unica.carica(x, z).catch(e => console.warn(e));
     // tornando subito indietro si rientra, ma solo andando più dentro di dove si è usciti
     soglie = { [ARRIVO.da]: Math.min(300, Math.max(170, profondita(ARRIVO.da, ARRIVO.lon, ARRIVO.lat) + 50)) };
     speedUp = ARRIVO.turbo || 1;

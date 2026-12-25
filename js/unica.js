@@ -9,6 +9,7 @@ import { loadCity } from './data.js';
 import { World } from './world.js';
 import { makeTextures } from './textures.js';
 import { loadOrto } from './orto.js';
+import { dintorni } from './dintorni.js';
 import { roofs } from './mezzi.js';
 import { respiro } from './passaggio.js';
 import { LUOGHI } from './luogo.js';
@@ -22,7 +23,8 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   let ox = 0, oy = 0, oz = 0, x0 = 0, z0 = 0, x1 = 0, z1 = 0, fotoDa = 0;
   const lontane = new Map(), coda = [];
 
-  // ---- quello che la carta disegna sotto la città si abbassa, per non bucare il suo suolo
+  // ---- quello che la carta disegna sotto la città non si disegna, punto per punto. (Abbassarne
+  // i vertici, come nella prima prova, lasciava al bordo una fessura larga e senza disegno.)
   const rettangolo = { value: new THREE.Vector4(1, 1, -1, -1) };
   const disco = { value: new THREE.Vector3(0, 0, 0) };        // dove il suolo della città c'è già
   const ovunque = { value: new THREE.Vector3(0, 0, 1e9) };    // case e alberi: in tutto il rettangolo
@@ -32,16 +34,15 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
       prima.call(material, shader, renderer);
       shader.uniforms.uBuco = rettangolo;
       shader.uniforms.uDisco = solo;
-      shader.vertexShader = 'uniform vec4 uBuco;\nuniform vec3 uDisco;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+      shader.vertexShader = 'varying vec2 vMondo;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         vec4 mondoP = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           mondoP = instanceMatrix * mondoP;
         #endif
-        mondoP = modelMatrix * mondoP;
-        if (mondoP.x > uBuco.x && mondoP.z > uBuco.y && mondoP.x < uBuco.z && mondoP.z < uBuco.w
-          && distance(mondoP.xz, uDisco.xy) < uDisco.z) mondoP.y -= 40.0;
-        vec4 mvPosition = viewMatrix * mondoP;
-        gl_Position = projectionMatrix * mvPosition;`);
+        vMondo = (modelMatrix * mondoP).xz;`);
+      shader.fragmentShader = 'uniform vec4 uBuco;\nuniform vec3 uDisco;\nvarying vec2 vMondo;\n' + shader.fragmentShader.replace('void main() {', `void main() {
+        if (vMondo.x > uBuco.x && vMondo.y > uBuco.y && vMondo.x < uBuco.z && vMondo.y < uBuco.w
+          && distance(vMondo, uDisco.xy) < uDisco.z) discard;`);
     };
     material.customProgramCacheKey = () => `unica-${chiave}`;
   }
@@ -57,10 +58,12 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
     oy = c.terrain.base;
     gruppo.position.set(ox, oy, oz);
     scene.add(gruppo);
+    c.aperta = true;                  // oltre il bordo si continua: niente virata di ritorno degli aerei
     world = new World(c, gruppo, textures);
+    world.circonda(dintorni(R, c, id));       // fuori dai suoi confini il suolo è quello della carta
     const T = c.terrain;
     x0 = T.x0; z0 = T.z0; x1 = T.x0 + (T.nx - 1) * T.cell; z1 = T.z0 + (T.nz - 1) * T.cell;
-    rettangolo.value.set(ox + x0, oz + z0, ox + x1, oz + z1);
+    rettangolo.value.set(ox + x0 + 30, oz + z0 + 30, ox + x1 - 30, oz + z1 - 30);
     coda.push(...[...world.index].filter(([, cella]) => cella.buildings.length));
     citta = c;
   }

@@ -8,8 +8,8 @@ import { LUOGHI, LUOGO } from './luogo.js';
 
 const STRADE = [[14, '#55585e'], [9, '#616369'], [8, '#6b6c70'], [6, '#83817b']];     // come sulla carta
 
-export function dintorni(R, city) {
-  const here = LUOGHI[LUOGO], cos = g => Math.cos(g * Math.PI / 180);
+export function dintorni(R, city, luogo = LUOGO) {
+  const here = LUOGHI[luogo], cos = g => Math.cos(g * Math.PI / 180);
   // origine della città in coordinate della carta, e rapporto fra le due scale est-ovest
   const ox = (here.lon - R.origin[0]) * 111320 * cos(R.origin[1]), oz = (R.origin[1] - here.lat) * 111132;
   const k = cos(R.origin[1]) / cos(city.origin[1]);
@@ -60,7 +60,7 @@ export function dintorni(R, city) {
   // tutto il piano meno la città
   const fuori = new Path2D();
   fuori.rect(-2e5, -2e5, 4e5, 4e5);
-  for (const anello of SUOLI[LUOGO] || []) {
+  for (const anello of SUOLI[luogo] || []) {
     for (let i = 0; i < anello.length; i += 2) {
       const [x, z] = city.fromLonLat(anello[i], anello[i + 1]);
       if (i) fuori.lineTo(x, z); else fuori.moveTo(x, z);

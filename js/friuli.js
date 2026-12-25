@@ -55,8 +55,8 @@ async function start() {
   const R = await loadRegione();
   // Grado e Udine stanno dentro la carta (js/unica.js): ci si arriva senza cambiare pagina. Con ?unica=no,
   // o se l'ultima volta il telefono è caduto proprio lì, si torna al passaggio di prima
-  // con ?unica=cividale si prova anche Cividale, che per gli altri resta una pagina a parte
-  const PROVA = ['cividale'].filter(id => id === new URLSearchParams(location.search).get('unica'));
+  // con ?unica=tutte si provano anche le altre città, che per gli altri restano pagine a parte
+  const PROVA = new URLSearchParams(location.search).get('unica') === 'tutte' ? TOWNS.filter(id => id !== 'grado' && id !== 'udine') : [];
   const UNICA = unicaPermessa() ? ['grado', 'udine', ...PROVA] : null;
   // e per farle posto, sul telefono la carta a metà risoluzione (50 MB di tele in meno)
   if (UNICA && matchMedia('(pointer: coarse)').matches && R.map.image.width > 2048) {

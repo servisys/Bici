@@ -18,7 +18,9 @@ import { dintorni } from './dintorni.js';
 import { roofs } from './mezzi.js';
 import { disegnaRampe, RAMPE_UDINE } from './moto.js';
 import { postiRampe } from './salti.js';
-import { respiro } from './passaggio.js';
+import { confineCitta } from './confine.js';
+import { groundMaterial } from './regione.js';
+import { profondita, respiro } from './passaggio.js';
 import { LUOGHI } from './luogo.js';
 import { SUOLI } from './aree.js';
 import { luci } from './meteo.js';
@@ -37,14 +39,27 @@ export function unicaPermessa() {
 }
 const segna = su => { try { su ? localStorage.setItem(SEGNO, Date.now()) : localStorage.removeItem(SEGNO); } catch { /* niente */ } };
 
-const CARICA = 7000;       // metri dal centro a cui la città si comincia a costruire
-const SCARICA = 11000;     // e a cui si butta via
+// Le distanze si misurano dal contorno della città (positive dentro, negative fuori)
+const CARICA = 5000;       // metri fuori a cui si comincia a costruirla
+const SCARICA = 8000;      // e a cui si butta via
+const CAMBIO = 600;        // di quanto si dev'essere più dentro un'altra per passare a quella
 const SFUMA = 220;         // metri dal bordo in cui il suolo della città diventa quello della carta
 
 export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }) {
+  const lonLat = (x, z) => [R.origin[0] + x / (111320 * Math.cos(R.origin[1] * Math.PI / 180)), R.origin[1] - z / 111132];
   const centri = ids.map(i => [i, ...xy(LUOGHI[i].lon, LUOGHI[i].lat)]);
-  const vicina = (x, z) => centri.map(([i, cx, cz]) => ({ id: i, d: Math.hypot(x - cx, z - cz) })).sort((a, b) => a.d - b.d)[0];
-  let id = null, gruppo = null, luciSue = [];
+  // quanto si è dentro la città (negativo: metri che mancano al suo confine)
+  const dentroDi = (i, x, z) => profondita(i, ...lonLat(x, z));
+  const vicina = (x, z) => centri.filter(([, cx, cz]) => Math.hypot(x - cx, z - cz) < 30000)     // il resto è di sicuro lontano
+    .map(([i]) => ({ id: i, d: dentroDi(i, x, z) })).sort((a, b) => b.d - a.d)[0] || { id: null, d: -Infinity };
+  // va buttata quella in memoria? perché si è lontani, o perché ora serve un'altra
+  const daCambiare = (x, z, v) => {
+    const qui = dentroDi(id, x, z);
+    return v.id !== id && v.d > -CARICA && v.d > qui + CAMBIO || !dentro && qui < -SCARICA;
+  };
+  let scelta = null, scelteDa = 0;
+  let id = null, gruppo = null, luciSue = [], fondo = null;
+  const materialeFondo = groundMaterial(R);
   let citta = null, world = null, textures = null, iniziata = false, dentro = false;
   let k = 1, ox = 0, oy = 0, oz = 0, x0 = 0, z0 = 0, x1 = 0, z1 = 0, fotoDa = 0;
   const dati = {}, lontane = new Map(), coda = [], sfumati = new WeakSet();
@@ -225,15 +240,6 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       }
   }
 
-  const citate = new Set();
-  function creditoAereo(id) {
-    if (citate.has(id)) return;
-    citate.add(id);
-    const p = Object.assign(document.createElement('p'), { className: 'credits' });
-    p.innerHTML = `Foto aeree di ${LUOGHI[id].titolo}: True ortofoto FVG 2017-2020, <a href="https://www.regione.fvg.it" target="_blank" rel="noopener">Regione Autonoma Friuli Venezia Giulia</a>, licenza <a href="https://www.dati.gov.it/content/italian-open-data-license-v20" target="_blank" rel="noopener">IODL 2.0</a> (riquadri uniti e ricompressi).`;
-    document.getElementById('p-crediti').append(p);
-  }
-
   // le foto delle facciate vanno citate anche qui
   let logo = null, dallaStrada = [];
   function crediti(foto, strada) {
@@ -241,9 +247,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     if (logo) return;                       // la seconda volta ci sono già
     const blocco = Object.assign(document.createElement('div'), { className: 'credits' });
     blocco.append('Foto delle facciate di Udine (ritagliate e raddrizzate; alcune sono di servisys, tutti i diritti riservati):', document.createElement('ul'));
-    const regione = Object.assign(document.createElement('p'), { className: 'credits' });
-    regione.innerHTML = 'Foto aeree di Udine (True ortofoto FVG 2017-2020), altezze degli edifici e terreno (rilievo LiDAR, elaborato): <a href="https://www.regione.fvg.it" target="_blank" rel="noopener">Regione Autonoma Friuli Venezia Giulia</a>, licenza <a href="https://www.dati.gov.it/content/italian-open-data-license-v20" target="_blank" rel="noopener">IODL 2.0</a>. Il gioco non è ufficiale né approvato dalla Regione.';
-    document.getElementById('p-crediti').append(regione, blocco);
+    document.getElementById('p-crediti').append(blocco);
     showCredits(foto, blocco);
     logo = Object.assign(document.createElement('a'), { href: 'https://www.mapillary.com', target: '_blank', rel: 'noopener', hidden: true, innerHTML: 'foto da <img src="assets/mapillary/logo.svg" alt="Mapillary">' });
     logo.style.cssText = 'position:fixed;left:max(10px, env(safe-area-inset-left));top:178px;z-index:2;display:flex;align-items:center;gap:6px;background:#000a;color:#fff;text-decoration:none;font-size:11px;padding:6px 8px;border-radius:8px';
@@ -269,6 +273,8 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     world.chunks.clear();
     textures.orto?.libera();
     scene.remove(gruppo);
+    gruppo.remove(fondo);          // il suo materiale è la carta, che resta
+    fondo.geometry.dispose();
     svuota(gruppo);
     for (const m of Object.values(world.mats)) { Object.entries(m).forEach(([k, t]) => k !== 'envMap' && butta(t)); m.dispose(); }
     for (const t of Object.values(textures).flat()) butta(t);
@@ -304,7 +310,6 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     // come nella pagina della città: quelle del Bearzi sono scure e storte, lì disegna tutto js/bearzi.js
     const foto = [...locali, ...strada].filter(e => !/bearzi-/.test(e.file));
     if (udine) { spegniSanGiacomo(); crediti(foto, strada); }
-    else if (id !== 'grado') creditoAereo(id);        // Grado è già nei crediti della pagina
     await respiro();
     textures = await makeTextures();
     textures.orto = loadOrto(id);
@@ -333,11 +338,19 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     traffico = new Traffico(c, gruppo, world.lines.barriere);
     traffico.attiva(false);
     raccordo(c, sfumato);
+    // Dove la carta non si disegna e la città non ha ancora (o non ha) il suo suolo, da certe
+    // angolazioni si vedeva il cielo (sulla costa, in volo): sotto si mette un fondo con la carta
+    fondo = new THREE.Mesh(new THREE.PlaneGeometry(dati.x1 - dati.x0, dati.z1 - dati.z0).rotateX(-Math.PI / 2)
+      .translate((dati.x0 + dati.x1) / 2, c.terrain.h.reduce((a, b) => Math.min(a, b), 0) - 3, (dati.z0 + dati.z1) / 2), materialeFondo);
+    const p = fondo.geometry.attributes.position, uv = fondo.geometry.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (ox + k * p.getX(i) - R.x0) / R.tex[0], (oz + p.getZ(i) - R.z0) / R.tex[1]);
+    gruppo.add(fondo);
     // le rampe per saltare, come nella pagina della città
     disegnaRampe(c, gruppo, udine ? RAMPE_UDINE : postiRampe(c, LUOGHI[id].luoghi.map(([, lon, lat]) => {
       const [x, z] = c.fromLonLat(lon, lat);
       return { x, z };
     }), (x, z) => world.lines.busy(x, z)));
+    if (LUOGHI[id].confine) confineCitta(c, gruppo, LUOGHI[id]).catch(e => console.warn(e));
     coda.push(...[...world.index].filter(([, cella]) => cella.buildings.length));
     citta = c;
   }
@@ -424,24 +437,29 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     // chi arriva da vicino aspetta che la città ci sia
     async carica(x, z) {
       const v = vicina(x, z);
-      if (v.d >= CARICA) return;
+      if (!(v.d > -CARICA)) return;
       if (iniziata && id !== v.id) {
         await lavoro?.catch(() => {});      // quella in costruzione va finita prima di buttarla
-        if (id !== v.id && citta && !dentro) scarica();
+        if (citta && !dentro && daCambiare(x, z, v)) scarica();
       }
       await (iniziata ? lavoro : avvia(v.id));
     },
     // a ogni fotogramma; se il riferimento è cambiato restituisce come riportarci un punto
     aggiorna(ride, { dt, mezzo, camera }) {
       const x = this.x(ride.x), z = this.z(ride.z);
-      const v = vicina(x, z);
-      // lontano da quella in memoria (o più vicini a un'altra): si butta, e si prepara la nuova
-      if (citta && !dentro && (v.id !== id && v.d < CARICA || v.d > SCARICA)) scarica();
-      if (!iniziata && v.d < CARICA) avvia(v.id);
-      if (!citta) return null;
+      // le distanze dai contorni non servono a ogni fotogramma
+      if (!scelta || performance.now() - scelteDa > 500) { scelta = vicina(x, z); scelteDa = performance.now(); }
+      let via = null;
+      // lontano da quella in memoria (o ormai dentro un'altra): si butta, e si prepara la nuova
+      if (citta && daCambiare(x, z, scelta)) {
+        if (dentro) { via = inCarta; esci(ride); }
+        scarica();
+      }
+      if (!iniziata && scelta.d > -CARICA) avvia(scelta.id);
+      if (!citta) return via;
       regge ||= performance.now();
       if (regge > 0 && performance.now() - regge > 20000) { segna(false); regge = -1; }
-      let spostato = null;
+      let spostato = via;
       const lx = (x - ox) / k, lz = z - oz, bordo = dentro ? 0 : 40;
       const sopra = lx > x0 + bordo && lx < x1 - bordo && lz > z0 + bordo && lz < z1 - bordo;
       if (sopra && !dentro) { entra(ride); tettiGiusti(ride); spostato = inCitta; }

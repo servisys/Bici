@@ -9,6 +9,8 @@ import { loadCity } from './data.js';
 import { World } from './world.js';
 import { makeTextures } from './textures.js';
 import { loadOrto } from './orto.js';
+import { loadPhotos, showCredits } from './photos.js';
+import { accendiSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { Traffico } from './traffico.js';
 import { Mesh, rgb } from './geom.js';
 import { dintorni } from './dintorni.js';
@@ -134,10 +136,47 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   try { if (localStorage.getItem('traffico') === '0') conTraffico = false; } catch { /* navigazione privata */ }
   addEventListener('pagehide', () => segna(false));
 
+  // Il rilievo della città (LiDAR) e quello della carta (a maglie larghe) non coincidono: al
+  // bordo resterebbe un gradino. Lì il terreno della città si porta alla quota della carta.
+  function raccordaRilievo(c) {
+    const T = c.terrain;
+    for (let j = 0; j < T.nz; j++)
+      for (let i = 0; i < T.nx; i++) {
+        const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell;
+        const orlo = Math.min(x - dati.x0, dati.x1 - x, z - dati.z0, dati.z1 - z);
+        if (orlo >= SFUMA) continue;
+        const t = Math.max(0, orlo / SFUMA), m = 1 - t * t * (3 - 2 * t);
+        const carta = (R.ground(ox + k * x, oz + z) - oy) * 10;
+        T.h[j * T.nx + i] += (carta - T.h[j * T.nx + i]) * m;
+      }
+  }
+
+  // le foto delle facciate vanno citate anche qui
+  let logo = null, dallaStrada = [];
+  function crediti(foto, strada) {
+    const blocco = Object.assign(document.createElement('div'), { className: 'credits' });
+    blocco.append('Foto delle facciate di Udine (ritagliate e raddrizzate; alcune sono di servisys, tutti i diritti riservati):', document.createElement('ul'));
+    const regione = Object.assign(document.createElement('p'), { className: 'credits' });
+    regione.innerHTML = 'Foto aeree di Udine (True ortofoto FVG 2017-2020), altezze degli edifici e terreno (rilievo LiDAR, elaborato): <a href="https://www.regione.fvg.it" target="_blank" rel="noopener">Regione Autonoma Friuli Venezia Giulia</a>, licenza <a href="https://www.dati.gov.it/content/italian-open-data-license-v20" target="_blank" rel="noopener">IODL 2.0</a>. Il gioco non è ufficiale né approvato dalla Regione.';
+    document.getElementById('p-crediti').append(regione, blocco);
+    showCredits(foto, blocco);
+    dallaStrada = strada;
+    logo = Object.assign(document.createElement('a'), { href: 'https://www.mapillary.com', target: '_blank', rel: 'noopener', hidden: true, innerHTML: 'foto da <img src="assets/mapillary/logo.svg" alt="Mapillary">' });
+    logo.style.cssText = 'position:fixed;left:max(10px, env(safe-area-inset-left));top:178px;z-index:2;display:flex;align-items:center;gap:6px;background:#000a;color:#fff;text-decoration:none;font-size:11px;padding:6px 8px;border-radius:8px';
+    logo.querySelector('img').style.cssText = 'height:14px;width:61px';
+    document.body.append(logo);
+  }
+
   async function costruisci() {
     iniziata = true;
     segna(true);
-    const c = await loadCity(`data/${id}.json`, id);
+    const udine = id === 'udine';
+    if (udine) accendiSanGiacomo();         // serve già leggendo i dati
+    const [c, locali, strada] = await Promise.all([loadCity(`data/${id}.json`, id),
+      udine ? loadPhotos('data/facciate.json') : [], udine ? loadPhotos('data/mapillary.json') : []]);
+    // come nella pagina della città: quelle del Bearzi sono scure e storte, lì disegna tutto js/bearzi.js
+    const foto = [...locali, ...strada].filter(e => !/bearzi-/.test(e.file));
+    if (udine) { spegniSanGiacomo(); crediti(foto, strada); }
     await respiro();
     textures = await makeTextures();
     textures.orto = loadOrto(id);
@@ -149,10 +188,6 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
     gruppo.position.set(ox, oy, oz);
     scene.add(gruppo);
     c.aperta = true;                  // oltre il bordo si continua: niente virata di ritorno degli aerei
-    world = new World(c, gruppo, textures);
-    world.circonda(dintorni(R, c, id));       // fuori dai suoi confini il suolo è quello della carta
-    traffico = new Traffico(c, gruppo, world.lines.barriere);
-    traffico.attiva(false);
     const T = c.terrain;
     x0 = T.x0; z0 = T.z0; x1 = T.x0 + (T.nx - 1) * T.cell; z1 = T.z0 + (T.nz - 1) * T.cell;
     // il disegno della città finisce dove finiscono i suoi dati, un po' dentro il rilievo
@@ -160,6 +195,12 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
     [dati.x0, dati.z0, dati.x1, dati.z1] = [Math.max(x0, b[0]), Math.max(z0, b[1]), Math.min(x1, b[2]), Math.min(z1, b[3])];
     rettangolo.value.set(ox + k * dati.x0 + 2, oz + dati.z0 + 2, ox + k * dati.x1 - 2, oz + dati.z1 - 2);
     carta.confini.value.set(ox + k * dati.x0, oz + dati.z0, ox + k * dati.x1, oz + dati.z1);
+    raccordaRilievo(c);
+    world = new World(c, gruppo, textures, foto);
+    if (udine) spegniSanGiacomo();           // fuori città quelle coordinate non vogliono dire niente
+    world.circonda(dintorni(R, c, id));       // fuori dai suoi confini il suolo è quello della carta
+    traffico = new Traffico(c, gruppo, world.lines.barriere);
+    traffico.attiva(false);
     raccordo(c);
     coda.push(...[...world.index].filter(([, cella]) => cella.buildings.length));
     citta = c;
@@ -186,6 +227,7 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   }
   function entra(ride) {
     dentro = true;
+    if (id === 'udine') accendiSanGiacomo();
     metti(citta);
     traffico.attiva(conTraffico);
     quadro.position.set(ox, oy, oz);
@@ -200,6 +242,8 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   function esci(ride) {
     if (!dentro) return false;
     dentro = false;
+    spegniSanGiacomo();
+    if (logo) logo.hidden = true;
     traffico.attiva(false);
     metti(regione);
     quadro.position.set(0, 0, 0);
@@ -255,12 +299,16 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
       const intorno = ax > x0 - 700 && ax < x1 + 700 && az > z0 - 700 && az < z1 + 700;
       const completa = world.update(ax, az, 1, veloce);
       disco.value.set(ox + ax * k, oz + az, !intorno ? 0 : completa ? 560 : disco.value.z);
-      for (const [chiave, g] of lontane) g.visible = !world.chunks.has(chiave);
+      for (const [chiave, g] of lontane) {
+        const [i, j] = chiave.split(',').map(Number);
+        g.visible = !world.chunks.has(chiave) && Math.hypot((i + 0.5) * 250 - ax, (j + 0.5) * 250 - az) < 3500;
+      }
       for (const { ground } of world.chunks.values())
         if (!sfumati.has(ground.material)) { sfuma(ground.material); ground.material.needsUpdate = true; sfumati.add(ground.material); }
       if (textures.orto && performance.now() - fotoDa > 500) { fotoDa = performance.now(); textures.orto.update(lx, lz); }
       if (dentro) {
         citta.track(ride);
+        if (logo) logo.hidden = !dallaStrada.some(e => Math.hypot((e.p[0] + e.q[0]) / 2 - ride.x, (e.p[1] + e.q[1]) / 2 - ride.z) < 120);
         const urto = dt && traffico.update(dt, ride, mezzo, camera);
         if (urto) avviso(urto);
       }

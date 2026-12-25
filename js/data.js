@@ -106,21 +106,59 @@ const CON_PIANI = ['costiera', 'gemona', 'gorizia', 'lignano', 'pordenone', 'tal
 
 // La quota dei binari come la disegna la carta del Friuli (data/binari.json): la città porta i suoi
 // alla stessa altezza, così il treno passa da una all'altra senza gradini. Metri sopra T.base.
+// Aggiunge anche alla città i tratti della rete che nei suoi dati mancano (i raccordi sopra le
+// interruzioni): i binari sono continui anche dentro.
 async function quoteBinari(city, T) {
   const celle = new Map(), PASSO = 25;
+  // dove la città ha già un binario, per caselle
+  const suoi = new Map(), casella = (u, v) => `${Math.floor(u / PASSO)},${Math.floor(v / PASSO)}`;
+  for (const { pts: p } of city.rails)
+    for (let i = 0; i + 3 < p.length; i += 2)
+      for (let t = 0, d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); t <= d; t += 3) {
+        const u = p[i] + (p[i + 2] - p[i]) * t / (d || 1), v = p[i + 1] + (p[i + 3] - p[i + 1]) * t / (d || 1), k = casella(u, v);
+        if (!suoi.has(k)) suoi.set(k, []);
+        suoi.get(k).push([u, v]);
+      }
+  // oltre il confine comunale non si aggiunge niente: nella mappa unica lì disegna già la carta
+  const dentro = (u, v) => city.boundary.some(a => {
+    let si = false;
+    for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2)
+      if ((a[i + 1] > v) !== (a[j + 1] > v) && u < a[i] + (a[j] - a[i]) * (v - a[i + 1]) / (a[j + 1] - a[i + 1])) si = !si;
+    return si;
+  });
+  const coperto = (u, v) => {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
+      if (suoi.get(casella(u + i * PASSO, v + j * PASSO))?.some(([a, b]) => Math.hypot(a - u, b - v) < 8)) return true;
+    return false;
+  };
   try {
     const { rails } = await (await fetch('data/binari.json')).json();
     const kx = 111320 * Math.cos(46.0631 * Math.PI / 180);
     const x1 = T.x0 + T.nx * T.cell, z1 = T.z0 + T.nz * T.cell;
-    for (const [, punti, quote] of rails) {
+    for (const [segni, punti, quote] of rails) {
+      let prima = null, manca = [];
+      const chiudi = () => {
+        if (manca.length > 1) {
+          const p = manca.flat(), xs = manca.map(q => q[0]), zs = manca.map(q => q[1]);
+          city.rails.push({ flags: 2, pts: p, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
+        }
+        manca = [];
+      };
       for (let i = 0, x = 0, z = 0, y = 0; i < punti.length; i += 2) {
         x += punti[i]; z += punti[i + 1]; y += quote[i / 2];
         const [u, v] = [(13.23545 + x / 10 / kx - city.origin[0]) * 111320 * Math.cos(city.origin[1] * Math.PI / 180), (city.origin[1] - 46.0631 + z / 10 / 111132) * 111132];
-        if (u < T.x0 || u > x1 || v < T.z0 || v > z1) continue;
+        if (u < T.x0 || u > x1 || v < T.z0 || v > z1) { prima = null; chiudi(); continue; }
+        const mu = prima && (prima[0] + u) / 2, mv = prima && (prima[1] + v) / 2;
+        if (prima && !(segni & 8) && !coperto(mu, mv) && dentro(mu, mv)) {
+          if (!manca.length) manca.push(prima);
+          manca.push([u, v]);
+        } else chiudi();
+        prima = [u, v];
         const k = `${Math.floor(u / PASSO)},${Math.floor(v / PASSO)}`;
         if (!celle.has(k)) celle.set(k, []);
         celle.get(k).push([u, v, y / 10 - T.base]);
       }
+      chiudi();
     }
   } catch (e) { console.warn(e); }                    // senza: ogni città calcola il suo profilo
   // la media dei punti vicini, pesata sulla distanza; lontano dalla rete, niente

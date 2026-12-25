@@ -58,8 +58,6 @@ async function start() {
   // Le città stanno dentro la carta (js/unica.js): ci si arriva senza cambiare pagina. Con ?unica=no,
   // o se l'ultima volta il telefono è caduto proprio lì, si torna al passaggio a pagine separate
   const UNICA = unicaPermessa() ? [...TOWNS] : null;
-  // in prova con ?prova=treno: il treno va su tutta la rete regionale, non solo nelle città
-  const REGIONALE = !!UNICA && new URLSearchParams(location.search).get('prova') === 'treno';
   if (UNICA && matchMedia('(pointer: coarse)').matches && R.map.image.width > 2048) {
     const intera = R.map.image, meta = Object.assign(document.createElement('canvas'), { width: intera.width >> 1, height: intera.height >> 1 });
     meta.getContext('2d').drawImage(intera, 0, 0, meta.width, meta.height);
@@ -92,8 +90,8 @@ async function start() {
         }
     }
   }
-  // col treno in prova i binari sono quelli completi (con le gallerie, che non si disegnano)
-  const rete = REGIONALE ? await caricaBinari().catch(e => console.warn(e)) : null;
+  // i binari sono quelli completi (con le gallerie, che non si disegnano)
+  const rete = UNICA ? await caricaBinari().catch(e => console.warn(e)) : null;
   // dove il terreno sta sopra il binario si scava (prima di disegnare qualunque cosa)
   for (const n of rete ? rete.aperti : []) R.scava(n.x, n.z, n.y - 0.3);
   for (const s of rete ? rete.segmenti : []) tile(tileKey((s[0] + s[2]) / 2, (s[1] + s[3]) / 2)).rails.push(s);
@@ -440,7 +438,7 @@ async function start() {
     paracadute: { name: '🤸 Paracadute', ride: new Libero(city, quadro, 'paracadute'), pad: ['APRI', '', ''] },
     corriera: { name: '🚌 Corriera', ride: new Corriera(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
-  // il treno: dentro le città, sui loro binari; con la rete regionale anche sulla carta
+  // il treno va su tutta la rete regionale; se quella non si carica, solo sui binari delle città
   const treno = UNICA && new Treno(city, quadro);
   if (treno) MEZZI.treno = { name: '🚆 Treno', ride: treno, pad: ['GAS', 'FRENO', 'SPRINT'] };
   if (rete) {

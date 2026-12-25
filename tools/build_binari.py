@@ -38,7 +38,10 @@ def friuli():
     veneto, si, at = (list(zip(c[k][0][::2], c[k][0][1::2])) for k in ('veneto', 'si', 'at'))
     vicino = lambda linea, p: min(range(len(linea)), key=lambda i: math.dist(linea[i], p))
     giro = veneto + at[vicino(at, veneto[-1]):] + si + [(13.10, 45.55)]
-    return Polygon([U.project(Point(*p)).coords[0] for p in giro]).buffer(150)
+    regione = Polygon([U.project(Point(*p)).coords[0] for p in giro]).buffer(150)
+    # la linea che da Gorizia passa a Nova Gorica resta: la stazione è fra le partenze del gioco
+    nova = Polygon([U.project(Point(*p)).coords[0] for p in ((13.60, 45.918), (13.66, 45.918), (13.66, 45.965), (13.60, 45.965))])
+    return regione.union(nova)
 
 
 def pezzi(righe, dentro):
@@ -67,6 +70,144 @@ def pezzi(righe, dentro):
 PASSO = 40            # un punto ogni tanti metri: il profilo si calcola su di loro
 PENDENZA = 0.025      # la massima: 25 metri per chilometro, come una ferrovia vera
 Z = 13                # tessere di quota (Terrain Tiles), circa 13 m a pixel
+
+
+def cuci(linee):
+    """I binari diventano una rete sola: i punti che si toccano coincidono, le interruzioni dei
+    dati si chiudono con un raccordo diritto, e quello che resta staccato (tronconi oltre
+    confine, binari isolati) si toglie: il treno non ci arriverebbe mai."""
+    punti, casella = [], {}
+
+    def nodo(x, z):
+        a, b = int(x // 3), int(z // 3)
+        for i in (a - 1, a, a + 1):
+            for j in (b - 1, b, b + 1):
+                for n in casella.get((i, j), ()):
+                    if math.dist(punti[n], (x, z)) < 1.2:
+                        return n
+        casella.setdefault((a, b), []).append(len(punti))
+        punti.append((x, z))
+        return len(punti) - 1
+    file_ = []
+    for segni, p in linee:
+        fila = [nodo(*p[0])]
+        for (ax, az), (bx, bz) in zip(p, p[1:]):
+            k_ = max(1, math.ceil(math.hypot(bx - ax, bz - az) / 20))
+            for k in range(1, k_ + 1):
+                n = nodo(ax + (bx - ax) * k / k_, az + (bz - az) * k / k_)
+                if n != fila[-1]:
+                    fila.append(n)
+        if len(fila) > 1:
+            file_.append((segni, fila))
+    vicini = [set() for _ in punti]
+    for _, f in file_:
+        for a, b in zip(f, f[1:]):
+            vicini[a].add(b)
+            vicini[b].add(a)
+    griglia = {}
+    for i, (x, z) in enumerate(punti):
+        griglia.setdefault((int(x // 100), int(z // 100)), []).append(i)
+
+    def intorno(i, r):
+        x, z = punti[i]
+        k = int(r // 100) + 1
+        for a in range(int(x // 100) - k, int(x // 100) + k + 1):
+            for b in range(int(z // 100) - k, int(z // 100) + k + 1):
+                for j in griglia.get((a, b), ()):
+                    d = math.dist(punti[i], punti[j])
+                    if d <= r and j != i:
+                        yield d, j
+
+    def angolo(a, b, c):
+        """Di quanto si gira in b, arrivando da a e andando verso c."""
+        (ax, az), (bx, bz), (cx, cz) = punti[a], punti[b], punti[c]
+        d = math.atan2(cx - bx, cz - bz) - math.atan2(bx - ax, bz - az)
+        return abs(math.atan2(math.sin(d), math.cos(d)))
+
+    def dietro(e):
+        prima, qui, d = e, next(iter(vicini[e])), 0
+        d = math.dist(punti[prima], punti[qui])
+        while d < 40 and len(vicini[qui]) == 2:
+            dopo = next(j for j in vicini[qui] if j != prima)
+            d += math.dist(punti[qui], punti[dopo])
+            prima, qui = qui, dopo
+        return qui
+
+    def vicino_in_rete(e, lontano):
+        visti, coda = {e: 0}, [e]
+        while coda:
+            a = coda.pop()
+            for b in vicini[a]:
+                d = visti[a] + math.dist(punti[a], punti[b])
+                if d < lontano and d < visti.get(b, 1e18):
+                    visti[b] = d
+                    coda.append(b)
+        return visti
+    raccordi = []
+
+    def lega(a, b):
+        vicini[a].add(b)
+        vicini[b].add(a)
+        raccordi.append((2, [a, b]))
+
+    def passa(da, e, j):
+        """Il treno può andare da e a j e proseguire?"""
+        return angolo(da, e, j) < 0.6 and any(angolo(e, j, k) < 0.9 for k in vicini[j])
+
+    # 1. interruzioni sulla linea: una punta con altro binario proprio davanti
+    for e in [i for i in range(len(punti)) if len(vicini[i]) == 1]:
+        if len(vicini[e]) != 1:
+            continue
+        b, gia = dietro(e), vicino_in_rete(e, 1500)
+        scelte = []
+        for d, j in intorno(e, 450):
+            if j in gia or not passa(b, e, j):
+                continue
+            di_fronte = len(vicini[j]) == 1
+            if d <= 40 or (di_fronte and angolo(b, e, j) < 0.35):
+                scelte.append((d if d <= 40 else d + 40, j))
+        if scelte:
+            lega(e, min(scelte)[1])
+
+    def pezzi_():
+        di, gruppi = [-1] * len(punti), []
+        for i in range(len(punti)):
+            if di[i] < 0 and vicini[i]:
+                di[i], coda, qui = len(gruppi), [i], []
+                while coda:
+                    a = coda.pop()
+                    qui.append(a)
+                    for b in vicini[a]:
+                        if di[b] < 0:
+                            di[b] = len(gruppi)
+                            coda.append(b)
+                gruppi.append(qui)
+        return di, gruppi
+
+    # 2. i pezzi staccati si attaccano alla rete principale, se c'è come farlo entro 600 m
+    while True:
+        di, gruppi = pezzi_()
+        grande = max(range(len(gruppi)), key=lambda g: len(gruppi[g]))
+        uniti = 0
+        for g, qui in enumerate(gruppi):
+            if g == grande:
+                continue
+            scelte = [(d, e, j) for e in qui if len(vicini[e]) == 1 for d, j in intorno(e, 600)
+                      if di[j] == grande and (d <= 5 or passa(dietro(e), e, j))]
+            if scelte:
+                _, e, j = min(scelte)
+                lega(e, j)
+                uniti += 1
+        if not uniti:
+            break
+    tieni = set(gruppi[grande])
+    tolti = sum(math.dist(punti[a], punti[b]) for _, f in file_ for a, b in zip(f, f[1:]) if a not in tieni)
+    print(f'raccordi aggiunti {len(raccordi)} ({sum(math.dist(punti[a], punti[b]) for _, (a, b) in raccordi):.0f} m), '
+          f'binari staccati tolti {tolti / 1000:.1f} km')
+    for _, (a, b) in raccordi:
+        if math.dist(punti[a], punti[b]) > 60:
+            print('  raccordo lungo', round(math.dist(punti[a], punti[b])), 'm a', punti[a])
+    return [[segni, [punti[i] for i in f]] for segni, f in file_ + raccordi if f[0] in tieni]
 
 
 def quote(punti):
@@ -186,6 +327,7 @@ def main():
     linee = list(pezzi(scarica(sys.argv[1] if len(sys.argv) > 1 else None), friuli()))
     for a, b in BUCHI:
         linee.append([2, [U.project(Point(*p)).coords[0] for p in (a, b)]])
+    linee = cuci(linee)
     profilate = profila(linee)
     out = os.path.join(os.path.dirname(__file__), '..', 'data', 'binari.json')
     with open(out, 'w', encoding='utf-8') as f:

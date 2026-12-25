@@ -8,7 +8,7 @@
   const PESI = {
     'data/udine.json': 3457621, 'data/friuli.json': 4257904, 'data/costiera.json': 2544411, 'data/lignano.json': 1016529,
     'data/talmassons.json': 975771, 'data/tarvisio.json': 759192, 'data/gorizia.json': 602570, 'data/pordenone.json': 587776,
-    'data/gemona.json': 460880, 'data/trieste.json': 411562, 'data/cividale.json': 351454, 'data/grado.json': 319152,
+    'data/palmanova.json': 261528, 'data/aquileia.json': 218850, 'data/gemona.json': 460880, 'data/trieste.json': 411562, 'data/cividale.json': 351454, 'data/grado.json': 319152,
     'data/tolmezzo.json': 292994, 'data/lauzacco.json': 145442,
   };
   const MODULI = carta ? 58 : 92;                 // quanti file di codice ci sono, all’incirca

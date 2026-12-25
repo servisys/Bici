@@ -21,50 +21,6 @@
   let dietro = null;
   try { dietro = window.parent !== window && window.parent.xplore?.nuovo(window) || null; } catch { /* niente */ }
 
-  // Passando fra carta e città non si mostra la schermata con logo e barra: si resta sulla
-  // scena appena lasciata (una fotografia piccolissima, quindi sfocata) con le nuvole che
-  // passano. Girano anche mentre il telefono è occupato a costruire la mappa nuova.
-  const nuvoloso = (foto, tinta, chiara = tinta.split(',').map(v => Math.min(255, +v + 45)).join()) => `<style>
-    #avvio.nuvole { padding: 0; background: rgb(${tinta}); transition: opacity .8s; overflow: hidden; }
-    #avvio.nuvole h2, #avvio.nuvole .barra, #avvio.nuvole .num, #avvio.nuvole small, #avvio.nuvole p { display: none; }
-    #avvio.nuvole.guaio p { display: block; position: relative; background: #fffd; border-radius: 10px; padding: 8px 14px; margin: 0 12px; }
-    #avvio.nuvole button { position: relative; }
-    #avvio.nuvole img { position: absolute; left: -5%; top: -5%; width: 110%; height: 110%; object-fit: cover; }
-    #avvio.nuvole i { position: absolute; left: -60%; width: 220%; height: 100%; top: 0; will-change: transform; }
-    #avvio.nuvole i.a { background: radial-gradient(28% 16% at 22% 30%, rgba(${chiara},.95), rgba(${chiara},0)), radial-gradient(34% 20% at 58% 62%, rgba(${chiara},.9), rgba(${chiara},0)), radial-gradient(24% 14% at 84% 18%, rgba(${chiara},.85), rgba(${chiara},0)); animation: nuvole-a 9s ease-in-out infinite alternate; }
-    #avvio.nuvole i.b { background: radial-gradient(30% 18% at 70% 42%, rgba(${chiara},.85), rgba(${chiara},0)), radial-gradient(36% 22% at 30% 82%, rgba(${chiara},.9), rgba(${chiara},0)), radial-gradient(22% 12% at 45% 8%, rgba(${chiara},.8), rgba(${chiara},0)); animation: nuvole-b 7s ease-in-out infinite alternate; }
-    @keyframes nuvole-a { from { transform: translateX(-9%); } to { transform: translateX(11%); } }
-    @keyframes nuvole-b { from { transform: translateX(10%) scale(1.05); } to { transform: translateX(-12%) scale(1.15); } }
-    #velo { display: none; }
-  </style>${foto ? `<img alt="" src="${foto}">` : ''}<i class="a"></i><i class="b"></i>`;
-  const buona = f => typeof f === 'string' && f.startsWith('data:image/jpeg;base64,') ? f : '';
-  const colore = t => /^\d{1,3},\d{1,3},\d{1,3}$/.test(t) ? t : '205,221,234';
-  // prima di lasciare questa pagina: la stessa copertura, che sale in mezzo secondo
-  const copri = () => {
-    const stato = { foto: '', tinta: colore('') };
-    try {
-      const g = window.gioco, vista = g.renderer.domElement;
-      g.renderer.render(g.scene, g.camera);       // l'immagine si può leggere solo appena disegnata
-      const c = document.createElement('canvas');
-      c.width = 40; c.height = Math.max(1, Math.round(40 * vista.height / vista.width));
-      const x = c.getContext('2d', { willReadFrequently: true });
-      x.drawImage(vista, 0, 0, c.width, c.height);
-      const p = x.getImageData(0, 0, c.width, c.height).data, somma = [0, 0, 0];
-      for (let i = 0; i < p.length; i += 4) for (let k = 0; k < 3; k++) somma[k] += p[i + k];
-      // le nuvole hanno il colore della scena, un po' più chiaro: di notte non abbagliano
-      stato.tinta = somma.map(v => Math.round((v / (p.length / 4)) * 0.55 + 255 * 0.45 * Math.min(1, v / (p.length / 4) / 110 + 0.15))).join(',');
-      stato.foto = c.toDataURL('image/jpeg', 0.7);
-    } catch { /* senza fotografia: solo nuvole */ }
-    const d = document.createElement('div');
-    d.id = 'avvio';
-    d.className = 'nuvole';
-    d.innerHTML = nuvoloso(stato.foto, stato.tinta);
-    d.style.opacity = 0;
-    document.body.append(d);
-    requestAnimationFrame(() => requestAnimationFrame(() => { d.style.transition = 'opacity .5s'; d.style.opacity = 1; }));
-    return stato;
-  };
-
   const velo = document.createElement('div');
   velo.id = 'avvio';
   velo.innerHTML = `<style>
@@ -89,10 +45,6 @@
   <p aria-live="polite">Avvio…</p>
   <button type="button" hidden>Riprova</button>
   <small>Xplore · sviluppato da <b>Layer 3</b></small>`;
-  if (passaggio) {
-    velo.className = 'nuvole';
-    velo.insertAdjacentHTML('afterbegin', nuvoloso(buona(passaggio.foto), colore(passaggio.tinta)));
-  }
   if (!dietro) document.body.prepend(velo);
   const $ = s => velo.querySelector(s);
   $('h2').textContent = passaggio?.titolo || 'Xplore';
@@ -115,7 +67,6 @@
     if (finito) return;
     dietro?.fallita();
     rotto = true;
-    velo.classList.add('guaio');
     $('p').textContent = `Qualcosa non si è caricato${navigator.onLine === false ? ': manca la connessione' : ''}. Controlla la rete e riprova.`;
     $('p').title = dettaglio || '';
     $('button').hidden = false;
@@ -129,7 +80,6 @@
     codice = Math.max(codice, Math.min(1, js / MODULI));
     if (valore < 55) scarico(dati < 1 ? undefined : 'Preparo il gioco…');
     if (!rotto && Date.now() - fermoDa > 25000) {       // non è un errore: si aspetta ancora, ma si può ricominciare
-      velo.classList.add('guaio');
       $('p').textContent = 'Ci sta mettendo più del solito (rete lenta?). Puoi aspettare o riprovare.';
       $('button').hidden = false;
     }
@@ -181,7 +131,7 @@
       finito = true;
       clearInterval(conta);
       velo.classList.add('via');
-      setTimeout(() => velo.remove(), 900);
+      setTimeout(() => velo.remove(), 400);
     };
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(via, 0)));
     setTimeout(via, 4000);
@@ -194,7 +144,7 @@
     else if (e.filename?.startsWith(location.origin)) errore(e.message);
   }, true);
 
-  window.avvio = { dati: prendi, passo, mostra, fine, errore, copri };
+  window.avvio = { dati: prendi, passo, mostra, fine, errore };
   scarico('Scarico il gioco…');
   const nomi = Object.keys(PESI);
   const miei = carta ? 'data/friuli.json' : `data/${luogo}.json`;

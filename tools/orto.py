@@ -18,7 +18,12 @@ FATTI = {'udine': [(-384, -640, 1024), (853.9, -2086, 512)],
          'talmassons': [(-535.0, -534.5, 1023.6), (-2911.3, 5811.1, 1022.0), (-3313.9, 1344.7, 511.0)]}
 # zone di Udine da coprire per intero: nome, centro x, z, lato
 ZONE = {'udine': [('ospedale', -480, -1540, 512), ('stadio', -2705, -2050, 1024),
-                  ('volontari', -40, -1210, 512)]}
+                  ('volontari', -40, -1210, 512)],
+        # tutta la stella: quattro quadranti da 1024 m sovrapposti di 48 m
+        'palmanova': [('nordovest', -488, -488, 1024), ('nordest', 488, -488, 1024),
+                      ('sudovest', -488, 488, 1024), ('sudest', 488, 488, 1024)],
+        'aquileia': [('centro', 0, -100, 1024)]}
+SOLO_ZONE = {'palmanova', 'aquileia'}          # le zone coprono già le partenze
 
 
 def luoghi():
@@ -48,7 +53,7 @@ def piano():
                        for x, z, s in FATTI.get(luogo, []) + [q[1:] for q in squares])
 
         todo = [(n, (lo - lon0) * kx, (lat0 - la) * kz) for n, lo, la in starts]
-        todo = [p for p in todo if not covered(p)]
+        todo = [] if luogo in SOLO_ZONE else [p for p in todo if not covered(p)]
         while todo:
             def grow(seed):
                 group = [seed]

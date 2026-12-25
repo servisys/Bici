@@ -68,7 +68,7 @@ export const LUOGHI = {
     testo: 'La città romana e la sua basilica: il campanile, il battistero, le colonne del Foro e la Via Sacra fra i cipressi. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Basilica', 13.36990, 45.76950, 1.9],
-      ['Foro romano', 13.36680, 45.77175, -2.7],
+      ['Foro romano', 13.36646, 45.77301, -2.77],
     ],
   },
   talmassons: {

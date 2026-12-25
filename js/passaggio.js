@@ -40,7 +40,19 @@ export async function attesa() {
   if (anticipo) Object.assign(ARRIVO, await anticipo.aspetta());
 }
 // ci si sta avvicinando a un confine, o ci si è allontanati di nuovo
-export function prepara(a, s) { cornice?.prepara(window, a, { ...s, a, da: qui, titolo: titolo(a) }); }
+export function prepara(a, s) {
+  if (cornice) cornice.prepara(window, a, { ...s, a, da: qui, titolo: titolo(a) });
+  else if (conNuvole()) scarica(a);
+}
+// senza cornice (iPhone): si scaricano in anticipo solo i dati, che restano nella memoria del
+// browser su disco; la mappa si costruisce dopo, quando questa pagina non c'è più
+const scaricati = new Set();
+function scarica(a) {
+  if (scaricati.has(a)) return;
+  scaricati.add(a);
+  const file = a === 'friuli' ? ['friuli.json', 'friuli.jpg'] : [`${a}.json`, a === 'udine' ? 'linee.json' : `linee-${a}.json`];
+  for (const f of file) fetch(`data/${f}`).then(r => r.blob()).catch(() => scaricati.delete(a));
+}
 export function lascia() { cornice?.annulla(window); }
 const titolo = a => a === 'friuli' ? 'Torni sulla carta del Friuli…' : `Entri a ${LUOGHI[a].nome}…`;
 
@@ -67,15 +79,20 @@ export function passa(a, stato, deciso = false) {
     cornice.vai(window, a, { ...stato, a, da: qui, titolo: titolo(a) }, deciso);
     return true;
   }
-  try { sessionStorage.setItem(CHIAVE, JSON.stringify({ ...stato, a, da: qui, t: Date.now(), titolo: titolo(a) })); }
-  catch { return false; }
+  if (!DISPONIBILE) return false;
   partito = true;
-  document.getElementById('velo').textContent = titolo(a);
-  document.documentElement.classList.add('parte');
+  // con la prova accesa nel menu: nuvole sopra la scena (js/avvio.js), senza scritte
+  const coperta = conNuvole() ? window.avvio?.copri() : null;
+  try { sessionStorage.setItem(CHIAVE, JSON.stringify({ ...stato, ...coperta, a, da: qui, t: Date.now(), titolo: titolo(a) })); }
+  catch { partito = false; return false; }
+  if (!coperta) {
+    document.getElementById('velo').textContent = titolo(a);
+    document.documentElement.classList.add('parte');
+  }
   const q = a === 'friuli' ? `friuli.html?da=${qui}&mezzo=${stato.mezzo}`
     : `index.html?${a === 'udine' ? '' : `luogo=${a}&`}mezzo=${stato.mezzo}`;
   // replace: il tasto "indietro" del browser non deve rimbalzare fra le due pagine
-  setTimeout(() => location.replace(q), 350);
+  setTimeout(() => location.replace(q), coperta ? 550 : 350);
   return true;
 }
 export const inPartenza = () => partito;
@@ -151,4 +168,18 @@ export function controllaTele(tela) {
   avviso.style.cssText = 'position:fixed;left:12px;right:12px;top:40%;z-index:30;padding:14px;border-radius:12px;background:#c8102e;color:#fff;font:700 16px system-ui;text-align:center';
   avviso.onclick = () => avviso.remove();
   document.body.append(avviso);
+}
+
+// Le nuvole al posto della schermata sono una prova, spenta finché non la si accende dal menu.
+// Il pulsante c'è solo dove non si prepara dietro le quinte (iPhone e iPad).
+function conNuvole() {
+  try { return localStorage.getItem('nuvole') === '1'; } catch { return false; }
+}
+const prima = document.getElementById('share');
+if (!cornice && prima) {
+  const b = Object.assign(document.createElement('button'), { type: 'button', style: 'background:#eef0f3;font-size:14px' });
+  const scritta = () => { b.textContent = `☁️ Nuvole tra le mappe (prova): ${conNuvole() ? 'sì' : 'no'}`; };
+  b.onclick = () => { try { localStorage.setItem('nuvole', conNuvole() ? '0' : '1'); } catch { /* navigazione privata */ } scritta(); };
+  scritta();
+  prima.before(b);
 }

@@ -151,7 +151,7 @@ function rete(rails) {
 const CARRI = [15, 19, 19], STACCO = 0.9, LUNGO = CARRI.reduce((a, b) => a + b + STACCO, 0);
 
 export class Treno extends Ride {
-  get sulBinario() { return true; }          // non lascia la città: fuori non ci sono binari
+  get sulBinario() { return true; }          // va dove dicono i binari: non si appoggia alle strade
   constructor(city, scene) {
     super(city, scene);
     Object.assign(this, { eye: 3.3, muso: 0.3, chase: { dist: 70, height: 16 }, lontana: true, drives: true, dietro: true, message: null });
@@ -167,9 +167,10 @@ export class Treno extends Ride {
     this.scelta = 0;
     this.appena = false;
     this.lascia();
-    // nella carta unica i binari cambiano con la città
-    if (this.rotaie !== this.city.rails) { this.rotaie = this.city.rails; this.nodi = null; this.via = null; }
-    this.binari = !!this.rotaie?.length;
+    // nella carta unica si va sulla rete di tutta la regione, in coordinate della carta
+    const M = this.mappa;
+    if (M) { this.nodi = M.rete.nodi; [x, z] = M.carta(x, z); }
+    this.binari = !!(M || this.city.rails?.length);
     if (!this.binari) {
       Object.assign(this, { x, z, heading, via: null, message: 'Qui non ci sono binari: il treno si guida dove passa la ferrovia' });
       this.object.position.set(x, this.city.height(x, z), z);
@@ -224,6 +225,24 @@ export class Treno extends Ride {
     this.message = null;
     this.sync();
     if (d > 60) this.message = 'Il treno parte dal binario più vicino';
+  }
+
+  // un punto del binario nel riferimento di chi disegna (in città, nella carta unica, è un altro)
+  locale(s) {
+    const [x, z] = this.punto(s);
+    return this.mappa ? this.mappa.locale(x, z) : [x, z];
+  }
+
+  get inGalleria() {
+    if (!this.mappa || !this.via) return false;
+    const i = this.tratto(this.s);
+    return this.mappa.rete.inGalleria(this.via[i], this.via[i + 1]);
+  }
+
+  tratto(s) {
+    let i = this.lun.length - 2;
+    while (i > 0 && this.lun[i] > s) i--;
+    return i;
   }
 
   lunghezze() {
@@ -301,14 +320,17 @@ export class Treno extends Ride {
   // lì i passaggi a livello sono chiusi
   occupato() {
     const avanti = this.s + Math.max(90, this.speed * 9), punti = [];
-    for (let s = Math.max(0, this.s - LUNGO - 3); s < Math.min(avanti, this.fine); s += 4) punti.push(this.punto(s));
-    punti.push(this.punto(Math.min(avanti, this.fine)));
+    for (let s = Math.max(0, this.s - LUNGO - 3); s < Math.min(avanti, this.fine); s += 4) punti.push(this.locale(s));
+    punti.push(this.locale(Math.min(avanti, this.fine)));
     let a = this.via[this.via.length - 2], b = this.via[this.via.length - 1];
     for (let d = this.fine; d < avanti;) {                    // oltre il tratto già steso, seguendo lo scambio scelto
       const scelte = this.uscite(a, b);
       if (!scelte.length) break;
       const c = this.preferita(scelte, this.scelta).c, l = this.dist(b, c), B = this.nodi[b], C = this.nodi[c];
-      for (let q = 0; q < l && d + q < avanti; q += 4) punti.push([B.x + (C.x - B.x) * q / l, B.z + (C.z - B.z) * q / l]);
+      for (let q = 0; q < l && d + q < avanti; q += 4) {
+        const p = [B.x + (C.x - B.x) * q / l, B.z + (C.z - B.z) * q / l];
+        punti.push(this.mappa ? this.mappa.locale(...p) : p);
+      }
       d += l; a = b; b = c;
     }
     return punti;
@@ -380,16 +402,21 @@ export class Treno extends Ride {
 
   sync() {
     // sui binari vale la quota della linea, anche dove è su due piani (rilevati, trincee)
-    const q = (x, z) => {
+    const q = s => {
+      const [x, z] = this.locale(s);
       const mia = this.city.quota;
       this.city.quota = null;
-      const y = this.city.height(x, z) + 0.05;
+      let y = this.city.height(x, z) + 0.05;
       this.city.quota = mia;
+      if (this.mappa) {       // in galleria e sulla carta la quota la sa la rete regionale
+        const i = this.tratto(s), L = this.lun, A = this.nodi[this.via[i]], B = this.nodi[this.via[i + 1]];
+        y = this.mappa.quota(x, z, A, B, (s - L[i]) / (L[i + 1] - L[i] || 1), y);
+      }
       return y;
     };
-    const [x, z] = this.punto(this.s), [dx, dz] = this.punto(this.s - 6);
+    const [x, z] = this.locale(this.s), [dx, dz] = this.locale(this.s - 6);
     Object.assign(this, { x, z, heading: Math.atan2(x - dx, z - dz) });
-    const y = q(x, z);
+    const y = q(this.s);
     this.city.treno = this.occupato();
     this.object.position.set(x, y, z);
     this.object.rotation.set(0, this.heading, 0);
@@ -397,8 +424,8 @@ export class Treno extends Ride {
     let da = 0;
     this.carri.forEach((g, i) => {
       // ogni carrozza poggia su due punti del binario
-      const [ax, az] = this.punto(this.s - da - 2.5), [bx, bz] = this.punto(this.s - da - CARRI[i] + 2.5);
-      const mx = (ax + bx) / 2, mz = (az + bz) / 2, ya = q(ax, az), yb = q(bx, bz);
+      const sa = this.s - da - 2.5, sb = this.s - da - CARRI[i] + 2.5, [ax, az] = this.locale(sa), [bx, bz] = this.locale(sb);
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2, ya = q(sa), yb = q(sb);
       g.position.set((mx - x) * c - (mz - z) * sn, (ya + yb) / 2 - y, (mx - x) * sn + (mz - z) * c);
       g.rotation.set(-Math.atan2(ya - yb, CARRI[i] - 5), Math.atan2(ax - bx, az - bz) - this.heading, 0, 'YXZ');
       g.visible = true;

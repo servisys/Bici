@@ -5,6 +5,15 @@
 // e mai due città: da una città si va solo sulla carta, dalla carta a una città.
 // Non è un modulo: deve partire prima di tutto il resto della pagina.
 (() => {
+  // arrivando da un passaggio: la fotografia sfocata fa da sfondo fin dal primo istante,
+  // così fra una pagina e l'altra non lampeggia un fondo vuoto
+  try {
+    const p = JSON.parse(sessionStorage.getItem('passaggio'));
+    if (p && /^\d{1,3},\d{1,3},\d{1,3}$/.test(p.tinta)) {
+      const foto = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.foto) ? ` url(${p.foto}) center / cover` : '';
+      document.head.append(Object.assign(document.createElement('style'), { textContent: `html { background: rgb(${p.tinta})${foto} !important; } body { background: transparent !important; }` }));
+    }
+  } catch { /* niente */ }
   // Safari ha un tetto alla memoria delle tele 2D, comune a tutti i riquadri, e non la rende
   // quando una pagina se ne va: sopra il tetto le immagini escono nere. Si tiene nota di
   // ogni tela per poterla azzerare appena la pagina non serve più.
@@ -16,7 +25,11 @@
       return e;
     };
     window.liberaTele = () => { for (const c of [...tele, ...document.querySelectorAll('canvas')]) c.width = c.height = 0; };
-    addEventListener('pagehide', e => { if (!e.persisted) window.liberaTele(); });
+    addEventListener('pagehide', e => {
+      if (e.persisted) return;
+      try { window.gioco?.renderer.forceContextLoss(); } catch { /* niente */ }
+      window.liberaTele();
+    });
   };
   try { if (window.parent !== window && window.parent.xplore) { tieniNota(); return void window.parent.xplore.bordi(document.documentElement); } }
   catch { /* dentro il sito di qualcun altro: la cornice la facciamo noi */ }

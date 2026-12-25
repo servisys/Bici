@@ -380,8 +380,9 @@ async function start() {
     const [lon, lat] = lonLat(ride.x, ride.z);
     soglie ||= {};      // di norma 170; di più solo per la città da cui si è appena usciti
     const agl = ride.y - ground(ride.x, ride.z), mosso = Math.abs(ride.speed) > 1;
-    const bassi = !ride.flies || agl < 450 && ride.speed <= 210;
-    const raggio = Math.max(700, Math.abs(ride.speed) * speedUp * 25);
+    const bassi = !ride.flies || agl < 1500 && ride.speed <= 210;
+    // da lontano: la città deve essere pronta quando si arriva al suo confine
+    const raggio = Math.max(2500, Math.abs(ride.speed) * speedUp * 40);
     const qui = () => ({ ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
     let vicina = null, avviataD = null;          // se ne prepara una sola: quella in cui si è più dentro
     for (const t of towns) {

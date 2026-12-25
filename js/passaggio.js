@@ -176,6 +176,20 @@ function conNuvole() {
   try { return localStorage.getItem('nuvole') !== '0'; } catch { return true; }
 }
 const prima = document.getElementById('share');
+// iPhone e iPad: la città preparata in anticipo si accende da qui; si ricarica per cambiare modo
+if (window.ios && prima) {
+  const acceso = () => { try { return localStorage.getItem('precarico') === '1'; } catch { return false; } };
+  const b = Object.assign(document.createElement('button'), { type: 'button', style: 'background:#eef0f3;font-size:14px',
+    textContent: `⚡ Città caricata in anticipo (prova): ${acceso() ? 'sì' : 'no'}` });
+  b.onclick = () => {
+    try {
+      localStorage.setItem('precarico', acceso() ? '0' : '1');
+      sessionStorage.removeItem('senza-anticipo');
+    } catch { return; }
+    (cornice ? window.parent : window).location.reload();
+  };
+  prima.before(b);
+}
 if (!cornice && prima) {
   const b = Object.assign(document.createElement('button'), { type: 'button', style: 'background:#eef0f3;font-size:14px' });
   const scritta = () => { b.textContent = `☁️ Nuvole tra le mappe: ${conNuvole() ? 'sì' : 'no'}`; };

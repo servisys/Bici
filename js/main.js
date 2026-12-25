@@ -34,7 +34,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 152;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 153;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -582,7 +582,7 @@ async function start() {
     const qui = () => ({ ...stato(ride, mezzo, lon, lat, ride.y - city.height(ride.x, ride.z)), vista: viewMode, turbo: ARRIVO?.turbo });
     if (fuori) return void passa('friuli', qui());
     // verso il bordo la carta si prepara per tempo; tornando dentro si lascia perdere
-    const margine = 250 + Math.abs(ride.speed) * 10;
+    const margine = 600 + Math.abs(ride.speed) * 20;
     if (d < margine && d < prima - 0.3) prepara('friuli', qui());
     else if (d > margine + 200 || d > 100 && d > prima + 0.3) lascia();
   }

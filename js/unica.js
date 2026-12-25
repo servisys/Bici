@@ -225,6 +225,15 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       }
   }
 
+  const citate = new Set();
+  function creditoAereo(id) {
+    if (citate.has(id)) return;
+    citate.add(id);
+    const p = Object.assign(document.createElement('p'), { className: 'credits' });
+    p.innerHTML = `Foto aeree di ${LUOGHI[id].titolo}: True ortofoto FVG 2017-2020, <a href="https://www.regione.fvg.it" target="_blank" rel="noopener">Regione Autonoma Friuli Venezia Giulia</a>, licenza <a href="https://www.dati.gov.it/content/italian-open-data-license-v20" target="_blank" rel="noopener">IODL 2.0</a> (riquadri uniti e ricompressi).`;
+    document.getElementById('p-crediti').append(p);
+  }
+
   // le foto delle facciate vanno citate anche qui
   let logo = null, dallaStrada = [];
   function crediti(foto, strada) {
@@ -295,6 +304,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     // come nella pagina della città: quelle del Bearzi sono scure e storte, lì disegna tutto js/bearzi.js
     const foto = [...locali, ...strada].filter(e => !/bearzi-/.test(e.file));
     if (udine) { spegniSanGiacomo(); crediti(foto, strada); }
+    else if (id !== 'grado') creditoAereo(id);        // Grado è già nei crediti della pagina
     await respiro();
     textures = await makeTextures();
     textures.orto = loadOrto(id);

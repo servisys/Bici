@@ -631,18 +631,13 @@ async function start() {
   };
   $('btn-road').onclick = respawn;
   $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
-<<<<<<< Updated upstream
-  $('btn-ride').onclick = () => {
-    // il treno si propone solo stando in una città che ha i binari
-    const ids = Object.keys(MEZZI).filter(id => id !== 'treno' || id === mezzo || unica?.dentro && city.rails?.length);
-    choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
-=======
-  // il pulsante apre l'elenco; il tasto V passa al mezzo dopo
-  const successivo = () => { const ids = Object.keys(MEZZI); cambia(ids[(ids.indexOf(mezzo) + 1) % ids.length]); };
-  $('btn-ride').onclick = () => sceltaMezzo(MEZZI, mezzo, cambia);
+  // il pulsante apre l'elenco; il tasto V passa al mezzo dopo.
+  // Il treno si propone solo stando in una città che ha i binari
+  const offerti = () => Object.entries(MEZZI).filter(([id]) => id !== 'treno' || id === mezzo || unica?.dentro && city.rails?.length);
+  const successivo = () => { const ids = offerti().map(([id]) => id); cambia(ids[(ids.indexOf(mezzo) + 1) % ids.length]); };
+  $('btn-ride').onclick = () => sceltaMezzo(Object.fromEntries(offerti()), mezzo, cambia);
   function cambia(id) {
     choose(id);
->>>>>>> Stashed changes
     toast(MEZZI[mezzo].name);
   }
   $('btn-fast').onclick = () => {

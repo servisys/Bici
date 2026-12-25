@@ -145,6 +145,16 @@ async function start() {
   const quadro = UNICA ? new THREE.Group() : scene;      // mezzi e telecamera
   if (UNICA) scene.add(quadro);
   quadro.add(camera);
+  // lookAt vuole il punto in coordinate della scena, qui si ragiona in quelle del quadro: senza
+  // questo, dentro la città la telecamera guardava dalla parte dell'origine, cioè all'indietro
+  if (UNICA) {
+    const guarda = camera.lookAt.bind(camera), punto = new THREE.Vector3();
+    camera.lookAt = (x, y, z) => {
+      if (x.isVector3) punto.copy(x); else punto.set(x, y, z);
+      quadro.updateMatrixWorld();
+      guarda(punto.applyMatrix4(quadro.matrixWorld));
+    };
+  }
   const pin = segnalino(quadro);
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -336,7 +346,8 @@ async function start() {
     unica.abbassa(flat, unica.disco);
     for (const m of [bodyMat, roofMat, crowns.material]) unica.abbassa(m, unica.ovunque);
   }
-  const dx = () => unica ? unica.dx : 0, dz = () => unica ? unica.dz : 0;
+  // il punto (x, z) di chi guida, in coordinate della carta
+  const wx = x => unica ? unica.x(x) : x, wz = z => unica ? unica.z(z) : z;
 
   // ---- mezzi
   const bike = new Bike(city, quadro);
@@ -402,7 +413,7 @@ async function start() {
   let soglie = null, avviata = null, fermoDa = 0, fondi = {}, detto = 0;
   function ingresso() {
     if (!DISPONIBILE) return;
-    const gx = ride.x + dx(), gz = ride.z + dz(), [lon, lat] = lonLat(gx, gz);
+    const gx = wx(ride.x), gz = wz(ride.z), [lon, lat] = lonLat(gx, gz);
     soglie ||= {};      // di norma 170; di più solo per la città da cui si è appena usciti
     const agl = ride.y - city.ground(ride.x, ride.z), mosso = Math.abs(ride.speed) > 1;
     const bassi = !ride.flies || agl < 1500 && ride.speed <= 210;
@@ -482,7 +493,7 @@ async function start() {
   function choose(id, move = true) {
     const from = ride;
     if (from !== MEZZI[id].ride && unica?.dentro) {          // si scende dalla città per il cambio
-      const q = { x: from.x + unica.dx, z: from.z + unica.dz, heading: from.heading, distance: from.distance };
+      const q = { x: unica.x(from.x), z: unica.z(from.z), heading: from.heading, distance: from.distance };
       unica.esci(from);
       choose(id, false);
       teleport(q.x, q.z, q.heading);
@@ -514,7 +525,7 @@ async function start() {
     viewMode = ride.flies || ride !== bike ? 1 : 0;
     camPos = null;
     if (!move || from === ride) return;
-    teleport(from.x + dx(), from.z + dz(), from.heading);
+    teleport(wx(from.x), wz(from.z), from.heading);
     ride.distance = from.distance;
   }
 
@@ -547,7 +558,7 @@ async function start() {
   addEventListener('blur', () => keys.clear());
   const respawn = () => {
     const r = city.nearestRoad(ride.x, ride.z, 3000);
-    if (r) teleport(r.x + dx(), r.z + dz(), r.heading);
+    if (r) teleport(wx(r.x), wz(r.z), r.heading);
   };
   $('btn-road').onclick = respawn;
   $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
@@ -596,7 +607,7 @@ async function start() {
   const mini = $('minimap').getContext('2d');
   function drawMini() {
     const size = mini.canvas.width, zoom = 3;
-    const [px, py] = toMap(ride.x + dx(), ride.z + dz());
+    const [px, py] = toMap(wx(ride.x), wz(ride.z));
     mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
     mini.save();
     mini.translate(size / 2, size / 2); mini.scale(zoom, zoom); mini.translate(-px, -py);
@@ -619,8 +630,8 @@ async function start() {
       g.beginPath(); g.arc(x, y, p.id ? 10 : 6, 0, 7); g.fill();
       g.fillStyle = '#222';
     }
-    marker(g, ...toMap(ride.x + dx(), ride.z + dz()), Math.PI - ride.heading, 26);
-    const [cx, cy] = toMap(ride.x + dx(), ride.z + dz()), box = $('bigscroll');
+    marker(g, ...toMap(wx(ride.x), wz(ride.z)), Math.PI - ride.heading, 26);
+    const [cx, cy] = toMap(wx(ride.x), wz(ride.z)), box = $('bigscroll');
     box.scrollLeft = cx - box.clientWidth / 2;
     box.scrollTop = cy - box.clientHeight / 2;
   }
@@ -715,10 +726,10 @@ async function start() {
     }
     const spostato = unica?.aggiorna(ride);
     if (spostato) {
-      if (camPos) camPos.add(new THREE.Vector3(...spostato));
+      if (camPos) spostato(camPos);
       prima = null;
     }
-    const gx = ride.x + dx(), gz = ride.z + dz();
+    const gx = wx(ride.x), gz = wz(ride.z);
     updateRelief(gx, gz);
     updateDetail(gx, gz);
     updateTrees(gx, gz);
@@ -730,7 +741,7 @@ async function start() {
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
     }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
-    cielo.muovi(dt, unica ? { x: gx, y: ride.y + unica.dy, z: gz, heading: ride.heading } : ride);
+    cielo.muovi(dt, unica ? { x: gx, y: unica.y(ride.y), z: gz, heading: ride.heading } : ride);
     luceRiflessi(hemi.intensity / 1.9);
     camera.getWorldPosition(sky.position);
     scegliCartelli(camera, innerWidth, innerHeight, gx, gz, cartelli);
@@ -772,7 +783,7 @@ async function start() {
     keys.clear(); touch.clear();
     const entra = punto => {
       $('scegli').hidden = true;
-      const [lon, lat] = lonLat(ride.x + dx(), ride.z + dz());
+      const [lon, lat] = lonLat(wx(ride.x), wz(ride.z));
       playing = true;         // si continua a girare finché la città non è pronta
       if (!passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - city.ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp }, true)) location.href = `index.html?${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
     };

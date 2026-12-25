@@ -42,7 +42,7 @@ export async function attesa() {
 // ci si sta avvicinando a un confine, o ci si è allontanati di nuovo
 export function prepara(a, s) {
   if (cornice) cornice.prepara(window, a, { ...s, a, da: qui, titolo: titolo(a) });
-  else if (conNuvole()) scarica(a);
+  else scarica(a);
 }
 // senza cornice (iPhone): si scaricano in anticipo solo i dati, che restano nella memoria del
 // browser su disco; la mappa si costruisce dopo, quando questa pagina non c'è più
@@ -81,8 +81,8 @@ export function passa(a, stato, deciso = false) {
   }
   if (!DISPONIBILE) return false;
   partito = true;
-  // con la prova accesa nel menu: nuvole sopra la scena (js/avvio.js), senza scritte
-  const coperta = conNuvole() ? window.avvio?.copri() : null;
+  // dove si cambia ancora pagina: nuvole sopra la scena (js/avvio.js), senza scritte
+  const coperta = window.avvio?.copri();
   try { sessionStorage.setItem(CHIAVE, JSON.stringify({ ...stato, ...coperta, a, da: qui, t: Date.now(), titolo: titolo(a) })); }
   catch { partito = false; return false; }
   if (!coperta) {
@@ -168,18 +168,4 @@ export function controllaTele(tela) {
   avviso.style.cssText = 'position:fixed;left:12px;right:12px;top:40%;z-index:30;padding:14px;border-radius:12px;background:#c8102e;color:#fff;font:700 16px system-ui;text-align:center';
   avviso.onclick = () => avviso.remove();
   document.body.append(avviso);
-}
-
-// Le nuvole al posto della schermata sono accese di base; dal menu si possono spegnere.
-// Il pulsante c'è solo dove non si prepara dietro le quinte (iPhone e iPad).
-function conNuvole() {
-  try { return localStorage.getItem('nuvole') !== '0'; } catch { return true; }
-}
-const prima = document.getElementById('share');
-if (!cornice && prima) {
-  const b = Object.assign(document.createElement('button'), { type: 'button', style: 'background:#eef0f3;font-size:14px' });
-  const scritta = () => { b.textContent = `☁️ Nuvole tra le mappe: ${conNuvole() ? 'sì' : 'no'}`; };
-  b.onclick = () => { try { localStorage.setItem('nuvole', conNuvole() ? '0' : '1'); } catch { /* navigazione privata */ } scritta(); };
-  scritta();
-  prima.before(b);
 }

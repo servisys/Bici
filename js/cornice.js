@@ -5,15 +5,40 @@
 // e mai due città: da una città si va solo sulla carta, dalla carta a una città.
 // Non è un modulo: deve partire prima di tutto il resto della pagina.
 (() => {
-  try { if (window.parent !== window && window.parent.xplore) return void window.parent.xplore.bordi(document.documentElement); }
+  // Safari ha un tetto alla memoria delle tele 2D, comune a tutti i riquadri, e non la rende
+  // quando una pagina se ne va: sopra il tetto le immagini escono nere. Si tiene nota di
+  // ogni tela per poterla azzerare appena la pagina non serve più.
+  const tieniNota = () => {
+    const tele = [], crea = document.createElement;
+    document.createElement = function (...a) {
+      const e = crea.apply(this, a);
+      if (e instanceof HTMLCanvasElement) tele.push(e);
+      return e;
+    };
+    window.liberaTele = () => { for (const c of [...tele, ...document.querySelectorAll('canvas')]) c.width = c.height = 0; };
+    addEventListener('pagehide', e => { if (!e.persisted) window.liberaTele(); });
+  };
+  try { if (window.parent !== window && window.parent.xplore) { tieniNota(); return void window.parent.xplore.bordi(document.documentElement); } }
   catch { /* dentro il sito di qualcun altro: la cornice la facciamo noi */ }
+  // Se il telefono uccide la pagina (memoria finita) Safari la ricarica da solo: invece di
+  // ritrovarsi chissà dove, si riparte dal punto annotato poco prima. Ricaricando o chiudendo
+  // apposta l'annotazione viene cancellata, e tutto va come sempre.
+  try {
+    const s = JSON.parse(sessionStorage.getItem('dove'));
+    sessionStorage.removeItem('dove');
+    if (s && Date.now() - s.t < 120000) {
+      sessionStorage.setItem('passaggio', JSON.stringify({ ...s.stato, t: Date.now() }));
+      history.replaceState(null, '', s.url);
+      document.documentElement.classList.add('arrivo');
+    }
+  } catch { /* niente */ }
   // se la pagina è morta mentre preparava una destinazione (memoria finita), per questa volta
   // si torna al modo di prima: una pagina sola, con la schermata di caricamento
   try {
     if (sessionStorage.getItem('anticipo-in-corso')) sessionStorage.setItem('senza-anticipo', '1');
     sessionStorage.removeItem('anticipo-in-corso');
-    if (sessionStorage.getItem('senza-anticipo')) return;
-  } catch { return; }       // senza memoria della scheda non si passa da soli comunque
+    if (sessionStorage.getItem('senza-anticipo')) return void tieniNota();
+  } catch { return void tieniNota(); }       // senza memoria della scheda non si passa da soli comunque
 
   const viewport = document.querySelector('meta[name=viewport]')?.content || 'width=device-width, initial-scale=1, viewport-fit=cover';
   const titolo = document.title || 'Xplore';
@@ -70,8 +95,20 @@
     return f;
   };
 
+  // prima di togliere un riquadro: si ferma e rende subito la memoria grafica
+  function svuota(el) {
+    try {
+      const w = el.contentWindow;
+      w.requestAnimationFrame = () => 0;
+      w.gioco?.renderer.dispose();
+      w.gioco?.renderer.forceContextLoss();
+      w.liberaTele?.();
+    } catch { /* se ne va comunque */ }
+  }
+
   function scarta() {
     if (!prossimo) return;
+    svuota(prossimo.el);
     prossimo.el.remove();
     prossimo = null;
     cartello.hidden = true;
@@ -116,13 +153,8 @@
     p.el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
     segui(p);
     // il vecchio smette subito di disegnare e rende la memoria grafica…
-    setTimeout(() => {
-      try {
-        da.requestAnimationFrame = () => 0;
-        da.gioco?.renderer.dispose();
-        da.gioco?.renderer.forceContextLoss();
-      } catch { /* se ne va comunque fra poco */ }
-    }, 300);
+    const uscente = vecchio.el;
+    setTimeout(() => svuota(uscente), 300);
     // …ma resta finché ci sono dita o tasti premuti su di lui, e li passa di là
     const fino = performance.now() + 15000, inizio = performance.now();
     let chiuso = false;
@@ -192,5 +224,21 @@
   document.body.append(attuale.el);
   attuale.el.addEventListener('load', () => { if (!prossimo) attuale.el.focus(); }, { once: true });
   addEventListener('focus', () => attuale.el.contentWindow?.focus());
-  addEventListener('pagehide', () => nota(false));
+  // ogni due secondi di guida si annota dove si è
+  let guida = 0;
+  setInterval(() => {
+    try {
+      const w = attuale.el.contentWindow, g = w.gioco, menu = w.document.getElementById('menu');
+      if (!g || !menu?.hidden || vecchio) return void (guida = 0);
+      if (++guida < 4) return;          // appena ripartiti non si annota: se muore subito, niente giri a vuoto
+      const carta = !!g.R, o = (g.R || g.city).origin, r = g.ride, a = carta ? 'friuli' : luogoDi(attuale);
+      const stato = {
+        a, da: a, mezzo: w.document.getElementById('vehicle').value, heading: r.heading, speed: r.speed, distance: r.distance, smoke: !!r.smoke,
+        lon: o[0] + r.x / (111320 * Math.cos(o[1] * Math.PI / 180)), lat: o[1] - r.z / 111132,
+        agl: r.y - (carta ? g.R.ground(r.x, r.z) : g.city.height(r.x, r.z)),
+      };
+      sessionStorage.setItem('dove', JSON.stringify({ stato, url: w.location.href, t: Date.now() }));
+    } catch { /* si riproverà */ }
+  }, 2000);
+  addEventListener('pagehide', () => { nota(false); try { sessionStorage.removeItem('dove'); } catch { /* niente */ } });
 })();

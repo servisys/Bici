@@ -374,13 +374,13 @@ async function start() {
   const lonLat = (x, z) => [R.origin[0] + x / (111320 * Math.cos(R.origin[1] * Math.PI / 180)), R.origin[1] - z / 111132];
   // chi è dentro una città ci entra, anche se è partito o è stato portato lì; solo per quella da
   // cui si è appena usciti bisogna andare più dentro, per non rimbalzare fra le due pagine
-  let soglie = null, avviata = null, fermoDa = 0, fondi = {};
+  let soglie = null, avviata = null, fermoDa = 0, fondi = {}, detto = 0;
   function ingresso() {
     if (!DISPONIBILE) return;
     const [lon, lat] = lonLat(ride.x, ride.z);
     soglie ||= {};      // di norma 170; di più solo per la città da cui si è appena usciti
     const agl = ride.y - ground(ride.x, ride.z), mosso = Math.abs(ride.speed) > 1;
-    const bassi = !ride.flies || agl < 400 && ride.speed <= 130;
+    const bassi = !ride.flies || agl < 450 && ride.speed <= 210;
     const raggio = Math.max(700, Math.abs(ride.speed) * speedUp * 25);
     const qui = () => ({ ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
     let vicina = null, avviataD = null;          // se ne prepara una sola: quella in cui si è più dentro
@@ -392,8 +392,15 @@ async function start() {
       // avvicinandosi la si prepara per tempo; quella appena lasciata solo se si torna indietro
       if (bassi && mosso && d > -raggio && (d > prima + 1 || d > (soglie[t.id] || 170) - 100) && !(d <= vicina?.d)) vicina = { id: t.id, d };
       if (t.id === avviata) avviataD = { d, prima };
-      // in volo si entra solo bassi e non troppo veloci: chi passa alto resta sulla carta
-      if (d > (soglie[t.id] || 170) && (!ride.flies || agl < 200 && ride.speed <= 90)) passa(t.id, qui());
+      // in volo si entra solo bassi: chi passa alto resta sulla carta. Il limite di velocità
+      // (720 km/h) ferma solo i turbo: con 324 le Frecce non entravano mai, e i caccia quasi
+      if (d > (soglie[t.id] || 170)) {
+        if (!ride.flies || agl < 250 && ride.speed <= 200) passa(t.id, qui());
+        else if (Date.now() - detto > 8000 && (agl < 600 || ride.speed > 200)) {       // si dice il perché
+          detto = Date.now();
+          toast(`${agl >= 250 ? 'Scendi' : 'Rallenta'} per entrare a ${t.name}`, 2500);
+        }
+      }
     }
     if (vicina) { prepara(vicina.id, qui()); avviata = vicina.id; fermoDa = 0; return; }
     if (!avviata) return;
@@ -793,7 +800,7 @@ async function start() {
     updateDetail(x, z, 9);
     riprendi(ride, ARRIVO, ground(x, z));
     // tornando subito indietro si rientra, ma solo andando più dentro di dove si è usciti
-    soglie = { [ARRIVO.da]: Math.max(170, profondita(ARRIVO.da, ARRIVO.lon, ARRIVO.lat) + 50) };
+    soglie = { [ARRIVO.da]: Math.min(300, Math.max(170, profondita(ARRIVO.da, ARRIVO.lon, ARRIVO.lat) + 50)) };
     speedUp = ARRIVO.turbo || 1;
     $('btn-fast').textContent = `⏩ ×${speedUp}`;
     viewMode = ARRIVO.vista ?? viewMode;

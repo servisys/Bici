@@ -28,7 +28,10 @@ const INVITO = {
 export function condivisione(button, selects, dati) {
   const link = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}?${new URLSearchParams(dati().params)}`;
   // anche l'indirizzo nella barra segue la scelta
-  for (const s of selects) s.addEventListener('change', () => history.replaceState(null, '', link()));
+  // nella barra resta anche ?unica= (le prove): ricaricando non si torna al gioco di prima
+  const unica = new URLSearchParams(location.search).get('unica');
+  const barra = () => link() + (unica ? `&unica=${encodeURIComponent(unica)}` : '');
+  for (const s of selects) s.addEventListener('change', () => history.replaceState(null, '', barra()));
   const label = button.textContent;
   let timer;
   const esito = text => {
@@ -38,7 +41,7 @@ export function condivisione(button, selects, dati) {
   };
   button.onclick = async () => {
     const url = link(), { mezzo, dove } = dati(), text = `${INVITO[mezzo] || 'Vieni a esplorare'}: ${dove}. ${TITOLO}`;
-    history.replaceState(null, '', url);
+    history.replaceState(null, '', barra());
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
       try { await navigator.share({ title: TITOLO, text, url }); return; }
       catch (e) { if (e.name === 'AbortError') return; }

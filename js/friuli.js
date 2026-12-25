@@ -6,7 +6,7 @@ import { sguardo } from './sguardo.js';
 // regione in scala vera, con un disegno semplificato.
 import { segnalino } from './segnalino.js';
 import { scegliCartelli } from './cartelli.js';
-import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, riscalda } from './passaggio.js';
+import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, riscalda, controllaTele } from './passaggio.js';
 import { condivisione, sigla } from './condividi.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
@@ -234,12 +234,11 @@ async function start() {
     }
   }
 
-  // alberi solo vicino, dove la carta è verde scuro (bosco)
+  // alberi solo vicino, dove la carta è verde scuro (bosco). Si copia solo il pezzo che serve:
+  // una seconda copia intera della carta costava 65 MB
   const pixels = document.createElement('canvas');
-  pixels.width = R.map.image.width; pixels.height = R.map.image.height;
   const pg = pixels.getContext('2d', { willReadFrequently: true });
-  pg.drawImage(R.map.image, 0, 0);
-  const perM = pixels.width / R.tex[0];
+  const perM = R.map.image.width / R.tex[0];
   const MAXT = 7000;
   const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(3.6, 11, 6).translate(0, 6.5, 0), lambert({ color: '#ffffff', flatShading: true }), MAXT);
   crowns.frustumCulled = false;
@@ -251,7 +250,9 @@ async function start() {
     treesAt = [x, z];
     const STEP = 24, RADIUS = 1100, i0 = Math.floor((x - RADIUS) / STEP), j0 = Math.floor((z - RADIUS) / STEP), span = Math.ceil(RADIUS * 2 / STEP);
     const px0 = Math.floor((x - RADIUS - R.x0) * perM), pz0 = Math.floor((z - RADIUS - R.z0) * perM), side = Math.ceil(RADIUS * 2 * perM) + 4;
-    const img = pg.getImageData(px0, pz0, side, side).data;
+    pixels.width = pixels.height = side;
+    pg.drawImage(R.map.image, -px0, -pz0);
+    const img = pg.getImageData(0, 0, side, side).data;
     let count = 0;
     for (let a = i0; a < i0 + span; a++)
       for (let b = j0; b < j0 + span; b++) {
@@ -520,7 +521,7 @@ async function start() {
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
   // ---- mappa: la carta con le strade principali, disegnata una volta
-  const SCALE = 2600 / R.tex[0];
+  const SCALE = (matchMedia('(pointer: coarse)').matches ? 1600 : 2600) / R.tex[0];   // iPhone: poca memoria per le tele
   const base = document.createElement('canvas');
   base.width = Math.round(R.tex[0] * SCALE); base.height = Math.round(R.tex[1] * SCALE);
   {
@@ -541,6 +542,7 @@ async function start() {
     }
     for (const l of R.linee) tratteggia(g, l.punti, l.spessore * 1.6 / SCALE, l.colore);
   }
+  controllaTele(base);
   const toMap = (x, z) => [(x - R.x0) * SCALE, (z - R.z0) * SCALE];
   function marker(g, x, y, angle, size) {
     g.save(); g.translate(x, y); g.rotate(angle);

@@ -128,3 +128,27 @@ export async function riscalda(renderer, scene, camera) {
   }
   renderer.render(scene, camera);
 }
+
+// Se la memoria delle tele è finita, l'immagine della mappa esce vuota e il terreno nero:
+// meglio accorgersene e tornare al modo di prima (una pagina sola, con la schermata).
+export function controllaTele(tela) {
+  try {
+    const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    g.drawImage(tela, tela.width >> 1, tela.height >> 1, 1, 1, 0, 0, 1, 1);
+    const [r, v, b, a] = g.getImageData(0, 0, 1, 1).data;
+    if (a && r + v + b > 12) return;
+  } catch { /* nemmeno una tela da un punto: è proprio finita */ }
+  console.warn('memoria delle tele esaurita');
+  if (anticipo) { anticipo.fallita(); throw new Error('memoria esaurita'); }
+  try {
+    if (cornice && !sessionStorage.getItem('senza-anticipo')) {
+      sessionStorage.setItem('senza-anticipo', '1');
+      return void window.parent.location.reload();
+    }
+  } catch { /* niente */ }
+  // già nel modo semplice e ancora vuota: la memoria la libera solo chiudere la scheda
+  const avviso = Object.assign(document.createElement('div'), { textContent: 'Memoria del telefono piena: chiudi questa scheda e riapri il gioco.' });
+  avviso.style.cssText = 'position:fixed;left:12px;right:12px;top:40%;z-index:30;padding:14px;border-radius:12px;background:#c8102e;color:#fff;font:700 16px system-ui;text-align:center';
+  avviso.onclick = () => avviso.remove();
+  document.body.append(avviso);
+}

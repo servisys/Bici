@@ -32,7 +32,7 @@ import { dintorni } from './dintorni.js';
 import { atmosfera } from './meteo.js';
 import { condivisione, sigla } from './condividi.js';
 
-import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda } from './passaggio.js';
+import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
 const VERSION = 145;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
@@ -315,7 +315,7 @@ async function start() {
 
   // ---- mappe 2D: l'immagine di tutta la città è disegnata una volta sola
   const T = city.terrain;
-  const MW = (T.nx - 1) * T.cell, MH = (T.nz - 1) * T.cell, SCALE = Math.min(0.35, 3600 / Math.max(MW, MH));   // iPhone non regge immagini enormi
+  const MW = (T.nx - 1) * T.cell, MH = (T.nz - 1) * T.cell, SCALE = Math.min(0.35, (matchMedia('(pointer: coarse)').matches ? 2400 : 3600) / Math.max(MW, MH));   // iPhone non regge immagini enormi
   const base = document.createElement('canvas');
   base.width = MW * SCALE; base.height = MH * SCALE;
   {
@@ -337,6 +337,7 @@ async function start() {
     for (const r of city.rails) line(r.pts, 4, '#777');
     for (const r of city.boundary) { g.setLineDash([40, 25]); line(r, 12, '#b0407a'); g.setLineDash([]); }
   }
+  controllaTele(base);
   // fuori dalla città anche la mappa mostra la carta del Friuli, appena è arrivata
   function mappaFuori(d) {
     const g = base.getContext('2d');
@@ -479,6 +480,17 @@ async function start() {
     const paesi = d.case();
     if (paesi) scene.add(paesi);
     mappaFuori(d);
+    // la carta intera qui non serve più (dintorni ne ha copiato il suo pezzo): per i monti
+    // lontani ne basta metà, a Udine niente. Sono 65 MB di tele in meno
+    const intera = R.map.image;
+    if (!udine && intera.width > 2048) {
+      const meta = Object.assign(document.createElement('canvas'), { width: intera.width >> 1, height: intera.height >> 1 });
+      meta.getContext('2d').drawImage(intera, 0, 0, meta.width, meta.height);
+      R.map.dispose();
+      R.map.image = meta;
+      R.map.needsUpdate = true;
+    }
+    if (intera instanceof HTMLCanvasElement) intera.width = intera.height = 0;
     if (udine) return;
     monti = orizzonte(R, city, sky);
     cielo.aggiungi(monti.scene, monti.hemi, monti.sun);

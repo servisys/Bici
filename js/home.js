@@ -143,9 +143,11 @@ function nuoviTocco(id, righe) {
     return [['Levetta', 'cloche: avanti scendi, indietro sali, di lato rolli o viri'], ['Manetta a destra', 'la velocità resta dove la lasci; il numero sono i km/h'], ...resto];
   if (id === 'elicottero')
     return [['Levetta', 'avanti sali, indietro scendi, di lato gira'], ['Manetta a destra', 'velocità: resta dove la lasci, allo scatto sei fermo, sotto vai indietro'], ...resto];
+  if (id === 'treno')
+    return [['Manetta a destra', 'la velocità resta dove la lasci; in basso il treno si ferma'], ['Levetta indietro', 'frena; da fermo, mollala e ritira per invertire la marcia'], ['Levetta di lato', 'prima dello scambio sceglie il binario'], ...resto];
   return [['Levetta in avanti', id === 'piedi' ? 'cammina; spinta oltre il cerchio, corri' : 'gas, quanto la spingi; oltre il cerchio, sprint'],
-    ['Levetta indietro', id === 'piedi' ? 'torna indietro' : id === 'treno' ? 'frena; da fermo, mollala e ritira per invertire la marcia' : 'frena, poi retromarcia'],
-    ['Levetta di lato', id === 'treno' ? 'prima dello scambio sceglie il binario' : 'sterza'], ...resto];
+    ['Levetta indietro', id === 'piedi' ? 'torna indietro' : 'frena, poi retromarcia'],
+    ['Levetta di lato', 'sterza'], ...resto];
 }
 function comandi() {
   const c = COMANDI[select.value] || COMANDI.bici, dove = tocco ? 'tocco' : 'pc';

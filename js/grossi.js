@@ -356,7 +356,10 @@ export class Treno extends Ride {
     let v = this.speed;                                          // sempre positiva: per tornare si cambia testa
     if (input.pedal) { const top = input.sprint ? sprint : avanti * (input.gas ?? 1); v = v > top ? Math.max(top, v - 2 * dt) : Math.min(top, v + (input.sprint ? 2.6 : 1.8) * dt); }
     else if (input.brake) v = Math.max(0, v - 4 * dt);
-    else v = Math.max(0, v - (0.15 + v * 0.004) * dt);
+    else if (input.manetta !== undefined) {                      // la manetta tiene la velocità
+      const top = input.manetta * sprint;
+      v = v > top ? Math.max(top, v - 2.5 * dt) : Math.min(top, v + 1.8 * dt);
+    } else v = Math.max(0, v - (0.15 + v * 0.004) * dt);
     // da fermi, un altro colpo di freno gira il treno
     if (v === 0 && input.brake && !this.premuto && this.fermo) this.inverti();
     this.premuto = !!input.brake;
@@ -410,13 +413,15 @@ export class Treno extends Ride {
       this.city.quota = mia;
       if (this.mappa) {       // in galleria e sulla carta la quota la sa la rete regionale
         const i = this.tratto(s), L = this.lun, A = this.nodi[this.via[i]], B = this.nodi[this.via[i + 1]];
-        y = this.mappa.quota(x, z, A, B, (s - L[i]) / (L[i + 1] - L[i] || 1), y);
+        y = this.mappa.quota(x, z, A, B, (s - L[i]) / (L[i + 1] - L[i] || 1));
       }
       return y;
     };
+    // la media di tre punti: le piccole gobbe che restano non si sentono
+    const piano = s => (q(Math.max(0, s - 20)) + 2 * q(s) + q(Math.min(this.fine, s + 20))) / 4;
     const [x, z] = this.locale(this.s), [dx, dz] = this.locale(this.s - 6);
     Object.assign(this, { x, z, heading: Math.atan2(x - dx, z - dz) });
-    const y = q(this.s);
+    const y = piano(this.s);
     this.city.treno = this.occupato();
     this.object.position.set(x, y, z);
     this.object.rotation.set(0, this.heading, 0);
@@ -425,7 +430,7 @@ export class Treno extends Ride {
     this.carri.forEach((g, i) => {
       // ogni carrozza poggia su due punti del binario
       const sa = this.s - da - 2.5, sb = this.s - da - CARRI[i] + 2.5, [ax, az] = this.locale(sa), [bx, bz] = this.locale(sb);
-      const mx = (ax + bx) / 2, mz = (az + bz) / 2, ya = q(sa), yb = q(sb);
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2, ya = piano(sa), yb = piano(sb);
       g.position.set((mx - x) * c - (mz - z) * sn, (ya + yb) / 2 - y, (mx - x) * sn + (mz - z) * c);
       g.rotation.set(-Math.atan2(ya - yb, CARRI[i] - 5), Math.atan2(ax - bx, az - bz) - this.heading, 0, 'YXZ');
       g.visible = true;

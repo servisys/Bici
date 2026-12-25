@@ -41,7 +41,13 @@ export async function loadRegione({ tratto = 1, alfa = 1 } = {}) {
     const a = h[k], b = h[k + 1], c = h[k + nx], d = h[k + nx + 1];
     return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
   };
-  return { ...data, map, ground, at, linee };
+  // le trincee della ferrovia: i nodi della cella sotto il punto non stanno più in alto di così
+  const scava = (x, z, quota) => {
+    const i = Math.max(0, Math.min(nx - 2, Math.floor((x - x0) / cell))), j = Math.max(0, Math.min(nz - 2, Math.floor((z - z0) / cell)));
+    const y = Math.floor(quota);
+    for (const k of [j * nx + i, j * nx + i + 1, (j + 1) * nx + i, (j + 1) * nx + i + 1]) if (h[k] > y) h[k] = y;
+  };
+  return { ...data, map, ground, at, scava, linee };
 }
 
 // Un riquadro di terreno di n×n celle a partire dal nodo (i0, j0), una quota

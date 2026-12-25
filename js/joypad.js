@@ -24,7 +24,7 @@ body.nuovi[data-tipo=libero] #pad #pedal { display: block; right: max(18px, var(
 body.nuovi #pad #jump { right: max(18px, var(--bordo-right, env(safe-area-inset-right))); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 96px; height: 96px; font-size: 16px; }
 body.nuovi #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 108px); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 80px; height: 80px; font-size: 14px; }
 body.nuovi #pad #hand { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 14px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 110px); width: 80px; height: 80px; font-size: 13px; }
-body.nuovi[data-tipo=volo] #manetta, body.nuovi[data-tipo=elicottero] #manetta { display: block; }
+body.nuovi[data-tipo=volo] #manetta, body.nuovi[data-tipo=elicottero] #manetta, body.nuovi[data-tipo=treno] #manetta { display: block; }
 body.nuovi[data-tipo=volo] #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 92px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 92px); }
 body.nuovi[data-tipo=volo] #pad #smoke { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 92px); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 80px; height: 80px; }
 body.nuovi[data-tipo=volo] #pad #hand, body.nuovi[data-tipo=elicottero] #pad #hand { display: none; }
@@ -89,6 +89,7 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
     const a = andature();
     if (!a) return 0;
     const [c, , turbo, freno] = a;
+    if (manetta.nome === 'treno') return manetta.v * a[1];      // da fermo al massimo
     if (manetta.nome !== 'elicottero') return freno + manetta.v * (turbo - freno);
     return manetta.v < 0.2 ? freno * (1 - manetta.v / 0.2) : turbo * (manetta.v - 0.2) / 0.8;
   };
@@ -99,13 +100,14 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
   // di partenza: andatura di crociera, o fermo in elicottero
   const riposo = () => {
     const a = andature();
-    if (!a) return 0;
+    if (!a || manetta.nome === 'treno') return 0;
     return manetta.nome === 'elicottero' ? 0.2 : (a[0] - a[3]) / (a[2] - a[3]);
   };
   const spingi = e => {
     const r = parte('.corsa').getBoundingClientRect();
     manetta.v = limita(1 - (e.clientY - r.top) / r.height, 0, 1);
     if (manetta.nome === 'elicottero' && Math.abs(manetta.v - 0.2) < 0.05) manetta.v = 0.2;       // lo scatto del "fermo"
+    if (manetta.nome === 'treno' && manetta.v < 0.05) manetta.v = 0;
     disegnaLeva();
   };
   leva.addEventListener('pointerdown', e => { e.preventDefault(); manetta.id = e.pointerId; spingi(e); });
@@ -252,6 +254,7 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
     // cambiando mezzo: quali comandi mostrare
     mezzo(nome, ride) {
       document.body.dataset.tipo = ride.veleggia ? 'libero' : ride.yoke ? 'volo' : ride.flies ? 'elicottero' : 'terra';
+      if (nome === 'treno') document.body.dataset.tipo = 'treno';
       manetta.nome = nome;
       manetta.v = riposo();
       tutto();
@@ -266,6 +269,23 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
         if (!input.pedal && !input.brake) input.manetta = manetta.v;
         input.sprint ||= manetta.v > 0.92;
         if (!ride.yoke) { input.up ||= stick.y < -0.35; input.down ||= stick.y > 0.35; }
+        return input;
+      }
+      // il treno ha la manetta: la velocità resta dove la si lascia; la levetta frena (e la manetta
+      // torna a zero) oppure accelera (e la manetta la segue)
+      if (manetta.nome === 'treno') {
+        if (manetta.piano !== !!input.slow) { manetta.piano = !!input.slow; disegnaLeva(); }
+        const spinta = stick.id === null ? 0 : -stick.y, top = andature()[1];
+        if (input.brake || spinta < -0.4) { input.brake = true; if (manetta.v) { manetta.v = 0; disegnaLeva(); } return input; }
+        if (input.pedal || spinta > 0.12) {
+          input.pedal = true;
+          input.gas = Math.min(1, 0.25 + 0.75 * (spinta - 0.12) / 0.6);
+          if (spinta > 1.25) input.sprint = true;
+          const fa = Math.min(1, Math.abs(ride.speed) / top);
+          if (fa > manetta.v) { manetta.v = fa; disegnaLeva(); }
+          return input;
+        }
+        input.manetta = manetta.v;
         return input;
       }
       if (stick.id === null) return input;

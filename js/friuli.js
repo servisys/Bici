@@ -1,3 +1,4 @@
+import { sceltaMezzo } from './scelta.js';
 import { joypad } from './joypad.js';
 import { VELOCITA } from './velocita.js';
 import { creaGiro, TAPPE } from './giro.js';
@@ -608,7 +609,7 @@ async function start() {
     if (e.code === 'KeyM') toggleMap();
     if (e.code === 'KeyC') $('btn-cam').click();
     if (e.code === 'KeyR') respawn();
-    if (e.code === 'KeyV') $('btn-ride').click();
+    if (e.code === 'KeyV') successivo();
     if (e.code === 'Escape') $('bigmap').hidden = true;
   });
   addEventListener('keyup', e => keys.delete(e.code));
@@ -630,12 +631,20 @@ async function start() {
   };
   $('btn-road').onclick = respawn;
   $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
+<<<<<<< Updated upstream
   $('btn-ride').onclick = () => {
     // il treno si propone solo stando in una città che ha i binari
     const ids = Object.keys(MEZZI).filter(id => id !== 'treno' || id === mezzo || unica?.dentro && city.rails?.length);
     choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
+=======
+  // il pulsante apre l'elenco; il tasto V passa al mezzo dopo
+  const successivo = () => { const ids = Object.keys(MEZZI); cambia(ids[(ids.indexOf(mezzo) + 1) % ids.length]); };
+  $('btn-ride').onclick = () => sceltaMezzo(MEZZI, mezzo, cambia);
+  function cambia(id) {
+    choose(id);
+>>>>>>> Stashed changes
     toast(MEZZI[mezzo].name);
-  };
+  }
   $('btn-fast').onclick = () => {
     speedUp = speedUp === 1 ? 3 : speedUp === 3 ? 8 : 1;
     $('btn-fast').textContent = `⏩ ×${speedUp}`;

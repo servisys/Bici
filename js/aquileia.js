@@ -1,6 +1,6 @@
 // Aquileia: la basilica patriarcale col campanile e il battistero, le colonne del Foro romano
 // lungo via Giulia Augusta e i cipressi della Via Sacra. Modellati guardando immagini, usate solo
-// come riferimento; la posizione del Foro è indicativa.
+// come riferimento; la posizione del Foro viene dall’ortofoto.
 import * as THREE from '../vendor/three.module.min.js';
 import { box, lathe, rgb, roof } from './geom.js';
 import { sheet, shell, capanna, ringOf, centro, wallSeg } from './monumenti.js';
@@ -18,8 +18,8 @@ export function aquileiaPrima(city) {
   city.areas.push({ kind: 'paved', rings: [r], box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
   // sul piazzale niente alberi
   city.trees = city.trees.filter((v, i, a) => {
-    const x = a[i - i % 2] + 132, z = a[i - i % 2 + 1] + 205, u = -0.42 * x - 0.908 * z, w = 0.908 * x - 0.42 * z;
-    return !(u > -10 && u < 80 && w > 7 && w < 56);
+    const x = a[i - i % 2] + 185, z = a[i - i % 2 + 1] + 387, u = -0.358 * x - 0.934 * z, w = 0.934 * x - 0.358 * z + 42.5;
+    return !(u > -16 && u < 88 && w > 8 && w < 56);
   });
   for (const i of [BASILICA, CAMPANILE, BATTISTERO]) city.buildings[i].skip = true;
 }
@@ -119,35 +119,36 @@ function cipresso(city, M, x, z, h) {
 
 // il Foro: la fila di colonne sul lato est del piazzale lastricato, con dietro i cipressi; la strada
 // (via Giulia Augusta) corre sul lato opposto. u lungo la fila verso nord, v verso est.
-const F = (u, v) => P2(-132 - 0.42 * u + 0.908 * v, -205 - 0.908 * u - 0.42 * v);
-const PIAZZALE = [[-8, 9], [78, 9], [78, 41], [-8, 41]];
+// (misurato sull'ortofoto: la fila va da x -185, z -387 a x -203, z -434)
+const F = (u, v) => P2(-185 - 0.358 * u + 0.934 * (v - 42.5), -387 - 0.934 * u - 0.358 * (v - 42.5));
+const PIAZZALE = [[-14, 10], [85, 10], [85, 41], [-14, 41]];
 
 function foro(city, M) {
-  const turn = Math.atan2(-0.908, -0.42), chiara = rgb('#e4ddcc'), cotto = rgb('#b8784f'), rudere = rgb('#bdb6a8');
+  const turn = Math.atan2(-0.934, -0.358), chiara = rgb('#e4ddcc'), cotto = rgb('#b8784f'), rudere = rgb('#bdb6a8');
   const terra = (u, v) => { const q = F(u, v); return [q.x, city.height(q.x, q.y), q.y]; };
   const blocco = (u, v, a, h, b, col, giro = 0) => { const [x, y, z] = terra(u, v); box(M.stone, x, y - 0.1, z, a, h + 0.1, b, col, turn + giro); };
   const solido = (u, v, r) => {
     const q = [[-r, -r], [r, -r], [r, r], [-r, r]].map(([a, b]) => F(u + a, v + b));
     q.forEach((p, i) => wallSeg(city, p, q[(i + 1) % 4]));
   };
-  for (let k = 0; k < 14; k++) blocco(k * 5 + 1.5, 42.5, 5, 0.45, 2.2, rudere);               // il gradone
+  for (let k = 0; k < 11; k++) blocco(k * 5 + 1.5, 42.5, 5, 0.45, 2.2, rudere);               // il gradone
   const ALTE = [7.2, 7, 6.2, 5.6, 5.8, 6, 6.6, 6, 6.8, 6.9, 5.9, 5.8, 5.6, 5.7, 0, 0, 6.4, 6.4];
   ALTE.forEach((h, k) => {
     if (!h) return;
-    const u = k * 4.1, [x, y, z] = terra(u, 42.5), meta = h * (k % 3 ? 0.48 : 0.6);
+    const u = k * 3.1, [x, y, z] = terra(u, 42.5), meta = h * (k % 3 ? 0.48 : 0.6);
     box(M.stone, x, y + 0.4, z, 1.15, 0.35, 1.15, chiara, turn);
     lathe(M.plain, x, z, y + 0.75, [[0.44, 0], [0.41, meta]], cotto, 12);
     lathe(M.stone, x, z, y + 0.75 + meta, [[0.41, 0], [0.36, h - meta]], chiara, 12);
     if (h > 6.3) { lathe(M.stone, x, z, y + 0.75 + h, [[0.37, 0], [0.62, 0.65]], chiara, 8); box(M.stone, x, y + 1.4 + h, z, 1.2, 0.2, 1.2, chiara, turn); }
-    solido(u, 42.5, 0.55);
+    solido(u, 42.5, 0.5);
   });
   // basi, rocchi e pezzi di fregio sparsi sul lastricato
   for (let k = 0; k < 46; k++) {
-    const u = -4 + (k * 29.7) % 78, v = 13 + (k * 17.3) % 25, a = 0.5 + (k % 4) * 0.3;
+    const u = -10 + (k * 29.7) % 90, v = 13 + (k * 17.3) % 25, a = 0.5 + (k % 4) * 0.3;
     blocco(u, v, a * 1.4, 0.2 + (k % 3) * 0.25, a, k % 5 ? rudere : chiara, k * 0.7);
     if (k % 3 === 2) solido(u, v, a * 0.6);
   }
-  for (let k = 0; k < 9; k++) { const q = F(8 + k * 6.3 + (k % 2) * 1.5, 49 + (k % 3) * 2); cipresso(city, M, q.x, q.y, 13 + (k * 5) % 8); }
+  for (let k = 0; k < 9; k++) { const q = F(3 + k * 5.6 + (k % 2) * 1.5, 49 + (k % 3) * 2); cipresso(city, M, q.x, q.y, 13 + (k * 5) % 8); }
 }
 
 export function aquileia(city, M) {

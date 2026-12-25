@@ -18,6 +18,8 @@ export const RIQUADRI = {
     { url: 'assets/orto/udine-teatro-nuovo-giovanni-da-udine.jpg', x: 456.2, z: -518.3, side: 512 },
     { url: 'assets/orto/udine-parco-del-cormor.jpg', x: -2376.3, z: -1356.2, side: 512 },
   ],
+  palmanova: [{ url: 'assets/orto/palmanova-stella.jpg', x: -1000, z: -1000, side: 2000 }],   // un'immagine sola: meno memoria sul telefono
+  aquileia: [{ url: 'assets/orto/aquileia-centro.jpg', x: -512, z: -612, side: 1024 }],
   talmassons: [
     { url: 'assets/orto/talmassons.jpg', x: -535.0, z: -534.5, side: 1023.6, lato: 1024.6 },
     { url: 'assets/orto/ariis.jpg', x: -2911.3, z: 5811.1, side: 1022.0, lato: 1024.6 },

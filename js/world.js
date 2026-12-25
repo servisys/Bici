@@ -119,7 +119,8 @@ function groundShader(material, detail, mask, orto) {
         diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, open * o.a * away * (1.0 - acqua));` : ''}
       }`);
   };
-  material.customProgramCacheKey = () => orto ? 'ground-' + ortoKey(orto) : 'ground';
+  // il programma dipende anche da mare o non mare: cambiando città nella stessa pagina non va riusato
+  material.customProgramCacheKey = () => orto ? `ground-${ortoKey(orto)}${orto.mare ? '-mare' : ''}` : 'ground';
 }
 
 // Platano spoglio: tronco chiaro a chiazze, rami e poche foglie secche

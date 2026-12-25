@@ -125,6 +125,7 @@ export function loadOrto(luogo) {
   };
   return {
     posti,
+    libera() { posti.forEach(libera); },
     key: `orto${posti.length}`,
     uniforms: Object.fromEntries(posti.flatMap((p, i) => [[`tOrto${i}`, p.t], [`qOrto${i}`, p.q]])),
     update(x, z) {

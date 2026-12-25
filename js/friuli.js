@@ -53,10 +53,9 @@ function unpack(a) {
 async function start() {
   spegniSanGiacomo();
   const R = await loadRegione();
-  // Grado sta dentro la carta (js/unica.js): ci si arriva senza cambiare pagina. Con ?unica=no,
+  // Grado e Udine stanno dentro la carta (js/unica.js): ci si arriva senza cambiare pagina. Con ?unica=no,
   // o se l'ultima volta il telefono è caduto proprio lì, si torna al passaggio di prima
-  // Udine è ancora in prova, con ?unica=udine
-  const UNICA = !unicaPermessa() ? null : new URLSearchParams(location.search).get('unica') === 'udine' ? 'udine' : 'grado';
+  const UNICA = unicaPermessa() ? ['grado', 'udine'] : null;
   // e per farle posto, sul telefono la carta a metà risoluzione (50 MB di tele in meno)
   if (UNICA && matchMedia('(pointer: coarse)').matches && R.map.image.width > 2048) {
     const intera = R.map.image, meta = Object.assign(document.createElement('canvas'), { width: intera.width >> 1, height: intera.height >> 1 });
@@ -342,7 +341,7 @@ async function start() {
   const villages = R.places.filter(([n, x, z]) => !towns.some(t => Math.hypot(t.x - x, t.z - z) < 1500))
     .map(([name, x, z]) => ({ name, x, z, sprite: null }));
 
-  const unica = UNICA && cittaUnica({ id: UNICA, R, xy, scene, quadro, mondo: city, regione, avviso: text => toast(text) });
+  const unica = UNICA && cittaUnica({ ids: UNICA, R, xy, scene, quadro, mondo: city, regione, avviso: text => toast(text) });
   if (unica) {
     unica.abbassa(material, unica.disco);
     unica.abbassa(flat, unica.disco);
@@ -424,7 +423,7 @@ async function start() {
     const qui = () => ({ ...stato(ride, mezzo, lon, lat, agl), vista: viewMode, turbo: speedUp });
     let vicina = null, avviataD = null;          // se ne prepara una sola: quella in cui si è più dentro
     for (const t of towns) {
-      if (t.id === UNICA) continue;                 // è già qui dentro (se cede, al prossimo avvio no)
+      if (UNICA?.includes(t.id)) continue;                 // è già qui dentro (se cede, al prossimo avvio no)
       if (Math.hypot(t.x - gx, t.z - gz) > 16000) { delete soglie[t.id]; continue; }
       const d = profondita(t.id, lon, lat), prima = fondi[t.id] ?? d;
       fondi[t.id] = d;
@@ -784,7 +783,7 @@ async function start() {
       cielo.luogo(prossima.id);
       there = towns.find(t => Math.hypot(t.x - gx, t.z - gz) < 1100) || null;
       $('cross').textContent = there ? `sei a ${there.name}` : closest && closest.d < 4000 ? `vicino a ${closest.v.name}` : '';
-      $('enter').hidden = !there || !playing || there.id === UNICA;
+      $('enter').hidden = !there || !playing || UNICA?.includes(there.id);
       if (there) $('enter').textContent = `Entra a ${there.name} ▶`;
       drawMini();
     }

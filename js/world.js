@@ -187,6 +187,14 @@ function glowMaterial() {
   return m;
 }
 
+// Una texture che non serve più: su iPhone la sua tela va anche azzerata, sennò Safari
+// ne tiene la memoria finché non gli pare.
+function butta(t) {
+  if (!t) return;
+  t.dispose();
+  if (t.image?.getContext) t.image.width = t.image.height = 0;
+}
+
 export class World {
   constructor(city, scene, textures, photos = []) {
     this.photos = photos;
@@ -692,8 +700,8 @@ export class World {
 
   remove(chunk) {
     this.scene.remove(chunk.group);
-    chunk.ground.material.map?.dispose();
-    chunk.ground.material.userData.mask.value?.dispose();
+    butta(chunk.ground.material.map);
+    butta(chunk.ground.material.userData.mask.value);
     chunk.ground.material.dispose();
     chunk.group.traverse(o => {
       if (o.isInstancedMesh) o.dispose();
@@ -759,7 +767,7 @@ export class World {
     if (on && this.horizon && Math.hypot(x - this.horizonAt[0], z - this.horizonAt[1]) > 300) {
       this.scene.remove(this.horizon);
       this.horizon.geometry.dispose();
-      this.horizon.material.map.dispose();
+      butta(this.horizon.material.map);
       this.horizon.material.dispose();
       this.horizon = null;
     }
@@ -808,8 +816,8 @@ export class World {
       // isteresi: si torna in bassa risoluzione solo un po' più lontano
       if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && w.d > SHARP + 160)) {
         const m = chunk.ground.material;
-        m.map?.dispose();
-        m.userData.mask.value?.dispose();
+        butta(m.map);
+        butta(m.userData.mask.value);
         const painted = this.paint(chunk.data, sharp ? (MOBILE ? 1024 : 2048) : 256);
         m.map = painted.map;
         m.userData.mask.value = painted.mask;

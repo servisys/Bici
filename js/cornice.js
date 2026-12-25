@@ -16,15 +16,21 @@
   } catch { /* niente */ }
   // Safari ha un tetto alla memoria delle tele 2D, comune a tutti i riquadri, e non la rende
   // quando una pagina se ne va: sopra il tetto le immagini escono nere. Si tiene nota di
-  // ogni tela per poterla azzerare appena la pagina non serve più.
+  // ogni tela per poterla azzerare appena la pagina non serve più. La nota non deve trattenerle
+  // (WeakRef): il suolo si ridipinge di continuo e le tele vecchie restavano tutte in memoria,
+  // finché Safari ricaricava la pagina.
   const tieniNota = () => {
-    const tele = [], crea = document.createElement;
+    let tele = [], soglia = 200;
+    const crea = document.createElement;
     document.createElement = function (...a) {
       const e = crea.apply(this, a);
-      if (e instanceof HTMLCanvasElement) tele.push(e);
+      if (e instanceof HTMLCanvasElement) {
+        tele.push(typeof WeakRef === 'function' ? new WeakRef(e) : { deref: () => e });
+        if (tele.length > soglia) { tele = tele.filter(r => r.deref()); soglia = tele.length + 200; }
+      }
       return e;
     };
-    window.liberaTele = () => { for (const c of [...tele, ...document.querySelectorAll('canvas')]) c.width = c.height = 0; };
+    window.liberaTele = () => { for (const c of [...tele.map(r => r.deref()), ...document.querySelectorAll('canvas')]) if (c) c.width = c.height = 0; };
     addEventListener('pagehide', e => {
       if (e.persisted) return;
       try { window.gioco?.renderer.forceContextLoss(); } catch { /* niente */ }

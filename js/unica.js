@@ -1,5 +1,6 @@
-// Prova della mappa unica (friuli.html?unica=grado): la città non è un'altra pagina, si
-// appoggia dentro la carta del Friuli e compare avvicinandosi. Niente scambi né schermate.
+// La mappa unica: la città non è un'altra pagina, si appoggia dentro la carta del Friuli e
+// compare avvicinandosi. Niente scambi né schermate. In memoria ce n'è una sola: avvicinandosi
+// a un'altra, o andando lontano, quella di prima si butta via.
 //
 // Le coordinate della città restano le sue. Chi guida, la telecamera e gli effetti stanno in
 // un gruppo ("quadro") che, entrando nella città, si sposta sulla sua origine: i mezzi
@@ -18,6 +19,7 @@ import { roofs } from './mezzi.js';
 import { respiro } from './passaggio.js';
 import { LUOGHI } from './luogo.js';
 import { SUOLI } from './aree.js';
+import { luci } from './meteo.js';
 
 // Si può mettere in gioco? Il segno si scrive quando si comincia a costruire la città e si
 // toglie se la pagina se ne va per bene o se la città regge per un po': se al riavvio c'è
@@ -34,11 +36,13 @@ export function unicaPermessa() {
 const segna = su => { try { su ? localStorage.setItem(SEGNO, Date.now()) : localStorage.removeItem(SEGNO); } catch { /* niente */ } };
 
 const CARICA = 7000;       // metri dal centro a cui la città si comincia a costruire
+const SCARICA = 11000;     // e a cui si butta via
 const SFUMA = 220;         // metri dal bordo in cui il suolo della città diventa quello della carta
 
-export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso }) {
-  const [cx, cz] = xy(LUOGHI[id].lon, LUOGHI[id].lat);
-  const gruppo = new THREE.Group();
+export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }) {
+  const centri = ids.map(i => [i, ...xy(LUOGHI[i].lon, LUOGHI[i].lat)]);
+  const vicina = (x, z) => centri.map(([i, cx, cz]) => ({ id: i, d: Math.hypot(x - cx, z - cz) })).sort((a, b) => a.d - b.d)[0];
+  let id = null, gruppo = null, luciSue = [];
   let citta = null, world = null, textures = null, iniziata = false, dentro = false;
   let k = 1, ox = 0, oy = 0, oz = 0, x0 = 0, z0 = 0, x1 = 0, z1 = 0, fotoDa = 0;
   const dati = {}, lontane = new Map(), coda = [], sfumati = new WeakSet();
@@ -222,22 +226,66 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   // le foto delle facciate vanno citate anche qui
   let logo = null, dallaStrada = [];
   function crediti(foto, strada) {
+    dallaStrada = strada;
+    if (logo) return;                       // la seconda volta ci sono già
     const blocco = Object.assign(document.createElement('div'), { className: 'credits' });
     blocco.append('Foto delle facciate di Udine (ritagliate e raddrizzate; alcune sono di servisys, tutti i diritti riservati):', document.createElement('ul'));
     const regione = Object.assign(document.createElement('p'), { className: 'credits' });
     regione.innerHTML = 'Foto aeree di Udine (True ortofoto FVG 2017-2020), altezze degli edifici e terreno (rilievo LiDAR, elaborato): <a href="https://www.regione.fvg.it" target="_blank" rel="noopener">Regione Autonoma Friuli Venezia Giulia</a>, licenza <a href="https://www.dati.gov.it/content/italian-open-data-license-v20" target="_blank" rel="noopener">IODL 2.0</a>. Il gioco non è ufficiale né approvato dalla Regione.';
     document.getElementById('p-crediti').append(regione, blocco);
     showCredits(foto, blocco);
-    dallaStrada = strada;
     logo = Object.assign(document.createElement('a'), { href: 'https://www.mapillary.com', target: '_blank', rel: 'noopener', hidden: true, innerHTML: 'foto da <img src="assets/mapillary/logo.svg" alt="Mapillary">' });
     logo.style.cssText = 'position:fixed;left:max(10px, env(safe-area-inset-left));top:178px;z-index:2;display:flex;align-items:center;gap:6px;background:#000a;color:#fff;text-decoration:none;font-size:11px;padding:6px 8px;border-radius:8px';
     logo.querySelector('img').style.cssText = 'height:14px;width:61px';
     document.body.append(logo);
   }
 
+  // butta via geometrie, materiali e tele di quello che c'è in "radice"
+  const butta = t => {
+    if (!t?.isTexture) return;
+    t.dispose();
+    if (t.image?.getContext) t.image.width = t.image.height = 0;
+  };
+  function svuota(radice) {
+    radice.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
+      o.geometry?.dispose();
+      for (const m of [].concat(o.material || [])) { Object.entries(m).forEach(([k, t]) => k !== 'envMap' && butta(t)); m.dispose(); }
+    });
+  }
+  function scarica() {
+    for (const chunk of world.chunks.values()) world.remove(chunk);
+    world.chunks.clear();
+    textures.orto?.libera();
+    scene.remove(gruppo);
+    svuota(gruppo);
+    for (const m of Object.values(world.mats)) { Object.entries(m).forEach(([k, t]) => k !== 'envMap' && butta(t)); m.dispose(); }
+    for (const t of Object.values(textures).flat()) butta(t);
+    for (const [elenco, suoi] of luciSue) for (const m of suoi) elenco.splice(elenco.indexOf(m), 1);
+    butta(carta.fuori.value);
+    carta.fuori.value = null;
+    carta.confini.value.set(1, 1, -1, -1);
+    rettangolo.value.set(1, 1, -1, -1);
+    disco.value.set(0, 0, 0);
+    lontane.clear();
+    coda.length = 0;
+    dallaStrada = [];
+    citta = world = textures = traffico = tettiCitta = gruppo = lavoro = null;
+    luciSue = [];
+    iniziata = false;
+    segna(false);
+  }
+  const avvia = quale => {
+    id = quale;
+    (lavoro = costruisci()).catch(e => { console.warn(e); segna(false); avviso('La città non si è caricata'); });
+    return lavoro;
+  };
+
   async function costruisci() {
     iniziata = true;
+    regge = 0;
     segna(true);
+    gruppo = new THREE.Group();
     const udine = id === 'udine';
     if (udine) accendiSanGiacomo();         // serve già leggendo i dati
     const [c, locali, strada] = await Promise.all([loadCity(`data/${id}.json`, id),
@@ -265,7 +313,9 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
     carta.confini.value.set(ox + k * dati.x0, oz + dati.z0, ox + k * dati.x1, oz + dati.z1);
     raccordaRilievo(c);
     const sfumato = fuoriCitta(c, T);
+    const prima = Object.values(luci).map(elenco => [elenco, elenco.length]);
     world = new World(c, gruppo, textures, foto);
+    luciSue = prima.map(([elenco, n]) => [elenco, elenco.slice(n)]);     // le finestre accese di notte
     if (udine) spegniSanGiacomo();           // fuori città quelle coordinate non vogliono dire niente
     world.circonda(dintorni(R, c, id, '#55585e'));       // fuori dai suoi confini il suolo è quello della carta
     traffico = new Traffico(c, gruppo, world.lines.barriere);
@@ -323,7 +373,8 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
   }
 
   return {
-    id, abbassa, disco, ovunque,
+    abbassa, disco, ovunque,
+    get id() { return id; },
     get dentro() { return dentro; },
     get pronta() { return !!citta; },
     get stato() { return { gruppo, world, citta, disco: disco.value, rettangolo: rettangolo.value }; },
@@ -341,13 +392,21 @@ export function cittaUnica({ id, R, xy, scene, quadro, mondo, regione, avviso })
     },
     // chi arriva da vicino aspetta che la città ci sia
     async carica(x, z) {
-      if (Math.hypot(x - cx, z - cz) < CARICA) await (lavoro ||= costruisci());
+      const v = vicina(x, z);
+      if (v.d >= CARICA) return;
+      if (iniziata && id !== v.id) {
+        await lavoro?.catch(() => {});      // quella in costruzione va finita prima di buttarla
+        if (id !== v.id && citta && !dentro) scarica();
+      }
+      await (iniziata ? lavoro : avvia(v.id));
     },
     // a ogni fotogramma; se il riferimento è cambiato restituisce come riportarci un punto
     aggiorna(ride, { dt, mezzo, camera }) {
       const x = this.x(ride.x), z = this.z(ride.z);
-      if (!iniziata && Math.hypot(x - cx, z - cz) < CARICA)
-        (lavoro = costruisci()).catch(e => { console.warn(e); segna(false); avviso('La città non si è caricata'); });
+      const v = vicina(x, z);
+      // lontano da quella in memoria (o più vicini a un'altra): si butta, e si prepara la nuova
+      if (citta && !dentro && (v.id !== id && v.d < CARICA || v.d > SCARICA)) scarica();
+      if (!iniziata && v.d < CARICA) avvia(v.id);
       if (!citta) return null;
       regge ||= performance.now();
       if (regge > 0 && performance.now() - regge > 20000) { segna(false); regge = -1; }

@@ -93,8 +93,10 @@ async function start() {
     }
   }
   // col treno in prova i binari sono quelli completi (con le gallerie, che non si disegnano)
-  const rete = REGIONALE ? await caricaBinari((x, z) => R.ground(x, z)).catch(e => console.warn(e)) : null;
-  for (const [ax, az, bx, bz] of rete ? rete.segmenti : []) tile(tileKey((ax + bx) / 2, (az + bz) / 2)).rails.push([ax, az, bx, bz]);
+  const rete = REGIONALE ? await caricaBinari().catch(e => console.warn(e)) : null;
+  // dove il terreno sta sopra il binario si scava (prima di disegnare qualunque cosa)
+  for (const n of rete ? rete.aperti : []) R.scava(n.x, n.z, n.y - 0.3);
+  for (const s of rete ? rete.segmenti : []) tile(tileKey((s[0] + s[2]) / 2, (s[1] + s[3]) / 2)).rails.push(s);
   for (const packed of rete ? [] : R.rails) {
     const p = unpack(packed);
     for (let i = 0; i + 3 < p.length; i += 2)
@@ -207,6 +209,33 @@ async function start() {
       M.quad(P(x0 - sx, z0 - sz), P(x1 - sx, z1 - sz), P(x1 + sx, z1 + sz), P(x0 + sx, z0 + sz), color);
     }
   };
+  // un tratto di ferrovia col suo profilo: massicciata, rotaie e, dove sta alta sul terreno,
+  // le scarpate del rilevato (i piloni, se è un ponte)
+  const linea = (M, [ax, az, bx, bz, ya, yb, ponte], ox, oz) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 0.1) return;
+    const ux = -(bz - az) / len, uz = (bx - ax) / len;
+    const P = (x, y, z) => [x - ox, y, z - oz];
+    const striscia = (lato, mezza, su, colore) => {
+      const x0 = ax + ux * lato, z0 = az + uz * lato, x1 = bx + ux * lato, z1 = bz + uz * lato, sx = ux * mezza, sz = uz * mezza;
+      M.quad(P(x0 - sx, ya + su, z0 - sz), P(x1 - sx, yb + su, z1 - sz), P(x1 + sx, yb + su, z1 + sz), P(x0 + sx, ya + su, z0 + sz), colore);
+    };
+    striscia(0, 2, 0.5, rgb('#7d7468'));
+    striscia(0, 1.2, 0.6, rgb('#5b5149'));
+    for (const lato of [-0.75, 0.75]) striscia(lato, 0.09, 0.64, rgb('#c3c8cd'));
+    const ga = ground(ax, az), gb = ground(bx, bz);
+    if (Math.max(ya - ga, yb - gb) < 0.3) return;
+    if (ponte) {
+      const x = (ax + bx) / 2 - ox, z = (az + bz) / 2 - oz, alto = (ya + yb) / 2 + 0.4, basso = ground((ax + bx) / 2, (az + bz) / 2) - 2;
+      for (const s of [-1, 1]) M.quad([x + ux * 1.6 * s, basso, z + uz * 1.6 * s], [x - uz * 1.2, basso, z + ux * 1.2], [x - uz * 1.2, alto, z + ux * 1.2], [x + ux * 1.6 * s, alto, z + uz * 1.6 * s], rgb('#9a958c'));
+      return;
+    }
+    for (const s of [-1, 1]) {
+      const qa = Math.max(0, ya - ga), qb = Math.max(0, yb - gb), pa = 2 + qa * 1.2, pb = 2 + qb * 1.2;
+      M.quad(P(ax + ux * 2 * s, ya + 0.5, az + uz * 2 * s), P(bx + ux * 2 * s, yb + 0.5, bz + uz * 2 * s),
+        P(bx + ux * pb * s, gb - 0.3, bz + uz * pb * s), P(ax + ux * pa * s, ga - 0.3, az + uz * pa * s), rgb('#77775a'));
+    }
+  };
   const suBinario = (rails, x, z, quanto) => !!rete && !!rails?.some(([ax, az, bx, bz]) =>
     Math.min(ax, bx) - quanto < x && x < Math.max(ax, bx) + quanto && Math.min(az, bz) - quanto < z && z < Math.max(az, bz) + quanto
     && segmentDistance(x, z, ax, az, bx, bz).d < quanto);
@@ -253,11 +282,10 @@ async function start() {
         const M = new Mesh(), group = new THREE.Group(), fine = new THREE.Group();
         for (const [s, road] of t.roads) ribbon(M, s, road.w, LIFT - road.kind * 0.03, ROADS[road.kind].color, ox, oz);
         for (const [s, road] of t.roads) if (ROADS[road.kind].line) ribbon(M, s, 0.3, LIFT + 0.08, ROADS[road.kind].line, ox, oz);
-        for (const s of t.rails) ribbon(M, s, 4, 0.5, rgb('#7d7468'), ox, oz);
-        for (const s of t.rails) ribbon(M, s, rete ? 2.4 : 1.5, 0.6, rgb(rete ? '#5b5149' : '#3f3a36'), ox, oz);
-        if (rete) for (const s of t.rails) for (const lato of [-0.75, 0.75]) {      // le due rotaie
-          const [ax, az, bx, bz] = s, l = Math.hypot(bx - ax, bz - az) || 1, dx = -(bz - az) / l * lato, dz = (bx - ax) / l * lato;
-          ribbon(M, [ax + dx, az + dz, bx + dx, bz + dz], 0.18, 0.64, rgb('#c3c8cd'), ox, oz);
+        if (rete) for (const s of t.rails) linea(M, s, ox, oz);
+        else {
+          for (const s of t.rails) ribbon(M, s, 4, 0.5, rgb('#7d7468'), ox, oz);
+          for (const s of t.rails) ribbon(M, s, 1.5, 0.6, rgb('#3f3a36'), ox, oz);
         }
         if (!M.empty) group.add(M.build(flat));
         houses(t, ox, oz, fine);
@@ -416,16 +444,13 @@ async function start() {
   const treno = UNICA && new Treno(city, quadro);
   if (treno) MEZZI.treno = { name: '🚆 Treno', ride: treno, pad: ['GAS', 'FRENO', 'SPRINT'] };
   if (rete) {
-    const sopra = (x, z) => unica.sopra(wx(x), wz(z));       // lì la quota la dà la città
     treno.mappa = {
       rete,
       carta: (x, z) => [wx(x), wz(z)],
       locale: (X, Z) => unica.dentro ? [(X - wx(0)) / (wx(1) - wx(0)), Z - wz(0)] : [X, Z],
-      quota(x, z, A, B, t, strada) {
-        const alto = unica.dentro ? unica.y(0) : 0;
-        const galleria = A.quota !== undefined || B.quota !== undefined;
-        if (galleria) return (A.quota ?? R.ground(A.x, A.z)) * (1 - t) + (B.quota ?? R.ground(B.x, B.z)) * t + 0.6 - alto;
-        return unica.dentro && sopra(x, z) ? strada : R.ground(wx(x), wz(z)) + 0.65 - alto;
+      // un solo profilo, sulla carta e in città (lì il terreno è già portato a questa quota)
+      quota(x, z, A, B, t) {
+        return A.y * (1 - t) + B.y * t + (unica.dentro ? 0.15 - unica.y(0) : 0.65);
       },
     };
   }

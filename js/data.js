@@ -104,6 +104,38 @@ function correzioniUdine(city) {
 // i luoghi fuori Udine che hanno un data/piani-<luogo>.json
 const CON_PIANI = ['costiera', 'gemona', 'gorizia', 'lignano', 'pordenone', 'talmassons', 'tarvisio', 'tolmezzo', 'trieste'];
 
+// La quota dei binari come la disegna la carta del Friuli (data/binari.json): la città porta i suoi
+// alla stessa altezza, così il treno passa da una all'altra senza gradini. Metri sopra T.base.
+async function quoteBinari(city, T) {
+  const celle = new Map(), PASSO = 25;
+  try {
+    const { rails } = await (await fetch('data/binari.json')).json();
+    const kx = 111320 * Math.cos(46.0631 * Math.PI / 180);
+    const x1 = T.x0 + T.nx * T.cell, z1 = T.z0 + T.nz * T.cell;
+    for (const [, punti, quote] of rails) {
+      for (let i = 0, x = 0, z = 0, y = 0; i < punti.length; i += 2) {
+        x += punti[i]; z += punti[i + 1]; y += quote[i / 2];
+        const [u, v] = [(13.23545 + x / 10 / kx - city.origin[0]) * 111320 * Math.cos(city.origin[1] * Math.PI / 180), (city.origin[1] - 46.0631 + z / 10 / 111132) * 111132];
+        if (u < T.x0 || u > x1 || v < T.z0 || v > z1) continue;
+        const k = `${Math.floor(u / PASSO)},${Math.floor(v / PASSO)}`;
+        if (!celle.has(k)) celle.set(k, []);
+        celle.get(k).push([u, v, y / 10 - T.base]);
+      }
+    }
+  } catch (e) { console.warn(e); }                    // senza: ogni città calcola il suo profilo
+  // la media dei punti vicini, pesata sulla distanza; lontano dalla rete, niente
+  return (x, z) => {
+    const a = Math.floor(x / PASSO), b = Math.floor(z / PASSO);
+    let somma = 0, peso = 0;
+    for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++)
+      for (const [u, v, y] of celle.get(`${i},${j}`) || []) {
+        const w = Math.max(0, 1 - Math.hypot(u - x, v - z) / 30);
+        somma += y * w; peso += w;
+      }
+    return peso ? somma / peso : undefined;
+  };
+}
+
 export async function loadCity(url, luogo = 'udine') {
   // le correzioni fatte a mano valgono solo per Udine: stanno in quelle coordinate
   const udine = luogo === 'udine';
@@ -149,7 +181,7 @@ export async function loadCity(url, luogo = 'udine') {
     terrain: T,
   };
   if (udine) correzioniUdine(city);
-  T.h = livella(T, city.roads, city.rails);
+  T.h = livella(T, city.roads, city.rails, await quoteBinari(city, T));
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {
       const r = rings.map(unpack);

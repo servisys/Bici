@@ -1,3 +1,4 @@
+import { sceltaMezzo } from './scelta.js';
 import { joypad } from './joypad.js';
 import { NOME, TITOLO } from './marchio.js';
 import { VELOCITA } from './velocita.js';
@@ -35,7 +36,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 171;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 172;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -219,7 +220,7 @@ async function start() {
     if (e.code === 'KeyM') toggleMap();
     if (e.code === 'KeyC') $('btn-cam').click();
     if (e.code === 'KeyR') respawn();
-    if (e.code === 'KeyV') $('btn-ride').click();
+    if (e.code === 'KeyV') successivo();
     if (e.code === 'Escape') { $('bigmap').hidden = true; }
   });
   addEventListener('keyup', e => keys.delete(e.code));
@@ -303,15 +304,17 @@ async function start() {
     if (near) teleport(r.x, r.z, r.heading); else teleport(from.x, from.z, from.heading);
     ride.distance = from.distance;
   }
-  $('btn-ride').onclick = () => {
-    const ids = Object.keys(MEZZI);
-    choose(ids[(ids.indexOf(mezzo) + 1) % ids.length]);
+  // il pulsante apre l'elenco; il tasto V passa al mezzo dopo
+  const successivo = () => { const ids = Object.keys(MEZZI); cambia(ids[(ids.indexOf(mezzo) + 1) % ids.length]); };
+  $('btn-ride').onclick = () => sceltaMezzo(MEZZI, mezzo, cambia);
+  function cambia(id) {
+    choose(id);
     if (matchMedia('(pointer: coarse)').matches) {               // sul telefono: niente tasti da nominare
       const nuovi = document.body.classList.contains('nuovi'), nome = MEZZI[mezzo].name;
       toast(ride.veleggia ? `${nome}: su si scende, giù si sale. Senza motore` : ride.yoke ? `${nome}: la levetta è una cloche, su si scende e giù si sale. La velocità si regola ${nuovi ? 'con la manetta a destra' : 'con GAS e TURBO'}`
         : ride.flies ? `${nome}: ${nuovi ? 'levetta avanti sali, indietro scendi; la velocità con la manetta a destra' : 'SU e GIÙ per salire e scendere'}` : nome, 4000);
     } else toast(ride.veleggia ? `${MEZZI[mezzo].name}: su si scende, giù si sale. Senza motore` : ride.spara ? `${MEZZI[mezzo].name}: la leva è una cloche, su si scende e giù si sale. RAGGI (tasto F) spara` : ride.acrobatic ? 'Frecce: cloche di lato per il rollio, giù per salire e fare il giro della morte. FUMO (tasto F) accende il tricolore' : ride.yoke ? 'Aereo: la leva è una cloche, su si scende e giù si sale. GAS e TURBO accelerano, il pulsante PIANO dà l’andatura tranquilla' : ride.flies ? `${MEZZI[mezzo].name}: SU e GIÙ (tasti Spazio/E e Q) per salire e scendere` : MEZZI[mezzo].name, 4000);
-  };
+  }
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; };
 
   // ---- mappe 2D: l'immagine di tutta la città è disegnata una volta sola

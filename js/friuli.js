@@ -302,16 +302,28 @@ async function start() {
   }
 
   // ---- nomi dei paesi e segnali delle città da visitare
+  // I cartelli delle città (big) hanno sotto il nome una riga con distanza e tempo: la tela
+  // nasce già larga abbastanza e si ridisegna sul posto (su iPhone le tele sono contate)
   function label(text, big) {
     const c = document.createElement('canvas'), g = c.getContext('2d'), font = `bold ${big ? 44 : 34}px system-ui`;
+    const piccolo = 'bold 32px system-ui';
     g.font = font;
-    c.width = Math.ceil(g.measureText(text).width) + 28; c.height = 62;
-    g.font = font;
-    g.fillStyle = big ? '#c8102e' : 'rgba(255,255,255,.85)';
-    g.beginPath(); g.roundRect(0, 0, c.width, c.height, 16); g.fill();
-    g.fillStyle = big ? '#fff' : '#222';
-    g.textBaseline = 'middle';
-    g.fillText(text, 14, 32);
+    let largo = g.measureText(text).width;
+    if (big) { g.font = piccolo; largo = Math.max(largo, g.measureText('188 km · 18 min').width); }
+    c.width = Math.ceil(largo) + 28; c.height = big ? 100 : 62;
+    const disegna = sotto => {
+      g.clearRect(0, 0, c.width, c.height);
+      const alto = sotto ? c.height : 62;           // senza la seconda riga il riquadro resta basso
+      g.fillStyle = big ? '#c8102e' : 'rgba(255,255,255,.85)';
+      g.beginPath(); g.roundRect(0, c.height - alto, c.width, alto, 16); g.fill();
+      g.fillStyle = big ? '#fff' : '#222';
+      g.textBaseline = 'middle';
+      g.textAlign = 'center';
+      g.font = font;
+      g.fillText(text, c.width / 2, c.height - alto + 32);
+      if (sotto) { g.font = piccolo; g.fillText(sotto, c.width / 2, c.height - 27); }
+    };
+    disegna('');
     const map = new THREE.CanvasTexture(c);
     map.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false, fog: false }));
@@ -319,7 +331,21 @@ async function start() {
     s.scale.set(c.width * k, c.height * k, 1);
     s.center.set(0.5, 0);
     s.renderOrder = big ? 1004 : 1003;       // sopra il velo della notte: le scritte restano chiare
+    let scritto = '';
+    s.userData.sotto = sotto => {
+      if (sotto === scritto) return;
+      disegna(scritto = sotto);
+      map.needsUpdate = true;
+    };
     return s;
+  }
+  // distanza in linea d'aria e, se ci si muove, quanto manca andando così
+  function quantoManca(metri, velocita) {
+    if (metri < 1100) return '';
+    const km = metri < 9950 ? (metri / 1000).toFixed(1).replace('.', ',') : Math.round(metri / 1000);
+    if (velocita < 1) return `${km} km`;
+    const min = Math.max(1, Math.round(metri / velocita / 60));
+    return `${km} km · ${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`}`;
   }
   const towns = TOWNS.map(id => {
     const l = LUOGHI[id], [x, z] = xy(l.lon, l.lat), sprite = label(l.nome, true);
@@ -778,6 +804,8 @@ async function start() {
           cartelli.push({ sprite: v.sprite, nome: v.name, tipo: 'paese' });
         }
       }
+      // col tempo accelerato si arriva prima: conta la velocità con cui ci si sposta davvero
+      for (const t of towns) t.sprite.userData.sotto(quantoManca(Math.hypot(t.x - gx, t.z - gz), Math.abs(ride.speed) * speedUp));
       let prossima = towns[0];
       for (const t of towns) if (Math.hypot(t.x - gx, t.z - gz) < Math.hypot(prossima.x - gx, prossima.z - gz)) prossima = t;
       cielo.luogo(prossima.id);

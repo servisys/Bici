@@ -40,19 +40,7 @@ export async function attesa() {
   if (anticipo) Object.assign(ARRIVO, await anticipo.aspetta());
 }
 // ci si sta avvicinando a un confine, o ci si è allontanati di nuovo
-export function prepara(a, s) {
-  if (cornice) cornice.prepara(window, a, { ...s, a, da: qui, titolo: titolo(a) });
-  else scarica(a);
-}
-// senza cornice (iPhone): si scaricano in anticipo solo i dati, che restano nella memoria del
-// browser su disco; la mappa si costruisce dopo, quando questa pagina non c'è più
-const scaricati = new Set();
-function scarica(a) {
-  if (scaricati.has(a)) return;
-  scaricati.add(a);
-  const file = a === 'friuli' ? ['friuli.json', 'friuli.jpg'] : [`${a}.json`, a === 'udine' ? 'linee.json' : `linee-${a}.json`];
-  for (const f of file) fetch(`data/${f}`).then(r => r.blob()).catch(() => scaricati.delete(a));
-}
+export function prepara(a, s) { cornice?.prepara(window, a, { ...s, a, da: qui, titolo: titolo(a) }); }
 export function lascia() { cornice?.annulla(window); }
 const titolo = a => a === 'friuli' ? 'Torni sulla carta del Friuli…' : `Entri a ${LUOGHI[a].nome}…`;
 
@@ -79,16 +67,15 @@ export function passa(a, stato, deciso = false) {
     cornice.vai(window, a, { ...stato, a, da: qui, titolo: titolo(a) }, deciso);
     return true;
   }
-  if (!DISPONIBILE) return false;
+  try { sessionStorage.setItem(CHIAVE, JSON.stringify({ ...stato, a, da: qui, t: Date.now(), titolo: titolo(a) })); }
+  catch { return false; }
   partito = true;
-  // nuvole sopra la scena (js/avvio.js), senza scritte; poi si cambia pagina
-  const coperta = window.avvio?.copri();
-  try { sessionStorage.setItem(CHIAVE, JSON.stringify({ ...stato, ...coperta, a, da: qui, t: Date.now(), titolo: titolo(a) })); }
-  catch { partito = false; return false; }
+  document.getElementById('velo').textContent = titolo(a);
+  document.documentElement.classList.add('parte');
   const q = a === 'friuli' ? `friuli.html?da=${qui}&mezzo=${stato.mezzo}`
     : `index.html?${a === 'udine' ? '' : `luogo=${a}&`}mezzo=${stato.mezzo}`;
   // replace: il tasto "indietro" del browser non deve rimbalzare fra le due pagine
-  setTimeout(() => location.replace(q), 550);
+  setTimeout(() => location.replace(q), 350);
   return true;
 }
 export const inPartenza = () => partito;

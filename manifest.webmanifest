@@ -1,0 +1,9 @@
+{
+  "name": "Xplore",
+  "short_name": "Xplore",
+  "lang": "it",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#bcd9ee",
+  "theme_color": "#bcd9ee"
+}

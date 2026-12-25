@@ -41,7 +41,7 @@ body.nuovi[data-tipo=elicottero] #stick::before { content: "SALI\\A ◀         
 /* la colonna in alto a destra si raccoglie: restano il mezzo e "Altro" */
 /* su telefono: la quota di volo sta in basso, sopra i comandi, lontana dagli avvisi; con "Altro" aperto gli avvisi si tolgono */
 @media (pointer: coarse) {
-  #vario { top: auto !important; bottom: calc(max(34px, env(safe-area-inset-bottom)) + 236px); }
+  #vario { top: auto !important; bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 236px); }
   body:has(#tools.aperto) #toast { visibility: hidden; }
   body #toast { font-size: 16px; top: 216px; pointer-events: none; }
 }
@@ -50,15 +50,16 @@ body.nuovi[data-tipo=elicottero] #stick::before { content: "SALI\\A ◀         
   #vario { left: 40% !important; }
 }
 @media (pointer: coarse) and (orientation: portrait) {
-  body.nuovi #pad #look { left: max(18px, env(safe-area-inset-left)); bottom: calc(max(34px, env(safe-area-inset-bottom)) + 280px); }
+  /* il secondo selettore serve a battere quello della pagina, che con SU/GIÙ sposta l’occhio verso il centro */
+  body.nuovi #pad #look, body.nuovi #pad #up:not([hidden]) ~ #look { left: max(18px, var(--bordo-left, env(safe-area-inset-left))); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 190px); }
 }
 body.nuovi #btn-altro { display: block; }
 body.nuovi #tools:not(.aperto) button:not(#btn-ride):not(#btn-altro) { display: none; }
 body.nuovi #tools.aperto #btn-slow:not([hidden]) { display: block; }
 @media (orientation: landscape) and (max-height: 500px) {
-  #vario { bottom: max(34px, env(safe-area-inset-bottom)) !important; }
+  #vario { bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) !important; }
   body.nuovi #zona { width: 40%; height: 62%; bottom: 20px; }
-  body.nuovi #pad #look, body.nuovi #pad #up:not([hidden]) ~ #look { left: auto; right: calc(max(18px, env(safe-area-inset-right)) + 214px); bottom: max(34px, env(safe-area-inset-bottom)); }
+  body.nuovi #pad #look, body.nuovi #pad #up:not([hidden]) ~ #look { left: auto; right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 214px); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); }
   #manetta { height: min(200px, calc(100% - 178px)); min-height: 160px; }
   #manetta .corsa { top: 42px; bottom: 22px; }
   body.nuovi #pad #hand { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 112px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 88px); width: 72px; height: 72px; }

@@ -2,6 +2,7 @@ import { sceltaMezzo } from './scelta.js';
 import { joypad } from './joypad.js';
 import { VELOCITA } from './velocita.js';
 import { creaGiro, TAPPE } from './giro.js';
+import { caricaBinari } from './binari.js';
 import { Cabina, letture } from './cabina.js';
 import { sguardo } from './sguardo.js';
 // La carta del Friuli percorribile: stessi mezzi della città, su tutta la
@@ -92,7 +93,10 @@ async function start() {
         }
     }
   }
-  for (const packed of R.rails) {
+  // col treno in prova i binari sono quelli completi (con le gallerie, che non si disegnano)
+  const rete = BINARI ? await caricaBinari((x, z) => R.ground(x, z)).catch(e => console.warn(e)) : null;
+  for (const [ax, az, bx, bz] of rete ? rete.segmenti : []) tile(tileKey((ax + bx) / 2, (az + bz) / 2)).rails.push([ax, az, bx, bz]);
+  for (const packed of rete ? [] : R.rails) {
     const p = unpack(packed);
     for (let i = 0; i + 3 < p.length; i += 2)
       tile(tileKey((p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2)).rails.push([p[i], p[i + 1], p[i + 2], p[i + 3]]);
@@ -204,6 +208,9 @@ async function start() {
       M.quad(P(x0 - sx, z0 - sz), P(x1 - sx, z1 - sz), P(x1 + sx, z1 + sz), P(x0 + sx, z0 + sz), color);
     }
   };
+  const suBinario = (rails, x, z, quanto) => !!rete && !!rails?.some(([ax, az, bx, bz]) =>
+    Math.min(ax, bx) - quanto < x && x < Math.max(ax, bx) + quanto && Math.min(az, bz) - quanto < z && z < Math.max(az, bz) + quanto
+    && segmentDistance(x, z, ax, az, bx, bz).d < quanto);
   // case: un corpo e un tetto, ripetuti
   const body = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const top = new THREE.ConeGeometry(0.75, 0.5, 4).rotateY(Math.PI / 4).translate(0, 1.25, 0);
@@ -218,7 +225,7 @@ async function start() {
       for (let k = 0; k < Math.min(8, Math.ceil(n / 4)); k++) {
         const h = hash(i * 31 + k * 977, j * 53 + k * 131);
         const x = i * 180 + 15 + hash(k * 71 + i, j) % 150, z = j * 180 + 15 + hash(j, k * 113 + i) % 150;
-        if (onRoad(x, z) || onRoad(x + 8, z + 8) || onRoad(x - 8, z - 8)) continue;
+        if (onRoad(x, z) || onRoad(x + 8, z + 8) || onRoad(x - 8, z - 8) || suBinario(t.rails, x, z, 16)) continue;
         list.push([x, z, h]);
       }
     if (!list.length) return;
@@ -248,7 +255,11 @@ async function start() {
         for (const [s, road] of t.roads) ribbon(M, s, road.w, LIFT - road.kind * 0.03, ROADS[road.kind].color, ox, oz);
         for (const [s, road] of t.roads) if (ROADS[road.kind].line) ribbon(M, s, 0.3, LIFT + 0.08, ROADS[road.kind].line, ox, oz);
         for (const s of t.rails) ribbon(M, s, 4, 0.5, rgb('#7d7468'), ox, oz);
-        for (const s of t.rails) ribbon(M, s, 1.5, 0.6, rgb('#3f3a36'), ox, oz);
+        for (const s of t.rails) ribbon(M, s, rete ? 2.4 : 1.5, 0.6, rgb(rete ? '#5b5149' : '#3f3a36'), ox, oz);
+        if (rete) for (const s of t.rails) for (const lato of [-0.75, 0.75]) {      // le due rotaie
+          const [ax, az, bx, bz] = s, l = Math.hypot(bx - ax, bz - az) || 1, dx = -(bz - az) / l * lato, dz = (bx - ax) / l * lato;
+          ribbon(M, [ax + dx, az + dz, bx + dx, bz + dz], 0.18, 0.64, rgb('#c3c8cd'), ox, oz);
+        }
         if (!M.empty) group.add(M.build(flat));
         houses(t, ox, oz, fine);
         group.add(fine);
@@ -291,7 +302,8 @@ async function start() {
         const u = Math.floor((tx - R.x0) * perM) - px0, v = Math.floor((tz - R.z0) * perM) - pz0;
         if (u < 0 || v < 0 || u >= side || v >= side || count >= MAXT || Math.hypot(tx - x, tz - z) > RADIUS) continue;
         const p = (v * side + u) * 4, r = img[p], g = img[p + 1], bl = img[p + 2];
-        if (!(r < 105 && g > 90 && g < 140 && bl < 95) || onRoad(tx, tz) || onRoad(tx + 4, tz + 4) || onRoad(tx - 4, tz - 4)) continue;
+        if (!(r < 105 && g > 90 && g < 140 && bl < 95) || onRoad(tx, tz) || onRoad(tx + 4, tz + 4) || onRoad(tx - 4, tz - 4)
+          || suBinario(tiles.get(tileKey(tx, tz))?.rails, tx, tz, 8)) continue;
         dummy.position.set(tx, ground(tx, tz), tz);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.setScalar(0.7 + h % 60 / 100);
@@ -401,7 +413,22 @@ async function start() {
     paracadute: { name: '🤸 Paracadute', ride: new Libero(city, quadro, 'paracadute'), pad: ['APRI', '', ''] },
     corriera: { name: '🚌 Corriera', ride: new Corriera(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] },
   };
-  if (BINARI) MEZZI.treno = { name: '🚆 Treno', ride: new Treno(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] };
+  if (rete) {
+    const treno = new Treno(city, quadro);
+    const sopra = (x, z) => unica.sopra(wx(x), wz(z));       // lì la quota la dà la città
+    treno.mappa = {
+      rete,
+      carta: (x, z) => [wx(x), wz(z)],
+      locale: (X, Z) => unica.dentro ? [(X - wx(0)) / (wx(1) - wx(0)), Z - wz(0)] : [X, Z],
+      quota(x, z, A, B, t, strada) {
+        const alto = unica.dentro ? unica.y(0) : 0;
+        const galleria = A.quota !== undefined || B.quota !== undefined;
+        if (galleria) return (A.quota ?? R.ground(A.x, A.z)) * (1 - t) + (B.quota ?? R.ground(B.x, B.z)) * t + 0.6 - alto;
+        return unica.dentro && sopra(x, z) ? strada : R.ground(wx(x), wz(z)) + 0.65 - alto;
+      },
+    };
+    MEZZI.treno = { name: '🚆 Treno', ride: treno, pad: ['GAS', 'FRENO', 'SPRINT'] };
+  }
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, ...MEZZI.treno ? [MEZZI.treno.ride.cabin] : []);
@@ -514,12 +541,8 @@ async function start() {
 
   // "esatto": il punto e la direzione sono quelli dati, senza appoggiarsi alla strada vicina
   const teleport = (x, z, heading, esatto) => {
-    if (ride.sulBinario && unica) {
-      if (unica.posa(ride, x, z, heading)) { prima = null; camPos = null; soglie = null; updateRelief(x, z); updateDetail(x, z, 9); return; }
-      if (playing) return toast('Il treno resta sui binari della città');
-    }
     if (unica?.esci(ride)) prima = null;
-    const q = !esatto && !ride.flies && (unica?.sopra(x, z) ? unica.strada(x, z, 600) : city.nearestRoad(x, z, 1500, r => r.kind > 0));
+    const q = !esatto && !ride.flies && !ride.sulBinario && (unica?.sopra(x, z) ? unica.strada(x, z, 600) : city.nearestRoad(x, z, 1500, r => r.kind > 0));
     if (q) { x = q.x; z = q.z; heading ??= q.heading; }
     ride.place(x, z, heading ?? 0);
     camPos = null;
@@ -633,7 +656,7 @@ async function start() {
   $('btn-cam').onclick = () => { viewMode = (viewMode + 1) % 3; camPos = null; };
   // il pulsante apre l'elenco; il tasto V passa al mezzo dopo.
   // Il treno si propone solo stando in una città che ha i binari
-  const offerti = () => Object.entries(MEZZI).filter(([id]) => id !== 'treno' || id === mezzo || unica?.dentro && city.rails?.length);
+  const offerti = () => Object.entries(MEZZI);
   const successivo = () => { const ids = offerti().map(([id]) => id); cambia(ids[(ids.indexOf(mezzo) + 1) % ids.length]); };
   $('btn-ride').onclick = () => sceltaMezzo(Object.fromEntries(offerti()), mezzo, cambia);
   function cambia(id) {
@@ -665,6 +688,11 @@ async function start() {
         g.moveTo(p[0], p[1]);
         for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
       }
+      g.stroke();
+    }
+    if (rete) {
+      g.strokeStyle = '#333'; g.lineWidth = 1.2 / SCALE; g.beginPath();
+      for (const [ax, az, bx, bz] of rete.segmenti) { g.moveTo(ax, az); g.lineTo(bx, bz); }
       g.stroke();
     }
     for (const l of R.linee) tratteggia(g, l.punti, l.spessore * 1.6 / SCALE, l.colore);
@@ -727,6 +755,12 @@ async function start() {
 
   // cielo vero: ora e meteo della città più vicina
   const cielo = atmosfera({ scene, sky, hemi, sun, dir: sun.position, luogo: 'udine', chiaroNotte: 1.7, avviso: text => toast(text) });
+
+  // sotto la montagna non c'è niente da disegnare: un velo scuro, con i comandi sopra
+  const galleria = Object.assign(document.createElement('div'), { textContent: 'In galleria', hidden: true });
+  galleria.style.cssText = 'position:fixed;inset:0;background:#0b0c10f2;color:#ffd34d;font:700 20px system-ui;text-align:center;padding-top:44vh;box-sizing:border-box;pointer-events:none';
+  $('view').after(galleria);
+  galleria.setAttribute('aria-live', 'polite');
 
   // ---- ciclo di gioco
   const camTarget = new THREE.Vector3();
@@ -831,6 +865,10 @@ async function start() {
       const suolo = ride.y - city.ground(ride.x, ride.z);
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
     }
+    if (rete) {
+      const buio = ride.sulBinario && ride.inGalleria;
+      if (buio !== !galleria.hidden) galleria.hidden = !buio;
+    }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
     cielo.muovi(dt, unica ? { x: gx, y: unica.y(ride.y), z: gz, heading: ride.heading } : ride);
     luceRiflessi(hemi.intensity / 1.9);
@@ -843,7 +881,8 @@ async function start() {
       hudTime = 0;
       $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);
       $('km').textContent = (ride.distance / 1000).toFixed(2);
-      $('alt').textContent = Math.round(city.altitude(ride.x, ride.z) + (ride.flies ? ride.y - city.height(ride.x, ride.z) : 0));
+      // in galleria conta la quota del treno, non quella della montagna che ha sopra
+      $('alt').textContent = Math.round(rete && ride.sulBinario && ride.inGalleria ? unica.y(ride.object.position.y) : city.altitude(ride.x, ride.z) + (ride.flies ? ride.y - city.height(ride.x, ride.z) : 0));
       const r = city.nearestRoad(ride.x, ride.z, 30, o => city.names[o.name]);
       $('street').textContent = r ? city.names[r.road.name] : '';
       let closest = null;

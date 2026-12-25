@@ -31,11 +31,14 @@
       window.liberaTele();
     });
   };
+  window.ios = /iP(hone|ad|od)/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform);
   try { if (window.parent !== window && window.parent.xplore) { tieniNota(); return void window.parent.xplore.bordi(document.documentElement); } }
   catch { /* dentro il sito di qualcun altro: la cornice la facciamo noi */ }
-  // Su iPhone e iPad per ora niente preparazione dietro le quinte: due mappe insieme finivano
-  // la memoria (terreno nero, pagina che si ricarica). Una pagina sola, con la schermata.
-  if (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) return void tieniNota();
+  // Su iPhone e iPad la preparazione dietro le quinte è una prova da accendere nel menu: due
+  // mappe insieme, prima di alleggerire le tele, finivano la memoria (terreno nero, pagina che
+  // si ricarica). Spenta, c'è una pagina sola, con le nuvole.
+  try { if (window.ios && localStorage.getItem('precarico') !== '1') return void tieniNota(); }
+  catch { return void tieniNota(); }
   // Se il telefono uccide la pagina (memoria finita) Safari la ricarica da solo: invece di
   // ritrovarsi chissà dove, si riparte dal punto annotato poco prima. Ricaricando o chiudendo
   // apposta l'annotazione viene cancellata, e tutto va come sempre.
@@ -166,11 +169,11 @@
     vecchio.el.style.zIndex = 0;
     p.el.style.zIndex = 2;
     p.el.tabIndex = 0;
-    p.el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
+    p.el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 700 });      // una dissolvenza, non uno stacco
     segui(p);
     // il vecchio smette subito di disegnare e rende la memoria grafica…
     const uscente = vecchio.el;
-    setTimeout(() => svuota(uscente), 300);
+    setTimeout(() => svuota(uscente), 750);
     // …ma resta finché ci sono dita o tasti premuti su di lui, e li passa di là
     const fino = performance.now() + 15000, inizio = performance.now();
     let chiuso = false;
@@ -181,7 +184,7 @@
         const s = da.consegne?.prendi();
         if (s) { a.consegne?.dai(copia(s)); premuto = s.attivo; }
       } catch { /* niente da passare */ }
-      if (performance.now() - inizio < 350 || premuto && performance.now() < fino) return void requestAnimationFrame(passa);
+      if (performance.now() - inizio < 800 || premuto && performance.now() < fino) return void requestAnimationFrame(passa);
       chiudi();
     };
     const chiudi = () => {

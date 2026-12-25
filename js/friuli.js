@@ -55,7 +55,8 @@ async function start() {
   const R = await loadRegione();
   // Grado sta dentro la carta (js/unica.js): ci si arriva senza cambiare pagina. Con ?unica=no,
   // o se l'ultima volta il telefono è caduto proprio lì, si torna al passaggio di prima
-  const UNICA = unicaPermessa() ? 'grado' : null;
+  // Udine è ancora in prova, con ?unica=udine
+  const UNICA = !unicaPermessa() ? null : new URLSearchParams(location.search).get('unica') === 'udine' ? 'udine' : 'grado';
   // e per farle posto, sul telefono la carta a metà risoluzione (50 MB di tele in meno)
   if (UNICA && matchMedia('(pointer: coarse)').matches && R.map.image.width > 2048) {
     const intera = R.map.image, meta = Object.assign(document.createElement('canvas'), { width: intera.width >> 1, height: intera.height >> 1 });
@@ -681,9 +682,22 @@ async function start() {
       camPos = null;
       return;
     }
-    const dist = viewMode === 2 ? 190 : ride.chase.dist, high = viewMode === 2 ? 230 : ride.chase.height;
+    // in città, a terra: dall'alto più da vicino, e se un muro si mette in mezzo la telecamera si avvicina
+    const inCitta = unica?.dentro && !ride.flies;
+    const full = viewMode === 2 ? (inCitta ? 38 : 190) : ride.chase.dist;
+    let dist = full;
+    const bx = -fx * full, bz = -fz * full;
+    for (const w of inCitta && viewMode === 1 ? city.walls.near(ride.x + bx / 2, ride.z + bz / 2, full / 2 + 1) : []) {
+      const [ax, az, cx, cz] = w;
+      const den = bx * (cz - az) - bz * (cx - ax);
+      if (w.step || Math.abs(den) < 1e-6) continue;
+      const t = ((ax - ride.x) * (cz - az) - (az - ride.z) * (cx - ax)) / den;
+      const u = ((ax - ride.x) * bz - (az - ride.z) * bx) / den;
+      if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(1.6, t * full - 0.4));
+    }
+    const high = (viewMode === 2 ? (inCitta ? 68 : 230) : ride.chase.height) + (viewMode === 1 ? (full - dist) * 0.35 : 0);
     const x = ride.x - fx * dist, z = ride.z - fz * dist;
-    const want = new THREE.Vector3(x, Math.max(y, city.ground(x, z) + 1) + high, z);
+    const want = new THREE.Vector3(x, Math.max(y, city.ground(x, z) + (inCitta ? 0 : 1)) + high, z);
     // col tempo accelerato la telecamera non deve restare indietro
     if (!camPos) camPos = want.clone();
     camPos.lerp(want, 1 - Math.exp(-dt * 6 * speedUp));      // (in volo è già stata spostata col mezzo)

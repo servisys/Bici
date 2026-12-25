@@ -34,7 +34,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 158;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 159;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];

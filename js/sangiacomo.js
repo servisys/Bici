@@ -10,6 +10,7 @@ const SHAPE = [[-175, -15.5], [-136, -35], [-115.5, -9.5], [-158, 24.5]];     //
 // fuori da Udine queste coordinate non vogliono dire niente
 let spento = false;
 export const spegniSanGiacomo = () => { spento = true; };
+export const accendiSanGiacomo = () => { spento = false; };     // la città dentro la carta (js/unica.js)
 
 export function inSanGiacomo(x, z) {
   if (spento) return false;

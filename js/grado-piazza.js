@@ -8,6 +8,7 @@ const PALAZZO = 1183, ANGOLO = 1182;        // ANGOLO: le case fra la piazza e c
 const VIA = [[-939, 65], [-920, 98], [-901, 124], [-842, 203], [-833, 212], [-816, 236], [-790, 278], [-770, 312]];
 const TINTE = { 1177: '#e8dcc0', 1178: '#d8b48c', 1189: '#b49677', 1190: '#e9ddc2', 1192: '#c4a185', 1195: '#efe8d8', 1197: '#d6b084', 1199: '#e2c79c', 1014: '#ebe6d8', 1004: '#e4d3ad', 1005: '#d9c29a', 965: '#e9dfc4' };
 const PIETRA_GRADENIGO = 1006, GIALLA = 1007;
+const SAN_ROCCO = 1010, GIARDINO = 1011;
 
 const lunghi = VIA.slice(1).map((b, i) => Math.hypot(b[0] - VIA[i][0], b[1] - VIA[i][1]));
 const TOT = lunghi.reduce((a, b) => a + b, 0);
@@ -25,7 +26,7 @@ const distanza = (x, z) => Math.min(...VIA.slice(1).map((b, i) => {
 }));
 
 export function piazzaDucaPrima(city) {
-  for (const i of [PALAZZO, ANGOLO, PIETRA_GRADENIGO, GIALLA]) city.buildings[i].skip = true;
+  for (const i of [PALAZZO, ANGOLO, PIETRA_GRADENIGO, GIALLA, SAN_ROCCO, GIARDINO]) city.buildings[i].skip = true;
   for (const [i, c] of Object.entries(TINTE)) city.buildings[i].tinta = c;
   for (const r of city.roads) if (["Piazza Duca d'Aosta", "Via Gradenigo"].includes(city.names[r.name])) r.type = 4;      // pedonale: niente traffico
   city.trees = city.trees.filter((_, i, a) => distanza(a[i - i % 2], a[i - i % 2 + 1]) > 10);
@@ -428,10 +429,125 @@ function patriarchi(city, M) {
     ostacolo(city, x + e[0] * a[0] + s[0] * a[1], z + e[1] * a[0] + s[1] * a[1], x + e[0] * b[0] + s[0] * b[1], z + e[1] * b[0] + s[1] * b[1]);
 }
 
+// palma a ventaglio: tronco sottile con la barba di foglie secche e la corona verde
+function palma(city, M, x, z, H) {
+  const y = city.height(x, z), TRONCO = rgb('#5b4a39'), SECCHE = rgb('#8b7452'), VERDI = [rgb('#3f5a30'), rgb('#587244')];
+  lathe(M.plain, x, z, y, [[0.22, 0], [0.17, H]], TRONCO, 8);
+  lathe(M.plain, x, z, y + H - 1.8, [[0.2, 0], [0.55, 0.6], [0.4, 1.8]], SECCHE, 10);
+  for (let k = 0; k < 18; k++) {
+    const a = k * 2.4, su = (k % 3) * 0.45 - 0.3, dx = Math.cos(a), dz = Math.sin(a), c = [x + dx * 0.55, y + H + 0.1 + su * 0.6, z + dz * 0.55];
+    M.plain.tri([x, y + H, z], c, [c[0] - dz * 0.1, c[1], c[2] + dx * 0.1], VERDI[0]);
+    for (let j = -3; j <= 3; j++) {                      // il ventaglio
+      const b = a + j * 0.17, tip = [c[0] + Math.cos(b) * 1.15, c[1] + su - Math.abs(j) * 0.08 - 0.25, c[2] + Math.sin(b) * 1.15];
+      M.plain.tri(c, [tip[0] - Math.sin(b) * 0.07, tip[1], tip[2] + Math.cos(b) * 0.07], [tip[0] + Math.sin(b) * 0.07, tip[1], tip[2] - Math.cos(b) * 0.07], VERDI[k % 2]);
+    }
+  }
+  ostacolo(city, x - 0.25, z, x + 0.25, z);
+}
+
+// Campo San Rocco: la chiesetta con la facciata barocca annerita, il campaniletto a lanterna e le
+// due palme nel recinto curvo
+function sanRocco(city, M) {
+  const INTONACO = rgb('#c4baa2'), NERA = rgb('#8d877a'), SCURA = rgb('#605b52'), RUGGINE = rgb('#5e4638'), COPPI = rgb('#8e5a44');
+  const A = [-831, 221], B = [-823.6, 232.8], C = [-830.8, 237.2], D = [-838.2, 225.4];      // A-B il fianco, D-A la facciata
+  const centro = [-830.9, 229.1], y = Math.min(...[A, B, C, D].map(p => city.height(...p))), H = 6.6;
+  const fuori = (a, b) => {
+    const f = parete(a, b, y), m = f.at(f.len / 2, 0, 1);
+    return Math.hypot(m[0] - centro[0], m[2] - centro[1]) > Math.hypot((a[0] + b[0]) / 2 - centro[0], (a[1] + b[1]) / 2 - centro[1]) ? f : parete(b, a, y);
+  };
+  const lati = [fuori(A, B), fuori(B, C), fuori(C, D)], fronte = fuori(D, A);
+  for (const f of lati) {
+    f.quad(M.plain, 0, f.len, -1, H, 0, INTONACO);
+    f.quad(M.plain, 0, f.len, H - 0.25, H, 0.2, NERA);
+  }
+  const fianco = lati[0];
+  for (const u of [fianco.len * 0.28, fianco.len * 0.74]) {
+    for (const [w, c, o] of [[0.85, NERA, 0.05], [0.65, BUIO, 0.09]]) {
+      fianco.quad(M.plain, u - w, u + w, 1.5, 3.9, o, c);
+      for (let k = 0; k < 8; k++) {
+        const a = k / 8 * Math.PI, b = (k + 1) / 8 * Math.PI;
+        M.plain.tri(fianco.at(u, 3.9, o), fianco.at(u + Math.cos(a) * w, 3.9 + Math.sin(a) * w, o), fianco.at(u + Math.cos(b) * w, 3.9 + Math.sin(b) * w, o), c);
+      }
+    }
+  }
+  // tetto a due falde, dalla facciata al fondo
+  const col = (p, q) => [(p[0] + q[0]) / 2, y + H + 1.7, (p[1] + q[1]) / 2], P = p => [p[0], y + H, p[1]];
+  const testa = col(D, A), coda = col(B, C);
+  M.tiles.quad(P(A), P(B), coda, testa, COPPI, [0, 0, 8, 0, 8, 3, 0, 3]);
+  M.tiles.quad(P(C), P(D), testa, coda, COPPI, [0, 0, 8, 0, 8, 3, 0, 3]);
+  M.plain.tri(P(B), P(C), coda, INTONACO);
+  // la facciata: lesene, cornicione, porta, coronamento con le volute
+  const L = fronte.len, m = L / 2;
+  fronte.quad(M.plain, 0, L, -1, 7.2, 0.05, rgb('#a9a290'));
+  for (const [u, w, h0, h1] of [[1, 0.35, 2.2, 6.4], [2.6, 0.2, 3.8, 6.4], [L - 1, 0.3, 1.6, 6.4], [L - 2.7, 0.22, 4.4, 6.4]]) fronte.quad(M.plain, u - w, u + w, h0, h1, 0.07, rgb('#837d6e'));   // le colature
+  for (let k = 0; k < 16; k++) {                          // l'oculo sopra la porta
+    const a = k / 16 * Math.PI * 2, b = (k + 1) / 16 * Math.PI * 2;
+    for (const [r, c, o] of [[0.75, NERA, 0.14], [0.55, BUIO, 0.17]]) M.plain.tri(fronte.at(m, 4.8, o), fronte.at(m + Math.cos(a) * r, 4.8 + Math.sin(a) * r, o), fronte.at(m + Math.cos(b) * r, 4.8 + Math.sin(b) * r, o), c);
+  }
+  fianco.quad(M.plain, fianco.len - 0.6, fianco.len - 0.48, 0, H - 0.2, 0.12, rgb('#4e3d35'));      // il pluviale
+  for (const u of [0.4, 1.7, L - 1.7, L - 0.4]) {
+    fronte.quad(M.stone, u - 0.32, u + 0.32, 0, 6.4, 0.25, SCURA);
+    fronte.quad(M.stone, u - 0.45, u + 0.45, 6.1, 6.55, 0.35, NERA);
+  }
+  for (const [h0, h1, o] of [[6.55, 7, 0.45], [7, 7.25, 0.65]]) {
+    fronte.quad(M.stone, -0.2, L + 0.2, h0, h1, o, NERA);
+    M.stone.quad(fronte.at(-0.2, h1, 0), fronte.at(L + 0.2, h1, 0), fronte.at(L + 0.2, h1, o), fronte.at(-0.2, h1, o), SCURA);
+  }
+  fronte.quad(M.stone, m - 1.15, m + 1.15, 0, 3.2, 0.12, PIETRA);
+  fronte.quad(M.plain, m - 0.75, m + 0.75, 0, 2.75, 0.16, rgb('#5c4330'));
+  fronte.quad(M.stone, m - 1.35, m + 1.35, 3.2, 3.5, 0.3, NERA);
+  const profilo = [[0.5, 7.25], [0.9, 8.1], [1.9, 8.4], [2.3, 9.4], [m, 10.1]];
+  for (let k = 0; k + 1 < profilo.length; k++) for (const [u0, h0, u1, h1] of [[profilo[k][0], profilo[k][1], profilo[k + 1][0], profilo[k + 1][1]], [L - profilo[k + 1][0], profilo[k + 1][1], L - profilo[k][0], profilo[k][1]]]) {
+    M.stone.quad(fronte.at(u0, 7.2, 0.1), fronte.at(u1, 7.2, 0.1), fronte.at(u1, h1, 0.1), fronte.at(u0, h0, 0.1), NERA);
+    M.stone.quad(fronte.at(u0, h0, -0.3), fronte.at(u1, h1, -0.3), fronte.at(u1, h1, 0.2), fronte.at(u0, h0, 0.2), SCURA);
+  }
+  for (const u of [0.45, L - 0.45]) { const q = fronte.at(u, 0, 0.1); lathe(M.stone, q[0], q[2], y + 7.25, [[0.2, 0], [0.42, 0.35], [0.3, 0.7], [0.05, 0.85]], SCURA, 8); }
+  const cima = fronte.at(m, 0, 0);
+  box(M.stone, cima[0], y + 10.05, cima[2], 0.8, 0.8, 0.4, SCURA, fronte.turn);
+  [[A, B], [B, C], [C, D], [D, A]].forEach(([a, b]) => ostacolo(city, ...a, ...b));
+  // il campaniletto: dado, cella con gli archetti, lanterna rotonda, cupolino e croce
+  const cx = -828.2, cz = 232.6, giro = fianco.turn;
+  box(M.stone, cx, y + H - 0.5, cz, 2.3, 4.6, 2.3, PIETRA, giro);
+  box(M.stone, cx, y + H + 4.1, cz, 2.7, 0.25, 2.7, NERA, giro);
+  const c = Math.cos(giro), t = Math.sin(giro);
+  for (const [nx, nz] of [[c, t], [-c, -t], [-t, c], [t, -c]]) for (const d of [-0.45, 0.45]) {
+    const q = [cx + nx * 1.17 - nz * d, cz + nz * 1.17 + nx * d];
+    box(M.plain, q[0], y + H + 2.7, q[1], 0.45, 1, 0.06, BUIO, Math.atan2(nx, -nz));
+  }
+  lathe(M.stone, cx, cz, y + H + 4.35, [[0.95, 0], [0.9, 1.5], [1.12, 1.65]], PIETRA, 8);
+  lathe(M.tiles, cx, cz, y + H + 6, [[1.15, 0], [0.7, 0.55], [0.08, 0.8]], COPPI, 8);
+  box(M.plain, cx, y + H + 6.8, cz, 0.06, 0.9, 0.06, BUIO);
+  box(M.plain, cx, y + H + 7.3, cz, 0.45, 0.06, 0.06, BUIO, giro);
+  // il recinto curvo davanti alla facciata, con il muretto, la rete arrugginita e le due palme
+  const arco = [[-830.6, 220.6], [-831.6, 218.4], [-834.3, 217.4], [-837.6, 218], [-841.2, 220.4], [-843.6, 223.6], [-838.4, 225.6]];
+  for (let k = 0; k + 1 < arco.length; k++) {
+    const f = parete(arco[k], arco[k + 1], city.height(...arco[k])), m2 = f.at(f.len / 2, 0, 0);
+    f.quad(M.stone, 0, f.len, -0.5, 0.55, 0, rgb('#8f8d7f'));
+    M.stone.quad(f.at(0, 0.55, -0.15), f.at(f.len, 0.55, -0.15), f.at(f.len, 0.55, 0.15), f.at(0, 0.55, 0.15), rgb('#9c9a8c'));
+    for (let u = 0; u <= f.len + 0.01; u += f.len / Math.ceil(f.len / 0.28)) f.quad(M.plain, u - 0.012, u + 0.012, 0.55, 1.75, 0, RUGGINE);
+    for (const h of [0.75, 1.15, 1.7]) f.quad(M.plain, 0, f.len, h, h + 0.05, 0.01, RUGGINE);
+    ostacolo(city, ...arco[k], ...arco[k + 1]);
+  }
+  palma(city, M, -833.4, 219.8, 6.6);
+  palma(city, M, -838.6, 221.4, 7.4);
+  // la fascia chiara curva nel selciato, il lampione e la rastrelliera sul fianco
+  const fascia = [[-827, 216], [-831, 214.6], [-836, 214.4], [-841, 216.6], [-846, 221]];
+  for (let k = 0; k + 1 < fascia.length; k++) {
+    const [a, b] = [fascia[k], fascia[k + 1]], q = (p, d) => [p[0], city.height(...p) + 0.08, p[1] + d];
+    M.plain.quad(q(a, 0), q(a, 0.45), q(b, 0.45), q(b, 0), rgb('#c9c5bb'));
+  }
+  lampione(city, M, 184, -3.2);
+  for (let k = 0; k < 2; k++) {
+    const p = lungo(189 + k * 0.5, -3.5 - k * 0.1);
+    bici(M, p.x, city.height(p.x, p.z), p.z, p.ux, p.uz, rgb(k ? '#2f3032' : '#a62f2a'));
+  }
+}
+
 export function piazzaDuca(city, M) {
   pavimento(city, M);
   gradenigo(city, M);
   patriarchi(city, M);
+  sanRocco(city, M);
   palazzo(city, M);
   angolo(city, M);
   for (const s of [30, 52, 74, 96, 118, 140, 162]) lampione(city, M, s, 5.1);

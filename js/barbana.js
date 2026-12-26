@@ -24,6 +24,7 @@ export function barbanaPrima(city) {
     const i = nome(city, n);
     if (i !== undefined) city.buildings[i].skip = true;
   }
+  city.molo = suPontile;                 // le barche non ci passano attraverso
   const terra = city.height;
   city.height = (x, z) => (x > 2085 && x < 2165 && z < -2795 && suPontile(x, z) ? Math.max(terra(x, z), PIANO) : terra(x, z));
 }

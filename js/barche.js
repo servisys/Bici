@@ -117,6 +117,7 @@ export class Barca extends Ride {
   bagnato(x, z) {
     const city = this.city;
     if (!city.areas.length) return this.fuori(x, z);
+    if (city.molo?.(x, z)) return false;
     if (acquaCitta(city)(x, z)) return true;
     // verso il bordo dei dati i poligoni finiscono prima del disegno: lì vale la carta
     const t = city.terrain, orlo = Math.min(x - t.x0, z - t.z0, t.x0 + (t.nx - 1) * t.cell - x, t.z0 + (t.nz - 1) * t.cell - z);
@@ -174,6 +175,7 @@ export class Barca extends Ride {
   place(x, z, heading) {
     Object.assign(this, { x, z, heading, speed: 0, steer: 0, lean: 0, slip: 0, cercato: false });
     this.assetta();
+    if (!heading) this.heading = this.rotta(0);        // partenza dal menu: la prua al largo
     this.lascia();
     this.sync(0);
   }
@@ -461,7 +463,8 @@ const POSTI = {
   }, { dove: [-0.3, -0.66, -0.9], r: 0.17 }),
   acquascooter: () => posto(p => {
     const rosso = vernice('#b7182a'), nero = plastica('#111215');
-    p.add(rosso, guscio([[-1.9, 0.04, -0.95, -0.85, 3], [-1.4, 0.3, -1.05, -0.72, 3], [-0.95, 0.34, -1.05, -0.66, 3], [-0.75, 0.2, -1.05, -0.7, 3]], { giro: 28 }));
+    p.add(rosso, guscio([[-2.1, 0.03, -1.1, -1.02, 3], [-1.6, 0.2, -1.2, -0.92, 3], [-1.1, 0.23, -1.2, -0.86, 3], [-0.85, 0.13, -1.2, -0.9, 3]], { giro: 28 }));
+    p.add(nero, tra([0, -0.95, -0.85], [0, -0.68, -0.7], 0.05));
     p.add(nero, tra([0, -0.68, -0.7], [0, -0.55, -0.6], 0.045), tra([-0.34, -0.54, -0.58], [0.34, -0.54, -0.58], 0.02), tra([-0.38, -0.54, -0.58], [-0.24, -0.54, -0.58], 0.033), tra([0.24, -0.54, -0.58], [0.38, -0.54, -0.58], 0.033));
     p.add(plastica('#2a2d33'), cassa(0, -0.56, -0.62, 0.14, 0.05, 0.08, 0.5));
     for (const s of [-1, 1]) p.add(plastica('#c99371'), palla(s * 0.31, -0.53, -0.57, 0.045, 0.04, 0.05)), p.add(plastica('#17222e'), tra([s * 0.31, -0.55, -0.55], [s * 0.42, -0.85, -0.1], 0.038, 0.055));

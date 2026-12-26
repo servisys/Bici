@@ -184,7 +184,7 @@ export const LUOGHI = {
 };
 // con le barche si parte dall'acqua: moli, darsene e rive (se il punto è a terra, ci si sposta lì vicino)
 export const APPRODI = {
-  grado: [['Porto di Grado (riva)', 13.38883, 45.67872], ['Santuario di Barbana (pontile)', 13.42161, 45.70364]],
+  grado: [['Porto di Grado (riva)', 13.38883, 45.67872], ['Santuario di Barbana (pontile)', 13.42174, 45.70388]],
   lignano: [['Darsena', 13.14464, 45.69521], ['Terrazza a Mare', 13.14700, 45.68800]],
   trieste: [['Molo Audace', 13.76500, 45.65180]],
   costiera: [['Barcola', 13.74100, 45.68850], ['Miramare', 13.71100, 45.70150], ['Baia di Sistiana', 13.63264, 45.76900], ['Duino', 13.60390, 45.77150]],

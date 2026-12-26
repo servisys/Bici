@@ -22,7 +22,7 @@ l'accesso è quello dell'account Layer 3 (Entra External ID). **La produzione no
    - `https://xplore.layertre.it/accesso/`
 3. Autorizzazioni API, **Concedi consenso amministratore**.
 4. Flussi utente, `AccessoGiochi`, Applicazioni: aggiungi `Xplore`.
-5. Serve l'**ID applicazione (client)**: va in `env.prova.vars.CLIENT_ID`.
+5. ID applicazione (client): già in `wrangler.jsonc` (registrazione fatta il 26/12; il consenso del punto 3 è da confermare).
 
 ## 2. Cloudflare (pannello)
 

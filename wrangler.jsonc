@@ -18,7 +18,7 @@
   "vars": {
     "ORIGINE": "http://localhost:8787",
     "TENANT": "31a9b48d-251d-4814-9ebd-764981ec5218",
-    "CLIENT_ID": "",
+    "CLIENT_ID": "ff81f6ed-2964-44cf-bf15-2fafd7ae815d",
     "AUTHORITY": "https://layer3giochi.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218",
     "ISSUER": "https://31a9b48d-251d-4814-9ebd-764981ec5218.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/v2.0",
     "JWKS_URI": "https://layer3giochi.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/discovery/v2.0/keys"
@@ -33,7 +33,7 @@
       "vars": {
         "ORIGINE": "https://xplore-prova.layertre.it",
         "TENANT": "31a9b48d-251d-4814-9ebd-764981ec5218",
-        "CLIENT_ID": "DA-COMPILARE",
+        "CLIENT_ID": "ff81f6ed-2964-44cf-bf15-2fafd7ae815d",
         "AUTHORITY": "https://layer3giochi.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218",
         "ISSUER": "https://31a9b48d-251d-4814-9ebd-764981ec5218.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/v2.0",
         "JWKS_URI": "https://layer3giochi.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/discovery/v2.0/keys"

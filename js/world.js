@@ -25,6 +25,7 @@ import { landmarkOf, buildLandmark, piazza, arcadeRun } from './landmarks.js';
 import { addPhotos, covered } from './photos.js';
 import { addChiosco } from './chiosco.js';
 import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
+import { ondeggia } from './mare.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 
 // le città fuori Udine hanno anche i ponti sull'acqua (js/ponti.js)
@@ -472,6 +473,7 @@ export class World {
     const material = new THREE.MeshLambertMaterial();
     material.userData.mask = { value: null };
     if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);
+    if (this.city.mare) ondeggia(material);
     const m = new THREE.Mesh(g, material);
     m.receiveShadow = true;
     return m;

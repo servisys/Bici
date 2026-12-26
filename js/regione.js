@@ -2,6 +2,7 @@
 // terreno, usate sia dalla carta percorribile sia dallo sfondo delle città.
 import * as THREE from '../vendor/three.module.min.js';
 import { loadConfini, inMetri, tratteggia } from './confine.js';
+import { ondeggia } from './mare.js';
 
 // "tratto" e "alfa" assottigliano e sbiadiscono i confini dipinti sulla carta
 export async function loadRegione({ tratto = 1, alfa = 1 } = {}) {
@@ -104,5 +105,5 @@ export function groundMaterial(R) {
         diffuseColor.rgb *= 0.78 + 0.45 * g;
       }`);
   };
-  return material;
+  return ondeggia(material);
 }

@@ -36,7 +36,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 180;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 181;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -370,7 +370,7 @@ async function start() {
 
   const mini = $('minimap').getContext('2d');
   function drawMini() {
-    const size = mini.canvas.width, zoom = 1.4 * 0.35 / SCALE;      // nord in alto
+    const size = mini.canvas.width, zoom = (ride.flies ? 1.4 : 2.1) * 0.35 / SCALE;      // nord in alto
     const [px, py] = toMap(ride.x, ride.z);
     mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
     mini.save();

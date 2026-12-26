@@ -3,6 +3,7 @@
 // I calcoli si fanno una volta all'avvio; la grafica si crea a tasselli.
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, rgb, box } from './geom.js';
+import { ondeggia, materialeRisacca } from './mare.js';
 
 const STONE = rgb('#9b9488'), COPING = rgb('#c4beb0'), MUD = rgb('#5f5c3c'), BANK = rgb('#6d8f42'), BANK2 = rgb('#5d7f38');
 const BINARIO = 4.6;        // quanto palo e barra stanno lontani dall’asse di ogni binario (il treno è largo 3 m)
@@ -71,7 +72,7 @@ export function prepare(city, chunk) {
   const tile = (x, z) => {
     const k = `${Math.floor(x / chunk)},${Math.floor(z / chunk)}`;
     let t = tiles.get(k);
-    if (!t) tiles.set(k, t = { pond: [], edges: [], water: [], rails: [], bridges: [], sleepers: [], poles: [], wires: [], gates: [] });
+    if (!t) tiles.set(k, t = { pond: [], edges: [], water: [], rails: [], bridges: [], sleepers: [], poles: [], wires: [], gates: [], riva: [] });
     return t;
   };
   const roads = new Hash(30);
@@ -123,6 +124,8 @@ export function prepare(city, chunk) {
       }
     }
   }
+
+  if (city.mare) riva(city, tile, inHouse, onRoad);
 
   // ---- corsi d'acqua
   const bridges = new Hash(20);
@@ -272,6 +275,32 @@ export function prepare(city, chunk) {
   return { tiles, tracks, barriere: [...tiles.values()].flatMap(t => t.gates) };
 }
 
+// Dove il mare tocca terra: i lati dei poligoni d'acqua con l'acqua da una parte sola (quelli
+// fra due poligoni sono in mezzo al mare), a quota di mare e non sul taglio della mappa
+function riva(city, tile, inHouse, onRoad) {
+  const acque = new Hash(100), tutte = city.areas.filter(a => a.kind === 'water');
+  for (const a of tutte) acque.add(...a.box, a);
+  const bagnato = (x, z) => [...acque.near(x, z, 1)].some(a => x >= a.box[0] && x <= a.box[2] && z >= a.box[1] && z <= a.box[3]
+    && a.rings.filter(r => inRing(x, z, r)).length % 2 === 1);
+  const T = city.terrain, x1 = T.x0 + (T.nx - 1) * T.cell, z1 = T.z0 + (T.nz - 1) * T.cell, mare = -T.base;
+  for (const a of tutte) for (const r of a.rings) {
+    const P = resample([...r, r[0], r[1]], 4);
+    let fatto = 0;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const p = P[i], q = P[i + 1], x = (p.x + q.x) / 2, z = (p.z + q.z) / 2, lungo = Math.hypot(q.x - p.x, q.z - p.z);
+      if (lungo < 0.2 || x < T.x0 + 40 || z < T.z0 + 40 || x > x1 - 40 || z > z1 - 40) continue;
+      const nx = -(q.z - p.z) / lungo, nz = (q.x - p.x) / lungo;
+      const di = bagnato(x + nx, z + nz), dila = bagnato(x - nx, z - nz);
+      if (di === dila) continue;
+      const verso = di ? 1 : -1;
+      if (!bagnato(x + nx * verso * 9, z + nz * verso * 9)) continue;          // canali e darsene strette
+      if (city.height(x, z) > mare + 1.5 || onRoad(x, z, 0) || inHouse(x + nx * verso * 2, z + nz * verso * 2)) continue;
+      tile(x, z).riva.push({ p, q, nx: nx * verso, nz: nz * verso, s: fatto });
+      fatto += lungo;
+    }
+  }
+}
+
 // ---- materiali
 function canvasTexture(size, draw) {
   const c = document.createElement('canvas');
@@ -321,13 +350,14 @@ export function waterMaterial(mare) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
 float lontano = smoothstep(60.0, 450.0, length(vViewPosition));
-diffuseColor = mix(diffuseColor, vec4(${k(azzurro.r)}, ${k(azzurro.g)}, ${k(azzurro.b)}, 1.0), lontano);`)
+diffuseColor = mix(vec4(${k(azzurro.r)}, ${k(azzurro.g)}, ${k(azzurro.b)}, opacity), vec4(${k(azzurro.r)}, ${k(azzurro.g)}, ${k(azzurro.b)}, 1.0), lontano);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance *= 1.0 - lontano;`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;',
         'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - lontano) + totalEmissiveRadiance;')
-      .replace('* 0.75);', '* 0.75 * (1.0 - lontano));');
+      .replace('* 0.75);', '* 0.45 * (1.0 - lontano));');
   };
+  if (mare) { material.opacity = 0.96; material.normalScale.set(0.12, 0.12); material.emissive.set('#06141c'); material.specular.set('#243a40'); ondeggia(material, true); }
   material.userData.flow = () => {
     const t = performance.now() / 1000;
     map.offset.y = -(t * 0.22) % 1;
@@ -345,6 +375,7 @@ export class Lines {
     gravel.wrapS = gravel.wrapT = THREE.RepeatWrapping;
     gravel.colorSpace = THREE.SRGBColorSpace;
     this.water = waterMaterial(city.mare);
+    if (city.mare) this.risacca = materialeRisacca();
     this.solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.accesa = new THREE.MeshBasicMaterial({ color: '#ff2a1f' });
     this.spenta = new THREE.MeshBasicMaterial({ color: '#4a1512' });
@@ -420,6 +451,19 @@ export class Lines {
     }
     for (const tri of t.pond)
       water.tri(...tri.map(p => [p.x, h(p.x, p.y) + 0.1, p.y]), WHITE, tri.flatMap(p => [p.x / 6, p.y / 6]));
+    let risacca;
+    if (t.riva.length) {                       // la risacca, tre metri e mezzo dalla riva
+      const schiuma = new Mesh(), pos = (x, z) => [x, h(x, z) + 0.15, z];
+      for (const { p, q, nx, nz, s } of t.riva) {
+        const fine = s + Math.hypot(q.x - p.x, q.z - p.z);
+        schiuma.quad(pos(p.x, p.z), pos(q.x, q.z), pos(q.x + nx * 3.5, q.z + nz * 3.5), pos(p.x + nx * 3.5, p.z + nz * 3.5),
+          WHITE, [s, 0, fine, 0, fine, 1, s, 1]);
+      }
+      const mesh = schiuma.build(this.risacca);
+      mesh.castShadow = false;
+      mesh.renderOrder = 1;                    // sopra l'acqua, che è trasparente anche lei
+      risacca = mesh;
+    }
     for (const { a, b, wall } of t.edges) {
       strip(solid, a, b, -0.25, 0, -0.25, 0.4, wall ? STONE : BANK2);
       strip(solid, a, b, -0.25, 0.4, 0.25, 0.4, wall ? COPING : BANK);
@@ -493,6 +537,7 @@ export class Lines {
       detail.add(inst);
     }
     group.add(detail);
+    if (risacca) group.add(risacca);
     if (barriere.length) group.add(...barriere);
     return { group, detail };
   }

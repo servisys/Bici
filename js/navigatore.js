@@ -25,6 +25,8 @@ export function creaNavigatore({ scene, R, xy, unica, unpack, stato, avviso, apr
   document.head.append(el('style', { textContent: `
     #nav { position: fixed; left: max(10px, var(--bordo-left, env(safe-area-inset-left))); top: 214px; z-index: 2; display: flex; gap: 10px; align-items: center; max-width: min(330px, 64vw); padding: 7px 10px; }
     #tools #btn-nav { display: block !important; }
+    /* gli avvisi (urti, arrivo…) stanno sotto il pannello, non sopra */
+    body:has(#nav:not([hidden])) #toast { top: var(--sotto-nav, 340px); }
     #nav b { font-size: 30px; color: ${BLU}; line-height: 1; }
     #nav div { font-size: 14px; font-weight: 700; line-height: 1.25; }
     #nav small { display: block; font-weight: 400; color: #555; }
@@ -54,6 +56,10 @@ export function creaNavigatore({ scene, R, xy, unica, unpack, stato, avviso, apr
   const bottone = el('button', { type: 'button', id: 'btn-nav', textContent: '🧭 Naviga' });
   document.getElementById('btn-menu').before(bottone);
   document.body.append(pannello, cerca, scelta);
+  // il pannello cambia altezza con la lunghezza delle vie: gli avvisi lo seguono
+  new ResizeObserver(() => {
+    if (!pannello.hidden) document.body.style.setProperty('--sotto-nav', `${Math.ceil(pannello.getBoundingClientRect().bottom) + 8}px`);
+  }).observe(pannello);
   // scrivendo non si guida
   for (const tipo of ['keydown', 'keyup']) cerca.addEventListener(tipo, e => { e.stopPropagation(); if (e.code === 'Escape') cerca.hidden = true; });
 

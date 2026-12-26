@@ -198,6 +198,7 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
     const nuvole = w.nuvole || 0, coperto = w.coperto ?? nuvole, bagnato = w.pioggia > 0 || w.neve > 0;
     // fino a metà cielo coperto la giornata resta di sole
     const grigio = vero ? Math.max(sfuma(0.45, 0.95, coperto), bagnato || w.nebbia ? 1 : 0) * sotto : 0;
+    vento.coperto = grigio;          // per il colore del mare
 
     const orizzonte = misto('orizzonte', alba, notte, grigio * (1 - alba * 0.4));
     U.horizon.value.copy(orizzonte);

@@ -6,6 +6,7 @@ import { Ride } from './mezzi.js';
 import { omino } from './omino.js';
 import { guscio, tra, curva, cassa, palla, Pezzi, vernice, cromo, plastica, vetro, fanale, metallo } from './officina.js';
 import { VELOCITA } from './velocita.js';
+import { mareAlto } from './onde.js';
 
 export const BARCHE = ['motoscafo', 'acquascooter', 'remi', 'battello'];
 
@@ -84,8 +85,8 @@ function acquaCitta(city) {
 // ---- come vanno: spinta, resistenza dell'acqua [fissa, col quadrato della velocità] in m/s²,
 // motore indietro [spinta in m/s², velocità massima], virata, deriva
 const TIPI = {
-  motoscafo: { spruzzi: 1, frena: [0.8, 0.007], retro: [1.6, 4], lungo: 5.6, largo: 2.2, spinta: 0.45, resa: 0.22, giro: 0.75, deriva: 0.22, piega: 0.2, prua: 0.09, eye: 1.55, chase: { dist: 11, height: 3.6 } },
-  acquascooter: { spruzzi: 1.3, frena: [1, 0.006], retro: [2, 3.5], lungo: 3.2, largo: 1.2, spinta: 0.9, resa: 0.5, giro: 1.3, deriva: 0.3, piega: 0.42, prua: 0.08, eye: 1.35, chase: { dist: 7, height: 2.6 } },
+  motoscafo: { salto: 1.25, spruzzi: 1, frena: [0.8, 0.007], retro: [1.6, 4], lungo: 5.6, largo: 2.2, spinta: 0.45, resa: 0.22, giro: 0.75, deriva: 0.22, piega: 0.2, prua: 0.09, eye: 1.55, chase: { dist: 11, height: 3.6 } },
+  acquascooter: { salto: 1.15, spruzzi: 1.3, frena: [1, 0.006], retro: [2, 3.5], lungo: 3.2, largo: 1.2, spinta: 0.9, resa: 0.5, giro: 1.3, deriva: 0.3, piega: 0.42, prua: 0.08, eye: 1.35, chase: { dist: 7, height: 2.6 } },
   remi: { frena: [0.3, 0.04], retro: [0.8, 1.2], lungo: 4.6, largo: 1.5, spinta: 0.7, resa: 0.35, giro: 0.7, deriva: 0.05, piega: 0.03, prua: 0, eye: 1.25, chase: { dist: 7.5, height: 2.8 }, passo: [2, 3] },
   battello: { spruzzi: 0.5, frena: [0.25, 0.004], retro: [0.6, 2], lungo: 19, largo: 5.2, spinta: 0.16, resa: 0.1, giro: 0.28, deriva: 0.1, piega: -0.05, prua: 0.012, eye: 3.75, muso: 3.6, chase: { dist: 30, height: 10 } },
 };
@@ -102,6 +103,8 @@ export class Barca extends Ride {
     this.cabin = posto.root;
     this.wheel = posto.wheel;
     this.scia = scia(scene, T);
+    this.mare = mareAlto(scene);
+    Object.assign(this, { volo: null, visto: null, salita: 0, picco: 0, becco: 0, rollio: 0, su: 0, botto: 0 });
   }
 
   // c'è acqua in questo punto?
@@ -171,7 +174,30 @@ export class Barca extends Ride {
     this.sync(0);
   }
 
-  lascia() { this.scia?.azzera(); }
+  lascia() {
+    this.scia?.azzera();
+    this.mare.nascondi();
+    this.volo = null;
+    this.visto = null;
+    this.picco = this.su = this.botto = 0;
+  }
+
+  // com'è l'acqua qui, per il mare in rilievo
+  sonda() {
+    const city = this.city, citta = city.areas.length > 0;
+    return {
+      // il rilievo è solo del mare: fiumi, laghi e canali di paese restano piatti
+      acqua: (x, z) => this.bagnato(x, z) && !(citta && city.onRoad?.(x, z)),
+      quota: (x, z) => this.quota(x, z) - 0.02,
+      // la laguna di Barbana è riparata
+      riparo: (x, z) => citta && city.luogo === 'grado' ? 0.08 + 0.92 * Math.max(0, Math.min(1, (z + 1150) / 300)) : 1,
+    };
+  }
+
+  alMare() {
+    const city = this.city;
+    return city.areas.length ? !!city.mare : city.ground(this.x, this.z) < 2;
+  }
 
   update(dt, input) {
     this.assetta();
@@ -194,11 +220,13 @@ export class Barca extends Ride {
       next = Math.max(Math.max(0, voluta), v - (T.frena[0] + T.frena[1] * v * v + (voluta < 0 ? spinta : 0)) * dt);
     } else next = Math.max(voluta, v - spinta * 0.6 * dt);
     this.speed = next;
+    if (this.volo) next = v;                  // in aria l'elica non spinge e l'acqua non frena
+    this.speed = next;
     this.steer += (input.steer - this.steer) * Math.min(1, 5 * dt);
     // il timone vuole acqua che scorre; un filo di manovra resta anche da fermi
     const presa = Math.min(1, 0.25 + Math.abs(next) / 4) * (next < -0.1 ? -1 : 1);
     const yaw = this.steer * T.giro * presa / (1 + Math.max(0, Math.abs(next) - 14) / 30);
-    this.heading -= yaw * dt;
+    this.heading -= yaw * dt * (this.volo ? 0.2 : 1);
     // in virata lo scafo scarroda verso l'esterno
     this.slip += (this.steer * T.deriva * Math.min(1, Math.abs(next) / 14) - this.slip) * Math.min(1, 2 * dt);
     this.muovi(dt);
@@ -230,25 +258,81 @@ export class Barca extends Ride {
     }
   }
 
+  // Il galleggiamento: lo scafo segue l'acqua che ha sotto (prua, poppa e fianchi); passando
+  // veloce su un'onda ripida se ne stacca, vola e ricade. Quanto salta dipende da come la prende:
+  // di prua e veloce vola alto, di fianco rolla, piano la scavalca soltanto
+  galleggia(dt) {
+    const T = this.T, mare = this.mare, x = this.x, z = this.z;
+    if (this.alMare()) mare.segui(x, z, this.sonda());
+    else mare.nascondi();
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading), m = T.lungo * 0.36, l = T.largo * 0.45;
+    const prua = mare.sopra(x + fx * m, z + fz * m), poppa = mare.sopra(x - fx * m, z - fz * m);
+    const destro = mare.sopra(x + fz * l, z - fx * l), sinistro = mare.sopra(x - fz * l, z + fx * l);
+    const onda = (prua + poppa + destro + sinistro) / 4;
+    // beccheggio e rollio dell'acqua (x positiva = prua giù)
+    const becco = -Math.atan2(prua - poppa, m * 2), rollio = Math.atan2(destro - sinistro, l * 2);
+    const v = Math.abs(this.speed);
+    let y = onda, ripido = becco, fianco = rollio;
+    if (this.volo) {
+      const q = this.volo;
+      q.vy -= 9.81 * dt;
+      q.y += q.vy * dt;
+      q.becco += dt * 0.22;                      // il muso ricade piano
+      q.rollio += q.giro * dt;
+      y = q.y; ripido = q.becco; fianco = q.rollio;
+      if (q.vy < 0 && q.y <= onda) {
+        const urto = -q.vy, storto = Math.abs(q.becco - becco) + Math.abs(q.rollio - rollio);
+        // ricadendo storti o di piatto si perde velocità
+        if (urto > 2) this.speed *= 1 - Math.min(0.4, (urto - 2) * 0.03 + storto * 0.25);
+        this.botto = Math.min(0.35, urto * 0.06);
+        if (urto > 3.5) this.message = storto > 0.35 ? 'Ammaraggio storto!' : 'Bel salto!';
+        this.scia.tonfo(x, onda + this.quota(x, z), z, urto);
+        this.volo = null;
+        this.picco = 0;
+        this.visto = null;
+        y = onda;
+      }
+    } else if (dt > 0 && T.salto) {
+      // quanto in fretta sale l'acqua sotto lo scafo
+      const sale = this.visto === null ? 0 : (onda - this.visto) / dt;
+      this.salita += (Math.max(-8, Math.min(8, sale)) - this.salita) * Math.min(1, 14 * dt);
+      this.picco = this.salita > 0 ? Math.max(this.picco, this.salita) : 0;
+      // passata la parte più ripida, se si va forte lo scafo tira dritto e l'acqua gli manca sotto
+      if (this.speed > 6 && this.picco > 1 && this.salita < this.picco * 0.7) {
+        this.volo = { y: onda, vy: Math.min(5.5, this.picco * T.salto), becco: Math.min(-0.08, becco * 1.3), rollio, giro: -rollio * 0.5 };
+        this.picco = 0;
+      }
+    }
+    this.visto = onda;
+    return { y, becco: ripido, rollio: fianco, v };
+  }
+
   sync(dt) {
     this.t += dt;
-    const T = this.T, v = Math.abs(this.speed), t = this.t;
-    const onda = this.tipo === 'battello' ? 0.05 : 0.09;
-    const y = this.quota(this.x, this.z) + Math.sin(t * 1.7 + this.x * 0.11) * onda * 0.5 + Math.sin(t * 2.9 + this.z * 0.17) * onda * 0.3;
+    const T = this.T, t = this.t, grande = this.tipo === 'battello';
+    const q = this.galleggia(dt), v = q.v;
+    const calma = grande ? 0.05 : 0.09;
+    this.botto *= Math.exp(-dt * 5);
+    const y = this.quota(this.x, this.z) + q.y - this.botto + Math.sin(t * 1.7 + this.x * 0.11) * calma * 0.4;
     this.object.position.set(this.x, y, this.z);
     this.object.rotation.set(0, this.heading, 0);
     const piana = Math.min(1, v / 12);
     this.lean += (this.steer * T.piega * piana - this.lean) * Math.min(1, 3 * dt);
+    // l'inclinazione insegue l'acqua con un po' di peso: di più la barca grande
+    const molle = dt ? Math.min(1, dt * (grande ? 2 : 7)) : 1, pesa = grande ? 0.5 : 0.85;
+    this.becco += (q.becco * pesa - this.becco) * molle;
+    this.rollio += (q.rollio * pesa - this.rollio) * molle;
     this.model.root.rotation.set(
-      -T.prua * Math.min(1, v / 8) * (1.6 - piana * 0.6) + Math.sin(t * 1.3) * onda * 0.12, 0,
-      this.lean + Math.sin(t * 1.9 + 1) * onda * (this.tipo === 'battello' ? 0.08 : 0.3) * (1 - piana));
+      -T.prua * Math.min(1, v / 8) * (1.6 - piana * 0.6) + this.becco + Math.sin(t * 1.3) * calma * 0.1, 0,
+      this.lean + this.rollio + Math.sin(t * 1.9 + 1) * calma * (grande ? 0.08 : 0.3) * (1 - piana));
     if (this.remi) this.remi(this.distance / 2.6, v > 0.1 ? 1 : 0);
     if (this.wheel) this.wheel.rotation.z = -this.steer * 1.4;
     if (!dt) return;
     const px = this.x - Math.sin(this.heading) * T.lungo * 0.45, pz = this.z - Math.cos(this.heading) * T.lungo * 0.45;
     // in città la superficie dell'acqua sta 10 cm sopra il suolo (js/linee.js): la scia va più su, sennò sparisce sotto
-    const city = this.city, pelo = city.areas.length ? (city.sottoPontili ?? city.height)(px, pz) + 0.18 : this.quota(px, pz);
-    this.scia.segna(dt, px, pelo, pz, v, this.heading);
+    const city = this.city, piano = (a, b) => city.areas.length ? (city.sottoPontili ?? city.height)(a, b) + 0.18 : this.quota(a, b);
+    // in volo non si lascia scia; le gocce già in aria continuano a cadere
+    this.scia.segna(dt, px, piano(px, pz), pz, this.volo ? 0 : v, this.heading, (a, b) => this.mare.sopra(a, b));
   }
 }
 
@@ -307,9 +391,10 @@ void main() {
 }`;
 
 function scia(scene, T) {
-  const N = 60, VITA = 6, largo = T.largo, tempo = { value: 0 };
-  const pos = new Float32Array(N * 2 * 3), dati = new Float32Array(N * 2 * 4), eta = new Float32Array(N * 2), idx = [];
-  for (let i = 0; i + 1 < N; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
+  const N = 60, C = 5, VITA = 6, largo = T.largo, tempo = { value: 0 };
+  const pos = new Float32Array(N * C * 3), dati = new Float32Array(N * C * 4), eta = new Float32Array(N * C), idx = [];
+  for (let i = 0; i + 1 < N; i++)
+    for (let k = 0, a = i * C; k + 1 < C; k++, a++) idx.push(a, a + 1, a + C + 1, a, a + C + 1, a + C);
   const g = new THREE.BufferGeometry();
   const attributo = (nome, a, n) => g.setAttribute(nome, new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage));
   attributo('position', pos, 3); attributo('dati', dati, 4); attributo('eta', eta, 1);
@@ -326,7 +411,8 @@ function scia(scene, T) {
   let punti = [], metri = 0;
   return {
     azzera() { punti = []; g.setDrawRange(0, 0); spruzzi?.azzera(); },
-    segna(dt, x, y, z, v, rotta) {
+    tonfo(x, y, z, urto) { spruzzi?.tonfo(x, y, z, urto); },
+    segna(dt, x, y, z, v, rotta, onda) {
       tempo.value = (tempo.value + dt) % 600;
       for (const p of punti) p.eta += dt;
       // un salto (si entra o si esce da una città, cambiano le coordinate): si ricomincia
@@ -341,13 +427,16 @@ function scia(scene, T) {
         const p = punti[i], a = punti[Math.max(0, i - 1)], b = punti[Math.min(punti.length - 1, i + 1)];
         const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l, sz = (b.x - a.x) / l;
         const w = largo * 0.75 + p.eta * (0.9 + largo * 0.45), vecchio = i === punti.length - 1 ? 1 : p.eta / VITA;
-        pos.set([p.x - sx * w, p.y, p.z - sz * w, p.x + sx * w, p.y, p.z + sz * w], i * 6);
-        dati.set([-1, p.s, w, p.forza, 1, p.s, w, p.forza], i * 8);
-        eta.set([vecchio, vecchio], i * 2);
+        for (let k = 0; k < C; k++) {
+          const u = k / (C - 1) * 2 - 1, px = p.x + sx * w * u, pz = p.z + sz * w * u, n = i * C + k, su = onda(px, pz);
+          pos.set([px, p.y + (su ? su + 0.04 : 0), pz], n * 3);
+          dati.set([u, p.s, w, p.forza], n * 4);
+          eta[n] = vecchio;
+        }
       }
       for (const a of Object.values(g.attributes)) a.needsUpdate = true;
-      g.setDrawRange(0, Math.max(0, punti.length - 1) * 6);
-      spruzzi?.segna(dt, x, y, z, v, rotta);
+      g.setDrawRange(0, Math.max(0, punti.length - 1) * 6 * (C - 1));
+      spruzzi?.segna(dt, x, y + onda(x, z), z, v, rotta);
     },
   };
 }
@@ -388,6 +477,16 @@ function gocce(scene, T) {
   let prossima = 0, resto = 0;
   return {
     azzera() { vita.fill(1); g.attributes.vita.needsUpdate = true; },
+    // lo spruzzo della ricaduta
+    tonfo(x, y, z, urto) {
+      for (let n = Math.min(70, urto * 12); n > 0; n--) {
+        const i = prossima = (prossima + 1) % N, a = Math.random() * Math.PI * 2, f = 1 + Math.random() * urto * 0.8;
+        pos.set([x + Math.cos(a) * T.largo * 0.6, y + 0.1, z + Math.sin(a) * T.largo * 0.6], i * 3);
+        vel.set([Math.cos(a) * f, 1.5 + Math.random() * urto * 0.9, Math.sin(a) * f], i * 3);
+        vita[i] = 0;
+        misura[i] = 0.16 + Math.random() * 0.34;
+      }
+    },
     segna(dt, x, y, z, v, rotta) {
       const fx = Math.sin(rotta), fz = Math.cos(rotta), forza = Math.max(0, Math.min(1, (v - 5) / 15)) * T.spruzzi;
       for (let i = 0; i < N; i++) {

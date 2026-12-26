@@ -23,6 +23,7 @@ import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
 import { Babbo } from './lambretta.js';
 import { Corriera, Treno } from './grossi.js';
+import { Barca, cartaBagnata } from './barche.js';
 import { Libero } from './libero.js';
 import { Navicella } from './navicella.js';
 import { Moto } from './moto.js';
@@ -30,7 +31,7 @@ import { acrobazie } from './salti.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
 import { atmosfera } from './meteo.js';
-import { LUOGHI, STAZIONI, partenze, alfabetico } from './luogo.js';
+import { LUOGHI, STAZIONI, APPRODI, partenze, alfabetico } from './luogo.js';
 import { tratteggia } from './confine.js';
 import { hash, rgb, Mesh } from './geom.js';
 
@@ -489,10 +490,15 @@ async function start() {
       },
     };
   }
+  // in acqua: fuori dalle città conta l'acqua dipinta sulla carta
+  const carta = cartaBagnata(R), fuori = (x, z) => carta(wx(x), wz(z));
+  for (const [id, name, go] of [['motoscafo', '🚤 Motoscafo', 'GAS'], ['acquascooter', '🌊 Moto d’acqua', 'GAS'], ['remi', '🚣 Barca a remi', 'REMA'], ['battello', '⛴️ Battello', 'GAS']])
+    MEZZI[id] = { name, ride: new Barca(city, quadro, id, fuori), pad: [go, 'INDIETRO', id === 'remi' ? 'FORZA' : 'TURBO'] };
+  const BARCHE_IDS = ['motoscafo', 'acquascooter', 'remi', 'battello'];
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, ...MEZZI.treno ? [MEZZI.treno.ride.cabin] : []);
-  for (const id of ['deltaplano', 'parapendio', 'paracadute']) abitacolo.add(MEZZI[id].ride.cabin);
+  for (const id of ['deltaplano', 'parapendio', 'paracadute', ...BARCHE_IDS]) abitacolo.add(MEZZI[id].ride.cabin);
   for (const [id, m] of Object.entries(MEZZI)) acrobazie(m.ride, id, city);
   camera.add(abitacolo);
   const occhi = sguardo(camera, abitacolo);
@@ -515,26 +521,29 @@ async function start() {
   // per le città dettagliate si sceglie anche il punto di partenza: gli stessi del loro menu
   const punti = id => partenze(id).map(({ nome }) => [nome, sigla(nome)]).sort((a, b) => alfabetico(a[0], b[0]));
   const colTreno = () => $('vehicle').value === 'treno';
-  const stazioni = id => (STAZIONI[id] || []).map(([n]) => [n, sigla(n)]);
+  // il treno parte dalle stazioni, le barche dall'acqua
+  const speciali = () => colTreno() ? STAZIONI : MEZZI[$('vehicle').value]?.ride.barca ? APPRODI : null;
+  const soli = (elenco, id) => (elenco[id] || []).map(([n]) => [n, sigla(n)]);
   const riempiPunti = fuori => {
     const p = places[+$('place').value];
     $('spot-label').hidden = !p.id;
-    // il treno parte solo da una stazione
-    const elenco = !p.id ? [] : colTreno() ? stazioni(p.id) : [...punti(p.id), ['Sulla carta, appena fuori città', '']];
+    const solo = speciali();
+    const elenco = !p.id ? [] : solo ? soli(solo, p.id) : [...punti(p.id), ['Sulla carta, appena fuori città', '']];
     $('spot').replaceChildren(...elenco.map(([n, v]) => new Option(n, v)));
     // all'apertura resta scelta la partenza di sempre, non la prima in alfabeto
-    if (p.id) $('spot').value = colTreno() ? elenco[0][1] : fuori ? '' : sigla(partenze(p.id)[0].nome);
+    if (p.id) $('spot').value = solo ? elenco[0][1] : fuori ? '' : sigla(partenze(p.id)[0].nome);
     aggiornaGiro();
   };
-  // col treno restano i soli luoghi che hanno una stazione
-  let soloStazioni = false;
+  // col treno restano i soli luoghi che hanno una stazione, con le barche quelli sull'acqua
+  let filtro = null;
   const riempiLuoghi = () => {
-    if (colTreno() === soloStazioni) return aggiornaGiro();
-    soloStazioni = colTreno();
+    const solo = speciali();
+    if (solo === filtro) return aggiornaGiro();
+    filtro = solo;
     const scelto = +$('place').value;
-    const elenco = [...places.entries()].filter(([, p]) => !soloStazioni || STAZIONI[p.id]).sort((a, b) => alfabetico(a[1].name, b[1].name));
+    const elenco = [...places.entries()].filter(([, p]) => !solo || solo[p.id]).sort((a, b) => alfabetico(a[1].name, b[1].name));
     $('place').replaceChildren(...elenco.map(([i, p]) => new Option(p.name, i)));
-    $('place').value = elenco.some(([i]) => i === scelto) ? scelto : places.findIndex(p => p.id === 'udine');
+    $('place').value = elenco.some(([i]) => i === scelto) ? scelto : places.findIndex(p => p.id === (solo === APPRODI ? 'grado' : 'udine'));
     riempiPunti(false);
   };
   const inCitta = () => places[+$('place').value].id && $('spot').value;
@@ -552,7 +561,7 @@ async function start() {
   }
   function aggiornaGiro() {
     if (!bottoneGiro) return;
-    bottoneGiro.hidden = places[+$('place').value].id !== 'udine' || colTreno();
+    bottoneGiro.hidden = places[+$('place').value].id !== 'udine' || !!speciali();
     record.textContent = bottoneGiro.hidden ? '' : giro.record();
     record.hidden = !record.textContent;
   }
@@ -606,7 +615,8 @@ async function start() {
       if (playing) return toast('Il treno resta sui binari della città');
     }
     if (unica?.esci(ride)) prima = null;
-    const q = !esatto && !ride.flies && !ride.sulBinario && (unica?.sopra(x, z) ? unica.strada(x, z, 600) : city.nearestRoad(x, z, 1500, r => r.kind > 0));
+    const q = !esatto && !ride.flies && !ride.sulBinario && !ride.barca && (unica?.sopra(x, z) ? unica.strada(x, z, 600)
+      : city.nearestRoad(x, z, 1500, r => r.kind > 0) || city.nearestRoad(x, z, 12000, r => r.kind > 0));      // (scendendo dalla barca la riva può essere lontana)
     if (q) { x = q.x; z = q.z; heading ??= q.heading; }
     ride.place(x, z, heading ?? 0);
     camPos = null;
@@ -713,6 +723,7 @@ async function start() {
   };
   addEventListener('blur', () => keys.clear());
   const respawn = () => {
+    if (ride.barca) return ride.place(ride.x, ride.z, ride.rotta(ride.heading));
     const r = city.nearestRoad(ride.x, ride.z, 3000);
     if (r) teleport(wx(r.x), wz(r.z), r.heading);
   };
@@ -953,7 +964,7 @@ async function start() {
     scene, R, xy, unica, unpack, avviso: (t, ms) => toast(t, ms), apriCarta: toggleMap,
     stato: () => ({
       x: wx(ride.x), z: wz(ride.z), heading: ride.heading, speed: Math.abs(ride.speed) * speedUp, mezzo,
-      flies: !!ride.flies, agl: ride.y - city.ground(ride.x, ride.z), binario: !!ride.sulBinario,
+      flies: !!ride.flies || !!ride.barca, agl: ride.y - city.ground(ride.x, ride.z), binario: !!ride.sulBinario,
     }),
   });
 
@@ -989,7 +1000,7 @@ async function start() {
     MEZZI.aereo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.aereo.ride;
     MEZZI.frecce.ride.cabin.visible = viewMode === 0 && ride === MEZZI.frecce.ride;
     MEZZI.babbo.ride.cabin.visible = viewMode === 0 && ride === MEZZI.babbo.ride;
-    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'deltaplano', 'parapendio', 'paracadute', 'corriera', 'treno']) if (MEZZI[id]) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
+    for (const id of ['motostrada', 'motocross', 'navicella', 'corvo', 'deltaplano', 'parapendio', 'paracadute', 'corriera', 'treno', ...BARCHE_IDS]) if (MEZZI[id]) MEZZI[id].ride.cabin.visible = viewMode === 0 && ride === MEZZI[id].ride;
     if (ride.aim?.(camera, viewMode, dt)) { camPos = null; return; }
     if (viewMode === 0) {
       camera.position.set(ride.x + fx * (ride.muso || 0), y + ride.eye, ride.z + fz * (ride.muso || 0));
@@ -1118,7 +1129,7 @@ async function start() {
       cielo.luogo(prossima.id);
       there = towns.find(t => Math.hypot(t.x - gx, t.z - gz) < 1100) || null;
       $('cross').textContent = there ? `sei a ${there.name}` : closest && closest.d < 4000 ? `vicino a ${closest.v.name}` : '';
-      $('enter').hidden = !there || !playing || UNICA?.includes(there.id);
+      $('enter').hidden = !there || !playing || UNICA?.includes(there.id) || !!ride.barca;
       if (there) $('enter').textContent = `Entra a ${there.name} ▶`;
       drawMini();
     }
@@ -1172,8 +1183,8 @@ async function start() {
   };
 
   async function dentroLaCarta(p, punto) {
-    const treno = colTreno();
-    const [, lon, lat, facing] = (treno ? STAZIONI[p.id].map(s => [...s, 0]) : LUOGHI[p.id].luoghi).find(([nome]) => sigla(nome) === punto);
+    const solo = speciali();
+    const [, lon, lat, facing] = (solo ? solo[p.id].map(s => [...s, 0]) : LUOGHI[p.id].luoghi).find(([nome]) => sigla(nome) === punto);
     const [x, z] = xy(lon, lat), bottone = $('free'), testo = bottone.textContent;
     bottone.disabled = true;
     bottone.textContent = 'Carico la città…';

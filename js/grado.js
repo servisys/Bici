@@ -5,12 +5,14 @@ import * as THREE from '../vendor/three.module.min.js';
 import { oriented, lathe, box, rgb } from './geom.js';
 import { piazzaDucaPrima, piazzaDuca } from './grado-piazza.js';
 import { mareGradoPrima, mareGrado } from './grado-mare.js';
+import { barbanaPrima, barbana } from './barbana.js';
 
 const EUFEMIA = 1060, BATTISTERO = 1055, GRAZIE = 1035, CAMPANILE = 962;
 
 export function gradoPrima(city) {
   piazzaDucaPrima(city);
   mareGradoPrima(city);
+  barbanaPrima(city);
   for (const i of [EUFEMIA, BATTISTERO, GRAZIE, CAMPANILE]) city.buildings[i].skip = true;
 }
 
@@ -173,4 +175,5 @@ export function grado(city, M) {
   grazie(city, M);
   piazzaDuca(city, M);
   mareGrado(city, M);
+  barbana(city, M);
 }

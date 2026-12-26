@@ -21,6 +21,8 @@ MARGINE = 200     # metri oltre l'ultima strada
 # a Lignano la spiaggia e il faro stanno oltre l'ultima strada: lì non si deve uscire
 LARGHI = {'lignano': 400}
 EXTRA = {'lignano': [[(1356, -2000), (1513, -2046)]]}
+# a Grado la laguna fino all'isola di Barbana la disegna la città: righe fitte su tutto il riquadro
+EXTRA['grado'] = [[(-600, z), (2400, z)] for z in range(-2900, -500, 120)]
 
 PASSO = 20        # metri per casella del reticolo di calcolo
 

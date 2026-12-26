@@ -9,6 +9,7 @@ const $ = id => document.getElementById(id);
 const limita = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 const leggi = (k, altro) => { try { return localStorage.getItem(k) || altro; } catch { return altro; } };
 const scrivi = (k, v) => { try { localStorage.setItem(k, v); } catch { /* navigazione privata */ } };
+const A_LEVA = ['treno', 'motoscafo', 'battello'];       // a terra o in acqua, ma con la manetta che resta
 const STERZI = { dolce: 0.7, normale: 1, pronto: 1.4 };
 const aTocco = matchMedia('(pointer: coarse)').matches;
 
@@ -89,7 +90,7 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
     const a = andature();
     if (!a) return 0;
     const [c, , turbo, freno] = a;
-    if (manetta.nome === 'treno') return manetta.v * a[1];      // da fermo al massimo
+    if (A_LEVA.includes(manetta.nome)) return manetta.v * a[1];      // da fermo al massimo
     if (manetta.nome !== 'elicottero') return freno + manetta.v * (turbo - freno);
     return manetta.v < 0.2 ? freno * (1 - manetta.v / 0.2) : turbo * (manetta.v - 0.2) / 0.8;
   };
@@ -100,14 +101,14 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
   // di partenza: andatura di crociera, o fermo in elicottero
   const riposo = () => {
     const a = andature();
-    if (!a || manetta.nome === 'treno') return 0;
+    if (!a || A_LEVA.includes(manetta.nome)) return 0;
     return manetta.nome === 'elicottero' ? 0.2 : (a[0] - a[3]) / (a[2] - a[3]);
   };
   const spingi = e => {
     const r = parte('.corsa').getBoundingClientRect();
     manetta.v = limita(1 - (e.clientY - r.top) / r.height, 0, 1);
     if (manetta.nome === 'elicottero' && Math.abs(manetta.v - 0.2) < 0.05) manetta.v = 0.2;       // lo scatto del "fermo"
-    if (manetta.nome === 'treno' && manetta.v < 0.05) manetta.v = 0;
+    if (A_LEVA.includes(manetta.nome) && manetta.v < 0.05) manetta.v = 0;
     disegnaLeva();
   };
   leva.addEventListener('pointerdown', e => { e.preventDefault(); manetta.id = e.pointerId; spingi(e); });
@@ -254,7 +255,7 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
     // cambiando mezzo: quali comandi mostrare
     mezzo(nome, ride) {
       document.body.dataset.tipo = ride.veleggia ? 'libero' : ride.yoke ? 'volo' : ride.flies ? 'elicottero' : 'terra';
-      if (nome === 'treno') document.body.dataset.tipo = 'treno';
+      if (A_LEVA.includes(nome)) document.body.dataset.tipo = 'treno';
       manetta.nome = nome;
       manetta.v = riposo();
       tutto();
@@ -273,7 +274,7 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
       }
       // il treno ha la manetta: la velocità resta dove la si lascia; la levetta frena (e la manetta
       // torna a zero) oppure accelera (e la manetta la segue)
-      if (manetta.nome === 'treno') {
+      if (A_LEVA.includes(manetta.nome)) {
         if (manetta.piano !== !!input.slow) { manetta.piano = !!input.slow; disegnaLeva(); }
         const spinta = stick.id === null ? 0 : -stick.y, top = andature()[1];
         if (input.brake || spinta < -0.4) { input.brake = true; if (manetta.v) { manetta.v = 0; disegnaLeva(); } return input; }

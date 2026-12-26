@@ -54,24 +54,26 @@ vec3 ondeMare(vec3 base, vec2 p, float passo) {
 
 // aggiunge le onde a un materiale: "tutto" se è tutto mare, altrimenti solo dove il colore
 // è quello del mare (il suolo dipinto, la carta)
-export function ondeggia(material, tutto = false) {
+// "laguna": a nord di questa z (coordinate della città) l'acqua è riparata e le onde si spengono
+export function ondeggia(material, tutto = false, laguna = null) {
   const prima = material.onBeforeCompile, chiave = material.customProgramCacheKey.call(material);
   material.onBeforeCompile = (shader, renderer) => {
     prima.call(material, shader, renderer);
     shader.uniforms.uOnde = tempo;
-    shader.vertexShader = 'varying vec2 vOnda;\n' + shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n vOnda = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    shader.vertexShader = (laguna === null ? '' : 'varying float vZ;\n') + 'varying vec2 vOnda;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n vOnda = (modelMatrix * vec4(transformed, 1.0)).xz;' + (laguna === null ? '' : ' vZ = transformed.z;'));
     // il passo si misura fuori dal se: dentro un ramo le derivate non sono affidabili
     const quanto = tutto ? '1.0' : `1.0 - smoothstep(0.06, 0.13, distance(diffuseColor.rg / max(diffuseColor.b, 0.001), vec2(${v(tinta.r / tinta.b)}, ${v(tinta.g / tinta.b)})))`;
-    shader.fragmentShader = 'varying vec2 vOnda;\n' + GLSL + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    shader.fragmentShader = (laguna === null ? '' : 'varying float vZ;\n') + 'varying vec2 vOnda;\n' + GLSL + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
         float passo = max(length(dFdx(vOnda)), length(dFdy(vOnda)));
         float mare = ${tutto ? '1.0' : `diffuseColor.b > 0.2 ? ${quanto} : 0.0`};
         // il mare piatto ha un colore solo, senza la grana della terra
         if (mare > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, ondeMare(vec3(${v(tinta.r)}, ${v(tinta.g)}, ${v(tinta.b)}), vOnda, passo), mare);
+        ${laguna === null ? '' : `if (mare > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${v(tinta.r)}, ${v(tinta.g)}, ${v(tinta.b)}) * 0.92, 0.7 * mare * (1.0 - smoothstep(${v(laguna - 250)}, ${v(laguna)}, vZ)));`}
       }`);
   };
-  material.customProgramCacheKey = () => `onde${tutto ? 1 : 0}-${chiave}`;
+  material.customProgramCacheKey = () => `onde${tutto ? 1 : 0}-${laguna}-${chiave}`;
   return material;
 }
 

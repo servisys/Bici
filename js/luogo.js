@@ -110,7 +110,7 @@ export const LUOGHI = {
     testo: 'Grado, fra il centro storico, la laguna e la spiaggia. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Centro storico', 13.38507, 45.67666], ['Basilica di Sant’Eufemia', 13.38482, 45.67648, 1.27],
-      ['Piazza Duca d’Aosta', 13.38311, 45.67769, 0.63], ['Campo dei Patriarchi', 13.38470, 45.67655, 1.70], ['Campo San Rocco', 13.38425, 45.67663, 0.22], ['Via Gradenigo', 13.38438, 45.67650, 0.59],
+      ['Piazza Duca d’Aosta', 13.38311, 45.67769, 0.63], ['Campo dei Patriarchi', 13.38470, 45.67655, 1.70], ['Isola di Barbana', 13.42225, 45.70360, 0.64], ['Campo San Rocco', 13.38425, 45.67663, 0.22], ['Via Gradenigo', 13.38438, 45.67650, 0.59],
       ['Campiello Porta Grande', 13.38320, 45.67753, 1.82], ['Lungomare', 13.37799, 45.68085],
       ['Largo della Vittoria', 13.38606, 45.67501, -3.02], ['Municipio (lato mare)', 13.38646, 45.67495, 3.14],
       ['Lungomare (la diga)', 13.38677, 45.67495, 1.67], ['Viale Europa Unita', 13.38799, 45.67631], ['Viale del Sole (pineta)', 13.40552, 45.67819],
@@ -181,6 +181,14 @@ export const LUOGHI = {
       ['Valico di Coccau', 13.63910, 46.53427, 2.81],
     ],
   },
+};
+// con le barche si parte dall'acqua: moli, darsene e rive (se il punto è a terra, ci si sposta lì vicino)
+export const APPRODI = {
+  grado: [['Porto di Grado (riva)', 13.38883, 45.67872], ['Santuario di Barbana (pontile)', 13.42174, 45.70388]],
+  lignano: [['Darsena', 13.14464, 45.69521], ['Terrazza a Mare', 13.14700, 45.68800]],
+  trieste: [['Molo Audace', 13.76500, 45.65180]],
+  costiera: [['Barcola', 13.74100, 45.68850], ['Miramare', 13.71100, 45.70150], ['Baia di Sistiana', 13.63264, 45.76900], ['Duino', 13.60390, 45.77150]],
+  talmassons: [['Ariis, fiume Stella', 13.08382, 45.87221]],
 };
 // col treno si parte dalle stazioni vere (posizioni da Overture Maps), sul binario
 export const STAZIONI = {

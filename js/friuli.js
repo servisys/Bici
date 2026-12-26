@@ -159,7 +159,7 @@ async function start() {
     const guarda = camera.lookAt.bind(camera), punto = new THREE.Vector3();
     camera.lookAt = (x, y, z) => {
       if (x.isVector3) punto.copy(x); else punto.set(x, y, z);
-      quadro.updateMatrixWorld();
+      quadro.updateWorldMatrix(true, false);      // solo il quadro: non tutto quello che contiene, a ogni fotogramma
       guarda(punto.applyMatrix4(quadro.matrixWorld));
     };
   }
@@ -235,9 +235,26 @@ async function start() {
         P(bx + ux * pb * s, gb - 0.3, bz + uz * pb * s), P(ax + ux * pa * s, ga - 0.3, az + uz * pa * s), rgb('#77775a'));
     }
   };
-  const suBinario = (rails, x, z, quanto) => !!rete && !!rails?.some(([ax, az, bx, bz]) =>
-    Math.min(ax, bx) - quanto < x && x < Math.max(ax, bx) + quanto && Math.min(az, bz) - quanto < z && z < Math.max(az, bz) + quanto
-    && segmentDistance(x, z, ax, az, bx, bz).d < quanto);
+  // Lo si chiede per migliaia di alberi e case a ogni passo: le rotaie di un riquadro si mettono
+  // una volta sola in caselle, sennò in volo il gioco scattava ogni 250 metri (quanto <= 16)
+  const caselle = new WeakMap();
+  const suBinario = (rails, x, z, quanto) => {
+    if (!rete || !rails) return false;
+    let c = caselle.get(rails);
+    if (!c) {
+      caselle.set(rails, c = new Map());
+      for (const s of rails) {
+        const [ax, az, bx, bz] = s;
+        for (let i = Math.floor((Math.min(ax, bx) - 16) / 64); i <= Math.floor((Math.max(ax, bx) + 16) / 64); i++)
+          for (let j = Math.floor((Math.min(az, bz) - 16) / 64); j <= Math.floor((Math.max(az, bz) + 16) / 64); j++) {
+            const k = i * 100000 + j;
+            if (!c.has(k)) c.set(k, []);
+            c.get(k).push(s);
+          }
+      }
+    }
+    return !!c.get(Math.floor(x / 64) * 100000 + Math.floor(z / 64))?.some(([ax, az, bx, bz]) => segmentDistance(x, z, ax, az, bx, bz).d < quanto);
+  };
   // case: un corpo e un tetto, ripetuti
   const body = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const top = new THREE.ConeGeometry(0.75, 0.5, 4).rotateY(Math.PI / 4).translate(0, 1.25, 0);
@@ -312,17 +329,30 @@ async function start() {
   crowns.frustumCulled = false;
   const GREENS = ['#3f6337', '#4d7340', '#5c7f45', '#35552f'].map(rgb);
   scene.add(crowns);
-  let treesAt = null;
+  let treesAt = null, semina = null;
+  // muovendosi il conto si fa a fette, qualche colonna per fotogramma, sennò si vede uno scatto;
+  // dopo un salto (treesAt = null) si fa tutto subito
   function updateTrees(x, z) {
-    if (treesAt && Math.hypot(x - treesAt[0], z - treesAt[1]) < 250) return;
-    treesAt = [x, z];
+    const subito = !treesAt;
+    if (subito) semina = null;
+    if (!semina) {
+      if (!subito && Math.hypot(x - treesAt[0], z - treesAt[1]) < 250) return;
+      treesAt = [x, z];
+      semina = semine(x, z);
+    }
+    while (!semina.next().done) if (!subito) return;
+    semina = null;
+  }
+  function* semine(x, z) {
     const STEP = 24, RADIUS = 1100, i0 = Math.floor((x - RADIUS) / STEP), j0 = Math.floor((z - RADIUS) / STEP), span = Math.ceil(RADIUS * 2 / STEP);
     const px0 = Math.floor((x - RADIUS - R.x0) * perM), pz0 = Math.floor((z - RADIUS - R.z0) * perM), side = Math.ceil(RADIUS * 2 * perM) + 4;
     pixels.width = pixels.height = side;
     pg.drawImage(R.map.image, -px0, -pz0);
     const img = pg.getImageData(0, 0, side, side).data;
     let count = 0;
-    for (let a = i0; a < i0 + span; a++)
+    const trovati = [];
+    for (let a = i0; a < i0 + span; a++) {
+      if ((a - i0) % 8 === 7) yield;
       for (let b = j0; b < j0 + span; b++) {
         const h = hash(a * 13.1, b * 7.7), tx = a * STEP + h % 17, tz = b * STEP + hash(b, a) % 17;
         const u = Math.floor((tx - R.x0) * perM) - px0, v = Math.floor((tz - R.z0) * perM) - pz0;
@@ -330,14 +360,20 @@ async function start() {
         const p = (v * side + u) * 4, r = img[p], g = img[p + 1], bl = img[p + 2];
         if (!(r < 105 && g > 90 && g < 140 && bl < 95) || onRoad(tx, tz) || onRoad(tx + 4, tz + 4) || onRoad(tx - 4, tz - 4)
           || suBinario(tiles.get(tileKey(tx, tz))?.rails, tx, tz, 8)) continue;
-        dummy.position.set(tx, ground(tx, tz), tz);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.setScalar(0.7 + h % 60 / 100);
-        dummy.updateMatrix();
-        crowns.setMatrixAt(count, dummy.matrix);
-        crowns.setColorAt(count, GREENS[h % GREENS.length]);
+        trovati.push(tx, ground(tx, tz), tz, h);
         count++;
       }
+    }
+    // tutti insieme alla fine: il bosco di prima resta finché quello nuovo è pronto
+    for (let k = 0; k < count; k++) {
+      const [tx, y, tz, h] = trovati.slice(k * 4, k * 4 + 4);
+      dummy.position.set(tx, y, tz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(0.7 + h % 60 / 100);
+      dummy.updateMatrix();
+      crowns.setMatrixAt(k, dummy.matrix);
+      crowns.setColorAt(k, GREENS[h % GREENS.length]);
+    }
     crowns.count = count;
     crowns.instanceMatrix.needsUpdate = true;
     if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
@@ -817,27 +853,32 @@ async function start() {
       let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
       for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); }
       return { k, p, box: [a, b, c, d] };
-    });
+    }).sort((a, b) => b.k - a.k);       // prima le piccole, le grandi sopra
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#e9e6dc'; g.fillRect(0, 0, 520, 520);
     g.setTransform(s, 0, 0, s, 260 - x * s, 260 - z * s);
     g.lineCap = g.lineJoin = 'round';
-    g.drawImage(R.map.image, R.x0, R.z0, R.tex[0], R.tex[1]);
+    // della carta solo il pezzo che serve: ridisegnarla tutta faceva scattare il gioco
+    const img = R.map.image, px = img.width / R.tex[0];
+    g.drawImage(img, (x - mezzo_ - R.x0) * px, (z - mezzo_ - R.z0) * px, 2 * mezzo_ * px, 2 * mezzo_ * px, x - mezzo_, z - mezzo_, 2 * mezzo_, 2 * mezzo_);
     const qui = ([a, b, c, d]) => c > x - mezzo_ && a < x + mezzo_ && d > z - mezzo_ && b < z + mezzo_;
-    for (const kind of [3, 2, 1, 0]) {
-      g.strokeStyle = ['#d9822b', '#fff', '#fff', '#eee'][kind];
-      g.lineWidth = [9, 7, 5, 2.5][kind] / s;
-      g.beginPath();
-      for (const { k, p, box } of strade) {
-        if (k !== kind || !qui(box)) continue;
-        g.moveTo(p[0], p[1]);
-        for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+    let tipo = null;
+    for (const { k, p, box } of strade) {
+      if (!qui(box)) continue;
+      if (k !== tipo) {
+        if (tipo !== null) g.stroke();
+        tipo = k;
+        g.strokeStyle = ['#d9822b', '#fff', '#fff', '#eee'][k];
+        g.lineWidth = [9, 7, 5, 2.5][k] / s;
+        g.beginPath();
       }
-      g.stroke();
+      g.moveTo(p[0], p[1]);
+      for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
     }
+    if (tipo !== null) g.stroke();
     if (rete) {
       g.strokeStyle = '#444'; g.lineWidth = 3 / s; g.beginPath();
-      for (const [ax, az, bx, bz] of rete.segmenti) { g.moveTo(ax, az); g.lineTo(bx, bz); }
+      for (const [ax, az, bx, bz] of rete.segmenti) if (qui([Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)])) { g.moveTo(ax, az); g.lineTo(bx, bz); }
       g.stroke();
     }
     for (const l of R.linee) tratteggia(g, l.punti, 3 / s, l.colore);
@@ -1092,7 +1133,7 @@ async function start() {
       $('scegli').hidden = true;
       const [lon, lat] = lonLat(wx(ride.x), wz(ride.z));
       playing = true;         // si continua a girare finché la città non è pronta
-      if (!passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - city.ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp }, true)) location.href = `index.html?${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
+      if (!passa(id, { ...stato(ride, mezzo, lon, lat, ride.y - city.ground(ride.x, ride.z)), punto, vista: viewMode, turbo: speedUp }, true)) location.href = `index.html?unica=no&${id === 'udine' ? '' : `luogo=${id}&`}mezzo=${mezzo}${punto ? `&da=${punto}` : ''}&vai=1`;
     };
     const bottone = (testo, classe, fai) => Object.assign(document.createElement('button'), { type: 'button', textContent: testo, className: classe, onclick: fai });
     $('scegli-titolo').textContent = `Entra a ${name}`;
@@ -1116,7 +1157,7 @@ async function start() {
     if (!inCitta()) return go(at(+$('place').value));
     // Grado e Udine stanno qui dentro: si parte senza cambiare pagina
     if (UNICA?.includes(p.id)) return dentroLaCarta(p, $('spot').value);
-    location.href = `index.html?${p.id === 'udine' ? '' : `luogo=${p.id}&`}mezzo=${$('vehicle').value}&da=${$('spot').value}&vai=1`;
+    location.href = `index.html?unica=no&${p.id === 'udine' ? '' : `luogo=${p.id}&`}mezzo=${$('vehicle').value}&da=${$('spot').value}&vai=1`;
   };
 
   if (bottoneGiro) bottoneGiro.onclick = async () => {
@@ -1142,7 +1183,7 @@ async function start() {
       await unica.carica(x, z);
     } catch (e) {
       console.warn(e);                  // non si è caricata: la pagina della città, come prima
-      location.href = `index.html?${p.id === 'udine' ? '' : `luogo=${p.id}&`}mezzo=${$('vehicle').value}&da=${punto}&vai=1`;
+      location.href = `index.html?unica=no&${p.id === 'udine' ? '' : `luogo=${p.id}&`}mezzo=${$('vehicle').value}&da=${punto}&vai=1`;
       return;
     } finally {
       bottone.disabled = false;
@@ -1156,7 +1197,8 @@ async function start() {
   const query = new URLSearchParams(location.search);
   if (Object.hasOwn(MEZZI, query.get('mezzo'))) $('vehicle').value = query.get('mezzo');
   const from = places.findIndex(p => p.id && p.id === query.get('da'));
-  const punto = places.findIndex(p => sigla(p.name) === query.get('punto'));      // link condiviso
+  // link condiviso; "citta" è quello che resta dei vecchi link alla pagina di una città
+  const punto = places.findIndex(p => query.has('citta') ? p.id === query.get('citta') : sigla(p.name) === query.get('punto'));
   $('place').value = Math.max(0, punto >= 0 ? punto : from);
   // chi è appena uscito da una città di norma resta sulla carta
   riempiPunti(from >= 0 && punto < 0);
@@ -1207,7 +1249,8 @@ async function start() {
     playing = true;
     toast('Sei sulla carta del Friuli');
     scopri();
-  } else if (from >= 0 && query.has('mezzo')) go(at(from));
+  } else if (query.has('citta') && query.has('vai')) $('free').click();
+  else if (from >= 0 && query.has('mezzo')) go(at(from));
   requestAnimationFrame(frame);
   window.avvio?.fine();
   window.gioco = { navi, unica, city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };

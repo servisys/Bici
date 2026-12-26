@@ -84,7 +84,7 @@
   let attuale = null, prossimo = null, vecchio = null;
   const nota = v => { try { v ? sessionStorage.setItem('anticipo-in-corso', '1') : sessionStorage.removeItem('anticipo-in-corso'); } catch { /* niente */ } };
   const indirizzo = (a, mezzo) => a === 'friuli' ? `friuli.html?da=${luogoDi(attuale)}&mezzo=${mezzo}`
-    : `index.html?${a === 'udine' ? '' : `luogo=${a}&`}mezzo=${mezzo}`;
+    : `index.html?unica=no&${a === 'udine' ? '' : `luogo=${a}&`}mezzo=${mezzo}`;
 
   const luogoDi = f => new URL(f.el.contentWindow.location.href).searchParams.get('luogo') || 'udine';
 

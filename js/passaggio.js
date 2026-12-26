@@ -90,7 +90,7 @@ export function passa(a, stato, deciso = false) {
     document.documentElement.classList.add('parte');
   }
   const q = a === 'friuli' ? `friuli.html?da=${qui}&mezzo=${stato.mezzo}`
-    : `index.html?${a === 'udine' ? '' : `luogo=${a}&`}mezzo=${stato.mezzo}`;
+    : `index.html?unica=no&${a === 'udine' ? '' : `luogo=${a}&`}mezzo=${stato.mezzo}`;
   // replace: il tasto "indietro" del browser non deve rimbalzare fra le due pagine
   setTimeout(() => location.replace(q), coperta ? 550 : 350);
   return true;

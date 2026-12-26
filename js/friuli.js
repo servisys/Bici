@@ -859,7 +859,8 @@ async function start() {
     if (navi) navi.tocco(x, z, subito); else subito();
   };
   // il navigatore, per ora in prova: friuli.html?prova=navigatore
-  const navi = new URLSearchParams(location.search).get('prova') === 'navigatore' && creaNavigatore({
+  // (null e non false: con false "navi?.aggiorna()" si rompe e ferma il gioco)
+  const navi = new URLSearchParams(location.search).get('prova') !== 'navigatore' ? null : creaNavigatore({
     scene, R, xy, unica, unpack, avviso: (t, ms) => toast(t, ms), apriCarta: toggleMap,
     stato: () => ({
       x: wx(ride.x), z: wz(ride.z), heading: ride.heading, speed: Math.abs(ride.speed) * speedUp, mezzo,
@@ -936,6 +937,7 @@ async function start() {
 
   let last = performance.now(), hudTime = 1, there = null, controllo = 0;
   function frame(now) {
+    requestAnimationFrame(frame);       // per primo: un errore in un fotogramma non deve bloccare il gioco
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     last = now;
     if (playing && $('bigmap').hidden && !navi?.aperto && !inPartenza()) {
@@ -1031,7 +1033,6 @@ async function start() {
       if (there) $('enter').textContent = `Entra a ${there.name} ▶`;
       drawMini();
     }
-    requestAnimationFrame(frame);
   }
   // "Entra a ...": dove si è adesso, oppure uno dei punti di partenza della città
   $('enter').onclick = () => {

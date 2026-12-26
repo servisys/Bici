@@ -37,7 +37,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 200;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 201;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -617,7 +617,7 @@ async function start() {
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
     }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
-    cielo.muovi(dt, ride);
+    cielo.muovi(dt, ride, camera, city.height(ride.x, ride.z));
     luceRiflessi(hemi.intensity / 1.9);
     sky.position.copy(camera.position);
     monti?.sun.position.copy(SUN);

@@ -17,9 +17,26 @@ function riva(s, v = 0) {                 // v positivo verso il mare
   const [ax, az] = RIVA[i], [bx, bz] = RIVA[i + 1], ux = (bx - ax) / lunghi[i], uz = (bz - az) / lunghi[i];
   return { x: ax + ux * s - uz * v, z: az + uz * s + ux * v, turn: Math.atan2(uz, ux) };
 }
+// La passeggiata sta più alta del mare. Senza rilievo LiDAR il dislivello è stimato dalla foto.
+const ALTA = 1.6, TESTATA = 40;           // metri; agli estremi sale in 40 m
+const morbido = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const salita = s => ALTA * morbido(Math.min(s, TOT - s) / TESTATA);
+// di quanto è rialzato il punto: pieno fra v = -6 e il muretto, verso terra una scarpata dolce fino a -14
+function rialzo(x, z) {
+  if (x < -790 || x > -420 || z < 350 || z > 430) return 0;
+  let s0 = 0, best = 1e9, s = 0, v = 0;
+  for (let i = 0; i < lunghi.length; s0 += lunghi[i++]) {
+    const [ax, az] = RIVA[i], ux = (RIVA[i + 1][0] - ax) / lunghi[i], uz = (RIVA[i + 1][1] - az) / lunghi[i];
+    const t = Math.max(0, Math.min(lunghi[i], (x - ax) * ux + (z - az) * uz)), d = Math.hypot(x - ax - ux * t, z - az - uz * t);
+    if (d < best) { best = d; s = s0 + t; v = (z - az) * ux - (x - ax) * uz; }
+  }
+  return v > 8.6 || v < -14 ? 0 : salita(s) * Math.min(1, (v + 14) / 8);
+}
 const caso = n => Math.abs(Math.sin(n * 12.9898) * 43758.5) % 1;
 
 export function mareGradoPrima(city) {
+  const terra = city.height;
+  city.height = (x, z) => terra(x, z) + rialzo(x, z);
   for (const i of [PALAZZINA, MUNICIPIO, LAMELLE]) city.buildings[i].skip = true;
   // gli alberi generici lasciano il posto a pini e olivi
   city.trees = city.trees.filter((_, i, a) => {
@@ -172,28 +189,30 @@ function largo(city, M) {
 }
 
 function lungomare(city, M) {
-  const P = (s, v, h = 0) => { const p = riva(s, v); return [p.x, city.height(riva(s).x, riva(s).z) + h, p.z]; };
-  const striscia = (s0, s1, v0, v1, h0, h1, c) => M.plain.quad(P(s0, v0, h0), P(s0, v1, h1), P(s1, v1, h1), P(s1, v0, h0), c);
+  // h è sopra il piano della passeggiata; giu = quanta parte del rialzo si è già scesa (1 = a terra)
+  const P = (s, v, h = 0, giu = 0) => { const p = riva(s, v), c = riva(s); return [p.x, city.ground(c.x, c.z) + salita(s) * (1 - giu) + h, p.z]; };
+  const striscia = (s0, s1, v0, v1, h0, h1, c, g0 = 0, g1 = 0) => M.plain.quad(P(s0, v0, h0, g0), P(s0, v1, h1, g1), P(s1, v1, h1, g1), P(s1, v0, h0, g0), c);
   let n = 0;
   for (let s = 0; s < TOT - 1; s += 2.4) {
     const s1 = Math.min(TOT, s + 2.36);
+    striscia(s, s1, -14, -5.5, 0.03, 0.03, rgb(n % 2 ? '#bcb6a8' : '#b4ae9f'), 1, 0);       // la scarpata verso terra
     for (let v = -5.5; v < 2.9; v += 1.4) striscia(s, s1, v, Math.min(3, v + 1.37), 0.05, 0.05, rgb(['#d9d5ca', '#d2cdc1', '#dedad0'][n++ % 3]));
     for (let v = 3; v < 7.9; v += 0.5) striscia(s, s1, v, v + 0.45, 0.07, 0.07, rgb(['#5e4a3b', '#6a5443', '#544234'][n++ % 3]));
     // muretto, piano inclinato di pietre a file e massi al piede
     striscia(s, s1, 8, 8.5, 0.5, 0.5, PIETRA);
     striscia(s, s1, 8, 8, 0.05, 0.5, PIETRA);
     for (let k = 0; k < 8; k++) {
-      const v = 8.5 + k * 0.6, h = 0.48 - k * 0.055;
-      striscia(s + (k % 2) * 0.3, s1, v, v + 0.55, h, h - 0.055, rgb(['#a79d8a', '#968d7c', '#b3a996'][(n++ + k) % 3]));
+      const v = 8.5 + k * 0.6;
+      striscia(s + (k % 2) * 0.3, s1, v, v + 0.57, 0.48 - k * 0.07, 0.41 - k * 0.07, rgb(['#a79d8a', '#968d7c', '#b3a996'][(n++ + k) % 3]), k / 8, (k + 1) / 8);
     }
   }
   for (let s = 0.5, k = 0; s < TOT; s += 0.85, k++) {
     const p = riva(s, 13.8 + caso(k) * 2.6), d = 0.7 + caso(k + 9) * 0.9;
-    box(M.stone, p.x, -0.3, p.z, d, 0.5 + caso(k + 3) * 0.7, d * 0.8, rgb(['#8f8a80', '#a29c90', '#777269'][k % 3]), caso(k + 5) * 3);
+    box(M.stone, p.x, city.ground(p.x, p.z) - 0.2, p.z, d, 0.6 + caso(k + 3) * 0.8, d * 0.8, rgb(['#8f8a80', '#a29c90', '#777269'][k % 3]), caso(k + 5) * 3);
   }
   for (const s of [70, 190]) for (let v = 17, k = 0; v < 75; v += 1.3, k++) {          // i pennelli di scogli
     const p = riva(s, v);
-    box(M.stone, p.x + caso(k) - 0.5, -0.4, p.z, 1.6, 0.6 + caso(k + 2) * 0.6, 1.4, rgb(k % 2 ? '#8f8a80' : '#77736a'), caso(k) * 3);
+    box(M.stone, p.x + caso(k) - 0.5, city.ground(p.x, p.z) - 0.3, p.z, 1.6, 0.6 + caso(k + 2) * 0.6, 1.4, rgb(k % 2 ? '#8f8a80' : '#77736a'), caso(k) * 3);
   }
   // parapetto a cavi, lampioni ad ala, panche di pietra
   for (let s = 0; s < TOT - 2; s += 2) {

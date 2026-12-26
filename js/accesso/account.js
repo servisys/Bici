@@ -14,14 +14,26 @@ async function mostra() {
 }
 
 async function esci(ancheLayer3) {
-  const r = await fetch('/auth/esci', { method: 'POST' });
-  if (!r.ok && r.status !== 401) return guasto('Non sono riuscito a uscire. Riprova.');
-  if (!ancheLayer3) return mostra();
-  const { suggerimento } = r.ok ? await r.json() : {};
-  const c = await (await fetch('/auth/config')).json();
-  const q = new URLSearchParams({ client_id: c.clientId, post_logout_redirect_uri: `${location.origin}/accesso/` });
-  if (suggerimento) q.set('logout_hint', suggerimento);
-  location.assign(`${c.authority}/oauth2/v2.0/logout?${q}`);
+  $('errore').hidden = true;
+  $('esci').disabled = $('esci-tutto').disabled = true;
+  try {
+    const r = await fetch('/auth/esci', { method: 'POST', cache: 'no-store' });
+    const corpo = await r.json().catch(() => ({}));
+    // 401: la sessione non c'era già più
+    if (!r.ok && r.status !== 401) throw new Error(`${r.status} ${corpo.errore || ''}`);
+    if (ancheLayer3) {
+      const c = await (await fetch('/auth/config')).json();
+      const q = new URLSearchParams({ client_id: c.clientId, post_logout_redirect_uri: `${location.origin}/accesso/` });
+      if (corpo.suggerimento) q.set('logout_hint', corpo.suggerimento);
+      return location.assign(`${c.authority}/oauth2/v2.0/logout?${q}`);
+    }
+    await mostra();
+    $('uscito').hidden = false;
+  } catch (e) {
+    guasto(`Non sono riuscito a uscire. Riprova. (${e.message})`);
+  } finally {
+    $('esci').disabled = $('esci-tutto').disabled = false;
+  }
 }
 
 $('esci').onclick = () => esci(false);

@@ -12,9 +12,12 @@
 </head>
 <body>
 <main>
+  <!-- dall'icona sulla Home non c'è il tasto indietro del browser: il ritorno sta in cima -->
+  <a class="indietro" href="/">← Torna al gioco</a>
   <h1>Il tuo account</h1>
   <p id="attesa">Un momento…</p>
   <section id="fuori" hidden style="display:flex;flex-direction:column;gap:14px">
+    <p id="uscito" role="status" hidden><b>Sei uscito.</b></p>
     <p>Si gioca anche senza account. Registrandoti, con lo stesso account su iPhone, PC e app dalla Home avrai:</p>
     <ul><li>i record del giro dei monumenti</li><li>le preferenze del gioco</li></ul>
     <p class="nota">Prova in corso: record e preferenze non si sincronizzano ancora.</p>
@@ -24,12 +27,12 @@
   </section>
   <section id="dentro" hidden style="display:flex;flex-direction:column;gap:14px">
     <p>Sei dentro come <b id="chi"></b>.</p>
-    <button type="button" class="primo" id="esci">ESCI</button>
+    <a class="tasto primo" href="/">GIOCA</a>
+    <button type="button" id="esci">ESCI</button>
     <button type="button" id="esci-tutto">Esci anche dall'account Layer 3</button>
     <p class="nota">ESCI chiude solo Xplore. La seconda voce chiude anche l'account Layer 3, usato da altri progetti, su questo dispositivo.</p>
   </section>
   <p id="errore" class="male" role="alert" hidden></p>
-  <a class="tasto" href="/">Torna al gioco</a>
 </main>
 <script type="module" src="/js/accesso/account.js"></script>
 </body>

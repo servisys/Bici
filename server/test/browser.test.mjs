@@ -100,6 +100,9 @@ test('entra, resta dentro, esce, e Indietro non mostra dati; crea account usa pr
     assert.ok(!memoria.includes('eyJhbGciOiJSUzI1Ni'), memoria);
     await page.getByRole('button', { name: 'ESCI', exact: true }).click();
     await page.locator('#fuori').waitFor();
+    assert.ok(await page.getByText('Sei uscito.').isVisible());
+    assert.equal((await context.cookies()).filter(c => c.name === '__Host-xplore').length, 0);
+    assert.equal(await page.getByRole('link', { name: '← Torna al gioco' }).getAttribute('href'), '/');
     await page.goBack().catch(() => {});
     await page.waitForTimeout(1500);
     assert.ok(!(await page.locator('body').innerText()).includes('browser@esempio.it'));

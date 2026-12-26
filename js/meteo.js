@@ -13,7 +13,22 @@ const LUNA = new THREE.Vector3(-0.35, 0.7, 0.45).normalize();
 // Materiali che di notte si accendono; li iscrive chi li crea (world.js)
 export const luci = { finestre: [], lampioni: [], aloni: [] };
 
+// Il vento dove si gioca, per chi disegna acqua, nuvole e simili: lo tiene aggiornato atmosfera().
+// ms e raffiche in metri al secondo; da = gradi da cui soffia (0 nord, 90 est); x, z = verso dove
+// va, nelle coordinate del gioco (x est, z sud), lungo 1. Senza dati o col giorno sereno: brezza da sud.
+// MET Norway in Italia non dà le raffiche: sono stimate dal vento medio. Per le prove: ?vento=12,60 (m/s, gradi)
+export const vento = { ms: 3, da: 180, raffiche: 4.5, x: 0, z: -1 };
+
 const query = new URLSearchParams(location.search);
+
+function soffia(w) {
+  const [ms, da] = (query.get('vento') || '').split(',').map(Number.parseFloat), prova = Number.isFinite(ms);
+  vento.ms = prova ? ms : w ? w.vento : 3;
+  vento.da = prova && Number.isFinite(da) ? da : w ? w.da : 180;
+  vento.raffiche = !prova && w?.raffiche ? w.raffiche : vento.ms * 1.5;
+  vento.x = -Math.sin(vento.da * Math.PI / 180);
+  vento.z = Math.cos(vento.da * Math.PI / 180);
+}
 const clamp = v => Math.max(0, Math.min(1, v));
 const sfuma = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -54,6 +69,7 @@ export function leggi(json, quando = Date.now()) {
     neve: /snow/.test(s) ? forza : /sleet/.test(s) ? forza / 2 : 0,
     nebbia: /fog/.test(s) ? 1 : 0,
     vento: ora.wind_speed || 0, da: ora.wind_from_direction || 0, gradi: ora.air_temperature,
+    raffiche: ora.wind_speed_of_gust ?? (ora.wind_speed || 0) * (/thunder/.test(s) ? 2.2 : 1.5),
   };
 }
 
@@ -222,6 +238,7 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
       o.material.uniforms.vel.value.set(Math.sin(verso) * soffio * 0.5, -caduta, -Math.cos(verso) * soffio * 0.5);
       o.material.uniforms.chiaro.value = 1 - notte * 0.55;
     }
+    soffia(vero && tempo || null);
     U.drift.value.set(Math.sin(verso), -Math.cos(verso)).multiplyScalar(0.002 + soffio * 0.0012);
 
     stato = {

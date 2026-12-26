@@ -291,8 +291,43 @@ def rami(out, pezzi, nodi, scavate):
                     nuovi.append({'t': 'sotto', 'b': 0, 'n': p['nome'], 'w': round(ROADS[p['classe']][1] * 10), 'h': round(dy * 10),
                                   's0': 0, 's1': round(fondo * 10), 'L0': 1, 'L1': round((lungo - fondo) * 10),
                                   'p': pack(substring(ramo, 0, lungo).coords), 'x': []})
+    pareggia(nuovi, out + nuovi)
     print(f'  raccordi agli incroci sotto terra: {len(nuovi)}')
     return nuovi
+
+
+def pareggia(nuovi, tutte):
+    """Un raccordo che finisce su un'altra strada ancora sotto terra (bretelle tra due uscite) arriva
+    alla quota di quella, non a livello del suolo: sennò lì resta uno scalino."""
+    def quota(o, s):
+        s0, s1, L0, L1, h = (o[k] / 10 for k in ('s0', 's1', 'L0', 'L1', 'h'))
+        u = 1 - ((s0 - s) / L0 if s < s0 else (s - s1) / L1 if s > s1 else 0)
+        return 0 if u <= 0 else h * (u + u * u * (3 - 2 * u)) / 2
+
+    def linea(o):
+        x = z = 0
+        pts = []
+        for k in range(0, len(o['p']), 2):
+            x, z = x + o['p'][k], z + o['p'][k + 1]
+            pts.append((x / 10, z / 10))
+        return LineString(pts)
+
+    sotto = [(o, linea(o)) for o in tutte if o['t'] == 'sotto' and not o['b']]
+    for _ in range(3):
+        for o, mia in [v for v in sotto if v[0] in nuovi]:
+            capo, fine = Point(mia.coords[-1]), mia.length
+            altra = max((quota(x, m.project(capo)) for x, m in sotto if x is not o and m.distance(capo) < x['w'] / 20), default=0)
+            altra = min(altra, o['h'] / 10 * 0.999)
+            if altra < quota(o, fine) + 0.3:
+                continue
+            basso, alto = 0.0, 1.0                  # quale u dà quella quota
+            for _ in range(30):
+                u = (basso + alto) / 2
+                if o['h'] / 10 * (u + u * u * (3 - 2 * u)) / 2 < altra:
+                    basso = u
+                else:
+                    alto = u
+            o['L1'] = round(min(1e4, (fine - o['s1'] / 10) / max(1 - u, 1e-4)) * 10)
 
 
 def verso_k(verso, fila, primo):

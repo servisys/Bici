@@ -105,7 +105,7 @@ export function creaPiani(city, dati) {
       if (op.sotto) {
         altri.push(y - dy);
         fondo ||= op.binario;
-        if (!coperto(op, x, z)) suolo = false;
+        if (!hit.some(h => h.op.sotto && coperto(h.op, x, z))) suolo = false;
       } else if (op.quote) {                // per terra si passa sempre (strade sotto il rilevato)
         const su = Math.max(y, quotaBinari(op, s));      // da terra non si salta sul rilevato
         if (city.quota == null || su <= city.quota + 0.5) altri.push(su);

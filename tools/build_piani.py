@@ -232,6 +232,74 @@ def conca_cernaia(out):
                 'p': pack([(135, 966.4), (139, 965), (209, 939), (261, 924)]), 'x': []})
 
 
+def rami(out, pezzi, nodi, scavate):
+    """Strade che si innestano in un sottopasso già sotto terra: senza, l'uscita resta un gradino e non
+    si può svoltare. Ognuna parte dalla quota dell'incrocio e risale con la solita pendenza."""
+    def auto(p):
+        return not p['binario'] and p['classe'] in AUTO and not p['ponte'] and p['l'] <= 0
+    nuovi, fatti = [], []
+    for o, linea, usati in scavate:
+        s0, s1, L0, L1, h = (o[k] / 10 for k in ('s0', 's1', 'L0', 'L1', 'h'))
+        for j, p in enumerate(pezzi):
+            if j in usati or not auto(p) or not p['g'].intersects(linea.buffer(1)):
+                continue
+            c = list(p['g'].coords)
+            for i, q in enumerate(c):
+                if linea.distance(Point(q)) > 0.6:
+                    continue
+                s = linea.project(Point(q))
+                u = 1 - ((s0 - s) / L0 if s < s0 else (s - s1) / L1 if s > s1 else 0)
+                dy = 0 if u <= 0 else h * (u + u * u * (3 - 2 * u)) / 2
+                if dy < 1:
+                    continue
+                for verso in (-1, 1):
+                    via, k, k_pezzo, passati = [q], i, j, {j}
+                    fila = c
+                    while LineString(via + [via[-1]]).length < dy / PENDENZA + 8:
+                        if 0 <= k + verso_k(verso, fila, c) < len(fila):
+                            k += verso_k(verso, fila, c)
+                            via.append(fila[k])
+                            continue
+                        # in fondo al pezzo: si prosegue con quello più dritto
+                        fine, prima = via[-1], via[-2] if len(via) > 1 else q
+                        a = math.atan2(fine[1] - prima[1], fine[0] - prima[0])
+                        scelte = []
+                        for m in nodi.get((round(fine[0]), round(fine[1])), []):
+                            if m in passati or not auto(pezzi[m]):
+                                continue
+                            d = list(pezzi[m]['g'].coords)
+                            if math.dist(d[-1], fine) < math.dist(d[0], fine):
+                                d.reverse()
+                            piega = abs((math.atan2(d[1][1] - fine[1], d[1][0] - fine[0]) - a + math.pi) % (2 * math.pi) - math.pi)
+                            scelte.append((piega, m, d))
+                        if len(via) < 2 or not scelte or min(scelte)[0] > 1.05:
+                            break
+                        _, m, d = min(scelte)
+                        passati.add(m)
+                        fila, k = d, 0
+                    if len(via) < 2:
+                        continue
+                    ramo = LineString(via)
+                    fondo = o['w'] / 20 + 1
+                    if ramo.length < 15 or linea.distance(ramo.interpolate(min(15, ramo.length))) < o['w'] / 20 + 1.5:
+                        continue            # corre lungo il sottopasso, non se ne stacca
+                    capo = ramo.interpolate(12)
+                    if any(capo.distance(v) < 4 for v in fatti):
+                        continue
+                    fatti.append(capo)
+                    lungo = min(ramo.length, fondo + dy / PENDENZA)
+                    nuovi.append({'t': 'sotto', 'b': 0, 'n': p['nome'], 'w': round(ROADS[p['classe']][1] * 10), 'h': round(dy * 10),
+                                  's0': 0, 's1': round(fondo * 10), 'L0': 1, 'L1': round((lungo - fondo) * 10),
+                                  'p': pack(substring(ramo, 0, lungo).coords), 'x': []})
+    print(f'  raccordi agli incroci sotto terra: {len(nuovi)}')
+    return nuovi
+
+
+def verso_k(verso, fila, primo):
+    """Sul primo pezzo si va nel verso scelto, sui successivi sempre in avanti."""
+    return verso if fila is primo else 1
+
+
 def main(luogo='udine'):
     qui = luogo == 'udine'
     riquadro = (13.17, 46.02, 13.30, 46.12)
@@ -297,7 +365,7 @@ def main(luogo='udine'):
         fatta['punti'].append((pt, altro))
         fatta['spenti'].add(i)
 
-    out, coperte = [], 0
+    out, coperte, scavate = [], 0, []
     for o in opere:
         linea = o['linea']
         veri = [d for m, d in misure.values() if any(m.distance(pt) < 80 for pt, _ in o['punti'])]
@@ -341,6 +409,8 @@ def main(luogo='udine'):
         out.append({'t': o['tipo'], 'b': int(pezzi[next(iter(o['spenti']))]['binario']), 'n': o['nome'], 'w': round(o['w'] * 10), 'h': round(o['h'] * 10),
                     's0': round((s0 - da) * 10), 's1': round((s1 - da) * 10), 'L0': round(min(L, s0 - da) * 10), 'L1': round(min(L, a - s1) * 10),
                     'p': pack(tratto.coords), 'x': sopra})
+        if o['tipo'] == 'sotto' and not out[-1]['b']:
+            scavate.append((out[-1], tratto, o['usati']))
 
     # i tratti in galleria che build_udine.py ha scartato: senza, la strada è interrotta
     mancanti = []
@@ -366,6 +436,7 @@ def main(luogo='udine'):
             mancanti.append([t, round(w * 10), p['nome'], pack(g.simplify(0.4).coords)])
 
     if not qui:
+        out += rami(out, pezzi, nodi, scavate)
         out += rilevati(luogo, pezzi)
     if qui:
         conca_cernaia(out)

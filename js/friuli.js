@@ -491,7 +491,7 @@ async function start() {
     };
   }
   // in acqua: fuori dalle città conta l'acqua dipinta sulla carta
-  const carta = cartaBagnata(R), fuori = (x, z) => carta(wx(x), wz(z));
+  const carta = await cartaBagnata(R), fuori = (x, z) => carta(wx(x), wz(z));
   for (const [id, name, go] of [['motoscafo', '🚤 Motoscafo', 'GAS'], ['acquascooter', '🌊 Moto d’acqua', 'GAS'], ['remi', '🚣 Barca a remi', 'REMA'], ['battello', '⛴️ Battello', 'GAS']])
     MEZZI[id] = { name, ride: new Barca(city, quadro, id, fuori), pad: [go, 'INDIETRO', id === 'remi' ? 'FORZA' : 'TURBO'] };
   const BARCHE_IDS = ['motoscafo', 'acquascooter', 'remi', 'battello'];

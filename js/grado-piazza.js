@@ -31,7 +31,7 @@ export function piazzaDucaPrima(city) {
   city.trees = city.trees.filter((_, i, a) => distanza(a[i - i % 2], a[i - i % 2 + 1]) > 10);
 }
 
-function ostacolo(city, ax, az, bx, bz) {
+export function ostacolo(city, ax, az, bx, bz) {
   const s = [ax, az, bx, bz];
   s.open = []; s.solid = true;
   city.walls.add(...s, s);
@@ -136,7 +136,7 @@ function palazzo(city, M) {
     s.open = []; s.solid = true;
     city.walls.add(...s, s);
     // il verso giusto lo dice il contorno: n punta fuori
-    let p = b, q = a;
+    let p = a, q = b;
     const len = p.distanceTo(q);
     if (len < 0.4) return;
     let ux = (q.x - p.x) / len, uz = (q.y - p.y) / len, nx = -uz, nz = ux;
@@ -185,7 +185,7 @@ function palazzo(city, M) {
 }
 
 // muro da a a b visto da fuori (a a sinistra): u lungo il muro, h da terra, off in fuori
-function parete(a, b, y) {
+export function parete(a, b, y) {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len, nx = -uz, nz = ux;
   const at = (u, h, off = 0) => [a[0] + ux * u + nx * off, y + h, a[1] + uz * u + nz * off];
   const quad = (mesh, u0, u1, h0, h1, off, c) => mesh.quad(at(u0, h0, off), at(u1, h0, off), at(u1, h1, off), at(u0, h1, off), c,
@@ -239,7 +239,7 @@ function angolo(city, M) {
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length];
     if (a.distanceTo(b) < 0.3) return;
-    const f = parete([b.x, b.y], [a.x, a.y], y);
+    const f = parete([a.x, a.y], [b.x, b.y], y);
     f.quad(M.brick, 0, f.len, -1, 8.4, 0, INTONACO);
     for (let u = 2; u < f.len - 1.2; u += 3.4) for (const h of [1.2, 4.2, 6.6]) finestra(M, f, u, h, ROSSO, null);
     muro([a.x, a.y], [b.x, b.y]);
@@ -342,7 +342,7 @@ function gradenigo(city, M) {
     ring.forEach((a, k) => {
       const b = ring[(k + 1) % ring.length];
       ostacolo(city, a.x, a.y, b.x, b.y);
-      if (a.distanceTo(b) > 0.3) disegna(parete([b.x, b.y], [a.x, a.y], y));
+      if (a.distanceTo(b) > 0.3) disegna(parete([a.x, a.y], [b.x, b.y], y));
     });
     for (const t of THREE.ShapeUtils.triangulateShape(ring, []))
       M.tiles.top(...t.map(j => [ring[j].x, y + H, ring[j].y]), rgb('#97573f'), [0, 0, 4, 0, 4, 4]);

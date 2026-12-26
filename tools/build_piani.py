@@ -221,6 +221,17 @@ def rilevati(luogo, pezzi):
     return out
 
 
+def conca_cernaia(out):
+    """Via Marsala passa sotto la stazione, ma l'incrocio con via della Cernaia è già in basso quanto
+    il sottopasso (rilievo LiDAR, punto 3): il fondo si allarga all'incrocio e via della Cernaia
+    risale dolcemente, sennò uscendo non si può svoltare."""
+    marsala = next(o for o in out if o['n'] == 'Via Bernardo De Rubeis')
+    linea = [(168.3, 1040.7), (161, 1022), (139, 965), (112, 896), (90, 848)]
+    marsala.update(p=pack(linea), s0=530, s1=1550, L0=529, L1=529)
+    out.append({'t': 'sotto', 'b': 0, 'n': 'Via della Cernaia', 'w': 80, 'h': marsala['h'], 's0': 0, 's1': 220, 'L0': 10, 'L1': 600,
+                'p': pack([(135, 966.4), (139, 965), (209, 939), (261, 924)]), 'x': []})
+
+
 def main(luogo='udine'):
     qui = luogo == 'udine'
     riquadro = (13.17, 46.02, 13.30, 46.12)
@@ -349,12 +360,15 @@ def main(luogo='udine'):
             continue
         g = p['g']
         fuori = [g.interpolate(t, normalized=True) for t in (0.25, 0.5, 0.75)]
-        if all(nel_gioco[albero.nearest(q)].distance(q) > 1.5 for q in fuori):
+        # due su tre: una strada che incrocia può toccare un punto senza che il tratto ci sia
+        if sum(nel_gioco[albero.nearest(q)].distance(q) > 1.5 for q in fuori) >= 2:
             t, w = ROADS[p['classe']]
             mancanti.append([t, round(w * 10), p['nome'], pack(g.simplify(0.4).coords)])
 
     if not qui:
         out += rilevati(luogo, pezzi)
+    if qui:
+        conca_cernaia(out)
     if not qui and not out:
         print(luogo, 'nessuna opera')
         if os.path.exists(os.path.join(DATA, f'piani-{luogo}.json')):

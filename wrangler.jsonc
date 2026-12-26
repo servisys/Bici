@@ -38,8 +38,8 @@
         "ISSUER": "https://31a9b48d-251d-4814-9ebd-764981ec5218.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/v2.0",
         "JWKS_URI": "https://layer3giochi.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/discovery/v2.0/keys"
       },
-      "d1_databases": [{ "binding": "DB", "database_name": "xplore-utenti-prova", "database_id": "DA-COMPILARE", "migrations_dir": "server/migrations" }],
-      "kv_namespaces": [{ "binding": "RISERVATI", "id": "DA-COMPILARE" }]
+      "d1_databases": [{ "binding": "DB", "database_name": "xplore-utenti-prova", "database_id": "dfb22eb8-a320-47af-a42c-cd76b6d4a9bd", "migrations_dir": "server/migrations" }],
+      "kv_namespaces": [{ "binding": "RISERVATI", "id": "c0a3c2727677446bb5d6c9f4fc99513d" }]
     }
   }
 }

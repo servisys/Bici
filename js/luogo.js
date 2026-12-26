@@ -112,7 +112,8 @@ export const LUOGHI = {
       ['Centro storico', 13.38507, 45.67666], ['Basilica di Sant’Eufemia', 13.38482, 45.67648, 1.27],
       ['Piazza Duca d’Aosta', 13.38311, 45.67769, 0.63], ['Campo dei Patriarchi', 13.38470, 45.67655, 1.70], ['Via Gradenigo', 13.38438, 45.67650, 0.59],
       ['Campiello Porta Grande', 13.38320, 45.67753, 1.82], ['Lungomare', 13.37799, 45.68085],
-      ['Viale Europa Unita', 13.38799, 45.67631], ['Viale del Sole (pineta)', 13.40552, 45.67819],
+      ['Largo della Vittoria', 13.38606, 45.67501, -3.02], ['Municipio (lato mare)', 13.38646, 45.67495, 3.14],
+      ['Lungomare (la diga)', 13.38677, 45.67495, 1.67], ['Viale Europa Unita', 13.38799, 45.67631], ['Viale del Sole (pineta)', 13.40552, 45.67819],
     ],
   },
   trieste: {

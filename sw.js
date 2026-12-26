@@ -6,5 +6,7 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  // accesso, account e chiamate al server vanno dritti in rete
+  if (/^\/(api|auth|accesso|account|riservato)\//.test(new URL(r.url).pathname)) return;
   e.respondWith(fetch(r.url, { cache: 'no-cache', credentials: 'same-origin' }).catch(() => fetch(r)));
 });

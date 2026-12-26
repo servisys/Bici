@@ -12,8 +12,10 @@ Comandi: `W/↑` pedala, `Maiusc` scatto, `A D / ← →` sterza, `S/↓/spazio`
 schermo: levetta a sinistra per sterzare, pulsanti per pedalare, frenare e
 scattare.
 
-`prova3d.html` è una prova separata, per uso personale, del 3D fotografico di
-Google tramite Cesium ion: richiede la chiave del proprio account.
+## Account
+
+Su questo ramo il gioco passa da un Cloudflare Worker con l'accesso dell'account Layer 3:
+si gioca senza entrare; le istruzioni sono in [server/](server/README.md).
 
 ## Link condivisibili
 

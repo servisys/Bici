@@ -1,0 +1,45 @@
+// Xplore su Cloudflare Worker: file del gioco, accesso e chiamate sullo stesso dominio.
+// La produzione (xplore.layertre.it) NON è configurata apposta: si aggiunge solo col sì di Matteo.
+// Questo è l'unico posto dei valori di Entra: nessuno è segreto.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "xplore-locale",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    // solo questi percorsi accendono il Worker; i file del gioco sono gratis e senza limite
+    "run_worker_first": ["/", "/api/*", "/auth/*", "/riservato/*", "/accesso/", "/account/"]
+  },
+  "vars": {
+    "ORIGINE": "http://localhost:8787",
+    "TENANT": "31a9b48d-251d-4814-9ebd-764981ec5218",
+    "CLIENT_ID": "",
+    "AUTHORITY": "https://layer3giochi.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218",
+    "ISSUER": "https://31a9b48d-251d-4814-9ebd-764981ec5218.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/v2.0",
+    "JWKS_URI": "https://layer3giochi.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/discovery/v2.0/keys"
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "xplore-utenti-locale", "database_id": "locale", "migrations_dir": "server/migrations" }],
+  "kv_namespaces": [{ "binding": "RISERVATI", "id": "locale" }],
+
+  "env": {
+    "prova": {
+      "name": "xplore-prova",
+      "routes": [{ "pattern": "xplore-prova.layertre.it", "custom_domain": true }],
+      "vars": {
+        "ORIGINE": "https://xplore-prova.layertre.it",
+        "TENANT": "31a9b48d-251d-4814-9ebd-764981ec5218",
+        "CLIENT_ID": "DA-COMPILARE",
+        "AUTHORITY": "https://layer3giochi.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218",
+        "ISSUER": "https://31a9b48d-251d-4814-9ebd-764981ec5218.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/v2.0",
+        "JWKS_URI": "https://layer3giochi.ciamlogin.com/31a9b48d-251d-4814-9ebd-764981ec5218/discovery/v2.0/keys"
+      },
+      "d1_databases": [{ "binding": "DB", "database_name": "xplore-utenti-prova", "database_id": "DA-COMPILARE", "migrations_dir": "server/migrations" }],
+      "kv_namespaces": [{ "binding": "RISERVATI", "id": "DA-COMPILARE" }]
+    }
+  }
+}

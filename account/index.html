@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Xplore – Account</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/js/accesso/stile.css">
+</head>
+<body>
+<main>
+  <h1>Il tuo account</h1>
+  <p id="attesa">Un momento…</p>
+  <section id="fuori" hidden style="display:flex;flex-direction:column;gap:14px">
+    <p>Si gioca anche senza account. Registrandoti, con lo stesso account su iPhone, PC e app dalla Home avrai:</p>
+    <ul><li>i record del giro dei monumenti</li><li>le preferenze del gioco</li></ul>
+    <p class="nota">Prova in corso: record e preferenze non si sincronizzano ancora.</p>
+    <a class="tasto primo" id="entra" href="/accesso/?fai=entra&torna=%2Faccount%2F">ENTRA</a>
+    <a class="tasto" id="crea" href="/accesso/?fai=crea&torna=%2Faccount%2F">CREA ACCOUNT</a>
+    <p class="nota">L'account è quello di Layer 3, comune ad altri progetti: Google, Apple, Microsoft personale o un codice via email.</p>
+  </section>
+  <section id="dentro" hidden style="display:flex;flex-direction:column;gap:14px">
+    <p>Sei dentro come <b id="chi"></b>.</p>
+    <button type="button" class="primo" id="esci">ESCI</button>
+    <button type="button" id="esci-tutto">Esci anche dall'account Layer 3</button>
+    <p class="nota">ESCI chiude solo Xplore. La seconda voce chiude anche l'account Layer 3, usato da altri progetti, su questo dispositivo.</p>
+  </section>
+  <p id="errore" class="male" role="alert" hidden></p>
+  <a class="tasto" href="/">Torna al gioco</a>
+</main>
+<script type="module" src="/js/accesso/account.js"></script>
+</body>
+</html>

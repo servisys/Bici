@@ -11,6 +11,7 @@ function segna() {
 // i mezzi sono tanti: a gruppi si trovano meglio anche sul telefono
 const GRUPPI = [
   ['Su strada e rotaia', ['bici', 'piedi', 'auto', 'motostrada', 'motocross', 'babbo', 'corriera', 'treno']],
+  ['In acqua', ['motoscafo', 'acquascooter', 'remi', 'battello']],
   ['In volo', ['aereo', 'elicottero', 'frecce', 'deltaplano', 'parapendio', 'paracadute']],
   ['Nello spazio', ['navicella', 'corvo']],
 ];
@@ -56,7 +57,20 @@ const SALTI_TOCCO = [['SALTA', 'salta'], ['ACRO in aria', 'con la levetta di lat
 const ARIA_PC = ['K', 'acrobazia: giro della morte, tenendo A o D il tonneau'];
 const ARIA_TOCCO = ['ACRO', 'giro della morte, con la levetta di lato il tonneau'];
 
+// in acqua: [avanti, scatto]
+const ACQUA = (avanti, scatto, nota) => ({
+  pc: [['W ↑', avanti], ['A D ← →', 'timone'], ['S ↓', 'rallenta, poi indietro'], ['Maiusc', scatto], PIANO_PC],
+  tocco: [['Levetta', 'timone'], ['GAS', avanti], ['INDIETRO', 'rallenta, poi indietro'], ['TURBO', scatto], PIANO_TOCCO], nota,
+});
+
 const COMANDI = {
+  motoscafo: ACQUA('accelera', 'tutta manetta', 'Sull’acqua si scivola: per fermarti rallenta per tempo.'),
+  acquascooter: ACQUA('accelera', 'tutta manetta', 'Vira stretto e si piega in curva.'),
+  battello: ACQUA('avanti', 'avanti tutta', 'La motonave è lunga 19 metri: parte, frena e vira con calma.'),
+  remi: {
+    pc: [['W ↑', 'rema'], ['A D ← →', 'vira'], ['S ↓', 'ferma e voga indietro'], ['Maiusc', 'remate più forti']],
+    tocco: [['Levetta', 'vira'], ['REMA', 'rema'], ['INDIETRO', 'voga indietro'], ['FORZA', 'remate più forti']],
+  },
   bici: { pc: [...STRADA.pc('pedala'), ...SALTI_PC], tocco: [...STRADA.tocco('PEDALA', 'SCATTO'), ...SALTI_TOCCO] },
   auto: { pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO], nota: 'ACRO tenuto in velocità la mette su due ruote.' },
   babbo: { pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO] },
@@ -133,7 +147,7 @@ function lista(righe) {
 }
 const titolo = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 // con i comandi nuovi del telefono le righe della levetta e dei pulsanti cambiano
-const VECCHI = /^(Levetta|GAS|FRENO|SPRINT|SCATTO|PEDALA|AVANTI|INDIETRO|CORRI|TURBO|SU|GIÙ)$/;
+const VECCHI = /^(Levetta|REMA|FORZA|GAS|FRENO|SPRINT|SCATTO|PEDALA|AVANTI|INDIETRO|CORRI|TURBO|SU|GIÙ)$/;
 function nuoviTocco(id, righe) {
   let classici = false;
   try { classici = localStorage.getItem('comandi') === 'classici'; } catch { /* navigazione privata */ }
@@ -143,6 +157,10 @@ function nuoviTocco(id, righe) {
     return [['Levetta', 'cloche: avanti scendi, indietro sali, di lato rolli o viri'], ['Manetta a destra', 'la velocità resta dove la lasci; il numero sono i km/h'], ...resto];
   if (id === 'elicottero')
     return [['Levetta', 'avanti sali, indietro scendi, di lato gira'], ['Manetta a destra', 'velocità: resta dove la lasci, allo scatto sei fermo, sotto vai indietro'], ...resto];
+  if (id === 'motoscafo' || id === 'battello')
+    return [['Manetta a destra', 'la velocità resta dove la lasci; in basso è il folle'], ['Levetta indietro', 'rallenta, poi indietro'], ['Levetta di lato', 'timone'], ...resto];
+  if (id === 'remi')
+    return [['Levetta in avanti', 'rema; oltre il cerchio, remate più forti'], ['Levetta indietro', 'ferma e voga indietro'], ['Levetta di lato', 'vira'], ...resto];
   if (id === 'treno')
     return [['Manetta a destra', 'la velocità resta dove la lasci; in basso il treno si ferma'], ['Levetta indietro', 'frena; da fermo, mollala e ritira per invertire la marcia'], ['Levetta di lato', 'prima dello scambio sceglie il binario'], ...resto];
   return [['Levetta in avanti', id === 'piedi' ? 'cammina; spinta oltre il cerchio, corri' : 'gas, quanto la spingi; oltre il cerchio, sprint'],

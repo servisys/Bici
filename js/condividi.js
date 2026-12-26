@@ -22,6 +22,7 @@ const INVITO = {
   navicella: 'Prova a volare col caccia spaziale Airone', corvo: 'Prova a volare col caccia spaziale Corvo',
   deltaplano: 'Prova a volare in deltaplano', parapendio: 'Prova a volare in parapendio', paracadute: 'Prova a lanciarti col paracadute',
   corriera: 'Prova a guidare la corriera', treno: 'Prova a guidare il treno',
+  motoscafo: 'Prova il motoscafo', acquascooter: 'Prova la moto d’acqua', remi: 'Vieni a remare', battello: 'Sali sul battello',
 };
 
 // dati() -> { params: {…}, mezzo, dove }. Il pulsante apre la condivisione del telefono, sul PC copia il link.

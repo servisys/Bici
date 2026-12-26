@@ -17,6 +17,10 @@ export const VELOCITA = {
   motocross: { vera: [k(60), k(115)], piano: [k(35), k(60)] },
   corriera: { vera: [k(70), k(100)], piano: [k(30), k(50)] },
   treno: { vera: [k(100), k(160)], piano: [k(40), k(70)] },
+  // in acqua (motoscafo e battello hanno la manetta: il secondo valore è il fondo scala)
+  motoscafo: { vera: [k(45), k(80)], piano: [k(22), k(40)] },
+  acquascooter: { vera: [k(55), k(95)], piano: [k(28), k(45)] },
+  battello: { vera: [k(20), k(28)], piano: [k(10), k(16)] },                  // motonave di linea
   // [ferma, avanti, turbo, indietro]
   navicella: { vera: [k(250), k(600), k(900), k(150)], piano: [k(90), k(160), k(240), k(60)] },   // di fantasia
   corvo: { vera: [k(250), k(600), k(900), k(150)], piano: [k(90), k(160), k(240), k(60)] },

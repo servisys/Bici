@@ -5,8 +5,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { oriented, lathe, box, rgb } from './geom.js';
 
 const PALAZZO = 1183, ANGOLO = 1182;        // ANGOLO: le case fra la piazza e campiello Porta Grande
-const VIA = [[-939, 65], [-920, 98], [-901, 124], [-842, 203], [-833, 212]];
-const TINTE = { 1177: '#e8dcc0', 1178: '#d8b48c', 1189: '#b49677', 1190: '#e9ddc2', 1192: '#c4a185', 1195: '#efe8d8', 1197: '#d6b084', 1199: '#e2c79c' };
+const VIA = [[-939, 65], [-920, 98], [-901, 124], [-842, 203], [-833, 212], [-816, 236], [-790, 278], [-770, 312]];
+const TINTE = { 1177: '#e8dcc0', 1178: '#d8b48c', 1189: '#b49677', 1190: '#e9ddc2', 1192: '#c4a185', 1195: '#efe8d8', 1197: '#d6b084', 1199: '#e2c79c', 1014: '#ebe6d8', 1004: '#e4d3ad', 1005: '#d9c29a', 965: '#e9dfc4' };
+const PIETRA_GRADENIGO = 1006, GIALLA = 1007;
 
 const lunghi = VIA.slice(1).map((b, i) => Math.hypot(b[0] - VIA[i][0], b[1] - VIA[i][1]));
 const TOT = lunghi.reduce((a, b) => a + b, 0);
@@ -24,9 +25,9 @@ const distanza = (x, z) => Math.min(...VIA.slice(1).map((b, i) => {
 }));
 
 export function piazzaDucaPrima(city) {
-  city.buildings[PALAZZO].skip = city.buildings[ANGOLO].skip = true;
+  for (const i of [PALAZZO, ANGOLO, PIETRA_GRADENIGO, GIALLA]) city.buildings[i].skip = true;
   for (const [i, c] of Object.entries(TINTE)) city.buildings[i].tinta = c;
-  for (const r of city.roads) if (city.names[r.name] === "Piazza Duca d'Aosta") r.type = 4;      // pedonale: niente traffico
+  for (const r of city.roads) if (["Piazza Duca d'Aosta", "Via Gradenigo"].includes(city.names[r.name])) r.type = 4;      // pedonale: niente traffico
   city.trees = city.trees.filter((_, i, a) => distanza(a[i - i % 2], a[i - i % 2 + 1]) > 10);
 }
 
@@ -332,8 +333,105 @@ function angolo(city, M) {
   bici(M, q[0], y, q[2], (r2[0] - q[0]) / L, (r2[2] - q[2]) / L, rgb('#dcdcd6'));
 }
 
+// via Gradenigo: la casa in pietra con le imposte scure, quella gialla coi balconi bombati, il
+// grande albero e i tavolini
+function gradenigo(city, M) {
+  const VERDONE = rgb('#22332c'), GIALLO = rgb('#e3d58b'), BASE = rgb('#d9d5c8'), FERRONERO = rgb('#232426');
+  const casa = (i, H, disegna) => {
+    const ring = oriented(city.buildings[i].rings[0], false), y = Math.min(...ring.map(p => city.height(p.x, p.y)));
+    ring.forEach((a, k) => {
+      const b = ring[(k + 1) % ring.length];
+      ostacolo(city, a.x, a.y, b.x, b.y);
+      if (a.distanceTo(b) > 0.3) disegna(parete([b.x, b.y], [a.x, a.y], y));
+    });
+    for (const t of THREE.ShapeUtils.triangulateShape(ring, []))
+      M.tiles.top(...t.map(j => [ring[j].x, y + H, ring[j].y]), rgb('#97573f'), [0, 0, 4, 0, 4, 4]);
+  };
+  casa(PIETRA_GRADENIGO, 10.4, f => {
+    pietre(M, f, 10.4);
+    for (let u = 2; u < f.len - 1.3; u += 3.2) {
+      f.quad(M.stone, u - 0.8, u + 0.8, 2.45, 2.7, 0.1, BASE);                   // architrave bianco
+      f.quad(M.plain, u - 0.6, u + 0.6, 0.7, 2.45, 0.08, VERDONE);
+      for (let g = -0.5; g <= 0.5; g += 0.25) f.quad(M.plain, u + g - 0.02, u + g + 0.02, 0.7, 2.45, 0.12, FERRONERO);
+      for (const h of [4.2, 7.4]) f.quad(M.plain, u - 0.65, u + 0.65, h, h + 1.7, 0.09, VERDONE);
+    }
+    if (f.len > 7) f.quad(M.brick, f.len / 2 + 1.3, f.len / 2 + 2.1, 0, 11.6, 0.3, rgb('#b06a4a'));   // canna fumaria
+  });
+  casa(GIALLA, 11.6, f => {
+    f.quad(M.plain, 0, f.len, -1, 11.6, 0, GIALLO);
+    f.quad(M.stone, 0, f.len, -1, 3.4, 0.05, BASE);
+    f.quad(M.plain, 0, f.len, 11.3, 11.6, 0.3, BASE);
+    for (let u = 2.2, k = 0; u < f.len - 1.6; u += 3.6, k++) {
+      for (const [h, alto] of [[0, 2.5], [4.4, 1.9], [7.9, 1.9]]) {
+        f.quad(M.plain, u - 0.75, u + 0.75, h, h + alto, 0.08, h ? rgb('#6a3f2e') : rgb('#3a3d3c'));
+        for (let j = 0; j < 8; j++) {
+          const a = j / 8 * Math.PI, b = (j + 1) / 8 * Math.PI, P = t => f.at(u + Math.cos(t) * 0.75, h + alto + Math.sin(t) * 0.55, 0.08);
+          M.plain.tri(f.at(u, h + alto, 0.08), P(a), P(b), rgb('#33302e'));
+        }
+      }
+      if (k % 2 === 0) for (const h of [4.2, 7.7]) {                              // balconi bombati
+        M.plain.quad(f.at(u - 1.2, h, 0), f.at(u + 1.2, h, 0), f.at(u + 1.2, h, 0.95), f.at(u - 1.2, h, 0.95), BASE);
+        f.quad(M.stone, u - 1.2, u + 1.2, h - 0.22, h, 0.95, BASE);
+        for (let g = -1.15; g <= 1.16; g += 0.23) {
+          const p = [[0.95, 0], [1.15, 0.3], [0.92, 0.75], [0.97, 1]];
+          for (let j = 0; j + 1 < p.length; j++) M.plain.quad(f.at(u + g, h + p[j][1], p[j][0]), f.at(u + g + 0.04, h + p[j][1], p[j][0]),
+            f.at(u + g + 0.04, h + p[j + 1][1], p[j + 1][0]), f.at(u + g, h + p[j + 1][1], p[j + 1][0]), FERRONERO);
+        }
+        f.quad(M.plain, u - 1.2, u + 1.2, h + 1, h + 1.07, 0.98, FERRONERO);
+      }
+    }
+  });
+  // il grande albero sempreverde oltre la casa in pietra, coi tavolini
+  const x = -802.5, z = 246, y = city.height(x, z);
+  lathe(M.plain, x, z, y, [[0.35, 0], [0.25, 3.2]], rgb('#55473a'), 8);
+  [[0, 2.8, 0, 3.4, 3.6], [1.6, 3.8, 1, 2.4, 2.8], [-1.4, 3.6, -1.2, 2.5, 2.6], [0, 5.4, 0, 2.3, 2.6]].forEach(([dx, h, dz, r, alto], k) =>
+    lathe(M.plain, x + dx, z + dz, y + h, [[0.3, 0], [r * 0.85, alto * 0.22], [r, alto * 0.5], [r * 0.7, alto * 0.82], [0.05, alto]], FOGLIE[k % 3], 10, k));
+  ostacolo(city, x - 0.35, z, x + 0.35, z);
+  for (const [tx, tz] of [[-801, 250], [-798.5, 254], [-796.5, 258], [-794.5, 261]]) {
+    const h = city.height(tx, tz);
+    box(M.plain, tx, h, tz, 0.08, 0.72, 0.08, FERRONERO, 0.9);
+    box(M.plain, tx, h + 0.72, tz, 0.75, 0.05, 0.75, rgb('#b9b4a8'), 0.9);
+    for (const d of [-0.6, 0.6]) box(M.plain, tx + d, h, tz, 0.4, 0.46, 0.4, FERRONERO, 0.9);
+    ostacolo(city, tx - 0.6, tz, tx + 0.6, tz);
+  }
+}
+
+// Campo dei Patriarchi: selciato a lastre irregolari e la colonna con la croce a tre bracci
+const CAMPO = [[-800, 206], [-792, 214], [-785, 210], [-779, 206], [-764, 196], [-762, 201], [-781, 220], [-777, 227], [-790, 231], [-802, 218]];
+const dentro = (x, z) => CAMPO.reduce((d, a, i) => {
+  const b = CAMPO[(i + 1) % CAMPO.length];
+  return (a[1] > z) !== (b[1] > z) && x < a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) ? !d : d;
+}, false);
+
+function patriarchi(city, M) {
+  const ARENARIA = ['#7d7a72', '#8b877d', '#6f6d68', '#99948a', '#83807a'].map(rgb);
+  const e = [0.84, -0.543], s = [0.543, 0.84], P = (u, v) => [-786 + e[0] * u + s[0] * v, 214 + e[1] * u + s[1] * v];
+  let n = 0;
+  for (let v = -20; v < 20; v += 0.62) {
+    for (let u = -24 + (Math.abs(Math.round(v * 7)) % 3) * 0.3; u < 24; n++) {
+      const w = 0.6 + (Math.abs(Math.sin(n * 7.13)) * 0.6), c = P(u + w / 2, v + 0.3);
+      if (dentro(...c)) {
+        const q = [[u, v], [u, v + 0.58], [u + w - 0.04, v + 0.58], [u + w - 0.04, v]].map(([a, b]) => { const p = P(a, b); return [p[0], city.height(...p) + 0.05, p[1]]; });
+        M.plain.quad(...q, ARENARIA[Math.floor(Math.abs(Math.sin(n * 12.9898) * 43758.5)) % ARENARIA.length]);
+      }
+      u += w;
+    }
+  }
+  const x = -789.5, z = 218, y = city.height(x, z), turn = Math.atan2(e[1], e[0]);
+  [[3.6, 0], [2.7, 0.36], [1.85, 0.72]].forEach(([l, h]) => box(M.stone, x, y + h, z, l, 0.36, l, PIETRA, turn));
+  box(M.stone, x, y + 1.08, z, 1.05, 1.15, 1.05, PIETRA, turn);
+  lathe(M.stone, x, z, y + 2.23, [[0.48, 0], [0.36, 0.22], [0.33, 0.4], [0.28, 4.7], [0.34, 4.85], [0.42, 5], [0.02, 5.45]], rgb('#a9b0b6'), 12);
+  const BRONZO = rgb('#26302b'), croce = y + 7.6;
+  box(M.plain, x, croce, z, 0.12, 2, 0.12, BRONZO, turn);
+  for (const [h, l] of [[0.55, 1.05], [1.05, 0.9], [1.55, 0.65]]) box(M.plain, x, croce + h, z, 0.1, 0.12, l, BRONZO, turn);
+  for (const [a, b] of [[-1.8, -1.8], [1.8, -1.8], [1.8, 1.8], [-1.8, 1.8]].map((c, i, l) => [c, l[(i + 1) % 4]]))
+    ostacolo(city, x + e[0] * a[0] + s[0] * a[1], z + e[1] * a[0] + s[1] * a[1], x + e[0] * b[0] + s[0] * b[1], z + e[1] * b[0] + s[1] * b[1]);
+}
+
 export function piazzaDuca(city, M) {
   pavimento(city, M);
+  gradenigo(city, M);
+  patriarchi(city, M);
   palazzo(city, M);
   angolo(city, M);
   for (const s of [30, 52, 74, 96, 118, 140, 162]) lampione(city, M, s, 5.1);

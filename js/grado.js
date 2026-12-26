@@ -61,16 +61,32 @@ function basilica(city, M) {
   // facciata e fondo: navata col timpano, navatelle con lo spiovente
   for (const [u, front] of [[0, true], [L, false]]) {
     const a = V(u, front ? -W : W), b = V(u, front ? W : -W), f = sheet(M, a, b), m = W;
-    f.quad(M.brick, 0, 2 * W, y0 - 1.5, y0 + 6.8, 0, brick);
-    f.quad(M.brick, m - N, m + N, y0 + 6.8, y0 + 12.6, 0, brick);
-    M.brick.tri(f.at(m - N, y0 + 12.6), f.at(m + N, y0 + 12.6), f.at(m, y0 + 15.2), brick);
-    for (const [x0, x1] of [[0, m - N], [2 * W, m + N]]) M.brick.tri(f.at(x0, y0 + 6.8), f.at(x1, y0 + 6.8), f.at(x1, y0 + 8.4), brick);
+    const [muro, tono] = front ? [M.plain, rgb('#9d978a')] : [M.brick, brick];        // davanti è intonacata grigia
+    f.quad(muro, 0, 2 * W, y0 - 1.5, y0 + 6.8, 0, tono);
+    f.quad(muro, m - N, m + N, y0 + 6.8, y0 + 12.6, 0, tono);
+    muro.tri(f.at(m - N, y0 + 12.6), f.at(m + N, y0 + 12.6), f.at(m, y0 + 15.2), tono);
+    for (const [x0, x1] of [[0, m - N], [2 * W, m + N]]) muro.tri(f.at(x0, y0 + 6.8), f.at(x1, y0 + 6.8), f.at(x1, y0 + 8.4), tono);
     if (!front) continue;
-    for (const x of [0.3, m - N, m - 2, m + 2, m + N, 2 * W - 0.3]) f.quad(M.brick, x - 0.28, x + 0.28, y0, y0 + (Math.abs(x - m) > N ? 6.8 : 12.4), 0.18, rgb(BRICK2));
     for (const x of [m - 3.8, m, m + 3.8]) f.arch(x, y0 + 7.6, 0.75, 2.4, 0.07, dark);
     f.quad(M.stone, m - 1.7, m + 1.7, y0, y0 + 4.3, 0.1, trim);
     f.quad(M.plain, m - 1.2, m + 1.2, y0, y0 + 3.6, 0.16, rgb('#5c4330'));
     for (const x of [m - 8, m + 8]) f.quad(M.plain, x - 0.7, x + 0.7, y0, y0 + 2.6, 0.08, rgb('#5c4330'));
+  }
+  // l'ingresso di fianco, sul Campo dei Patriarchi: un avancorpo col timpano e la porta ad arco
+  {
+    const a = V(0.6, -W - 1.4), b = V(6.6, -W - 1.4), f = sheet(M, a, b);
+    f.quad(M.brick, 0, 6, y0 - 1.5, y0 + 7.2, 0, brick);
+    M.brick.tri(f.at(0, y0 + 7.2), f.at(6, y0 + 7.2), f.at(3, y0 + 8.8), brick);
+    for (const [u, q] of [[0, V(0.6, -W)], [6, V(6.6, -W)]]) {
+      const p = f.at(u, 0);
+      M.brick.quad([p[0], y0 - 1.5, p[2]], [q.x, y0 - 1.5, q.y], [q.x, y0 + 7.2, q.y], [p[0], y0 + 7.2, p[2]], brick);
+      wallSeg(city, p[0], p[2], q.x, q.y);
+    }
+    f.arch(3, y0, 1.35, 2.7, 0.05, rgb('#e2d6bc'));
+    f.arch(3, y0, 0.9, 2.4, 0.09, rgb('#3d2c22'));
+    tile(P(0.3, -W - 1.7, 7.2), P(3.6, -W - 1.7, 8.9), P(3.6, -W, 8.9), P(0.3, -W, 7.2));
+    tile(P(3.6, -W - 1.7, 8.9), P(6.9, -W - 1.7, 7.2), P(6.9, -W, 7.2), P(3.6, -W, 8.9));
+    wallSeg(city, a.x, a.y, b.x, b.y);
   }
   // abside poligonale in fondo
   const ring = [-4, -2.6, 0, 2.6, 4].map(v => V(L + (v === 0 ? 4.6 : Math.abs(v) < 3 ? 3.6 : 0), v));

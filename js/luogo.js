@@ -110,7 +110,8 @@ export const LUOGHI = {
     testo: 'Grado, fra il centro storico, la laguna e la spiaggia. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Centro storico', 13.38507, 45.67666], ['Basilica di Sant’Eufemia', 13.38482, 45.67648, 1.27],
-      ['Piazza Duca d’Aosta', 13.38311, 45.67769, 0.63], ['Campiello Porta Grande', 13.38320, 45.67753, 1.82], ['Lungomare', 13.37799, 45.68085],
+      ['Piazza Duca d’Aosta', 13.38311, 45.67769, 0.63], ['Campo dei Patriarchi', 13.38470, 45.67655, 1.70], ['Via Gradenigo', 13.38438, 45.67650, 0.59],
+      ['Campiello Porta Grande', 13.38320, 45.67753, 1.82], ['Lungomare', 13.37799, 45.68085],
       ['Viale Europa Unita', 13.38799, 45.67631], ['Viale del Sole (pineta)', 13.40552, 45.67819],
     ],
   },

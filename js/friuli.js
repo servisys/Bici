@@ -751,8 +751,70 @@ async function start() {
     g.stroke(); g.fill(); g.restore();
   }
   const mini = $('minimap').getContext('2d');
+  // In città la carta è troppo grossolana: la minimappa si disegna dai dati della città, molto più
+  // vicina. Si tiene pronto un riquadro largo il doppio di quel che si vede, rifatto quando si esce
+  const presso = Object.assign(document.createElement('canvas'), { width: 520, height: 520 });
+  let pressoDi = null, pressoLargo = 0, pressoX = 0, pressoZ = 0;
+  function disegnaPresso(c, x, z, largo) {
+    const g = presso.getContext('2d'), s = 260 / largo;
+    pressoDi = c; pressoLargo = largo; pressoX = x; pressoZ = z;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#e9e6dc'; g.fillRect(0, 0, 520, 520);
+    g.setTransform(s, 0, 0, s, 260 - x * s, 260 - z * s);
+    g.lineCap = g.lineJoin = 'round';
+    const qui = b => b[2] > x - largo && b[0] < x + largo && b[3] > z - largo && b[1] < z + largo;
+    const traccia = p => { g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); };
+    const riempi = (anelli, colore) => { g.fillStyle = colore; g.beginPath(); for (const a of anelli) { traccia(a); g.closePath(); } g.fill('evenodd'); };
+    const linea = (p, w, colore) => { g.strokeStyle = colore; g.lineWidth = w; g.beginPath(); traccia(p); g.stroke(); };
+    for (const a of c.areas) if (a.kind !== 'field' && a.kind !== 'paved' && qui(a.box)) riempi(a.rings, a.kind === 'water' ? '#8fbcd8' : a.kind === 'sand' ? '#efe2bd' : '#bfd8a8');
+    for (const b of c.buildings) if (!b.skip && qui(b.box)) riempi([b.rings[0]], '#c9bba9');
+    for (const w of c.waterways) if (qui(w.box)) linea(w.pts, w.w, '#8fbcd8');
+    for (const r of c.roads) if (r.type < 5 && qui(r.box)) linea(r.pts, r.type < 2 ? 14 : 7, r.type < 2 ? '#e0a44c' : '#ffffff');
+    for (const r of c.rails) if (qui(r.box)) linea(r.pts, 4, '#555');
+    if (largo < 1000) nomiVie(g, c, x, z, s, qui);
+  }
+  // i nomi delle vie, lungo la strada: uno per via, prima quelle vicine, senza sovrapporsi
+  function nomiVie(g, c, x, z, s, qui) {
+    const tratti = new Map();
+    for (const r of c.roads) {
+      const nome = c.names?.[r.name];
+      if (!nome || r.type >= 5 || !qui(r.box)) continue;
+      const p = r.pts;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        // un punto e una direzione: il tratto più lungo e vicino di ogni via
+        const u = (p[i] + p[i + 2]) / 2, v = (p[i + 1] + p[i + 3]) / 2, d = Math.hypot(u - x, v - z);
+        const voto = d - Math.min(60, Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1])) * 1.5;
+        if (!(voto >= tratti.get(nome)?.voto)) tratti.set(nome, { voto, u, v, a: Math.atan2(p[i + 3] - p[i + 1], p[i + 2] - p[i]) });
+      }
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.font = 'bold 19px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 5; g.strokeStyle = '#fff'; g.fillStyle = '#222';
+    const presi = [];
+    for (const [nome, t] of [...tratti].sort((a, b) => a[1].voto - b[1].voto)) {
+      const corto = nome.replace(/^Via /, 'v. ').replace(/^Viale /, 'v.le ').replace(/^Piazzale /, 'p.le ').replace(/^Piazza /, 'p.za ').replace(/^Vicolo /, 'vic. ');
+      const cx = 260 + (t.u - x) * s, cy = 260 + (t.v - z) * s;
+      if (cx < 40 || cx > 480 || cy < 40 || cy > 480) continue;
+      let a = t.a;
+      if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;        // mai a testa in giù
+      // l'ingombro, a cerchi lungo la scritta
+      const w = g.measureText(corto).width, cerchi = [];
+      for (let k = -w / 2 + 10; k <= w / 2; k += 20) cerchi.push([cx + Math.cos(a) * k, cy + Math.sin(a) * k]);
+      if (cerchi.some(([p, q]) => presi.some(([m, n]) => Math.hypot(p - m, q - n) < 24))) continue;
+      presi.push(...cerchi);
+      g.save(); g.translate(cx, cy); g.rotate(a); g.strokeText(corto, 0, 0); g.fillText(corto, 0, 0); g.restore();
+    }
+  }
   function drawMini() {
-    const size = mini.canvas.width, zoom = 3;
+    const size = mini.canvas.width, zoom = 4;
+    const c = unica?.dentro && unica.stato.citta;
+    if (c) {
+      const largo = ride.flies ? 1600 : 420, s = 260 / largo;           // metri inquadrati, da un bordo all'altro
+      if (c !== pressoDi || largo !== pressoLargo || Math.max(Math.abs(ride.x - pressoX), Math.abs(ride.z - pressoZ)) > largo * 0.3) disegnaPresso(c, ride.x, ride.z, largo);
+      mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
+      mini.drawImage(presso, size / 2 - 260 - (ride.x - pressoX) * s, size / 2 - 260 - (ride.z - pressoZ) * s);
+      return marker(mini, size / 2, size / 2, Math.PI - ride.heading, 10);
+    }
     const [px, py] = toMap(wx(ride.x), wz(ride.z));
     mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
     mini.save();

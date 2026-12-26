@@ -312,7 +312,7 @@ function canvasTexture(size, draw) {
   return t;
 }
 
-export function waterMaterial(mare) {
+export function waterMaterial(mare, laguna = null) {
   let seed = 5;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const map = canvasTexture(256, (g, s) => {
@@ -357,7 +357,7 @@ totalEmissiveRadiance *= 1.0 - lontano;`)
         'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - lontano) + totalEmissiveRadiance;')
       .replace('* 0.75);', '* 0.45 * (1.0 - lontano));');
   };
-  if (mare) { material.opacity = 0.96; material.normalScale.set(0.12, 0.12); material.emissive.set('#06141c'); material.specular.set('#243a40'); ondeggia(material, true); }
+  if (mare) { material.opacity = 0.96; material.normalScale.set(0.12, 0.12); material.emissive.set('#06141c'); material.specular.set('#243a40'); ondeggia(material, true, laguna); }
   material.userData.flow = () => {
     const t = performance.now() / 1000;
     map.offset.y = -(t * 0.22) % 1;
@@ -374,7 +374,7 @@ export class Lines {
     if (gravelImage) gravel.needsUpdate = true;
     gravel.wrapS = gravel.wrapT = THREE.RepeatWrapping;
     gravel.colorSpace = THREE.SRGBColorSpace;
-    this.water = waterMaterial(city.mare);
+    this.water = waterMaterial(city.mare, city.luogo === 'grado' ? -900 : null);
     if (city.mare) this.risacca = materialeRisacca();
     this.solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.accesa = new THREE.MeshBasicMaterial({ color: '#ff2a1f' });

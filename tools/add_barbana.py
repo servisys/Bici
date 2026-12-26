@@ -122,7 +122,13 @@ def main(cache):
     # ----- alberi: l'isola è un bosco, tranne attorno a chiesa, case e vialetti
     random.seed(582)
     libero = prep(unary_union([piazzale, *[f.buffer(4) for f in forme], *[v.buffer(3) for v in vie]]))
-    bosco = isola.buffer(-5)
+    # a est del convento c'è il grande prato
+    E, S = (0.802, -0.597), (0.597, 0.802)
+    prato = Polygon([(2150.85 + E[0] * u + S[0] * v, -2732.45 + E[1] * u + S[1] * v) for u, v in
+                     [(80, 12), (170, -5), (180, 60), (125, 115), (74, 82), (80, 40)]]).intersection(isola.buffer(-7)).difference(unary_union(forme).buffer(3))
+    for p in U.polygons(prato.simplify(1.0)):
+        aree['field'].append(U.rings(p))
+    bosco = isola.buffer(-5).difference(prato)
     x, z, alberi = 0, 0, []
     for k in range(0, len(data['trees']), 2):
         x, z = x + data['trees'][k], z + data['trees'][k + 1]

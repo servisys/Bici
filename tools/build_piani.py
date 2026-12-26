@@ -474,6 +474,8 @@ def main(luogo='udine'):
         out += rami(out, pezzi, nodi, scavate)
         out += rilevati(luogo, pezzi)
     if qui:
+        # l'incrocio di via della Cernaia lo sistema conca_cernaia, gli altri i raccordi automatici
+        out += rami(out, pezzi, nodi, [v for v in scavate if v[0]['n'] != 'Via Bernardo De Rubeis'])
         conca_cernaia(out)
     if not qui and not out:
         print(luogo, 'nessuna opera')

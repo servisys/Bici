@@ -806,9 +806,59 @@ async function start() {
       g.save(); g.translate(cx, cy); g.rotate(a); g.strokeText(corto, 0, 0); g.fillText(corto, 0, 0); g.restore();
     }
   }
+  // Anche fuori città: la carta ingrandita sgrana, quindi strade, binari e nomi dei paesi si
+  // ridisegnano nel riquadro, alla misura della minimappa (coordinate della carta)
+  let strade = null;
+  function disegnaFuori(x, z, s) {
+    const g = presso.getContext('2d'), mezzo_ = 260 / s;
+    pressoDi = 'carta'; pressoLargo = s; pressoX = x; pressoZ = z;
+    strade ||= R.roads.map(([k, , packed]) => {
+      const p = unpack(packed);
+      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+      for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); }
+      return { k, p, box: [a, b, c, d] };
+    });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#e9e6dc'; g.fillRect(0, 0, 520, 520);
+    g.setTransform(s, 0, 0, s, 260 - x * s, 260 - z * s);
+    g.lineCap = g.lineJoin = 'round';
+    g.drawImage(R.map.image, R.x0, R.z0, R.tex[0], R.tex[1]);
+    const qui = ([a, b, c, d]) => c > x - mezzo_ && a < x + mezzo_ && d > z - mezzo_ && b < z + mezzo_;
+    for (const kind of [3, 2, 1, 0]) {
+      g.strokeStyle = ['#d9822b', '#fff', '#fff', '#eee'][kind];
+      g.lineWidth = [9, 7, 5, 2.5][kind] / s;
+      g.beginPath();
+      for (const { k, p, box } of strade) {
+        if (k !== kind || !qui(box)) continue;
+        g.moveTo(p[0], p[1]);
+        for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      }
+      g.stroke();
+    }
+    if (rete) {
+      g.strokeStyle = '#444'; g.lineWidth = 3 / s; g.beginPath();
+      for (const [ax, az, bx, bz] of rete.segmenti) { g.moveTo(ax, az); g.lineTo(bx, bz); }
+      g.stroke();
+    }
+    for (const l of R.linee) tratteggia(g, l.punti, 3 / s, l.colore);
+    // i nomi dei paesi, prima le città, senza sovrapporsi
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5; g.strokeStyle = '#fff'; g.fillStyle = '#222';
+    const presi = [];
+    for (const { nome, u, v, grande } of [...towns.map(t => ({ nome: t.name, u: t.x, v: t.z, grande: true })), ...villages.map(p => ({ nome: p.name, u: p.x, v: p.z }))]) {
+      const cx = 260 + (u - x) * s, cy = 260 + (v - z) * s;
+      if (cx < 30 || cx > 490 || cy < 30 || cy > 490) continue;
+      g.font = `bold ${grande ? 23 : 19}px system-ui, sans-serif`;
+      const w = g.measureText(nome).width / 2;
+      if (presi.some(([m, n, q]) => Math.abs(cx - m) < w + q && Math.abs(cy - n) < 24)) continue;
+      presi.push([cx, cy, w + 4]);
+      g.strokeText(nome, cx, cy); g.fillText(nome, cx, cy);
+    }
+  }
   function drawMini() {
     const size = mini.canvas.width, zoom = 4;
-    const c = unica?.dentro && unica.stato.citta;
+    // fuori dai confini del comune i dati della città non hanno niente: lì si usa la carta
+    const c = unica?.dentro && profondita(unica.id, ...lonLat(wx(ride.x), wz(ride.z))) > 0 && unica.stato.citta;
     if (c) {
       const largo = ride.flies ? 1600 : 420, s = 260 / largo;           // metri inquadrati, da un bordo all'altro
       if (c !== pressoDi || largo !== pressoLargo || Math.max(Math.abs(ride.x - pressoX), Math.abs(ride.z - pressoZ)) > largo * 0.3) disegnaPresso(c, ride.x, ride.z, largo);
@@ -818,12 +868,10 @@ async function start() {
       navi?.sullaMappa(mini, (x, z) => [size / 2 + ((x - o.x) / k - ride.x) * s, size / 2 + (z - o.z - ride.z) * s], 6);
       return marker(mini, size / 2, size / 2, Math.PI - ride.heading, 10);
     }
-    const [px, py] = toMap(wx(ride.x), wz(ride.z));
+    const gx = wx(ride.x), gz = wz(ride.z), [px, py] = toMap(gx, gz), s = SCALE * zoom;
+    if (pressoDi !== 'carta' || pressoLargo !== s || Math.max(Math.abs(gx - pressoX), Math.abs(gz - pressoZ)) * s > 130) disegnaFuori(gx, gz, s);
     mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
-    mini.save();
-    mini.translate(size / 2, size / 2); mini.scale(zoom, zoom); mini.translate(-px, -py);
-    mini.drawImage(base, 0, 0);
-    mini.restore();
+    mini.drawImage(presso, size / 2 - 260 - (gx - pressoX) * s, size / 2 - 260 - (gz - pressoZ) * s);
     navi?.sullaMappa(mini, (x, z) => { const [u, v] = toMap(x, z); return [size / 2 + (u - px) * zoom, size / 2 + (v - py) * zoom]; }, 6);
     marker(mini, size / 2, size / 2, Math.PI - ride.heading, 10);
   }

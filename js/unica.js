@@ -487,6 +487,8 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       // case semplici di tutta la città, poche per volta: è quello che si vede da lontano
       for (let n = 0; n < 2 && coda.length; n++) {
         const [chiave, cella] = coda.shift(), g = world.farCell(cella);
+        const [i, j] = chiave.split(',').map(Number);
+        g.userData.centro = [(i + 0.5) * 250, (j + 0.5) * 250];
         lontane.set(chiave, g);
         gruppo.add(g);
       }
@@ -497,8 +499,8 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       const completa = world.update(ax, az, 1, veloce);
       disco.value.set(ox + ax * k, oz + az, !intorno ? 0 : completa ? 560 : disco.value.z);
       for (const [chiave, g] of lontane) {
-        const [i, j] = chiave.split(',').map(Number);
-        g.visible = !world.chunks.has(chiave) && Math.hypot((i + 0.5) * 250 - ax, (j + 0.5) * 250 - az) < 3500;
+        const [u, v] = g.userData.centro;
+        g.visible = !world.chunks.has(chiave) && Math.hypot(u - ax, v - az) < 3500;
       }
       for (const { ground } of world.chunks.values())
         if (!sfumati.has(ground.material)) { sfuma(ground.material); ground.material.needsUpdate = true; sfumati.add(ground.material); }

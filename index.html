@@ -21,13 +21,21 @@
 <!-- marchio: fine -->
 <!-- aggiunto alla Home del telefono: tutte le pagine del gioco restano dentro la stessa app -->
 <link rel="manifest" href="manifest.webmanifest">
-<!-- l'indirizzo senza altro apre la mappa unica, con tutte le città; i link a un luogo restano. Se lì il
-     telefono è appena caduto (js/unica.js) si resta qui -->
+<!-- tutto apre la mappa unica: anche i vecchi link a una città (?luogo, da, mezzo, vai), che diventano
+     citta, partenza, mezzo, vai. Si resta qui con ?unica=no, passando dalla carta senza mappa unica, o se
+     lì il telefono è appena caduto (js/unica.js) -->
 <script>
   try {
     const q = new URLSearchParams(location.search);
-    if (!['luogo', 'da', 'mezzo', 'vai'].some(k => q.has(k)) && q.get('unica') !== 'no' && !sessionStorage.getItem('passaggio')
-      && !(Date.now() - localStorage.getItem('unica-caduta') < 600000)) location.replace('friuli.html' + location.search);
+    if (q.get('unica') !== 'no' && !sessionStorage.getItem('passaggio')
+      && !(Date.now() - localStorage.getItem('unica-caduta') < 600000)) {
+      if (['luogo', 'da', 'mezzo', 'vai'].some(k => q.has(k))) {
+        q.set('citta', q.get('luogo') || 'udine');
+        if (q.has('da')) q.set('partenza', q.get('da'));
+        q.delete('luogo'); q.delete('da');
+      }
+      location.replace('friuli.html' + (q.size ? `?${q}` : ''));
+    }
   } catch {}
 </script>
 <script src="js/cornice.js"></script>

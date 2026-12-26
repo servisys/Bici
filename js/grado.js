@@ -3,10 +3,12 @@
 // indici degli edifici valgono per il data/grado.json attuale.
 import * as THREE from '../vendor/three.module.min.js';
 import { oriented, lathe, box, rgb } from './geom.js';
+import { piazzaDucaPrima, piazzaDuca } from './grado-piazza.js';
 
 const EUFEMIA = 1060, BATTISTERO = 1055, GRAZIE = 1035, CAMPANILE = 962;
 
 export function gradoPrima(city) {
+  piazzaDucaPrima(city);
   for (const i of [EUFEMIA, BATTISTERO, GRAZIE, CAMPANILE]) city.buildings[i].skip = true;
 }
 
@@ -151,4 +153,5 @@ export function grado(city, M) {
   campanile(city, M);
   battistero(city, M);
   grazie(city, M);
+  piazzaDuca(city, M);
 }

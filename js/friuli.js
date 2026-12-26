@@ -11,6 +11,7 @@ import { segnalino } from './segnalino.js';
 import { scegliCartelli } from './cartelli.js';
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, riscalda, controllaTele } from './passaggio.js';
 import { condivisione, sigla } from './condividi.js';
+import { creaNavigatore } from './navigatore.js';
 import { cittaUnica, unicaPermessa } from './unica.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
@@ -813,6 +814,8 @@ async function start() {
       if (c !== pressoDi || largo !== pressoLargo || Math.max(Math.abs(ride.x - pressoX), Math.abs(ride.z - pressoZ)) > largo * 0.3) disegnaPresso(c, ride.x, ride.z, largo);
       mini.fillStyle = '#e9e6dc'; mini.fillRect(0, 0, size, size);
       mini.drawImage(presso, size / 2 - 260 - (ride.x - pressoX) * s, size / 2 - 260 - (ride.z - pressoZ) * s);
+      const { position: o, scale: { x: k } } = unica.stato.gruppo;
+      navi?.sullaMappa(mini, (x, z) => [size / 2 + ((x - o.x) / k - ride.x) * s, size / 2 + (z - o.z - ride.z) * s], 6);
       return marker(mini, size / 2, size / 2, Math.PI - ride.heading, 10);
     }
     const [px, py] = toMap(wx(ride.x), wz(ride.z));
@@ -821,11 +824,13 @@ async function start() {
     mini.translate(size / 2, size / 2); mini.scale(zoom, zoom); mini.translate(-px, -py);
     mini.drawImage(base, 0, 0);
     mini.restore();
+    navi?.sullaMappa(mini, (x, z) => { const [u, v] = toMap(x, z); return [size / 2 + (u - px) * zoom, size / 2 + (v - py) * zoom]; }, 6);
     marker(mini, size / 2, size / 2, Math.PI - ride.heading, 10);
   }
   const big = $('bigcanvas');
   function toggleMap() {
     $('bigmap').hidden = !$('bigmap').hidden;
+    navi?.chiudiScelta();
     if ($('bigmap').hidden) return;
     big.width = base.width; big.height = base.height;
     const g = big.getContext('2d');
@@ -838,6 +843,7 @@ async function start() {
       g.beginPath(); g.arc(x, y, p.id ? 10 : 6, 0, 7); g.fill();
       g.fillStyle = '#222';
     }
+    navi?.sullaMappa(g, toMap, 8);
     marker(g, ...toMap(wx(ride.x), wz(ride.z)), Math.PI - ride.heading, 26);
     const [cx, cy] = toMap(wx(ride.x), wz(ride.z)), box = $('bigscroll');
     box.scrollLeft = cx - box.clientWidth / 2;
@@ -848,9 +854,18 @@ async function start() {
   big.onclick = e => {
     if (giro && giro.active) return;      // durante il giro a tempo non ci si teletrasporta
     const r = big.getBoundingClientRect();
-    teleport((e.clientX - r.left) * big.width / r.width / SCALE + R.x0, (e.clientY - r.top) * big.height / r.height / SCALE + R.z0);
-    toggleMap();
+    const x = (e.clientX - r.left) * big.width / r.width / SCALE + R.x0, z = (e.clientY - r.top) * big.height / r.height / SCALE + R.z0;
+    const subito = () => { teleport(x, z); toggleMap(); };
+    if (navi) navi.tocco(x, z, subito); else subito();
   };
+  // il navigatore, per ora in prova: friuli.html?prova=navigatore
+  const navi = new URLSearchParams(location.search).get('prova') === 'navigatore' && creaNavigatore({
+    scene, R, xy, unica, unpack, avviso: (t, ms) => toast(t, ms), apriCarta: toggleMap,
+    stato: () => ({
+      x: wx(ride.x), z: wz(ride.z), heading: ride.heading, speed: Math.abs(ride.speed) * speedUp, mezzo,
+      flies: !!ride.flies, agl: ride.y - city.ground(ride.x, ride.z), binario: !!ride.sulBinario,
+    }),
+  });
 
   let toastTimer;
   function toast(text, ms = 2500) {
@@ -923,7 +938,7 @@ async function start() {
   function frame(now) {
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     last = now;
-    if (playing && $('bigmap').hidden && !inPartenza()) {
+    if (playing && $('bigmap').hidden && !navi?.aperto && !inPartenza()) {
       const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
       const key = (...codes) => codes.some(c => keys.has(c));
       ride.slow = piano;
@@ -962,6 +977,7 @@ async function start() {
       if (unica.id !== 'udine' || profondita('udine', ...lonLat(wx(ride.x), wz(ride.z))) < -500) { giro.stop(); toast('Giro interrotto: sei uscito da Udine'); }
       else if (playing && unica.dentro) giro.update(dt, ride);
     }
+    if (playing) navi?.aggiorna(dt);
     const gx = wx(ride.x), gz = wz(ride.z);
     updateRelief(gx, gz);
     updateDetail(gx, gz);
@@ -1145,7 +1161,7 @@ async function start() {
   } else if (from >= 0 && query.has('mezzo')) go(at(from));
   requestAnimationFrame(frame);
   window.avvio?.fine();
-  window.gioco = { unica, city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };
+  window.gioco = { navi, unica, city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };
 }
 
 start().catch(e => {

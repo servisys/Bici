@@ -12,7 +12,7 @@
 IODL 2.0 (https://www.dati.gov.it/content/italian-open-data-license-v20), licenza standard dichiarata dal catalogo IRDAT.
 La scheda del dataset riporta "Dato pubblico", "Senza vincoli".
 
-Citazione da mostrare: "Fonte: Regione Autonoma Friuli Venezia Giulia, DBTfvg Comune di Udine - IODL 2.0"
+Citazione proposta (i metadati non ne danno il testo): "Fonte: Regione Autonoma Friuli Venezia Giulia, DBTfvg Comune di Udine - IODL 2.0"
 
 ## Strati usati
 | strato | `t` | poligoni |
@@ -24,11 +24,14 @@ Citazione da mostrare: "Fonte: Regione Autonoma Friuli Venezia Giulia, DBTfvg Co
 ## Proprietà
 - `t`: tipo di area
 - `z`: zona, testo originale (es. "tronco carreggiata - tronco ordinario", "banchina", "area a traffico non strutturato - parcheggio", "su marciapiede")
+  Per `ciclabile` `z` non è una zona ma il tipo ("ciclopedonale", "ciclabile").
 - `s`: sede, solo se diversa da "a raso" (ponte, galleria)
 - `l`: livello, solo se diverso da "non in sottopasso"
 
 ## Note per l'uso
 - I poligoni sono sotto-aree minime, non una strada ciascuno: per la larghezza di una via vanno uniti quelli adiacenti.
+- Coordinate RDN2008/ETRS89 riportate come WGS84 senza cambio di datum: rispetto a GPS o OpenStreetMap è possibile uno scarto sotto il metro (le larghezze non cambiano).
+- Dopo la semplificazione i vertici sono agganciati a una griglia di 1e-6 gradi (circa 8-11 cm).
 - "veicolare" comprende parcheggi, incroci e banchine: per la sola carreggiata filtrare su `z`.
 - Semplificazione 0,2 m per singolo poligono: tra poligoni vicini possono restare fessure di pochi centimetri.
 - Copre il Comune di Udine (circa lon 13.185-13.292, lat 46.000-46.117), non i comuni confinanti.

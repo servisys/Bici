@@ -866,21 +866,27 @@ export class World {
   }
 
   // Crea/elimina i tasselli attorno a (x, z). "budget" limita il lavoro per fotogramma.
-  // ---- lontano, visto dall'alto: case semplici (muri e tetto) e un suolo unico
+  // ---- lontano, visto dall'alto: case semplici (muri con le finestre e tetto) e un suolo unico
   farCell(cell) {
-    const M = { plain: new Mesh(), flat: new Mesh() };
+    // un solo tipo di facciata per tassello: i disegni restano due, come coi muri lisci
+    const M = { muri: new Mesh(), flat: new Mesh() }, b0 = cell.buildings[0];
+    const tipo = `f${b0 ? hash(b0.rings[0][0], b0.rings[0][1]) % 4 : 0}`;
     for (const b of cell.buildings) {
       if (b.skip) continue;
       const ring = oriented(b.rings[0], false), seed = hash(b.rings[0][0], b.rings[0][1]);
       let lo = Infinity, hi = -Infinity;
       for (const p of ring) { lo = Math.min(lo, this.city.ground(p.x, p.y)); hi = Math.max(hi, this.city.roofBase(p.x, p.y)); }
       const top = hi + Math.max(2.6, b.h - 1), nuova = this.facciate?.di(b), color = nuova ? rgb(nuova.muro) : WALL_COLORS[seed % WALL_COLORS.length];
-      ring.forEach((p, i) => M.plain.wall(p, ring[(i + 1) % ring.length], lo - 0.3, top, color));
+      const piani = Math.max(1, Math.round((top - lo) / 3.1));
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length];
+        M.muri.wall(p, q, lo - 0.3, top, color, 0, Math.max(1, Math.round(p.distanceTo(q) / 3.2)), 0, piani);
+      });
       for (const t of THREE.ShapeUtils.triangulateShape(ring, []))
         M.flat.top(...t.map(k => [ring[k].x, top, ring[k].y]), ROOF_COLORS[seed % ROOF_COLORS.length]);
     }
     const group = new THREE.Group();
-    for (const [k, m] of Object.entries(M)) if (!m.empty) group.add(m.build(this.mats[k]));
+    for (const [k, m] of Object.entries(M)) if (!m.empty) group.add(m.build(this.mats[k === 'muri' ? tipo : k]));
     group.traverse(o => { o.castShadow = o.receiveShadow = false; });
     grafica.specchia(group);
     return group;

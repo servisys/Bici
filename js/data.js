@@ -176,7 +176,7 @@ async function quoteBinari(city, T) {
 }
 
 // i luoghi con le strade misurate (data/strade-<luogo>.json)
-const CON_STRADE = ['udine', 'trieste', 'costiera', 'gorizia', 'pordenone', 'aquileia'];
+const CON_STRADE = ['udine', 'trieste', 'costiera', 'gorizia', 'pordenone', 'aquileia', 'cividale'];
 
 export async function loadCity(url, luogo = 'udine') {
   // le correzioni fatte a mano valgono solo per Udine: stanno in quelle coordinate

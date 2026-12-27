@@ -37,7 +37,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 204;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 205;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -536,7 +536,7 @@ async function start() {
       if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(1.6, t * full - 0.4));
     }
     const x = ride.x - fx * dist, z = ride.z - fz * dist;
-    const floor = ride.flies ? ride.surface(x, z) - ride.chase.height + 1 : city.height(x, z);
+    const floor = ride.flies ? ride.surface(x, z) - ride.chase.height + 1 : (ride.barca ? city.sottoPontili ?? city.height : city.height)(x, z);
     const want = new THREE.Vector3(x, Math.max(y, floor) + ride.chase.height + (full - dist) * 0.35, z);
     if (!camPos) camPos = want.clone();
     camPos.lerp(want, 1 - Math.exp(-dt * 6));

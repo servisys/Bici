@@ -1,6 +1,6 @@
 # Tetti veri dal LiDAR
 
-In prova: `friuli.html?prova=tetti&citta=udine`. Senza il parametro il gioco disegna gli stessi
+In prova: `friuli.html?prova=tetti&citta=udine` (oppure `&tetti=si`, per unirla ad altre prove). Senza il parametro il gioco disegna gli stessi
 identici vertici di prima.
 
 ## I dati (analisi)

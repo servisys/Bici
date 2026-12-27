@@ -1,11 +1,12 @@
-// Tetti veri dal rilievo LiDAR, in prova (?prova=tetti). I dati li prepara offline
+// Tetti veri dal rilievo LiDAR, in prova (?prova=tetti, oppure &tetti=si insieme ad altre prove). I dati li prepara offline
 // tools/build_tetti.py: per ogni edificio un albero di tagli sulla pianta (vedi tools/TETTI.md).
 // Qui si ritaglia la pianta del gioco con quelle rette: la pianta resta quella, i muri e
 // le collisioni non cambiano. Dove non c'è la voce, il tetto è quello di sempre.
 // Coordinate di tutte le funzioni: metri dal punto "p" della voce; quote sopra la base
 // del muro (hi in js/world.js).
 
-export const TETTI = typeof location !== 'undefined' && new URLSearchParams(location.search).get('prova') === 'tetti';
+const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+export const TETTI = query?.get('prova') === 'tetti' || query?.get('tetti') === 'si';
 
 // ---- forma ----------------------------------------------------------------------
 

@@ -188,10 +188,10 @@ export class Barca extends Ride {
     const city = this.city, citta = city.areas.length > 0;
     return {
       // il rilievo è solo del mare: fiumi, laghi e canali di paese restano piatti
-      acqua: (x, z) => this.bagnato(x, z) && !(citta && city.onRoad?.(x, z)) && !city.scoglio?.(x, z),
+      acqua: (x, z) => this.bagnato(x, z) && !(citta && city.onRoad?.(x, z)) ,
       quota: (x, z) => this.quota(x, z) - 0.02,
       // la laguna di Barbana è riparata
-      riparo: (x, z) => citta && city.luogo === 'grado' ? 0.08 + 0.92 * Math.max(0, Math.min(1, (z + 1150) / 300)) : 1,
+      riparo: (x, z) => city.scoglio?.(x, z) ? 0 : citta && city.luogo === 'grado' ? 0.08 + 0.92 * Math.max(0, Math.min(1, (z + 1150) / 300)) : 1,
     };
   }
 
@@ -352,49 +352,97 @@ varying float vEta;
 void main() {
   vDati = dati; vEta = eta;
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  // un filo più avanti (stesso punto sullo schermo), sennò le onde la tagliano a gradini
+  float via = length(mvPosition.xyz);
+  mvPosition.xyz *= max(via - 0.3, via * 0.9) / max(via, 0.001);
   gl_Position = projectionMatrix * mvPosition;
   #include <logdepthbuf_vertex>
   #include <fog_vertex>
 }`;
+// La trama della schiuma: una piccola immagine calcolata una volta sola, che si ripete senza
+// giunte. r = merletto di bolle, g = macchie morbide. (Il rumore calcolato a celle nello shader,
+// tagliato a soglia, faceva dei quadrati: qui i bordi sono tondi e l'immagine si sfuma da sola.)
+let tramaFatta = null;
+function trama() {
+  if (tramaFatta) return tramaFatta;
+  const N = 256, dati = new Uint8Array(N * N * 4);
+  let seme = 7;
+  const caso = () => (seme = (seme * 16807) % 2147483647) / 2147483647;
+  // celle tonde (la distanza dai due punti più vicini), ripetibili
+  const celle = n => {
+    const p = Array.from({ length: n * n }, () => [caso(), caso()]);
+    return (x, y) => {
+      const i = Math.floor(x * n), j = Math.floor(y * n);
+      let a = 9, b = 9;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const [px, py] = p[((j + dj + n) % n) * n + (i + di + n) % n];
+        const d = Math.hypot(x * n - (i + di + px), y * n - (j + dj + py));
+        if (d < a) { b = a; a = d; } else if (d < b) b = d;
+      }
+      return [a, b];
+    };
+  };
+  const grosse = celle(9), piccole = celle(23), m1 = celle(5), m2 = celle(11), s1 = celle(7);
+  const liscio = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    // si storce un poco, sennò le celle si riconoscono
+    const [w] = s1(i / N, j / N), x = (i / N + 0.04 * w + 1) % 1, y = (j / N - 0.04 * w + 1) % 1;
+    const [a, b] = grosse(x, y), [c, d] = piccole(x, y);
+    const merletto = 0.6 * (1 - liscio(0.0, 0.45, b - a)) + 0.4 * (1 - liscio(0.0, 0.5, d - c));
+    const macchie = 1 - Math.min(1, m1(x, y)[0] * 0.65 + m2(y, x)[0] * 0.45);
+    dati.set([merletto * 255, liscio(0.1, 0.8, macchie) * 255, 0, 255], (j * N + i) * 4);
+  }
+  const t = new THREE.DataTexture(dati, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return tramaFatta = t;
+}
+
 const SCIA_FS = `
 varying vec4 vDati;
 varying float vEta;
 uniform float uTempo;
+uniform sampler2D uTrama;
 #include <common>
 #include <fog_pars_fragment>
 #include <logdepthbuf_pars_fragment>
-float caso(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(127.1, 311.7))) * 43758.5453); }
-float grana(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(caso(i), caso(i + vec2(1, 0)), f.x), mix(caso(i + vec2(0, 1)), caso(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   #include <logdepthbuf_fragment>
   float u = vDati.x, s = vDati.y, w = vDati.z, forza = vDati.w, a = abs(u);
   vec2 m = vec2(u * w, s);                                   // metri: la schiuma resta ferma sull'acqua
-  float g = grana(m * vec2(1.6, 0.9) + vec2(0.0, uTempo * 0.5)) * 0.6 + grana(m * 4.3 - uTempo * 0.9) * 0.4;
-  float grosse = grana(m * vec2(0.7, 0.35) + 17.0);
+  mat2 gira = mat2(0.80, 0.60, -0.60, 0.80);
+  float chiazze = texture2D(uTrama, gira * m / 9.0 + vec2(0.0, uTempo * 0.015)).g;
+  float bolle = texture2D(uTrama, m / 3.2 + vec2(uTempo * 0.05, -uTempo * 0.11)).r;
+  float fini = texture2D(uTrama, gira * m / 1.3 - vec2(uTempo * 0.16, uTempo * 0.09)).r;
+  float grana = bolle * 0.6 + fini * 0.4;
   float giovane = clamp(1.0 - vEta, 0.0, 1.0);
-  // il ribollio delle eliche, stretto e pieno a poppa, poi a chiazze sempre più rade
-  float centro = 1.0 - smoothstep(0.1, 0.5 + 0.12 * (grosse - 0.5), a);
-  float soglia = mix(0.34, 0.74, smoothstep(0.02, 0.6, vEta));
-  float schiuma = centro * smoothstep(soglia, soglia + 0.2, g * 0.65 + grosse * 0.35) * giovane;
-  // le due onde a V: un filo di cresta mosso, con un po' di schiuma
-  float storto = (grana(vec2(s * 0.45, sign(u) * 3.0)) - 0.5) * 0.14;
-  float cresta = exp(-pow((a - 0.82 + storto) / 0.075, 2.0));
-  float onda = cresta * (0.25 + 0.75 * smoothstep(0.4, 0.75, g)) * pow(giovane, 0.7);
-  float seconda = exp(-pow((a - 0.56 + storto) / 0.06, 2.0)) * smoothstep(0.55, 0.8, g) * giovane * 0.5;
+  // il ribollio delle eliche: pieno e sfumato a poppa, poi un merletto sempre più rado
+  float centro = 1.0 - smoothstep(0.05, 0.55 + 0.2 * (chiazze - 0.5), a);
+  float rado = smoothstep(0.0, 0.45, vEta);
+  float schiuma = centro * giovane * mix(0.6 + 0.4 * grana + 0.3 * chiazze, smoothstep(0.15, 0.9, grana) * smoothstep(0.1, 0.75, chiazze) * 1.3, rado);
+  // le due onde a V: un filo morbido, mosso
+  float storto = (texture2D(uTrama, vec2(s / 17.0, u > 0.0 ? 0.25 : 0.75)).g - 0.5) * 0.12;
+  float cresta = exp(-pow((a - 0.82 + storto) / 0.085, 2.0));
+  float onda = cresta * (0.3 + 0.7 * grana) * pow(giovane, 0.7);
+  float seconda = exp(-pow((a - 0.56 + storto) / 0.07, 2.0)) * grana * giovane * 0.35;
   float bianco = clamp(max(schiuma, max(onda, seconda)) * forza, 0.0, 1.0);
   // l'acqua piena d'aria, più chiara, dove è passato lo scafo
-  float aria = (1.0 - smoothstep(0.2, 0.62, a)) * giovane * giovane * forza * 0.45;
-  float alfa = max(bianco * 0.9, aria);
-  if (alfa < 0.02) discard;
-  vec3 colore = mix(vec3(0.42, 0.74, 0.76), vec3(0.94, 0.98, 0.98), bianco / max(alfa, 0.001));
+  float aria = (1.0 - smoothstep(0.1, 0.7, a)) * giovane * giovane * forza * 0.4;
+  // i bordi del nastro e la coda svaniscono
+  float alfa = max(bianco * 0.85, aria) * (1.0 - smoothstep(0.9, 1.0, a));
+  if (alfa < 0.01) discard;
+  vec3 colore = mix(vec3(0.34, 0.66, 0.68), vec3(0.90, 0.95, 0.96), clamp(bianco / max(alfa, 0.001), 0.0, 1.0));
   gl_FragColor = vec4(colore, alfa);
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
 
 function scia(scene, T) {
-  const N = 60, C = 5, VITA = 6, largo = T.largo, tempo = { value: 0 };
+  const N = 60, C = 13, VITA = 6, largo = T.largo, tempo = { value: 0 };
   const pos = new Float32Array(N * C * 3), dati = new Float32Array(N * C * 4), eta = new Float32Array(N * C), idx = [];
   for (let i = 0; i + 1 < N; i++)
     for (let k = 0, a = i * C; k + 1 < C; k++, a++) idx.push(a, a + 1, a + C + 1, a, a + C + 1, a + C);
@@ -404,7 +452,7 @@ function scia(scene, T) {
   g.setIndex(idx);
   g.setDrawRange(0, 0);
   const materiale = new THREE.ShaderMaterial({ vertexShader: SCIA_VS, fragmentShader: SCIA_FS, fog: true,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTempo: tempo },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTempo: tempo, uTrama: { value: trama() } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const mesh = new THREE.Mesh(g, materiale);
   mesh.frustumCulled = false;

@@ -129,8 +129,8 @@ vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fo
   // il sole che brilla
   float verso = max(dot(r, uMareSole), 0.0);
   // (a scintille, non a macchie: brilla solo qualche faccetta alla volta)
-  float scintille = mix(2.6 * smoothstep(0.55, 0.85, granaM(q * 5.0 + vec2(uOnde * 2.3, uOnde * 3.7))), 0.5, smoothstep(0.06, 0.4, passo));
-  col += vec3(1.0, 0.9, 0.72) * (pow(verso, 500.0) * 1.3 * scintille + pow(verso, 120.0) * 0.06) * uMareDisco * (1.0 - uCoperto);
+  float scintille = mix(2.2 * smoothstep(0.3, 0.6, granaM(mat2(0.8, 0.6, -0.6, 0.8) * q * 7.0 + vec2(uOnde * 2.3, uOnde * 3.7)) * granaM(q * 11.0 - uOnde * 3.1)), 0.4, smoothstep(0.04, 0.25, passo));
+  col += vec3(1.0, 0.9, 0.72) * (pow(verso, 500.0) * 0.75 * scintille + pow(verso, 120.0) * 0.06) * uMareDisco * (1.0 - uCoperto);
   // col vento le creste si rompono in schiuma
   float forte = smoothstep(0.55, 0.95, uForza);
   if (forte > 0.0) {

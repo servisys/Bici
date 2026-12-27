@@ -32,6 +32,7 @@ def apri(a):
 
 
 def leggi(area, lon0, lat0, riquadro):
+    forra = area == 'cividale'                  # sul Natisone il ponte non va dipinto in fondo alla forra
     kx, kz = 111320 * math.cos(math.radians(lat0)), 111132
     with gzip.open(os.path.join(QUI, 'misure', f'strade-{area}', f'strade-{area}.geojson.gz'), 'rt') as f:
         for el in json.load(f)['features']:
@@ -39,6 +40,8 @@ def leggi(area, lon0, lat0, riquadro):
             zona, sede = p['z'], p.get('s', '')
             if p.get('l') == 'in sottopasso' or sede == 'in galleria':
                 continue                                  # sotto terra: li disegna js/piani.js
+            if forra and 'ponte' in sede:
+                continue
             if zona.startswith('pertinenza - '):
                 tipo = 4                                  # vialetti privati (DBTsped): sempre asfalto
             elif p['t'] == 'veicolare':

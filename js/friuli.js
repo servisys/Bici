@@ -1008,10 +1008,13 @@ async function start() {
     attivo: (FACCIATE || TETTI || !!ombre) && matchMedia('(pointer: coarse)').matches
       && new URLSearchParams(location.search).get('fluido') !== 'no',
   });
+  // prova automatica: un livello senza disegnare il 3D, per vedere se il telefono rallenta lo stesso
+  const prova = new URLSearchParams(location.search);
+  const senzaDisegno = prova.get('fps') === '1' && prova.get('disegno') === 'no';
   const fps = creaFps({
     renderer, sun, scene, fluido,
     stato: () => ({
-      world: unica?.pronta ? unica.stato.world : null,
+      unica, world: unica?.pronta ? unica.stato.world : null,
       dove: `${$('street')?.textContent || '?'} (${Math.round(wx(ride.x))},${Math.round(wz(ride.z))}) ${mezzo} ${Math.round(Math.abs(ride.speed) * 3.6)}km/h`,
     }),
   });
@@ -1071,7 +1074,7 @@ async function start() {
   let last = performance.now(), hudTime = 1, there = null, controllo = 0;
   function frame(now) {
     requestAnimationFrame(frame);       // per primo: un errore in un fotogramma non deve bloccare il gioco
-    if (fps?.salta(now - last)) return;  // limite a 30, solo dal misuratore
+    if (fps?.salta(now - last)) return;  // limite a 30 e pause, solo dal misuratore
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     const passo = now - last, inizio = performance.now();
     last = now;
@@ -1154,7 +1157,7 @@ async function start() {
       world: unica?.pronta ? unica.stato.world : null, gruppo: unica?.stato.gruppo, dentro: !!unica?.dentro,
     });
     const primaDelDisegno = performance.now();
-    renderer.render(scene, camera);
+    if (!senzaDisegno) renderer.render(scene, camera);
     const disegno = performance.now() - primaDelDisegno;
     ombre?.dopo();
     grafica.dopo();

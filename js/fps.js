@@ -2,19 +2,14 @@
 // stava succedendo, con qualche interruttore per capire che cosa pesa nel punto in cui ci si trova.
 // "Copia" mette negli appunti un resoconto da mandare. Non manda niente da solo.
 
-const SCATTO = 80;      // un fotogramma più lungo di così è uno scatto che si sente
+import { avvia, livello, cronometro, telefono } from './fps-auto.js';
 
-// Sempre lo stesso conto, che non dipende dal gioco: se ci mette di più, è il telefono che va piano
-function cronometro() {
-  const t = performance.now();
-  let x = 0;
-  for (let i = 1; i < 400000; i++) x = (x + Math.sqrt(i) * 1.0000001) % 1000;
-  return x < 0 ? 0 : performance.now() - t;          // x va usato, sennò il conto viene saltato
-}
+const SCATTO = 80;      // un fotogramma più lungo di così è uno scatto che si sente
 
 export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const query = new URLSearchParams(location.search);
   if (query.get('fps') !== '1') return null;
+  const auto = query.has('auto') ? livello(+query.get('auto'), renderer) : null;
   const prof = query.get('prof') === '1';
   const box = document.createElement('div');
   box.id = 'fps';
@@ -44,7 +39,8 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
     return b;
   };
 
-  let ombre = true, semplici = false, limite = false, conto = 0, disegni = 0;
+  let ombre = true, semplici = false, limite = query.get('limite') === '30', conto = 0, disegni = 0, pausaFino = 0;
+  let traffico = true, mappa = true, scritte = true, caricati = null;
   const scambiati = new Map();
   tasto('Ombre: sì', b => {
     if (ombre && !sun.castShadow) return;           // non erano accese
@@ -62,6 +58,29 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
     limite = !limite;
     b.textContent = `Limite: ${limite ? '30 fps' : 'no'}`;
   });
+  // interruttori per cercare che cosa fa crollare gli fps: uno alla volta
+  tasto('Traffico: sì', b => {
+    const { unica } = stato();
+    if (!unica) return;
+    traffico = !traffico;
+    unica.conTraffico = traffico;
+    b.textContent = `Traffico: ${traffico ? 'sì' : 'no'}`;
+  });
+  tasto('Carica mappa: sì', b => {
+    mappa = !mappa;
+    b.textContent = `Carica mappa: ${mappa ? 'sì' : 'no'}`;
+    if (mappa && caricati) { delete caricati.update; caricati = null; }     // torna quello della classe
+  });
+  const nascondi = document.createElement('style');
+  nascondi.textContent = '#hud, #minimap, #where, #brand, #tools { display: none !important; }';
+  tasto('Scritte: sì', b => {
+    scritte = !scritte;
+    b.textContent = `Scritte: ${scritte ? 'sì' : 'no'}`;
+    if (scritte) nascondi.remove(); else document.head.append(nascondi);
+  });
+  // cinque secondi senza disegnare niente, restando nella pagina: se dopo riparte fluido,
+  // basta far riposare la scheda grafica
+  tasto('Pausa 5 s', () => { pausaFino = performance.now() + 5000; segna('pausa di 5 s'); });
   tasto(prof ? 'Profondità: semplice' : 'Profondità: normale', () => {
     const u = new URL(location.href);
     if (prof) u.searchParams.delete('prof'); else u.searchParams.set('prof', '1');
@@ -85,6 +104,8 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   });
   copia.className = 'copia';
   box.prepend(copia);               // in cima: resta in vista qualunque sia l'altezza del pannello
+  if (!auto) tasto('Prova automatica (9 min)', avvia);
+  else box.style.display = 'none';          // durante la prova parla solo il suo riquadro
   document.body.append(box);
   // pagina messa da parte e ripresa: anche questo va nel resoconto
   const segna = che => righe.push(`${ora()}s ${che}`);
@@ -102,17 +123,17 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const ora = () => Math.round(performance.now() / 1000);
 
   // le condizioni di adesso, in una riga
-  const come = () => `ombre ${ombre && sun.castShadow ? 'sì' : 'no'}, facciate ${semplici ? 'spente' : 'piene'}, nitidezza ${renderer.getPixelRatio()}${limite ? ', limite 30' : ''}${prof ? ', profondità semplice' : ''}`;
+  const come = () => `ombre ${ombre && sun.castShadow ? 'sì' : 'no'}, facciate ${semplici ? 'spente' : 'piene'}, nitidezza ${renderer.getPixelRatio()}${limite ? ', limite 30' : ''}${traffico ? '' : ', senza traffico'}${mappa ? '' : ', mappa ferma'}${scritte ? '' : ', senza scritte'}${prof ? ', profondità semplice' : ''}`;
 
   function resoconto() {
-    return [`Xplore fps, ${new Date().toLocaleString('it-IT')}`, location.search, `${screen.width}x${screen.height} @${devicePixelRatio}`,
+    return [`Xplore fps, ${new Date().toLocaleString('it-IT')}`, location.search, `${screen.width}x${screen.height} @${devicePixelRatio}`, telefono(),
       '-- scatti (secondo, ms, dove, che cosa è arrivato)', ...scatti.slice(-25),
-      '-- ogni 2 secondi (secondo, fps, ms mediana/peggiore, ms del gioco di cui disegno, conto fisso, dita adesso/massimo, disegni, triangoli, dove, condizioni)', ...righe.slice(-150)].join('\n');
+      '-- ogni 2 secondi (secondo, fps, ms mediana/peggiore, ms del gioco di cui disegno, conto fisso, dita adesso/massimo, forme e immagini in memoria, disegni, triangoli, dove, condizioni)', ...righe.slice(-150)].join('\n');
   }
 
   return {
     /** vero: questo fotogramma si salta (limite a 30) */
-    salta: ms => limite && ms < 30,
+    salta: ms => auto?.ferma || performance.now() < pausaFino || limite && ms < 30,
     get limite() { return limite; },
     /** ms: dall'ultimo fotogramma; gioco: quanto ne ha usato il codice del gioco; disegno: la parte
      *  di quello passata a mandare i disegni alla scheda grafica (se è indietro, lì si aspetta) */
@@ -121,6 +142,8 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
         const { world } = stato();
         scene.traverse(o => { if (o.material === world.mats.facciata) { scambiati.set(o, o.material); o.material = world.mats.plain; o.visible = !o.userData.dettaglio; } });
       }
+      const { world } = stato();                 // anche la città caricata dopo aver premuto
+      if (!mappa && world && world !== caricati) { if (caricati) delete caricati.update; caricati = world; world.update = () => true; }
       if (document.hidden || ms > 2000) { prima = null; return; }
       if (avvio > 0) { avvio -= ms; return; }
       const adesso = conta();
@@ -138,8 +161,9 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
       const fps = Math.round(1000 * n / tempo), mediana = Math.round(ordinati[n >> 1]), peggio = Math.round(ordinati[n - 1]);
       const { calls, triangles } = renderer.info.render, dove = stato().dove;
       conto = cronometro();
+      auto?.campione(fps, conto);
       testo.textContent = `${fps} fps   ${mediana} ms\npeggiore ${peggio} ms\ngioco ${Math.round(cpu / n)} ms (disegno ${Math.round(disegni / n)})\nconto fisso ${conto.toFixed(1)} ms\n${calls} disegni ${(triangles / 1e6).toFixed(1)}M tri\nnitidezza ${renderer.getPixelRatio()}\nscatti ${scatti.length}`;
-      righe.push(`${ora()}s ${fps}fps ${mediana}/${peggio}ms gioco ${Math.round(cpu / n)}/${Math.round(disegni / n)} conto ${conto.toFixed(1)} dita ${dita}/${ditaMax} ${calls}d ${(triangles / 1e6).toFixed(1)}M ${dove}; ${come()}`);
+      righe.push(`${ora()}s ${fps}fps ${mediana}/${peggio}ms gioco ${Math.round(cpu / n)}/${Math.round(disegni / n)} conto ${conto.toFixed(1)} dita ${dita}/${ditaMax} forme ${renderer.info.memory.geometries} immagini ${renderer.info.memory.textures} ${calls}d ${(triangles / 1e6).toFixed(1)}M ${dove}; ${come()}`);
       if (righe.length > 300) righe.shift();
       fotogrammi = []; cpu = 0; disegni = 0; tempo = 0; ditaMax = dita;
     },

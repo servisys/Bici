@@ -1,6 +1,7 @@
 // Aquileia: la basilica patriarcale col campanile e il battistero, le colonne del Foro romano
 // lungo via Giulia Augusta e i cipressi della Via Sacra. Modellati guardando immagini, usate solo
-// come riferimento; la posizione del Foro viene dall’ortofoto.
+// come riferimento; la posizione del Foro viene dall’ortofoto. Le altezze di basilica, portico,
+// battistero e campanile sono quelle del LiDAR (data/misure/aquileia.json).
 import * as THREE from '../vendor/three.module.min.js';
 import { box, lathe, rgb, roof } from './geom.js';
 import { sheet, shell, capanna, ringOf, centro, wallSeg } from './monumenti.js';
@@ -33,25 +34,25 @@ function basilica(city, M) {
   const { ring, y } = shell(city, M, M.stone, BASILICA, 7, MURO);
   roof(M.tiles, M.plain, ring, [], y + 7, rgb(TETTO), { depth: 3, slope: 0.3, eave: 0.3 });
   const P = (u, v, h) => { const q = V(u, v); return [q.x, y + h, q.y]; };
-  capanna(M, M.stone, O, E, 56, 8, y, 16, 20.5, MURO, TETTO);
-  capanna(M, M.stone, V(46, -19), S, 38, 6.5, y, 13.5, 17.5, MURO, TETTO);      // transetto
+  capanna(M, M.stone, O, E, 56, 8, y, 18.2, 21.4, MURO, TETTO);
+  capanna(M, M.stone, V(54, -22), S, 45, 6, y, 17.4, 20.6, MURO, TETTO);        // transetto
   for (const k of [-1, 1]) {                                                     // navate laterali
-    const a = V(0, k * 16), b = V(40, k * 16);
-    M.stone.quad([a.x, y - 1, a.y], [b.x, y - 1, b.y], [b.x, y + 9, b.y], [a.x, y + 9, a.y], rgb(MURO), [0, 0, 20, 0, 20, 4.5, 0, 4.5]);
-    M.tiles.quad(P(-0.2, k * 16.6, 8.8), P(40.2, k * 16.6, 8.8), P(40.2, k * 8, 12.8), P(-0.2, k * 8, 12.8), rgb(TETTO), [0, 0, 17, 0, 17, 4, 0, 4]);
-    for (const u of [0, 40]) M.stone.quad(P(u, k * 8, -1), P(u, k * 16, -1), P(u, k * 16, 9), P(u, k * 8, 12.8), rgb(MURO), [0, 0, 4, 0, 4, 4.5, 0, 6.4]);
+    const a = V(0, k * 16), b = V(48, k * 16);
+    M.stone.quad([a.x, y - 1, a.y], [b.x, y - 1, b.y], [b.x, y + 8, b.y], [a.x, y + 8, a.y], rgb(MURO), [0, 0, 24, 0, 24, 4, 0, 4]);
+    M.tiles.quad(P(-0.2, k * 16.6, 7.9), P(48.2, k * 16.6, 7.9), P(48.2, k * 8, 12.3), P(-0.2, k * 8, 12.3), rgb(TETTO), [0, 0, 17, 0, 17, 4, 0, 4]);
+    for (const u of [0, 48]) M.stone.quad(P(u, k * 8, -1), P(u, k * 16, -1), P(u, k * 16, 8), P(u, k * 8, 12.3), rgb(MURO), [0, 0, 4, 0, 4, 4, 0, 6.2]);
     wallSeg(city, a, b);
     const g = sheet(M, k < 0 ? b : a, k < 0 ? a : b);
-    for (let u = 3; u < 38; u += 5) g.arch(u, y + 4.5, 0.55, 1.8, 0.08, OMBRA);
+    for (let u = 3; u < 46; u += 5) g.arch(u, y + 4.5, 0.55, 1.8, 0.08, OMBRA);
     const alta = sheet(M, k < 0 ? V(56, -8) : V(0, 8), k < 0 ? V(0, -8) : V(56, 8));
-    for (let u = 4; u < 53; u += 4) alta.arch(u, y + 13.2, 0.45, 1.3, 0.08, OMBRA);
+    for (let u = 4; u < 53; u += 4) alta.arch(u, y + 14, 0.5, 2, 0.08, OMBRA);
     const fronte = sheet(M, k < 0 ? V(-0.12, -16) : V(-0.12, 8), k < 0 ? V(-0.12, -8) : V(-0.12, 16));
     fronte.disc(4, y + 5.6, 0.9, 0.1, OMBRA);
     fronte.arch(4, y, 0.9, 2.2, 0.1, LEGNO);
   }
   const f = sheet(M, V(-0.15, -8), V(-0.15, 8));
-  for (const u of [0.5, 4.6, 11.4, 15.5]) f.quad(M.stone, u - 0.5, u + 0.5, y, y + 16, 0.25, PIETRA);     // lesene
-  f.disc(8, y + 17.3, 1.75, 0.12, PIETRA); f.disc(8, y + 17.3, 1.3, 0.16, OMBRA);
+  for (const u of [0.5, 4.6, 11.4, 15.5]) f.quad(M.stone, u - 0.5, u + 0.5, y, y + 18.2, 0.25, PIETRA);     // lesene
+  f.disc(8, y + 17.8, 1.75, 0.3, PIETRA); f.disc(8, y + 17.8, 1.3, 0.34, OMBRA);
   f.arch(8, y + 9.4, 2.7, 2.4, 0.12, PIETRA);                                   // la trifora
   for (const du of [-1.4, 0, 1.4]) f.arch(8 + du, y + 9.4, 0.55, 2.6, 0.18, OMBRA);
   for (const u of [2.6, 13.4]) f.arch(u, y + 11.2, 0.6, 1.9, 0.12, OMBRA);
@@ -60,7 +61,7 @@ function basilica(city, M) {
 
 // due file di pilastri con archi aperti fino al battistero: ci si passa in mezzo e fra un arco e l'altro
 function portico(city, M, y) {
-  const LUNGO = 22, N = 5, passo = LUNGO / N, LARGO = 4;
+  const LUNGO = 22, N = 5, passo = LUNGO / N, LARGO = 3;
   for (const k of [-1, 1]) {
     for (let i = 0; i <= N; i++) {
       const q = V(-LUNGO + i * passo, k * LARGO);
@@ -81,33 +82,33 @@ function portico(city, M, y) {
       }
     }
     const P = (u, v, h) => { const q = V(u, v); return [q.x, y + h, q.y]; };
-    M.tiles.quad(P(-LUNGO, k * (LARGO + 0.6), 5.5), P(0, k * (LARGO + 0.6), 5.5), P(0, 0, 7.4), P(-LUNGO, 0, 7.4), rgb(TETTO), [0, 0, 9, 0, 9, 2, 0, 2]);
+    M.tiles.quad(P(-LUNGO, k * (LARGO + 0.6), 5.7), P(0, k * (LARGO + 0.6), 5.7), P(0, 0, 7.8), P(-LUNGO, 0, 7.8), rgb(TETTO), [0, 0, 9, 0, 9, 2, 0, 2]);
   }
 }
 
-// il campanile, alto 73 metri, staccato dalla chiesa
+// il campanile, staccato dalla chiesa: 67,6 m da terra nel rilievo, e le larghezze salendo
 function campanile(city, M) {
-  const c = centro(ringOf(city, CAMPANILE)), y = city.height(c.x, c.y), turn = Math.atan2(E.y, E.x), L = 9.5;
-  box(M.stone, c.x, y - 2, c.y, L, 50, L, rgb(CHIARO), turn);
-  box(M.stone, c.x, y + 48, c.y, L + 0.8, 0.6, L + 0.8, rgb(PIETRA), turn);
-  box(M.stone, c.x, y + 48.6, c.y, L - 0.6, 9, L - 0.6, rgb(CHIARO), turn);      // cella campanaria
-  box(M.stone, c.x, y + 57.6, c.y, L + 0.4, 0.6, L + 0.4, rgb(PIETRA), turn);
+  const c = centro(ringOf(city, CAMPANILE)), y = city.height(c.x, c.y), turn = Math.atan2(E.y, E.x), L = 10.8;
+  box(M.stone, c.x, y - 2, c.y, L, 44, L, rgb(CHIARO), turn);
+  box(M.stone, c.x, y + 42, c.y, L + 0.8, 0.6, L + 0.8, rgb(PIETRA), turn);
+  box(M.stone, c.x, y + 42.6, c.y, L - 2, 7, L - 2, rgb(CHIARO), turn);         // cella campanaria
+  box(M.stone, c.x, y + 49.6, c.y, L - 1.2, 0.6, L - 1.2, rgb(PIETRA), turn);
   const angoli = k => [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([i, j]) => P2(c.x + (E.x * i + S.x * j) * k / 2, c.y + (E.y * i + S.y * j) * k / 2));
   const lati = k => { const a = angoli(k); return a.map((p, i) => { const q = a[(i + 1) % 4], m = p.clone().add(q).multiplyScalar(0.5); const d = q.clone().sub(p).normalize(); return P2(-d.y, d.x).dot(m.clone().sub(c)) > 0 ? [p, q] : [q, p]; }); };
-  for (const [a, b] of lati(L - 0.5)) { const f = sheet(M, a, b); for (const u of [f.len * 0.32, f.len * 0.68]) f.arch(u, y + 50, 1, 4.2, 0.1, OMBRA); }
+  for (const [a, b] of lati(L - 1.9)) { const f = sheet(M, a, b); for (const u of [f.len * 0.32, f.len * 0.68]) f.arch(u, y + 43.6, 0.9, 3.8, 0.1, OMBRA); }
   for (const [a, b] of lati(L)) wallSeg(city, a, b);
-  lathe(M.stone, c.x, c.y, y + 58.2, [[3.5, 0], [3.5, 5], [3.8, 5.4]], rgb(CHIARO), 8, Math.PI / 8);
-  lathe(M.plain, c.x, c.y, y + 59.4, [[3.52, 0], [3.52, 2.4]], rgb('#6f675b'), 8, Math.PI / 8);
-  lathe(M.tiles, c.x, c.y, y + 63.6, [[3.7, 0], [0.15, 8.6]], rgb('#b4603f'), 8, Math.PI / 8);
-  lathe(M.plain, c.x, c.y, y + 72.2, [[0.08, 0], [0.3, 0.4], [0.05, 0.8]], rgb('#8a7a3a'), 6);
+  lathe(M.stone, c.x, c.y, y + 50.2, [[3.6, 0], [3.6, 4.4], [3.9, 4.8]], rgb(CHIARO), 8, Math.PI / 8);
+  lathe(M.plain, c.x, c.y, y + 51.2, [[3.62, 0], [3.62, 2.2]], rgb('#6f675b'), 8, Math.PI / 8);
+  lathe(M.tiles, c.x, c.y, y + 55, [[3.2, 0], [0.15, 11.8]], rgb('#b4603f'), 8, Math.PI / 8);
+  lathe(M.plain, c.x, c.y, y + 66.8, [[0.08, 0], [0.3, 0.4], [0.05, 0.8]], rgb('#8a7a3a'), 6);
 }
 
 function battistero(city, M) {
-  const { ring, y } = shell(city, M, M.stone, BATTISTERO, 8, MURO);
+  const { ring, y } = shell(city, M, M.stone, BATTISTERO, 6.4, MURO);
   const c = centro(ring.slice(0, 8));
-  roof(M.tiles, M.plain, ring, [], y + 8, rgb(TETTO), { depth: 4, slope: 0.4, eave: 0.3 });
-  lathe(M.stone, c.x, c.y, y + 8, [[4, 0], [4, 3.5]], rgb(MURO), 8, Math.PI / 8);
-  lathe(M.tiles, c.x, c.y, y + 11.5, [[4.4, 0], [0.1, 2.4]], rgb(TETTO), 8, Math.PI / 8);
+  roof(M.tiles, M.plain, ring, [], y + 6.4, rgb(TETTO), { depth: 4, slope: 0.4, eave: 0.3 });
+  lathe(M.stone, c.x, c.y, y + 6.4, [[4, 0], [4, 2.5]], rgb(MURO), 8, Math.PI / 8);
+  lathe(M.tiles, c.x, c.y, y + 8.9, [[4.4, 0], [0.1, 2.2]], rgb(TETTO), 8, Math.PI / 8);
 }
 
 function cipresso(city, M, x, z, h) {

@@ -37,6 +37,19 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
     this.tri(a, b, c, color, [uv[0], uv[1], uv[2], uv[3], uv[4], uv[5]]);
     this.tri(a, c, d, color, [uv[0], uv[1], uv[4], uv[5], uv[6], uv[7]]);
   }
+  // Lo stesso mucchio spezzato a quadrati di "lato" metri (versione leggera: si possono spegnere
+  // quelli lontani e la scheda grafica salta quelli fuori dall'inquadratura)
+  zone(lato) {
+    const fatte = new Map(), { p, c, uv } = this;
+    for (let t = 0, n = p.length / 9; t < n; t++) {
+      const k = `${Math.floor((p[t * 9] + p[t * 9 + 3] + p[t * 9 + 6]) / 3 / lato)},${Math.floor((p[t * 9 + 2] + p[t * 9 + 5] + p[t * 9 + 8]) / 3 / lato)}`;
+      let m = fatte.get(k);
+      if (!m) fatte.set(k, m = new Mesh());
+      for (let i = t * 9; i < t * 9 + 9; i++) { m.p.push(p[i]); m.c.push(c[i]); }
+      for (let i = t * 6; i < t * 6 + 6; i++) m.uv.push(uv[i]);
+    }
+    return [...fatte.values()];
+  }
   build(material) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));

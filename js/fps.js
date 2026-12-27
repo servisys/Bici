@@ -9,7 +9,7 @@ const SCATTO = 80;      // un fotogramma più lungo di così è uno scatto che s
 export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const query = new URLSearchParams(location.search);
   if (query.get('fps') !== '1') return null;
-  const prova = creaProva({ renderer, scene });
+  const prova = creaProva({ renderer, mondo: () => stato().world });
   const prof = query.get('prof') === '1';
   const box = document.createElement('div');
   box.id = 'fps';

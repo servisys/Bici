@@ -36,6 +36,13 @@ const conPonti = (c, modelli) => M => { modelli(M); ponti(c, M); };
 const CHUNK = 250;
 const VIEW = 700;      // raggio dei tasselli visibili
 const SHARP = 170;     // entro questo raggio il suolo è ad alta risoluzione
+// Versione leggera per il telefono, in prova (&leggera=si): solo vicino le case sono intere e ci
+// sono alberi, auto e lampioni; più in là case semplici (muri e tetto, come viste dall'alto)
+const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
+const LEGGERA = chiesta.get('leggera') === 'si';
+// col misuratore si spezza comunque, perché la prova automatica la accende e la spegne al volo
+const SPEZZA = LEGGERA || chiesta.get('fps') === '1';
+const VICINI = 200;    // distanza del centro del tassello entro cui resta tutto intero
 const HUGE = 90;       // lato oltre il quale un edificio non segue i tasselli
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 
@@ -204,6 +211,8 @@ export class World {
     this.scene = scene;
     this.textures = textures;
     this.chunks = new Map();
+    this.leggera = LEGGERA;
+    this.fissi = [];                                      // i pezzi dei blocchi fissi, se spezzati
     this.index = new Map();
     // a due facce: da dentro un passaggio i muri restano chiusi
     const mat = (map, extra) => new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, ...extra });
@@ -259,6 +268,12 @@ export class World {
     city.tetti = this.tetti;
     this.conFoto = new Set(photos.map(e => e.edificio));
     this.sort();
+    // versione leggera: anche gli altri pezzi fermi e piccoli (quelli lontani si possono spegnere)
+    if (SPEZZA) for (const o of this.scene.children) {
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.position || o.position.lengthSq() || this.fissi.includes(o)) continue;
+      o.geometry.boundingSphere || o.geometry.computeBoundingSphere();
+      if (o.geometry.boundingSphere.radius < 250) this.fissi.push(o);
+    }
   }
 
   // Assegna ogni elemento ai tasselli che tocca
@@ -713,9 +728,13 @@ export class World {
     for (const [k, m] of Object.entries(M)) {
       if (m.empty) continue;
       // balconi, davanzali e pluviali stanno a parte: da lontano si spengono
-      const mesh = m.build(this.mats[k === 'dettaglio' ? 'facciata' : k]);
-      if (k === 'dettaglio') { mesh.userData.dettaglio = true; mesh.castShadow = false; }
-      parent.add(mesh);
+      const spezza = SPEZZA && parent === this.scene && m.constructor === Mesh && m.p.length > 9 * 5000;
+      for (const pezzo of spezza ? m.zone(CHUNK) : [m]) {
+        const mesh = pezzo.build(this.mats[k === 'dettaglio' ? 'facciata' : k]);
+        if (k === 'dettaglio') { mesh.userData.dettaglio = true; mesh.castShadow = false; }
+        parent.add(mesh);
+        if (spezza) this.fissi.push(mesh);
+      }
     }
   }
 
@@ -785,13 +804,15 @@ export class World {
     const ground = this.ground(data);
     group.add(ground);
     this.addBuildings(data.buildings, group);
+    const case_ = group.children.slice(1);                 // il primo è il suolo
     this.furniture(data, group);
+    const arredo = group.children.filter(o => o.isInstancedMesh);
     const lines = this.lines.build(`${data.i},${data.j}`);
     if (lines) group.add(lines.group);
     grafica.specchia(group, ground);
     this.scene.add(group);
     this.city.quota = quota;
-    return { group, ground, data, detail: lines?.detail, sharp: null };
+    return { group, ground, data, case_, arredo, semplici: null, lontano: false, detail: lines?.detail, sharp: null };
   }
 
   remove(chunk) {
@@ -803,6 +824,34 @@ export class World {
       if (o.isInstancedMesh) o.dispose();
       else if (o.isMesh) o.geometry.dispose();
     });
+  }
+
+  // versione leggera: nei tasselli lontani le case semplici al posto di quelle intere, senza arredo.
+  // Con un margine, perché al confine non si cambi avanti e indietro
+  alleggerisci(x, z) {
+    // i blocchi fissi oltre i 350 m si spengono, meno quelli del Castello che si vede da lontano
+    for (const mesh of this.fissi) {
+      const s = mesh.geometry.boundingSphere;
+      const lontano = this.leggera && Math.hypot(s.center.x - x, s.center.z - z) - s.radius > 350
+        && Math.hypot(s.center.x - this.castle[0], s.center.z - this.castle[1]) > 250;
+      // si riaccende solo quello che è stato spento qui
+      if (lontano && mesh.visible) { mesh.visible = false; mesh.userData.spento = true; }
+      else if (!lontano && mesh.userData.spento) { mesh.visible = true; mesh.userData.spento = false; }
+    }
+    let daFare = 1;                                       // una città semplice per fotogramma
+    for (const chunk of this.chunks.values()) {
+      const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);
+      let lontano = this.leggera && d > (chunk.lontano ? VICINI - 30 : VICINI + 30);
+      if (lontano && !chunk.semplici) {
+        if (daFare-- > 0) chunk.group.add(chunk.semplici = this.farCell(chunk.data));
+        else lontano = false;
+      }
+      if (lontano === chunk.lontano) continue;
+      chunk.lontano = lontano;
+      for (const o of chunk.case_) o.visible = !lontano;
+      for (const o of chunk.arredo) o.visible = !lontano;
+      if (chunk.semplici) chunk.semplici.visible = lontano;
+    }
   }
 
   // Crea/elimina i tasselli attorno a (x, z). "budget" limita il lavoro per fotogramma.
@@ -930,6 +979,7 @@ export class World {
       const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);
       if (d > VIEW + CHUNK) { this.remove(chunk); this.chunks.delete(k); }
     }
+    this.alleggerisci(x, z);
     return wanted.every(w => this.chunks.has(w.k));
   }
 }

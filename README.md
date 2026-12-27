@@ -77,6 +77,7 @@ mano, in modo semplificato. Sui ponti la strada segue il terreno.
 Dati mappa © contributori di [OpenStreetMap](https://www.openstreetmap.org/copyright)
 e [Overture Maps Foundation](https://overturemaps.org), licenza ODbL.
 Altimetria: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
+Tetti in prova (`data/tetti/`): elaborati dal rilievo LiDAR della Regione FVG (IODL 2.0), vedi [tools/TETTI.md](tools/TETTI.md).
 
 Altezze degli edifici e terreno di Udine, Gorizia, Trieste, Lauzacco, Gemona, Lignano, Grado, Aquileia e Cividale, con la Costiera da Barcola a Grignano: rilievo LiDAR (DTM e DBM) da [Eagle FVG](https://eaglefvg.regione.fvg.it), Regione Autonoma Friuli Venezia Giulia, [IODL 2.0](https://www.dati.gov.it/content/italian-open-data-license-v20) (elaborate con `tools/lidar_udine.py` e `tools/lidar_luogo.py`).
 

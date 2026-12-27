@@ -102,7 +102,7 @@ function catene(strade, bagnato) {
 export function pontiPrima(city) {
   city.ponti = [];
   if (ESCLUSI.includes(city.luogo)) return;
-  const bagnato = specchi(city), sotto = city.height;
+  const bagnato = city.bagnato = specchi(city), sotto = city.height;
   city.sottoPontili ??= sotto;
   const intere = INTERE[city.luogo] || [];
   // a Grado anche la ciclabile che corre sull'argine, sennò in un tratto resta a pelo d'acqua
@@ -192,6 +192,17 @@ export function pontiPrima(city) {
     }
     return peso ? Math.max(sotto(x, z), somma / peso) : sotto(x, z);
   };
+  // mezza larghezza dell'impalcato sotto quel punto (0 se non si è su un ponte): chi cammina
+  // di fianco alla strada ci resta dentro, sennò finisce sull'acqua
+  city.impalcato = (x, z) => {
+    let meglio = 0, d0 = Infinity;
+    for (const [ax, az, bx, bz, , , hw] of celle.get(chiave(Math.floor(x / 20), Math.floor(z / 20))) || []) {
+      const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+      if (d < hw && d < d0) { d0 = d; meglio = hw; }
+    }
+    return meglio;
+  };
   if (campata) campataAlta(city, campata, celle, chiave);
 }
 
@@ -205,6 +216,9 @@ function campataAlta(city, campata, celle, chiave) {
     x: campata.x, z: campata.z, ux, uz, aperto: 0, chiesto: -1e9,
     lungo: (x, z) => (x - campata.x) * ux + (z - campata.z) * uz,
     dentro: (x, z) => Math.abs(g.lungo(x, z)) < VARCO && Math.hypot(x - campata.x, z - campata.z) < 16,
+    // vero = chi sta a terra non deve entrare nel varco
+    vietato: () => g.aperto > 0 || performance.now() - g.chiesto < 1500,
+    occupato: -1e9,             // l'ultima volta che il traffico aveva qualcuno nel varco
   };
   const argini = new Set();
   for (const p of city.ponti) if (p.argine) for (const u of p.nodi) argini.add(u);
@@ -300,7 +314,8 @@ function girevole(city, M, g, perno, mobile) {
   m.onBeforeRender = () => {
     const ora = performance.now(), dt = prima === null ? 0 : Math.min(0.1, (ora - prima) / 1000);
     prima = ora;
-    const vuole = ora - g.chiesto < 1500 ? 1 : 0;
+    // non parte finché qualcuno è ancora sopra
+    const vuole = ora - g.chiesto < 1500 && (g.aperto > 0 || ora - g.occupato > 300) ? 1 : 0;
     g.aperto = Math.max(0, Math.min(1, g.aperto + Math.sign(vuole - g.aperto) * dt / 4));
     braccio.rotation.y = -g.aperto * Math.PI / 2;
     braccio.updateMatrixWorld(true);

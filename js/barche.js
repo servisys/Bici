@@ -112,7 +112,7 @@ export class Barca extends Ride {
   bagnato(x, z) {
     const city = this.city;
     if (!city.areas.length) return this.fuori(x, z);
-    if (city.molo?.(x, z)) return false;
+    if (city.molo?.(x, z) || city.argine?.(x, z, this.tipo)) return false;
     if (acquaCitta(city)(x, z)) return true;
     // verso il bordo dei dati i poligoni finiscono prima del disegno: lì vale la carta
     const t = city.terrain, orlo = Math.min(x - t.x0, z - t.z0, t.x0 + (t.nx - 1) * t.cell - x, t.z0 + (t.nz - 1) * t.cell - z);
@@ -264,6 +264,15 @@ export class Barca extends Ride {
   // di prua e veloce vola alto, di fianco rolla, piano la scavalca soltanto
   galleggia(dt) {
     const T = this.T, mare = this.mare, x = this.x, z = this.z;
+    const city = this.city, g = city.girevole;
+    // sotto il ponte niente salti e la telecamera si abbassa; il battello lo fa aprire
+    const coperto = city.sottoPonte?.(x, z);
+    if (coperto) this.volo = null;
+    this.chase = coperto && this.tipo !== 'battello' ? { dist: 6, height: 1.5 } : T.chase;
+    if (g && this.tipo === 'battello' && Math.hypot(x - g.x, z - g.z) < 90) {
+      g.chiesto = performance.now();
+      if (g.aperto < 0.97 && Math.hypot(x - g.x, z - g.z) < 45) this.message = 'Il ponte girevole si sta aprendo';
+    }
     if (this.alMare()) mare.segui(x, z, this.sonda());
     else mare.nascondi();
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading), m = T.lungo * 0.36, l = T.largo * 0.45;

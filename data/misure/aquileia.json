@@ -1,0 +1,80 @@
+{
+ "note": "Quote in metri sul livello del mare (y del gioco = quota - 3.6). Altezze in metri da terra. Coordinate del gioco (x est, z sud). Da DTM/DBM regionali 0,5 m, quote ortometriche, IODL 2.0.",
+ "base_slm": 3.6,
+ "monumenti": {
+  "Campanile": {
+   "edificio": 282,
+   "centro": [
+    127.2,
+    -25.8
+   ],
+   "terra_slm": 5.6,
+   "altezza_massima": 67.6,
+   "punta_slm": 73.2,
+   "larghezza_per_quota": {
+    "sopra_30_m": 17.0,
+    "sopra_45_m": 14.0,
+    "sopra_50_m": 11.0,
+    "sopra_55_m": 7.5,
+    "sopra_60_m": 4.5
+   },
+   "nota": "le larghezze sono riquadri allineati est-nord di una torre ruotata; la punta sottile può mancare nel rilievo; nel gioco è alto 73 m da terra"
+  },
+  "Basilica": {
+   "edificio": 316,
+   "terra_slm": 4.4,
+   "colmo_navata": 21.4,
+   "bordo_navata_alta": 18.2,
+   "navate_laterali_da_a": [
+    12.3,
+    8.0
+   ],
+   "semilarghezza_navata": 8,
+   "semilarghezza_totale": 16,
+   "transetto": {
+    "asse_u": 54,
+    "semilarghezza": 6,
+    "v_da_a": [
+     -22,
+     23
+    ],
+    "colmo": 20.6
+   },
+   "nota": "u verso est dal piede della facciata, v verso sud, assi di js/aquileia.js; nel gioco il transetto è a u=46, lungo 38 m e col colmo a 17,5"
+  },
+  "Portico": {
+   "colmo": 7.8,
+   "u_da_a": [
+    -28,
+    -2
+   ],
+   "larghezza": 6
+  },
+  "Aula a sud del portico": {
+   "altezza": 3.6,
+   "v_da_a": [
+    8,
+    18
+   ]
+  },
+  "Battistero": {
+   "edificio": 313,
+   "terra_slm": 3.8,
+   "altezza_p50_p75_p95_max": [
+    8.9,
+    10.1,
+    10.6,
+    11.1
+   ],
+   "nota": "nel gioco il tetto arriva a 13,9 m"
+  },
+  "Foro": {
+   "terra_slm_p5_p50_p95": [
+    0.4,
+    1.0,
+    2.4
+   ],
+   "nota": "le colonne sono troppo sottili: non compaiono nel DBM"
+  }
+ }
+}

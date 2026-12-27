@@ -102,6 +102,24 @@ ${TRENI.map(([lunga, a, angolo], i) => {
 // p = metri sull'acqua, pendio = pendenza delle onde lunghe, cresta = quanto si è in cima (-1..1),
 // occhio = verso chi guarda, fondo = 0 riva bassa .. 1 largo
 export const ACQUA_GLSL = `
+// da vicino le onde come sono, in fila nel vento; da lontano (e dall'alto) la stessa fila
+// sembrerebbe rigata col righello: le creste si piegano, si spezzano e vanno a chiazze
+// ("da" è il vettore dall'acqua all'occhio: conta la distanza, e ancora di più l'altezza)
+vec3 onde(vec2 p, float passo, vec3 da) {
+  float lontano = max(smoothstep(35.0, 130.0, length(da)), smoothstep(8.0, 45.0, da.y));
+  vec3 vicine = treni(p, passo);
+  if (lontano <= 0.0) return vicine;
+  vec3 a = granaD(p / 63.0), b = granaD(p.yx / 41.0 + 19.0);
+  vec2 storto = vec2(a.x - 0.5, b.x - 0.5) * 13.0 + (vec2(granaM(p / 17.0), granaM(p / 17.0 + 7.0)) - 0.5) * 7.0;
+  float chiazza = smoothstep(0.2, 0.85, granaM(p / 71.0 + vec2(uOnde * 0.02, -uOnde * 0.03)));
+  vec3 rotte = treni(p + storto, passo) * (0.12 + 0.5 * chiazza);
+  // visto dall'alto il mare è soprattutto maretta minuta, nel verso del vento ma spezzata
+  vec2 q = vec2(dot(p, uRotta), dot(p, vec2(-uRotta.y, uRotta.x))), g = vec2(0.0);
+  g += granaD(q * vec2(0.07, 0.13) + vec2(0.0, uOnde * 0.33)).yz * vec2(0.07, 0.13) * 0.75 * (1.0 - smoothstep(3.0, 7.0, passo));
+  g += granaD(mat2(0.87, 0.5, -0.5, 0.87) * q * 0.23 + uOnde * 0.5).yz * mat2(0.87, 0.5, -0.5, 0.87) * 0.23 * 0.34 * (1.0 - smoothstep(1.2, 3.0, passo));
+  rotte.yz += (uRotta * g.x + vec2(-uRotta.y, uRotta.x) * g.y) * (0.35 + 0.9 * chiazza);
+  return mix(vicine, rotte, lontano);
+}
 vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fondo) {
   // le increspature seguono il vento: piccole, irregolari, solo nella luce
   vec2 q = vec2(dot(p, uRotta), dot(p, vec2(-uRotta.y, uRotta.x))), g = vec2(0.0);
@@ -164,7 +182,7 @@ export function ondeggia(material, tutto = false, laguna = null) {
         if (mare > 0.0) {
           float calma = ${laguna === null ? '1.0' : `0.08 + 0.92 * smoothstep(${v(laguna - 250)}, ${v(laguna)}, vZ)`};
           float amp = (0.2 + uForza * 1.55) * calma;
-          vec3 o = treni(vOnda.xz, passo) * amp;
+          vec3 o = onde(vOnda.xz, passo, cameraPosition - vOnda) * amp;
           vec3 col = acqua(vOnda.xz, o.yz, o.x / (0.55 * max(amp, 0.3)), normalize(cameraPosition - vOnda), passo, 0.75);
           // molto da lontano torna il colore della carta
           col = mix(col, vec3(${v(tinta.r)}, ${v(tinta.g)}, ${v(tinta.b)}) * (0.9 + 0.2 * granaM(vOnda.xz / 190.0)) * clamp(dot(uMareOrizzonte, vec3(0.3, 0.55, 0.15)) * 1.45, 0.06, 1.0), smoothstep(6.0, 45.0, passo));

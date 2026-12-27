@@ -1,5 +1,4 @@
-// Guida dell'auto più vera, per ora solo in prova: friuli.html?prova=guida (oppure &guida=si
-// insieme ad altre prove). Senza, l'auto si guida esattamente come prima.
+// Guida dell'auto più vera, per tutti. Con ?guida=no si torna a quella di prima, per confronto.
 // - aderenza: le gomme hanno una forza sola per frenare e per curvare, quindi frenando forte
 //   in curva si allarga; l'auto non cambia direzione all'istante ma scivola un poco di lato;
 // - assetto: la scocca affonda in frenata, si siede in accelerazione e si corica in curva.
@@ -8,7 +7,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 
 const query = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
-export const GUIDA = query?.get('prova') === 'guida' || query?.get('guida') === 'si';
+export const GUIDA = query?.get('guida') !== 'no';
 
 const ADERENZA = 9.5;      // m/s², quello che le gomme danno in tutto
 const MINIMA = 4.5;        // anche frenando a fondo un po' di sterzo resta

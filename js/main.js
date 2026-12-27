@@ -37,7 +37,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 236;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 237;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -517,7 +517,7 @@ async function start() {
       // in volo si guarda un po' in basso, a terra segue la pendenza
       const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6 : y + Math.max(-2, Math.min(2, city.height(ride.x + fx * 12, ride.z + fz * 12) - city.height(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), ride.z + fz * (12 + (ride.muso || 0)));
-      // in barca (e in auto con l'assetto, in prova) l'orizzonte sale, scende e rolla
+      // in barca (e in auto con l'assetto) l'orizzonte sale, scende e rolla
       if (ride.barca || ride.assetto) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;

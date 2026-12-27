@@ -42,7 +42,7 @@ const SHARP = 170;     // entro questo raggio il suolo è ad alta risoluzione
 const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
 // col misuratore si spezza comunque, perché la prova automatica la accende e la spegne al volo
 const SPEZZA = LEGGERA || chiesta.get('fps') === '1';
-const VICINI = 200;    // distanza del centro del tassello entro cui resta tutto intero
+const VICINI = 200, VICINI_VOLO = 350;    // distanza del centro del tassello entro cui resta tutto intero
 const HUGE = 90;       // lato oltre il quale un edificio non segue i tasselli
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 
@@ -831,17 +831,19 @@ export class World {
 
   // versione leggera: nei tasselli lontani le case semplici al posto di quelle intere, senza arredo.
   // Con un margine, perché al confine non si cambi avanti e indietro
-  // solo con i mezzi a terra: in volo si vede lontano e veloce, e le case semplici si noterebbero
+  // In volo le case intere restano più in là (le case semplici hanno le finestre, ma non le foto né
+  // i tetti a falde) e i blocchi fissi, monumenti compresi, restano tutti. "alleggerita" è la
+  // versione di terra, che spegne anche quelli e la carta del Friuli sotto la città
   get alleggerita() { return this.leggera && !this.volo; }
 
   alleggerisci(x, z) {
-    const leggera = this.alleggerita;
+    const leggera = this.leggera, vicini = this.volo ? VICINI_VOLO : VICINI;
     // i blocchi fissi oltre i 350 m si spengono, meno quelli del Castello che si vede da lontano
     for (const mesh of this.fissi) {
       const s = mesh.geometry.boundingSphere;
       const d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius;
       const lontano = leggera && (mesh.userData.davanzali ? d > 80
-        : d > 350 && Math.hypot(s.center.x - this.castle[0], s.center.z - this.castle[1]) > 250);
+        : !this.volo && d > 350 && Math.hypot(s.center.x - this.castle[0], s.center.z - this.castle[1]) > 250);
       // si riaccende solo quello che è stato spento qui
       if (lontano && mesh.visible) { mesh.visible = false; mesh.userData.spento = true; }
       else if (!lontano && mesh.userData.spento) { mesh.visible = true; mesh.userData.spento = false; }
@@ -849,7 +851,7 @@ export class World {
     let daFare = 1;                                       // una città semplice per fotogramma
     for (const chunk of this.chunks.values()) {
       const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);
-      let lontano = leggera && d > (chunk.lontano ? VICINI - 30 : VICINI + 30);
+      let lontano = leggera && d > (chunk.lontano ? vicini - 30 : vicini + 30);
       if (lontano && !chunk.semplici) {
         if (daFare-- > 0) chunk.group.add(chunk.semplici = this.farCell(chunk.data));
         else lontano = false;

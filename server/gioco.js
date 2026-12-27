@@ -1,0 +1,113 @@
+// Modalità gioco: missioni, soldi e garage. Solo per gli account abilitati, e i conti li fa il
+// server: il browser dice che cosa è successo, mai quanto vale. Missioni e prezzi non stanno nel
+// repo pubblico: il server li legge dallo spazio riservato (gioco-dati.json).
+import { errore, json } from './accesso.js';
+
+const MAX_AL_MINUTO = 60;            // chiamate di gioco per utente
+const PAUSA_MULTA = 20000;           // ms fra due multe
+let finestra = 0;
+const visti = new Map();
+function troppe(utente) {
+  const ora = Math.floor(Date.now() / 60000);
+  if (ora !== finestra) { finestra = ora; visti.clear(); }
+  const n = (visti.get(utente) || 0) + 1;
+  visti.set(utente, n);
+  return n > MAX_AL_MINUTO;
+}
+
+// Abilitato: il nostro identificativo utente sta nella tabella "abilitati", che si riempie a mano
+// sul database (server/README.md). L'identità è quella della sessione: il browser non la sceglie.
+export async function abilitato(env, chi) {
+  return !!await env.DB.prepare('SELECT 1 FROM abilitati WHERE utente = ?1').bind(chi.utente).first();
+}
+
+const leggiDati = env => env.RISERVATI.get('gioco-dati.json', 'json');
+
+async function stato(env, utente) {
+  await env.DB.prepare('INSERT OR IGNORE INTO gioco (utente) VALUES (?1)').bind(utente).run();
+  return env.DB.prepare('SELECT * FROM gioco WHERE utente = ?1').bind(utente).first();
+}
+const pubblico = (s, dati) => ({
+  soldi: s.soldi,
+  garage: [...new Set([...Object.keys(dati.mezzi).filter(m => dati.mezzi[m] === 0), ...JSON.parse(s.garage)])],
+  fatte: JSON.parse(s.fatte),
+});
+
+// controlli comuni: abilitato, dati presenti, freno, corpo piccolo
+const gioco = fa => async ({ request, env, chi }) => {
+  if (!await abilitato(env, chi)) return errore(403, 'non_abilitato');
+  if (troppe(chi.utente)) return errore(429, 'troppe_richieste');
+  const dati = await leggiDati(env);
+  if (!dati) return errore(503, 'gioco_non_caricato');
+  let corpo = {};
+  if (request.method === 'POST') {
+    const testo = await request.text();
+    if (testo.length > 1000) return errore(413, 'troppo_grande');
+    try { corpo = JSON.parse(testo || '{}') || {}; } catch { return errore(400, 'richiesta'); }
+  }
+  return fa({ env, chi, dati, corpo, utente: chi.utente });
+};
+
+export const leggi = gioco(async ({ env, dati, utente }) => {
+  const s = await stato(env, utente);
+  // i percorsi si conoscono solo quando si accetta la missione
+  const missioni = dati.missioni.map(({ percorsi, minimo, ...m }) => m);
+  return json(200, { ...pubblico(s, dati), mezzi: dati.mezzi, multa: dati.multa, missioni });
+});
+
+export const avvia = gioco(async ({ env, dati, corpo, utente }) => {
+  const m = dati.missioni.find(m => m.id === corpo.missione);
+  if (!m) return errore(404, 'missione');
+  await stato(env, utente);
+  const corsa = crypto.randomUUID(), n = crypto.getRandomValues(new Uint32Array(1))[0] % m.percorsi.length;
+  // una corsa per volta: quella nuova cancella la vecchia
+  await env.DB.prepare('UPDATE gioco SET corsa = ?2, missione = ?3, percorso = ?4, inizio = ?5 WHERE utente = ?1')
+    .bind(utente, corsa, m.id, n, Date.now()).run();
+  return json(200, { corsa, percorso: m.percorsi[n] });
+});
+
+export const fine = gioco(async ({ env, dati, corpo, utente }) => {
+  const s = await stato(env, utente);
+  if (typeof corpo.corsa !== 'string' || !corpo.corsa || s.corsa !== corpo.corsa) return errore(409, 'corsa');
+  const m = dati.missioni.find(m => m.id === s.missione);
+  if (!m) return errore(409, 'corsa');
+  const durata = (Date.now() - s.inizio) / 1000;
+  let paga = 0;
+  if (corpo.esito === 'riuscita') {
+    const minimo = m.percorsi[s.percorso]?.minimo ?? m.minimo;
+    // troppo presto per essere vero, o a tempo scaduto (5 s di margine per la rete)
+    if (durata < minimo) return errore(422, 'troppo_presto');
+    if (m.tempo && durata > m.tempo + 5) return errore(422, 'tempo_scaduto');
+    paga = m.premio;
+  } else if (corpo.esito === 'arrestato') paga = -dati.multa;
+  else if (corpo.esito !== 'fallita') return errore(400, 'richiesta');
+  const fatte = JSON.parse(s.fatte);
+  if (corpo.esito === 'riuscita') fatte[m.id] = (fatte[m.id] || 0) + 1;
+  // il confronto sulla corsa fa riscuotere una volta sola
+  const r = await env.DB.prepare(
+    `UPDATE gioco SET soldi = MAX(0, soldi + ?3), fatte = ?4, corsa = '' WHERE utente = ?1 AND corsa = ?2 RETURNING *`,
+  ).bind(utente, corpo.corsa, paga, JSON.stringify(fatte)).first();
+  if (!r) return errore(409, 'corsa');
+  return json(200, { ...pubblico(r, dati), paga: r.soldi - s.soldi });
+});
+
+// arrestato fuori da una missione
+export const multa = gioco(async ({ env, dati, utente }) => {
+  const s = await stato(env, utente), ora = Date.now();
+  const r = await env.DB.prepare('UPDATE gioco SET soldi = MAX(0, soldi - ?2), multa = ?3 WHERE utente = ?1 AND multa <= ?4 RETURNING *')
+    .bind(utente, dati.multa, ora, ora - PAUSA_MULTA).first();
+  return json(200, { ...pubblico(r || s, dati), paga: r ? r.soldi - s.soldi : 0 });
+});
+
+export const compra = gioco(async ({ env, dati, corpo, utente }) => {
+  const mezzo = corpo.mezzo, prezzo = Object.hasOwn(dati.mezzi, mezzo) ? dati.mezzi[mezzo] : null;
+  if (prezzo === null) return errore(404, 'mezzo');
+  const s = await stato(env, utente);
+  if (pubblico(s, dati).garage.includes(mezzo)) return errore(409, 'gia_tuo');
+  const r = await env.DB.prepare(
+    `UPDATE gioco SET soldi = soldi - ?2, garage = json_insert(garage, '$[#]', ?3)
+     WHERE utente = ?1 AND soldi >= ?2 AND NOT EXISTS (SELECT 1 FROM json_each(gioco.garage) WHERE value = ?3) RETURNING *`,
+  ).bind(utente, prezzo, mezzo).first();
+  if (!r) return errore(422, 'soldi');
+  return json(200, pubblico(r, dati));
+});

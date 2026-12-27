@@ -51,7 +51,21 @@ solo con la sessione:
 
     npx wrangler kv key put nome.js --path C:\percorso\nome.js --binding RISERVATI --env prova --remote
 
+## Modalità gioco
+
+Missioni, soldi e garage (`server/gioco.js`), solo per chi è nella tabella `abilitati`. La pagina
+pubblica ha solo `js/modalita.js`; il resto sta nello spazio riservato, fuori dal repo:
+
+    npx wrangler kv key put gioco.js --path C:\percorso\gioco.js --binding RISERVATI --env prova --remote
+    npx wrangler kv key put gioco-dati.json --path C:\percorso\gioco-dati.json --binding RISERVATI --env prova --remote
+
+Per abilitare un account (deve essere già entrato una volta):
+
+    npx wrangler d1 execute DB --env prova --remote --command "INSERT OR IGNORE INTO abilitati SELECT utente FROM accessi WHERE email = 'indirizzo'"
+
+L'email serve solo a trovare l'utente; l'abilitazione resta legata al suo identificativo.
+
 ## Prove
 
-    npm test                 # server: accesso negato, gettoni falsi, sessione, origine, limiti
+    npm test                 # server: accesso negato, gettoni falsi, sessione, origine, limiti, gioco
     npm run test:browser     # giro con MSAL e Entra finto, vecchio sw.js (serve Playwright)

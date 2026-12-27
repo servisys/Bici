@@ -1,5 +1,6 @@
 // Accesso con l'account Layer3 (Microsoft Entra External ID) e sessione di Xplore.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { abilitato } from './gioco.js';
 
 const GIORNO = 86400;
 const DURATA = 30 * GIORNO;          // la sessione si rinnova usandola
@@ -135,12 +136,14 @@ export async function esci({ env, chi }) {
 
 export async function chiHaEntrato({ env, chi }) {
   const a = await env.DB.prepare('SELECT email, modo, creato FROM accessi WHERE tid = ?1 AND oid = ?2').bind(chi.tid, chi.oid).first();
-  return json(200, { email: a?.email || '', modo: a?.modo || '' });
+  return json(200, { email: a?.email || '', modo: a?.modo || '', ...await abilitato(env, chi) && { gioco: true } });
 }
 
-export async function riservato({ env, url }) {
+export async function riservato({ env, url, chi }) {
   const nome = url.pathname.slice('/riservato/'.length);
   if (!/^[a-z0-9][a-z0-9._-]{0,100}$/.test(nome)) return errore(404, 'non_trovato');
+  // i file del gioco solo agli abilitati: per gli altri non ci sono
+  if (nome.startsWith('gioco') && !await abilitato(env, chi)) return errore(404, 'non_trovato');
   const corpo = await env.RISERVATI.get(nome, 'arrayBuffer');
   if (corpo === null) return errore(404, 'non_trovato');
   const tipi = { js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };

@@ -30,13 +30,17 @@ export async function fintoEntra() {
   return { url: `http://127.0.0.1:${server.address().port}/keys`, gettone, falsa: falsa.privateKey, chiudi: () => server.close() };
 }
 
-export async function avviaWorker(entra, { variabili = {}, script } = {}) {
+export async function avviaWorker(entra, { variabili = {}, script, riservati = {} } = {}) {
   execFileSync(process.execPath, [join(RADICE, 'server/build.mjs')]);
   const stato = mkdtempSync(join(tmpdir(), 'xplore-'));
   const w = (...a) => execFileSync(process.execPath, [WRANGLER, ...a], { cwd: RADICE, env: AMBIENTE, stdio: 'pipe' });
   w('d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', stato);
   writeFileSync(join(stato, 'riservato.js'), 'export const segreto = "CONTENUTO-RISERVATO";\n');
   w('kv', 'key', 'put', 'contenuto.js', '--binding', 'RISERVATI', '--local', '--persist-to', stato, '--path', join(stato, 'riservato.js'));
+  for (const [nome, testo] of Object.entries(riservati)) {
+    writeFileSync(join(stato, nome), testo);
+    w('kv', 'key', 'put', nome, '--binding', 'RISERVATI', '--local', '--persist-to', stato, '--path', join(stato, nome));
+  }
   const vars = { ORIGINE, TENANT, CLIENT_ID: CLIENT, ISSUER: EMITTENTE, JWKS_URI: entra.url, ...variabili };
   const p = spawn(process.execPath, [WRANGLER, 'dev', ...(script ? [script] : []), '--local', '--port', String(PORTA), '--persist-to', stato,
     ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { cwd: RADICE, env: AMBIENTE, detached: true });
@@ -49,6 +53,8 @@ export async function avviaWorker(entra, { variabili = {}, script } = {}) {
   }
   return {
     registro: () => registro,
+    // un comando sul database locale, come si fa a mano su quello vero
+    sql: comando => w('d1', 'execute', 'DB', '--local', '--persist-to', stato, '--command', comando),
     async chiudi() {
       const finito = new Promise(f => p.once('exit', f));
       try { process.kill(-p.pid, 'SIGTERM'); } catch { p.kill(); }

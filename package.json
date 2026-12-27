@@ -12,7 +12,7 @@
     "costruisci": "node server/build.mjs",
     "locale": "node server/build.mjs && wrangler d1 migrations apply DB --local && wrangler dev",
     "prova": "node server/build.mjs --prova && wrangler d1 migrations apply DB --env prova --remote && wrangler deploy --env prova",
-    "test": "node --test server/test/server.test.mjs",
+    "test": "node --test --test-concurrency=1 server/test/server.test.mjs server/test/gioco.test.mjs",
     "test:browser": "node --test --test-reporter=spec server/test/browser.test.mjs"
   }
 }

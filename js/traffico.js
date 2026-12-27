@@ -239,7 +239,7 @@ export class Traffico {
       const m = { e, verso: Math.random() < 0.5, s: Math.random() * e.l };
       const lato = c.tipo === 'bici' ? e.road.w / 2 - 0.7 : Math.min(2.2, e.road.w / 4);
       const p = posto(this.strade, m, lato), d = Math.hypot(p.x - x, p.z - z);
-      if (d < vicino || d > VICINO || this.mezzi.some(o => o.vivo && Math.hypot(o.x - p.x, o.z - p.z) < 14)) continue;
+      if (d < vicino || d > VICINO || this.varco(p.x, p.z, 8) || this.mezzi.some(o => o.vivo && Math.hypot(o.x - p.x, o.z - p.z) < 14)) continue;
       Object.assign(c, { vivo: true, m, x: p.x, z: p.z, h: p.h, vel: 0, crociera: caso(...c.v), lato, scarto: 0, attesa: 0, passa: 0, sx: 0, sz: 0, giro: 0 });
       return;
     }
@@ -251,12 +251,26 @@ export class Traffico {
       const e = pesca(archi);
       const m = { e, verso: Math.random() < 0.5, s: Math.random() * e.l };
       const lato = this.marciapiede(e) * (Math.random() < 0.5 ? -1 : 1);
-      const p = posto(this.marcia, m, lato), d = Math.hypot(p.x - x, p.z - z);
-      if (d < vicino || d > 150 || this.dentro(p.x, p.z)) continue;
+      const p = this.postoPedone(m, lato), d = Math.hypot(p.x - x, p.z - z);
+      if (d < vicino || d > 150 || this.dentro(p.x, p.z) || this.varco(p.x, p.z)) continue;
       Object.assign(o, { vivo: true, m, x: p.x, z: p.z, h: p.h, lato, meta: lato, passo: caso(0.9, 1.5), fase: caso(0, 6), alto: caso(0.9, 1.08),
         salto: 0, spinta: 0, vx: 0, vz: 0, dx: 0, dz: 0 });
       return;
     }
+  }
+
+  // dove cammina un pedone: a lato della strada, ma sui ponti dentro l'impalcato
+  postoPedone(m, lato) {
+    const c = posto(this.marcia, m, 0), hw = this.city.impalcato?.(c.x, c.z);
+    if (hw) return posto(this.marcia, m, Math.sign(lato) * Math.min(Math.abs(lato), hw - 0.45));
+    const p = posto(this.marcia, m, lato);
+    return this.city.bagnato?.(p.x, p.z) ? posto(this.marcia, m, 0) : p;          // vie a filo d'acqua
+  }
+
+  // ponte girevole aperto (o che si sta per aprire): nessuno deve entrare nel varco
+  varco(x, z, margine = 0) {
+    const g = this.city.girevole;
+    return !!g && g.vietato() && [-margine, 0, margine].some(k => g.dentro(x + g.ux * k, z + g.uz * k));
   }
 
   marciapiede(e) { return e.road.type <= 2 ? e.road.w / 2 + 0.9 : Math.min(1.2, e.road.w / 3); }
@@ -325,12 +339,24 @@ export class Traffico {
           if (avanti - muso - 4 < libero) { libero = avanti - muso - 4; chi = 'treno'; }
         }
       if (c.passa > 0) { c.passa -= dt; if (chi === 'gioco' || chi === 'mezzo') libero = 60; }
+      // ponte girevole: chi è già sopra lo lascia, gli altri aspettano prima del varco
+      const g = this.city.girevole;
+      if (g && Math.hypot(c.x - g.x, c.z - g.z) < 60) {
+        const sopra = [-muso, 0, muso].some(k => g.dentro(c.x + fx * k, c.z + fz * k));
+        if (sopra) g.occupato = performance.now();
+        else if (g.vietato())
+          for (let d = muso; d < 45; d++) {
+            if (!g.dentro(c.x + fx * d, c.z + fz * d)) continue;
+            if (d - muso - 1 < libero) { libero = d - muso - 1; chi = 'ponte'; }
+            break;
+          }
+      }
       const voluta = Math.max(0, Math.min(c.crociera, (libero - 1.5) * 0.9));
       const prima = c.vel;
       c.vel += Math.max(-9 * dt, Math.min(2.5 * dt, voluta - c.vel));
       if (libero < 0.3) c.vel = 0;
       // fermi da un pezzo dietro qualcuno: si scarta a sinistra e si passa
-      c.attesa = c.vel < 0.5 && prima < 0.5 && chi !== 'treno' && chi !== 'pedone' ? c.attesa + dt : 0;
+      c.attesa = c.vel < 0.5 && prima < 0.5 && chi !== 'treno' && chi !== 'pedone' && chi !== 'ponte' && !this.city.girevole?.vietato() ? c.attesa + dt : 0;
       if (c.attesa > (chi === 'gioco' ? 2.5 : 4)) { c.passa = 4; c.attesa = 0; c.scarto = -2.4; }
       if (c.passa <= 0) c.scarto = 0;
       if (!avanza(this.strade, c.m, c.vel * dt) && Math.hypot(c.x - x, c.z - z) > 60) { c.vivo = false; c.obj.visible = false; continue; }
@@ -398,14 +424,27 @@ export class Traffico {
         this.nascePedone(o, x, z, nuovo ? 6 : 60);
       }
       if (!o.vivo) return this.nascondi(i);
+      // sul ponte girevole: chi è sopra si sbriga, chi arriva si ferma prima del varco
+      const g = this.city.girevole;
+      let andatura = o.passo;
+      const alVarco = !!g && Math.hypot(o.x - g.x, o.z - g.z) < 30;
+      if (alVarco) {
+        if (g.dentro(o.x, o.z)) {
+          g.occupato = performance.now();
+          if (g.vietato()) andatura = 3.5;
+        } else if (g.vietato()) {
+          const via = posto(this.marcia, o.m, 0);            // dove porta la via, non dove si guarda
+          if ([0.5, 1.5, 2.5].some(k => g.dentro(o.x + via.ux * k, o.z + via.uz * k))) andatura = 0;
+        }
+      }
       // ogni tanto uno attraversa la strada
-      if (o.m.e.road.type <= 2 && o.meta === o.lato && Math.random() < dt / 60) o.meta = -o.lato;
+      if (!alVarco && o.m.e.road.type <= 2 && o.meta === o.lato && Math.random() < dt / 60) o.meta = -o.lato;
       const attraversa = Math.abs(o.meta - o.lato) > 0.05;
       if (attraversa) o.lato += Math.sign(o.meta - o.lato) * Math.min(Math.abs(o.meta - o.lato), o.passo * dt);
       // in fondo a un vicolo cieco si torna indietro, restando dallo stesso lato
-      if (!avanza(this.marcia, o.m, attraversa || o.salto > 0 ? 0 : o.passo * dt)) { o.meta = -o.meta; o.lato = -o.lato; }
+      if (!avanza(this.marcia, o.m, attraversa || o.salto > 0 ? 0 : andatura * dt)) { o.meta = -o.meta; o.lato = -o.lato; }
       if (!attraversa) { o.meta = o.lato = Math.sign(o.lato || 1) * this.marciapiede(o.m.e); }
-      const p = posto(this.marcia, o.m, o.lato);
+      const p = this.postoPedone(o.m, o.lato);
       // arriva qualcuno: si salta di lato
       const vicino = cerchi.find(([px, pz]) => {
         const dx = o.x - px, dz = o.z - pz, d = Math.hypot(dx, dz);
@@ -423,7 +462,8 @@ export class Traffico {
         o.salto -= dt;
         y = Math.sin(Math.PI * Math.max(0, o.salto) / 0.6) * o.spinta;
         const nx = o.dx + o.vx * dt, nz = o.dz + o.vz * dt;
-        if (!this.dentro(p.x + nx, p.z + nz)) { o.dx = nx; o.dz = nz; }
+        const sulPonte = this.city.impalcato?.(p.x, p.z);            // dal ponte non si salta giù
+        if (!this.dentro(p.x + nx, p.z + nz) && (!sulPonte || this.city.impalcato(p.x + nx, p.z + nz))) { o.dx = nx; o.dz = nz; }
       } else {                                             // poi torna sui suoi passi
         const l = Math.hypot(o.dx, o.dz);
         if (l > 0.01 && !vicino) { const k = Math.max(0, l - 0.8 * dt) / l; o.dx *= k; o.dz *= k; }
@@ -439,7 +479,7 @@ export class Traffico {
       o.h += piega((attraversa ? Math.atan2(-p.uz * sg, p.ux * sg) : p.h) - o.h) * Math.min(1, dt * 6);
       const lontano = camera && Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130;
       if (lontano) return this.nascondi(i);
-      o.fase += o.passo * dt * (o.salto > 0 ? 9 : 4.4);
+      o.fase += andatura * dt * (o.salto > 0 ? 9 : 4.4);
       this.disegna(i, o, this.suolo(o.x, o.z) + y);
     });
     for (const m of [this.busti, this.teste, this.gambe, this.braccia]) m.instanceMatrix.needsUpdate = true;

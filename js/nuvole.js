@@ -36,6 +36,10 @@ function batuffolo() {
   return t;
 }
 
+// con il cielo fotografico (js/aria.js) da terra bastano le nuvole della foto: quelle nello spazio
+// compaiono salendo
+export const velate = { value: 0 };
+
 export function nuvole(scene) {
   const r = caso(4177);
   const tabella = new Float32Array(LATO * LATO * 4).map(() => r());      // c'è?, spostamento x e z, grandezza
@@ -70,6 +74,7 @@ export function nuvole(scene) {
     quante: { value: 0 }, strato: { value: 0 }, sopra: { value: 0 },
     chiaro: { value: new THREE.Color(1, 1, 1) }, ombra: { value: new THREE.Color(0.55, 0.6, 0.7) },
     foschia: { value: new THREE.Color('#cfdfea') },
+    velate,
   };
   const materiale = new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false,
@@ -103,11 +108,12 @@ export function nuvole(scene) {
       }`,
     fragmentShader: `
       #include <logdepthbuf_pars_fragment>
-      uniform sampler2D mappa; uniform vec3 chiaro, ombra, foschia; uniform float sopra, strato;
+      uniform sampler2D mappa; uniform vec3 chiaro, ombra, foschia; uniform float sopra, strato, quota, velate;
       varying vec2 vUv; varying float vAlto, vVelo, vLontano;
       void main() {
         #include <logdepthbuf_fragment>
         float a = texture2D(mappa, vUv).a * vVelo;
+        a *= mix(1.0, smoothstep(50.0, 300.0, cameraPosition.y - quota + ${BASE.toFixed(1)}), velate);
         if (a < 0.012) discard;
         vec3 col = mix(ombra, chiaro, clamp(mix(vAlto, 0.75 + 0.35 * vAlto, sopra), 0.0, 1.0));
         col = mix(col, foschia, vLontano * 0.75);

@@ -33,6 +33,7 @@ import { makeSky, HORIZON } from './sky.js';
 import * as grafica from './grafica.js';
 import { creaFilm } from './film.js';
 import { creaSuoni } from './suoni.js';
+import * as aria from './aria.js';
 import { atmosfera } from './meteo.js';
 import { LUOGHI, STAZIONI, APPRODI, partenze, alfabetico } from './luogo.js';
 import { tratteggia } from './confine.js';
@@ -155,6 +156,7 @@ async function start() {
   scene.add(sun);
   grafica.prepara(renderer, scene, hemi, sun);
   grafica.specchia(sky);
+  aria.prepara(renderer, scene, sky);
   const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 90000);
   const quadro = UNICA ? new THREE.Group() : scene;      // mezzi e telecamera
   if (UNICA) scene.add(quadro);

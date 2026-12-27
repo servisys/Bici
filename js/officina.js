@@ -29,6 +29,12 @@ export function riflessi(renderer) {
   cielo = pm.fromScene(scena, 0.02).texture;
   pm.dispose();
 }
+// il cielo del momento (js/aria.js) al posto di quello disegnato
+export function nuovoCielo(texture) {
+  cielo = texture;
+  for (const [m] of tutti) m.envMap = texture;
+}
+
 // di notte i riflessi si spengono con la luce
 export function luceRiflessi(k) {
   for (const [m, base] of tutti) m.envMapIntensity = base * Math.max(0.12, Math.min(1, k));

@@ -13,6 +13,7 @@ import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, ripr
 import { condivisione, sigla } from './condividi.js';
 import { creaNavigatore } from './navigatore.js';
 import { cittaUnica, unicaPermessa } from './unica.js';
+import { modalita } from './modalita.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
 import { segmentDistance } from './data.js';
@@ -445,7 +446,9 @@ async function start() {
   const villages = R.places.filter(([n, x, z]) => !towns.some(t => Math.hypot(t.x - x, t.z - z) < 1500))
     .map(([name, x, z]) => ({ name, x, z, sprite: null }));
 
-  const unica = UNICA && cittaUnica({ ids: UNICA, R, xy, scene, quadro, mondo: city, regione, avviso: text => toast(text) });
+  // la modalità gioco (js/modalita.js) aggancia qui le sue cose; finché nessuno la accende è vuoto
+  const gioco = {};
+  const unica = UNICA && cittaUnica({ ids: UNICA, R, xy, scene, quadro, mondo: city, regione, avviso: text => toast(text), urtato: () => gioco.urto?.() });
   if (unica) {
     unica.abbassa(material, unica.disco);
     unica.abbassa(flat, unica.disco);
@@ -732,7 +735,8 @@ async function start() {
   // il pulsante apre l'elenco; il tasto V passa al mezzo dopo.
   // Il treno si propone solo stando in una città che ha i binari
   // senza la rete regionale il treno si propone solo stando in una città che ha i binari
-  const offerti = () => Object.entries(MEZZI).filter(([id]) => rete || id !== 'treno' || id === mezzo || unica?.dentro && city.rails?.length);
+  const offerti = () => Object.entries(MEZZI).filter(([id]) => gioco.mezzi ? gioco.mezzi().includes(id)
+    : rete || id !== 'treno' || id === mezzo || unica?.dentro && city.rails?.length);
   const successivo = () => { const ids = offerti().map(([id]) => id); cambia(ids[(ids.indexOf(mezzo) + 1) % ids.length]); };
   $('btn-ride').onclick = () => sceltaMezzo(Object.fromEntries(offerti()), mezzo, cambia);
   function cambia(id) {
@@ -740,6 +744,7 @@ async function start() {
     toast(MEZZI[mezzo].name);
   }
   $('btn-fast').onclick = () => {
+    if (gioco.attivo) return toast('In modalità gioco il tempo è quello vero');
     speedUp = speedUp === 1 ? 3 : speedUp === 3 ? 8 : 1;
     $('btn-fast').textContent = `⏩ ×${speedUp}`;
     toast(speedUp === 1 ? 'Tempo normale' : `Tempo accelerato ${speedUp} volte`);
@@ -918,6 +923,7 @@ async function start() {
       mini.drawImage(presso, size / 2 - 260 - (ride.x - pressoX) * s, size / 2 - 260 - (ride.z - pressoZ) * s);
       const { position: o, scale: { x: k } } = unica.stato.gruppo;
       navi?.sullaMappa(mini, (x, z) => [size / 2 + ((x - o.x) / k - ride.x) * s, size / 2 + (z - o.z - ride.z) * s], 6);
+      gioco.mappa?.(mini, (x, z) => [size / 2 + (x - ride.x) * s, size / 2 + (z - ride.z) * s]);       // coordinate della città
       return marker(mini, size / 2, size / 2, Math.PI - ride.heading, 10);
     }
     const gx = wx(ride.x), gz = wz(ride.z), [px, py] = toMap(gx, gz), s = SCALE * zoom;
@@ -953,6 +959,7 @@ async function start() {
   $('closemap').onclick = toggleMap;
   big.onclick = e => {
     if (giro && giro.active) return;      // durante il giro a tempo non ci si teletrasporta
+    if (gioco.attivo) return toast('In modalità gioco non ci si teletrasporta');
     const r = big.getBoundingClientRect();
     const x = (e.clientX - r.left) * big.width / r.width / SCALE + R.x0, z = (e.clientY - r.top) * big.height / r.height / SCALE + R.z0;
     const subito = () => { teleport(x, z); toggleMap(); };
@@ -1042,7 +1049,7 @@ async function start() {
     requestAnimationFrame(frame);       // per primo: un errore in un fotogramma non deve bloccare il gioco
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     last = now;
-    if (playing && $('bigmap').hidden && !navi?.aperto && !inPartenza()) {
+    if (playing && $('bigmap').hidden && !navi?.aperto && !gioco.pausa && !inPartenza()) {
       const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
       const key = (...codes) => codes.some(c => keys.has(c));
       ride.slow = piano;
@@ -1069,6 +1076,7 @@ async function start() {
       }, ride);
       for (let k = 0; k < speedUp; k++) ride.update(dt, input);
       if (ride.message) { toast(ride.message, 2500); ride.message = null; }
+      gioco.fotogramma?.(dt);
       if ((controllo += dt * speedUp) > 0.2) { controllo = 0; ingresso(); }
     }
     const spostato = unica?.aggiorna(ride, { dt: playing ? dt : 0, mezzo, camera });
@@ -1158,6 +1166,7 @@ async function start() {
 
   const go = start => {
     if (giro) giro.stop();
+    gioco.esci?.();       // ripartendo dal menu si torna all'esplorazione
     choose($('vehicle').value, false);
     start();
     $('menu').hidden = true;
@@ -1206,6 +1215,24 @@ async function start() {
     const q = facing !== undefined ? { x, z, heading: facing } : unica.partenza(lon, lat);
     go(() => teleport(q.x, q.z, q.heading, true));
   }
+
+  // ---- modalità gioco: quello che può toccare
+  if (unica) modalita({
+    gioco, unica, quadro, mezzi: MEZZI, avviso: (testo, ms) => toast(testo, ms),
+    get ride() { return ride; },
+    get mezzo() { return mezzo; },
+    cambia: id => choose(id),
+    // in centro a Udine, col mezzo chiesto
+    async parti(id) {
+      gioco.esci?.();
+      $('menu').hidden = false;
+      $('vehicle').value = id;
+      speedUp = 1; $('btn-fast').textContent = '⏩ ×1';
+      await dentroLaCarta(places.find(p => p.id === 'udine'), sigla(partenze('udine')[0].nome));
+    },
+    // un punto della città (coordinate sue) con la direzione: ci si va subito
+    porta(x, z, heading) { teleport(unica.stato.gruppo.position.x + x * unica.stato.gruppo.scale.x, unica.stato.gruppo.position.z + z, heading, true); },
+  });
 
   const query = new URLSearchParams(location.search);
   if (Object.hasOwn(MEZZI, query.get('mezzo'))) $('vehicle').value = query.get('mezzo');

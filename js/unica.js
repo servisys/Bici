@@ -45,7 +45,7 @@ const SCARICA = 8000;      // e a cui si butta via
 const CAMBIO = 600;        // di quanto si dev'essere più dentro un'altra per passare a quella
 const SFUMA = 220;         // metri dal bordo in cui il suolo della città diventa quello della carta
 
-export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }) {
+export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, urtato }) {
   const lonLat = (x, z) => [R.origin[0] + x / (111320 * Math.cos(R.origin[1] * Math.PI / 180)), R.origin[1] - z / 111132];
   const centri = ids.map(i => [i, ...xy(LUOGHI[i].lon, LUOGHI[i].lat)]);
   // quanto si è dentro la città (negativo: metri che mancano al suo confine)
@@ -509,7 +509,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
         citta.track(ride);
         if (logo) logo.hidden = !dallaStrada.some(e => Math.hypot((e.p[0] + e.q[0]) / 2 - ride.x, (e.p[1] + e.q[1]) / 2 - ride.z) < 120);
         const urto = dt && traffico.update(dt, ride, mezzo, camera);
-        if (urto) avviso(urto);
+        if (urto) { avviso(urto); urtato?.(); }
       }
       return spostato;
     },

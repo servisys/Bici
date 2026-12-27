@@ -18,7 +18,8 @@ from build_udine import pack
 
 QUI = os.path.join(os.path.dirname(__file__), '..', 'data')
 # la Costiera sta a cavallo di due comuni
-MISURE = {'costiera': ['duino', 'trieste']}
+# (a Udine il DBTsped completa la fascia appena fuori dal Comune, dove il gioco ha ancora un po' di strade)
+MISURE = {'costiera': ['duino', 'trieste'], 'udine': ['udine', 'udine-dbtsped']}
 SOSTA = ('parcheggio', 'sosta laterale', 'pertinenza')
 
 
@@ -51,7 +52,7 @@ def leggi(area, lon0, lat0, riquadro):
             for poli in [g['coordinates']] if g['type'] == 'Polygon' else g['coordinates']:
                 anelli = [[((lo - lon0) * kx, (lat0 - la) * kz) for lo, la in r[:-1]] for r in poli]
                 poligono = Polygon(anelli[0], [r for r in anelli[1:] if len(r) > 2]).buffer(0)
-                if poligono.area > 0.5 and poligono.intersects(riquadro):
+                if poligono.area > 0.5 and riquadro.intersects(poligono):
                     yield tipo, poligono
 
 
@@ -59,7 +60,13 @@ def main(luogo):
     citta = json.load(open(os.path.join(QUI, f'{luogo}.json')))
     T = citta['terrain']
     riquadro = box(T['x0'], T['z0'], T['x0'] + T['nx'] * T['cell'], T['z0'] + T['nz'] * T['cell'])
-    aree = [a for area in MISURE.get(luogo, [luogo]) for a in leggi(area, *citta['origin'], riquadro)]
+    aree = []
+    for area in MISURE.get(luogo, [luogo]):
+        zona = riquadro
+        if area == 'udine-dbtsped':           # solo vicino al confine: più in là il gioco non ha strade
+            zona = unary_union([Polygon(apri(a)).buffer(60) for a in citta['boundary']])
+            zona = zona.difference(unary_union([Polygon(apri(a)).buffer(-60) for a in citta['boundary']]))
+        aree += leggi(area, *citta['origin'], prep(zona))
     # le fessure di pochi centimetri fra un poligono e l'altro si chiudono
     carreggiata = unary_union([p.buffer(0.15, join_style=2) for t, p in aree if t == 0]).buffer(-0.15, join_style=2)
     pezzi = list(getattr(carreggiata, 'geoms', [carreggiata]))

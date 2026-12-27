@@ -31,6 +31,8 @@ import { acrobazie } from './salti.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
 import * as grafica from './grafica.js';
+import { creaFilm } from './film.js';
+import { creaSuoni } from './suoni.js';
 import { atmosfera } from './meteo.js';
 import { LUOGHI, STAZIONI, APPRODI, partenze, alfabetico } from './luogo.js';
 import { tratteggia } from './confine.js';
@@ -988,6 +990,9 @@ async function start() {
   $('view').after(galleria);
   galleria.setAttribute('aria-live', 'polite');
 
+  // in prova: riprese da film e suoni d'ambiente
+  const film = creaFilm(camera), suoni = creaSuoni();
+
   // ---- ciclo di gioco
   const camTarget = new THREE.Vector3();
   let prima = null;
@@ -1092,6 +1097,11 @@ async function start() {
     placeCamera(dt);
     if (viewMode === 0 && ride.yoke) camera.rotateX(-Cabina.chino(innerWidth, innerHeight));
     occhi.applica(dt, ride, viewMode === 0, null, city.ground);
+    if (film || suoni) {
+      const qui = unica?.dentro ? unica.id : '', guida = playing && $('menu').hidden;
+      film?.muovi(dt, { ride, guida, fuori: viewMode > 0 && !ride.yoke, citta: qui, muri: qui && !ride.flies ? city.walls : null, suolo: city.ground });
+      suoni?.muovi(dt, { guida, citta: qui, velocita: ride.speed, alto: ride.flies ? ride.y - city.ground(ride.x, ride.z) : 0 });
+    }
     if (ride.yoke && ride.cabin.visible) {
       const suolo = ride.y - city.ground(ride.x, ride.z);
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));

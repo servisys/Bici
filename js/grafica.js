@@ -429,9 +429,16 @@ function prepQuadro(w, h) {
         c += (texture2D(t, v + passo * 3.231).rgb + texture2D(t, v - passo * 3.231).rgb) * 0.070;
         gl_FragColor = vec4(c, 1.0);
       }`, { t: { value: null }, passo: { value: new THREE.Vector2() } });
-    const unione = passata(`varying vec2 v; uniform sampler2D t, alone; uniform float forza, notte, bagnato, colore;
+    const unione = passata(`varying vec2 v; uniform sampler2D t, alone; uniform float forza, notte, bagnato, colore, alba, obiettivo; uniform vec2 punto;
       void main() {
         vec3 c = texture2D(t, v).rgb;
+        // i bordi dell'obiettivo sono un po' morbidi (non è una vera profondità di campo)
+        vec2 fuori = v - 0.5;
+        float morbido = obiettivo * smoothstep(0.16, 0.45, dot(fuori, fuori));
+        if (morbido > 0.0) {
+          vec2 p = punto * 2.5 * morbido;
+          c = (c + texture2D(t, v + p).rgb + texture2D(t, v - p).rgb + texture2D(t, v + vec2(p.x, -p.y)).rgb + texture2D(t, v - vec2(p.x, -p.y)).rgb) * 0.2;
+        }
         vec3 a = texture2D(alone, v).rgb * forza;
         c = c + a * (1.0 - c);
         if (colore > 0.0) {
@@ -440,11 +447,13 @@ function prepQuadro(w, h) {
           c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
           c *= mix(mix(vec3(0.95, 0.99, 1.07), vec3(1.05, 1.0, 0.94), smoothstep(0.15, 0.75, l)), vec3(0.94, 1.0, 1.07), bagnato * 0.6);
           c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.08 - 0.2 * bagnato);
+          // all'alba e al tramonto la luce è dorata, con le ombre che virano al viola
+          c = mix(c, c * mix(vec3(0.96, 0.92, 1.08), vec3(1.14, 1.0, 0.82), smoothstep(0.1, 0.7, l)), alba);
           vec2 d = v - 0.5;
           c *= 1.0 - 0.32 * smoothstep(0.12, 0.55, dot(d, d));
         }
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: null }, alone: { value: null }, forza: { value: 0 }, notte: { value: 0 }, bagnato: { value: 0 }, colore: { value: 1 } });
+      }`, { t: { value: null }, alone: { value: null }, forza: { value: 0 }, notte: { value: 0 }, bagnato: { value: 0 }, colore: { value: 1 }, alba: { value: 0 }, obiettivo: { value: 0 }, punto: { value: new THREE.Vector2() } });
     quadro = { s, piano, chiare, sfoca, unione, occhio: new THREE.OrthographicCamera() };
   }
   if (!foto || foto.image.width !== w || foto.image.height !== h) {
@@ -494,5 +503,8 @@ export function dopo() {
   unione.uniforms.forza.value = alone ? THREE.MathUtils.lerp(0.22, 0.95, notte) + 0.25 * bagnato : 0;
   unione.uniforms.bagnato.value = bagnato;
   unione.uniforms.colore.value = colore ? 1 : 0;
+  unione.uniforms.alba.value = oggi.alba;
+  unione.uniforms.obiettivo.value = TELEFONO ? 0 : 1;
+  unione.uniforms.punto.value.set(1 / w, 1 / h);
   passa(unione, null);
 }

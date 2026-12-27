@@ -158,7 +158,7 @@ function nuoviTocco(id, righe) {
   if (id === 'elicottero')
     return [['Levetta', 'avanti sali, indietro scendi, di lato gira'], ['Manetta a destra', 'velocità: resta dove la lasci, allo scatto sei fermo, sotto vai indietro'], ...resto];
   if (id === 'motoscafo' || id === 'battello')
-    return [['Manetta a destra', 'la velocità resta dove la lasci; in basso è il folle'], ['Levetta indietro', 'rallenta, poi indietro'], ['Levetta di lato', 'timone'], ...resto];
+    return [['Manetta a destra', 'l’unico comando della velocità: resta dove la lasci, allo scatto è il folle, sotto vai indietro'], ['Levetta di lato', 'timone'], ...resto];
   if (id === 'remi')
     return [['Levetta in avanti', 'rema; oltre il cerchio, remate più forti'], ['Levetta indietro', 'ferma e voga indietro'], ['Levetta di lato', 'vira'], ...resto];
   if (id === 'treno')

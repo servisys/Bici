@@ -2,7 +2,7 @@
 // impalcato con parapetti e piloni. La quota parte e arriva a quella delle due
 // rive, così non ci sono gradini per nessun mezzo né per il traffico.
 import * as THREE from '../vendor/three.module.min.js';
-import { lathe, box, rgb } from './geom.js';
+import { Mesh, lathe, box, rgb } from './geom.js';
 import { wallSeg } from './monumenti.js';
 
 const P = (x, z) => new THREE.Vector2(x, z);
@@ -10,6 +10,12 @@ const P = (x, z) => new THREE.Vector2(x, z);
 const ESCLUSI = ['udine', 'cividale'];
 // l'ingresso di Grado dalla laguna: argine e ponte per tutta la sua lunghezza
 const INTERE = { grado: ['Strada Mosconi'] };
+
+// La campata alta, dove passano le barche. A Grado è il ponte Matteotti: girevole, 2,80 m
+// sul livello medio del mare (grado.it), e si apre per chi è più alto
+const CAMPATE = { grado: { x: -673.7, z: -563, luce: 2.8 } };
+const SOLETTA = 0.5, PIANO_ALTO = 18, PENDENZA = 0.03;   // mezzo tratto in piano e pendenza delle rampe
+const VARCO = 8;                                         // mezza lunghezza della parte che gira
 
 // acqua sì o no: i lati dei poligoni divisi in fasce, sennò con il mare di Grado ci vogliono minuti
 function specchi(city) {
@@ -99,7 +105,13 @@ export function pontiPrima(city) {
   const bagnato = specchi(city), sotto = city.height;
   city.sottoPontili ??= sotto;
   const intere = INTERE[city.luogo] || [];
-  const intera = r => intere.includes(city.names[r.name]);
+  // a Grado anche la ciclabile che corre sull'argine, sennò in un tratto resta a pelo d'acqua
+  const fianco = r => city.luogo === 'grado' && r.type === 7 && r.bridge && r.box[0] > -850 && r.box[2] < -600 && r.box[1] > -1560 && r.box[3] < -370;
+  const intera = r => intere.includes(city.names[r.name]) || fianco(r);
+  const campata = CAMPATE[city.luogo];
+  const pelo = campata ? sotto(campata.x, campata.z) : 0;
+  // quota minima dell'impalcato vicino alla campata: in piano sopra il canale, poi giù piano
+  const alto = (x, z) => campata ? pelo + campata.luce + SOLETTA - Math.max(0, Math.hypot(x - campata.x, z - campata.z) - PIANO_ALTO) * PENDENZA : -Infinity;
   const passa = r => {
     if (r.type === 6 || (r.type >= 5 && !r.bridge)) return false;
     if (intera(r)) return true;
@@ -152,9 +164,9 @@ export function pontiPrima(city) {
       const hw = Math.max(c.w / 2, 1.4) + 0.5;
       const punti = pts.filter((d, i) => !i || d - pts[i - 1] > 0.05).map(d => {
         const p = l.punto(d);
-        return { ...p, y: accanto(p.x, p.z, hw) ?? quota(d) };
+        return { ...p, y: accanto(p.x, p.z, hw) ?? Math.max(quota(d), c.pezzi.some(intera) ? alto(p.x, p.z) : -Infinity) };
       });
-      city.ponti.push({ hw, type: c.type, pezzi: c.pezzi, bagnato, nodi: punti });
+      city.ponti.push({ hw, type: c.type, pezzi: c.pezzi, bagnato, nodi: punti, argine: c.pezzi.some(intera) });
     }
   }
   // griglia dei tratti, per sapere in fretta se si è sopra un impalcato
@@ -180,6 +192,36 @@ export function pontiPrima(city) {
     }
     return peso ? Math.max(sotto(x, z), somma / peso) : sotto(x, z);
   };
+  if (campata) campataAlta(city, campata, celle, chiave);
+}
+
+// Le barche passano sotto l'argine solo dove c'è luce abbastanza; il battello, più alto, solo
+// dal varco e a ponte aperto
+function campataAlta(city, campata, celle, chiave) {
+  const sotto = city.sottoPontili;
+  // lungo l'argine (verso nord) la direzione della strada alla campata
+  const ux = -0.094, uz = -0.996;
+  const g = city.girevole = {
+    x: campata.x, z: campata.z, ux, uz, aperto: 0, chiesto: -1e9,
+    lungo: (x, z) => (x - campata.x) * ux + (z - campata.z) * uz,
+    dentro: (x, z) => Math.abs(g.lungo(x, z)) < VARCO && Math.hypot(x - campata.x, z - campata.z) < 16,
+  };
+  const argini = new Set();
+  for (const p of city.ponti) if (p.argine) for (const u of p.nodi) argini.add(u);
+  const strade = city.ponti.filter(p => p.argine);
+  const sulPonte = (x, z) => strade.some(p => p.nodi.some((u, i) => {
+    const v = p.nodi[i + 1];
+    if (!v) return false;
+    const dx = v.x - u.x, dz = v.z - u.z, t = Math.max(0, Math.min(1, ((x - u.x) * dx + (z - u.z) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - u.x - dx * t, z - u.z - dz * t) < p.hw;
+  }));
+  city.sottoPonte = (x, z) => Math.hypot(x - campata.x, z - campata.z) < 70 && sulPonte(x, z);
+  // vero = di qui la barca non passa
+  city.argine = (x, z, tipo) => {
+    if (!sulPonte(x, z)) return false;
+    if (tipo === 'battello') return !(g.dentro(x, z) && g.aperto > 0.97);
+    return city.height(x, z) - SOLETTA - sotto(x, z) < 2.2;
+  };
 }
 
 export function ponti(city, M) {
@@ -201,6 +243,8 @@ export function ponti(city, M) {
     }
     return false;
   });
+  const g = city.girevole, mobile = new Mesh();
+  const perno = g && { x: g.x - g.ux * VARCO, z: g.z - g.uz * VARCO };
   for (const p of city.ponti) {
     const piano = p.type >= 4 ? rgb('#b9b1a0') : rgb('#585a5f'), fianco = rgb('#a9a498'), bianco = rgb('#d9d6cc');
     let percorsi = 9;
@@ -209,26 +253,29 @@ export function ponti(city, M) {
       const u = p.nodi[i], v = p.nodi[i + 1], l = Math.hypot(v.x - u.x, v.z - u.z);
       if (l < 0.05) continue;
       const nx = -(v.z - u.z) / l, nz = (v.x - u.x) / l;
+      // i tratti della campata vanno nella parte che gira
+      const gira = g && g.dentro((u.x + v.x) / 2, (u.z + v.z) / 2), T = gira ? mobile : M.plain;
       const Q = (n, o, y) => [n.x + nx * o, y, n.z + nz * o];
-      M.plain.quad(Q(u, -p.hw, u.y + 0.04), Q(v, -p.hw, v.y + 0.04), Q(v, p.hw, v.y + 0.04), Q(u, p.hw, u.y + 0.04), piano);
-      if (p.type <= 2 && i % 2 === 0) M.plain.quad(Q(u, -0.08, u.y + 0.06), Q(v, -0.08, v.y + 0.06), Q(v, 0.08, v.y + 0.06), Q(u, 0.08, u.y + 0.06), bianco);
+      T.quad(Q(u, -p.hw, u.y + 0.04), Q(v, -p.hw, v.y + 0.04), Q(v, p.hw, v.y + 0.04), Q(u, p.hw, u.y + 0.04), piano);
+      if (gira) T.quad(Q(u, -p.hw, u.y - 0.5), Q(v, -p.hw, v.y - 0.5), Q(v, p.hw, v.y - 0.5), Q(u, p.hw, u.y - 0.5), rgb('#5b6064'));
+      if (p.type <= 2 && i % 2 === 0) T.quad(Q(u, -0.08, u.y + 0.06), Q(v, -0.08, v.y + 0.06), Q(v, 0.08, v.y + 0.06), Q(u, 0.08, u.y + 0.06), bianco);
       const mx = (u.x + v.x) / 2, mz = (u.z + v.z) / 2, acqua = p.bagnato(mx, mz);
       for (const lato of [-1, 1]) {
         const o = lato * p.hw;
         // sull'acqua la soletta, a terra il muro dell'argine fino al suolo
         const giu = n => acqua ? n.y - 0.5 : Math.min(n.y - 0.1, terra(n.x + nx * o, n.z + nz * o) - 0.3);
-        M.plain.quad(Q(u, o, giu(u)), Q(v, o, giu(v)), Q(v, o, v.y + 0.04), Q(u, o, u.y + 0.04), fianco);
+        T.quad(Q(u, o, giu(u)), Q(v, o, giu(v)), Q(v, o, v.y + 0.04), Q(u, o, u.y + 0.04), gira ? rgb('#4a5a66') : fianco);
         if (!acqua && (u.y + v.y) / 2 - terra(mx + nx * o, mz + nz * o) < 0.35) continue;
         if ([0, 0.5, 1].some(f => passaggio(u.x + (v.x - u.x) * f + nx * o, u.z + (v.z - u.z) * f + nz * o, p))) continue;
         const e = o - lato * 0.15;
         for (const [h, g] of [[0.95, 0.12], [0.5, 0.07]])
-          M.plain.quad(Q(u, e, u.y + h), Q(v, e, v.y + h), Q(v, e, v.y + h + g), Q(u, e, u.y + h + g), bianco);
-        box(M.plain, u.x + nx * e, u.y, u.z + nz * e, 0.14, 1.07, 0.14, bianco, Math.atan2(v.z - u.z, v.x - u.x));
+          T.quad(Q(u, e, u.y + h), Q(v, e, v.y + h), Q(v, e, v.y + h + g), Q(u, e, u.y + h + g), bianco);
+        box(T, u.x + nx * e, u.y, u.z + nz * e, 0.14, 1.07, 0.14, bianco, Math.atan2(v.z - u.z, v.x - u.x));
         if (corto) continue;                       // sui ponticelli niente muri, chiuderebbero il passo
         wallSeg(city, P(u.x + nx * o, u.z + nz * o), P(v.x + nx * o, v.z + nz * o));
       }
       percorsi += l;
-      if (acqua && percorsi > 14 && u.y - terra(u.x, u.z) > 0.55) {
+      if (acqua && percorsi > 14 && u.y - terra(u.x, u.z) > 0.55 && !(g && Math.hypot(u.x - g.x, u.z - g.z) < 13)) {
         percorsi = 0;
         const base = terra(u.x, u.z) - 1;
         for (const o of p.hw > 2.5 ? [-p.hw * 0.6, p.hw * 0.6] : [0])
@@ -236,4 +283,27 @@ export function ponti(city, M) {
       }
     }
   }
+  if (g && !mobile.empty) girevole(city, M, g, perno, mobile);
+}
+
+// la parte che gira: sta su un perno alla testa sud del varco e si mette di lato
+function girevole(city, M, g, perno, mobile) {
+  const y = city.height(g.x, g.z), base = city.sottoPontili(perno.x, perno.z) - 1;
+  lathe(M.stone, perno.x, perno.z, base, [[1.6, 0], [1.4, y - 0.55 - base]], rgb('#8e897d'), 12);
+  const m = mobile.build(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  m.position.set(-perno.x, 0, -perno.z);
+  const braccio = new THREE.Group();
+  braccio.position.set(perno.x, 0, perno.z);
+  braccio.add(m);
+  // si muove mentre lo si guarda: aperto finché il battello lo chiede
+  let prima = null;
+  m.onBeforeRender = () => {
+    const ora = performance.now(), dt = prima === null ? 0 : Math.min(0.1, (ora - prima) / 1000);
+    prima = ora;
+    const vuole = ora - g.chiesto < 1500 ? 1 : 0;
+    g.aperto = Math.max(0, Math.min(1, g.aperto + Math.sign(vuole - g.aperto) * dt / 4));
+    braccio.rotation.y = -g.aperto * Math.PI / 2;
+    braccio.updateMatrixWorld(true);
+  };
+  city.girevoleModello = braccio;
 }

@@ -2,18 +2,35 @@
 // Meteo di MET Norway (CC BY 4.0), chiesto tramite il nostro Worker (statistiche/worker.js) e, se non
 // risponde, direttamente. Con "giorno sereno" tutto torna com'era, senza nessuna richiesta.
 // Per le prove: ?cielo=sereno oppure ?ora=22:30 e ?tempo=nuvole|pioggia|neve|nebbia|sole
+import { cielo } from './mare.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { LUOGHI } from './luogo.js';
+import { nuvole as nuvole3d } from './nuvole.js';
 
 const TRAMITE = 'https://xplore-stats.layertre.it/xplore/meteo';
-const MET = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
+const MET = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';      // ha anche le nuvole per altezza
 const SERENO_SOLE = new THREE.Vector3(0.45, 0.62, 0.64).normalize();
 const LUNA = new THREE.Vector3(-0.35, 0.7, 0.45).normalize();
 
 // Materiali che di notte si accendono; li iscrive chi li crea (world.js)
 export const luci = { finestre: [], lampioni: [], aloni: [] };
 
+// Il vento dove si gioca, per chi disegna acqua, nuvole e simili: lo tiene aggiornato atmosfera().
+// ms e raffiche in metri al secondo; da = gradi da cui soffia (0 nord, 90 est); x, z = verso dove
+// va, nelle coordinate del gioco (x est, z sud), lungo 1. Senza dati o col giorno sereno: brezza da sud.
+// MET Norway in Italia non dà le raffiche: sono stimate dal vento medio. Per le prove: ?vento=12,60 (m/s, gradi)
+export const vento = { ms: 3, da: 180, raffiche: 4.5, x: 0, z: -1 };
+
 const query = new URLSearchParams(location.search);
+
+function soffia(w) {
+  const [ms, da] = (query.get('vento') || '').split(',').map(Number.parseFloat), prova = Number.isFinite(ms);
+  vento.ms = prova ? ms : w ? w.vento : 3;
+  vento.da = prova && Number.isFinite(da) ? da : w ? w.da : 180;
+  vento.raffiche = !prova && w?.raffiche ? w.raffiche : vento.ms * 1.5;
+  vento.x = -Math.sin(vento.da * Math.PI / 180);
+  vento.z = Math.cos(vento.da * Math.PI / 180);
+}
 const clamp = v => Math.max(0, Math.min(1, v));
 const sfuma = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -35,10 +52,11 @@ function adesso() {
   return d;
 }
 
-// ---- il tempo che fa: { nuvole, pioggia, neve, nebbia: 0..1, vento: m/s, da: gradi, gradi }
+// ---- il tempo che fa: { nuvole, coperto, alte, pioggia, neve, nebbia: 0..1, vento: m/s, da: gradi, gradi }
+// coperto = nuvole basse e medie, quelle che tolgono il sole; alte = veli e cirri
 const PROVE = {
-  sole: { nuvole: 0.15 }, nuvole: { nuvole: 0.95 }, pioggia: { nuvole: 1, pioggia: 0.8 },
-  neve: { nuvole: 1, neve: 0.8 }, nebbia: { nuvole: 0.6, nebbia: 1 },
+  sole: { nuvole: 0.12 }, cumuli: { nuvole: 0.45 }, cirri: { nuvole: 0.8, coperto: 0, alte: 0.8 }, nuvole: { nuvole: 0.95 },
+  pioggia: { nuvole: 1, pioggia: 0.8 }, neve: { nuvole: 1, neve: 0.8 }, nebbia: { nuvole: 0.6, nebbia: 1 },
 };
 export function leggi(json, quando = Date.now()) {
   const serie = json?.properties?.timeseries;
@@ -48,12 +66,18 @@ export function leggi(json, quando = Date.now()) {
   const ora = voce.data.instant.details, avanti = voce.data.next_1_hours || voce.data.next_6_hours;
   const s = avanti?.summary?.symbol_code || '';
   const forza = /heavy|thunder/.test(s) ? 1 : /light/.test(s) ? 0.4 : 0.7;
+  const nuvole = clamp((ora.cloud_area_fraction ?? 40) / 100);
+  // il Worker non ancora aggiornato non manda le altezze: tutte le nuvole contano come basse
+  const basse = ora.cloud_area_fraction_low, medie = ora.cloud_area_fraction_medium ?? 0;
   return {
-    nuvole: clamp((ora.cloud_area_fraction ?? 40) / 100),
+    nuvole,
+    coperto: basse === undefined ? nuvole : clamp(Math.max(basse, medie * 0.85) / 100),
+    alte: clamp((ora.cloud_area_fraction_high ?? 0) / 100),
     pioggia: /rain/.test(s) ? forza : /sleet/.test(s) ? forza / 2 : 0,
     neve: /snow/.test(s) ? forza : /sleet/.test(s) ? forza / 2 : 0,
     nebbia: /fog/.test(s) ? 1 : 0,
     vento: ora.wind_speed || 0, da: ora.wind_from_direction || 0, gradi: ora.air_temperature,
+    raffiche: ora.wind_speed_of_gust ?? (ora.wind_speed || 0) * (/thunder/.test(s) ? 2.2 : 1.5),
   };
 }
 
@@ -158,6 +182,8 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
   // un indirizzo di prova vale più della scelta salvata, sennò chi ha premuto «sereno» non vede niente
   if (query.has('ora') || query.has('tempo')) vero = true;
   if (query.has('cielo')) vero = query.get('cielo') !== 'sereno';
+  const cumuli = /(^|[?&])nuvole=no/.test(location.search) ? null : nuvole3d(scene);
+  let sopra = 0;                // quanto si è saliti sopra le nuvole: lassù c'è il sole
   let qui = luogo, tempo = null, stato = { notte: 0, k: 1, vicino: 1 }, orologio = 0, meteoTra = 0;
 
   const misto = (chiave, alba, notte, grigio) => GIORNO[chiave].clone().lerp(ALBA[chiave], alba)
@@ -169,18 +195,22 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
     const notte = vero ? 1 - sfuma(-7, 3, gradi) : 0;
     const alba = vero ? sfuma(-8, 0, gradi) * (1 - sfuma(2, 14, gradi)) : 0;
     const w = vero && tempo || {};
-    const nuvole = w.nuvole || 0, pioggiaW = w.pioggia || 0, neveW = w.neve || 0, nebbia = w.nebbia || 0;
+    const sotto = 1 - sopra, nebbia = (w.nebbia || 0) * sotto, pioggiaW = (w.pioggia || 0) * sotto, neveW = (w.neve || 0) * sotto;
+    const nuvole = w.nuvole || 0, coperto = w.coperto ?? nuvole, bagnato = w.pioggia > 0 || w.neve > 0;
     // fino a metà cielo coperto la giornata resta di sole
-    const grigio = vero ? Math.max(sfuma(0.45, 0.95, nuvole), pioggiaW > 0 || neveW > 0 || nebbia ? 1 : 0) : 0;
+    const grigio = vero ? Math.max(sfuma(0.45, 0.95, coperto), bagnato || w.nebbia ? 1 : 0) * sotto : 0;
+    vento.coperto = grigio;          // per il colore del mare
 
     const orizzonte = misto('orizzonte', alba, notte, grigio * (1 - alba * 0.4));
     U.horizon.value.copy(orizzonte);
     U.zenith.value.copy(misto('zenit', alba, notte, grigio)).lerp(orizzonte, nebbia);
     U.cloudColor.value.copy(misto('nube', alba, notte, grigio)).lerp(orizzonte, nebbia);
     U.ridgeColor.value.copy(misto('monti', alba, notte, grigio)).lerp(orizzonte, Math.max(nebbia, (pioggiaW + neveW) * 0.6));
-    U.cover.value = vero && tempo ? nuvole : 0.4;
-    U.night.value = notte * (1 - Math.max(grigio, nuvole * 0.8));
-    U.disc.value = (1 - Math.max(grigio, nuvole * 0.6));
+    // con le nuvole vere davanti, quelle dipinte sul fondo fanno solo da lontananza
+    U.cover.value = vero && tempo ? (cumuli ? THREE.MathUtils.lerp(coperto * 0.6, coperto, grigio) : nuvole) * sotto : 0.4 * sotto;
+    U.cirri.value = vero && tempo ? (w.alte || 0) * (1 - grigio) : 0;
+    U.night.value = notte * (1 - Math.max(grigio, coperto * 0.8 * sotto));
+    U.disc.value = (1 - Math.max(grigio, coperto * 0.6 * sotto));
 
     // di giorno il sole vero (mai raso terra, sennò le ombre coprono tutto), di notte la luna
     if (!vero) dir.copy(SERENO_SOLE);
@@ -190,6 +220,11 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
       dir.set(Math.sin(s.az) * Math.cos(alt), Math.sin(alt), -Math.cos(s.az) * Math.cos(alt));
     }
     U.sun.value.copy(vero && gradi < -3 ? LUNA : dir);
+    // lo stesso cielo lo riflette l'acqua
+    cielo.orizzonte.value.copy(U.horizon.value);
+    cielo.zenit.value.copy(U.zenith.value);
+    cielo.sole.value.copy(U.sun.value);
+    cielo.disco.value = U.disc.value * (notte > 0.5 ? 0.35 : 1);
 
     // il velo agisce sui colori finali: poco di giorno, di più di notte
     tinta.setRGB(1, 1, 1);
@@ -215,12 +250,24 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
     for (const m of luci.aloni) { m.visible = notte > 0.02; m.opacity = notte * (0.55 + 0.25 * nebbia); }
     if (lampada) { lampada.visible = notte > 0.05; lampada.intensity = notte * 14; }
 
+    soffia(vero && tempo || null);
     const soffio = (w.vento || 0), verso = ((w.da || 0) + 180) * Math.PI / 180;
     for (const [o, quanto, caduta] of [[pioggia, pioggiaW, 14], [neve, neveW, 1.6]]) {
       o.visible = quanto > 0;
       o.geometry.setDrawRange(0, Math.round(o.geometry.attributes.position.count * quanto / 2) * 2);
       o.material.uniforms.vel.value.set(Math.sin(verso) * soffio * 0.5, -caduta, -Math.cos(verso) * soffio * 0.5);
       o.material.uniforms.chiaro.value = 1 - notte * 0.55;
+    }
+    if (cumuli) {
+      // strato quando è quasi tutto coperto o piove; sennò cumuli sparsi
+      const strato = bagnato ? 1 : sfuma(0.7, 0.92, coperto);
+      const quante = !vero || !tempo || w.nebbia || (coperto < 0.08 && !bagnato) ? 0 : bagnato ? 1 : Math.min(1, THREE.MathUtils.lerp(coperto * 0.75, coperto + 0.08, strato));
+      // viste da sopra sono bianche di sole; da sotto, se piove o è coperto, grigie
+      const chiaro = misto('nube', alba, notte, grigio * 0.6);
+      const ombra = chiaro.clone().multiply(tmp.setRGB(0.55, 0.6, 0.72)).lerp(misto('nube', alba, notte, 1).multiplyScalar(0.55), grigio);
+      // in quota il vento è più forte che al suolo
+      const ms = Math.max(2, (w.vento || 0) * 1.8);
+      cumuli.tempo({ quante, strato, x: vento.x * ms, z: vento.z * ms, chiaro, ombra, foschia: orizzonte });
     }
     U.drift.value.set(Math.sin(verso), -Math.cos(verso)).multiplyScalar(0.002 + soffio * 0.0012);
 
@@ -240,8 +287,8 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
     if (vero) {
       const [icona, parole] = !tempo ? [notte > 0.5 ? '🌙' : '🌤️', notte > 0.5 ? 'notte' : 'ora vera']
         : w.neve ? ['🌨️', 'neve'] : w.pioggia ? ['🌧️', 'pioggia'] : w.nebbia ? ['🌫️', 'nebbia']
-          : w.nuvole > 0.8 ? ['☁️', 'coperto'] : w.nuvole > 0.4 ? [notte > 0.5 ? '☁️' : '⛅', 'nuvoloso']
-            : [notte > 0.5 ? '🌙' : '☀️', 'sereno'];
+          : w.coperto > 0.8 ? ['☁️', 'coperto'] : w.coperto > 0.4 ? [notte > 0.5 ? '☁️' : '⛅', 'nuvoloso']
+            : w.alte > 0.4 ? [notte > 0.5 ? '🌙' : '🌤️', 'velato'] : [notte > 0.5 ? '🌙' : '☀️', 'sereno'];
       testo = `${icona} ${w.gradi === undefined ? '' : `${Math.round(w.gradi)}° `}${parole}`;
     }
     for (const b of tasti) {
@@ -254,7 +301,8 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
   let richiesta = 0;
   async function aggiorna() {
     meteoTra = 600;
-    if (query.has('tempo')) { tempo = { vento: 3, da: 60, gradi: undefined, ...PROVE[query.get('tempo')] }; return applica(); }
+    if (query.has('tempo')) { tempo = { vento: 3, da: 60, gradi: undefined, ...PROVE[query.get('tempo')] };
+      tempo.coperto ??= tempo.nuvole; return applica(); }
     if (!vero || !LUOGHI[qui]) return;
     const mia = ++richiesta, json = await scarica(qui);
     if (mia !== richiesta) return;
@@ -280,9 +328,11 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
   return {
     aggiungi,
     // nella carta del Friuli il tempo è quello della città più vicina
-    luogo(id) { if (id !== qui) { qui = id; tempo = null; aggiorna(); } },
-    // da chiamare a ogni fotogramma; p: posizione e direzione del giocatore
-    muovi(dt, p) {
+    luogo(id) { if (id !== qui) { qui = id; aggiorna(); } },      // fino al dato nuovo resta il tempo di prima
+    // da chiamare a ogni fotogramma; p: posizione e direzione del giocatore, suolo: quota del terreno sotto
+    muovi(dt, p, camera, suolo) {
+      const su = cumuli && camera ? cumuli.muovi(dt, camera, suolo) : 0;
+      if (Math.abs(su - sopra) > 0.04 || (su !== sopra && (su === 0 || su === 1))) { sopra = su; applica(); }
       if ((orologio += dt) > 20) { meteoTra -= orologio; orologio = 0; applica(); if (meteoTra <= 0) aggiorna(); }
       U.time.value = (U.time.value + dt) % 1000;
       for (const o of [pioggia, neve]) if (o.visible) o.material.uniforms.t.value = (o.material.uniforms.t.value + dt) % 600;

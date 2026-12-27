@@ -93,7 +93,7 @@ async function meteo(request, ctx) {
   const pronta = await caches.default.match(chiave);
   if (pronta) return pronta;
   const [lat, lon] = CITTA[citta];
-  const met = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`,
+  const met = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat}&lon=${lon}`,
     { headers: { 'User-Agent': `Xplore ${SITO}` } });
   if (!met.ok) return risposta(502, null, { 'Access-Control-Allow-Origin': SITO });
   const json = await met.json();

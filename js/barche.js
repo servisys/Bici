@@ -1,46 +1,38 @@
 // I mezzi d'acqua: motoscafo, moto d'acqua, barca a remi e battello. Vanno solo dove c'è
 // acqua: in città quella disegnata dai dati (mare, laguna, fiumi larghi), fuori quella
 // dipinta sulla carta del Friuli. Contro la riva si fermano.
+import { stato } from './mare.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
 import { omino } from './omino.js';
 import { guscio, tra, curva, cassa, palla, Pezzi, vernice, cromo, plastica, vetro, fanale, metallo } from './officina.js';
 import { VELOCITA } from './velocita.js';
+import { mareAlto } from './onde.js';
 
 export const BARCHE = ['motoscafo', 'acquascooter', 'remi', 'battello'];
 
-// ---- dov'è l'acqua sulla carta (data/friuli.jpg: un pixel vale circa 30 m)
-export function cartaBagnata(R) {
-  const LATO = 256, perM = R.map.image.width / R.tex[0], pezzi = new Map();
-  const tela = Object.assign(document.createElement('canvas'), { width: LATO, height: LATO });
-  const g = tela.getContext('2d', { willReadFrequently: true });
-  const azzurro = (p, i) => Math.abs(p[i] - 84) + Math.abs(p[i + 1] - 152) + Math.abs(p[i + 2] - 188) < 60;
-  // (u0, v0): angolo in pixel del pezzo, margine compreso
-  function pezzo(u0, v0) {
-    const a = u0, b = v0, chiave = `${a},${b}`;
-    let m = pezzi.get(chiave);
-    if (m) return m;
-    g.clearRect(0, 0, LATO, LATO);
-    g.drawImage(R.map.image, -u0, -v0);
-    const L = LATO, p = g.getImageData(0, 0, L, L).data;
-    m = new Uint8Array(L * L);
-    for (let i = 0; i < L * L; i++) m[i] = azzurro(p, i * 4) ? 1 : 0;
-    // i confini tratteggiati passano anche sul mare: non sono un muro
-    for (let y = 3; y < L - 3; y++) for (let x = 3; x < L - 3; x++) {
-      const i = y * L + x;
-      if (!m[i] && p[i * 4] - p[i * 4 + 1] > 25 && (m[i - 3] === 1 && m[i + 3] === 1 || m[i - 3 * L] === 1 && m[i + 3 * L] === 1)) m[i] = 2;
-    }
-    if (pezzi.size >= 220) pezzi.delete(pezzi.keys().next().value);
-    pezzi.set(chiave, m);
-    return m;
+// ---- dov'è l'acqua sulla carta: data/acqua.bin (tools/build_acqua.py), preparato dall'immagine
+// della carta. Rileggere l'immagine durante il gioco costava troppa memoria al telefono.
+export async function cartaBagnata(R) {
+  let d;
+  try {
+    const r = await fetch('data/acqua.bin');
+    if (!r.ok) throw new Error(r.status);
+    d = new Uint16Array(await r.arrayBuffer());
+  } catch (e) {
+    console.warn('acqua.bin', e);
+    return () => false;
   }
-  // ogni pezzo si legge con 4 pixel di margine, per chiudere i tratteggi anche sui bordi
-  const PASSO = LATO - 8;
+  const [largo, alto] = d, perM = largo / R.tex[0], righe = new Uint32Array(alto);
+  for (let v = 0, i = 2; v < alto; v++, i += d[i] + 1) righe[v] = i;
   return (x, z) => {
     const u = Math.floor((x - R.x0) * perM), v = Math.floor((z - R.z0) * perM);
-    if (u < 0 || v < 0 || u >= R.map.image.width || v >= R.map.image.height) return false;
-    const u0 = Math.floor(u / PASSO) * PASSO - 4, v0 = Math.floor(v / PASSO) * PASSO - 4;
-    return pezzo(u0, v0)[(v - v0) * LATO + u - u0] > 0;
+    if (u < 0 || v < 0 || u >= largo || v >= alto) return false;
+    // quanti cambi terra/acqua ci sono fino a qui: dispari = acqua
+    const da = righe[v] + 1;
+    let a = 0, b = d[da - 1];
+    while (a < b) { const m = a + b >> 1; if (d[da + m] <= u) a = m + 1; else b = m; }
+    return a % 2 === 1;
   };
 }
 
@@ -91,12 +83,13 @@ function acquaCitta(city) {
   return f;
 }
 
-// ---- come vanno: [velocità senza Piano], spinta, frenata, virata, deriva
+// ---- come vanno: spinta, resistenza dell'acqua [fissa, col quadrato della velocità] in m/s²,
+// motore indietro [spinta in m/s², velocità massima], virata, deriva
 const TIPI = {
-  motoscafo: { lungo: 5.6, largo: 2.2, spinta: 0.45, resa: 0.22, giro: 0.75, deriva: 0.22, piega: 0.2, prua: 0.09, eye: 1.55, chase: { dist: 11, height: 3.6 } },
-  acquascooter: { lungo: 3.2, largo: 1.2, spinta: 0.9, resa: 0.5, giro: 1.3, deriva: 0.3, piega: 0.42, prua: 0.08, eye: 1.35, chase: { dist: 7, height: 2.6 } },
-  remi: { lungo: 4.6, largo: 1.5, spinta: 0.7, resa: 0.35, giro: 0.7, deriva: 0.05, piega: 0.03, prua: 0, eye: 1.25, chase: { dist: 7.5, height: 2.8 }, passo: [2, 3] },
-  battello: { lungo: 19, largo: 5.2, spinta: 0.16, resa: 0.1, giro: 0.28, deriva: 0.1, piega: -0.05, prua: 0.012, eye: 3.75, muso: 3.6, chase: { dist: 30, height: 10 } },
+  motoscafo: { salto: 0.85, spruzzi: 1, frena: [0.8, 0.007], retro: [1.6, 4], lungo: 5.6, largo: 2.2, spinta: 0.45, resa: 0.22, giro: 0.75, deriva: 0.22, piega: 0.2, prua: 0.09, eye: 1.55, chase: { dist: 11, height: 3.6 } },
+  acquascooter: { salto: 0.85, spruzzi: 1.3, frena: [1, 0.006], retro: [2, 3.5], lungo: 3.2, largo: 1.2, spinta: 0.9, resa: 0.5, giro: 1.3, deriva: 0.3, piega: 0.42, prua: 0.08, eye: 1.35, chase: { dist: 7, height: 2.6 } },
+  remi: { frena: [0.3, 0.04], retro: [0.8, 1.2], lungo: 4.6, largo: 1.5, spinta: 0.7, resa: 0.35, giro: 0.7, deriva: 0.05, piega: 0.03, prua: 0, eye: 1.25, chase: { dist: 7.5, height: 2.8 }, passo: [2, 3] },
+  battello: { spruzzi: 0.5, frena: [0.25, 0.004], retro: [0.6, 2], lungo: 19, largo: 5.2, spinta: 0.16, resa: 0.1, giro: 0.28, deriva: 0.1, piega: -0.05, prua: 0.012, eye: 3.75, muso: 3.6, chase: { dist: 30, height: 10 } },
 };
 
 export class Barca extends Ride {
@@ -104,20 +97,22 @@ export class Barca extends Ride {
   constructor(city, scene, tipo, fuori = () => false) {
     super(city, scene);
     const T = TIPI[tipo];
-    Object.assign(this, { tipo, T, fuori, barca: true, dietro: true, lontana: true, eye: T.eye, muso: T.muso || 0, chase: T.chase, t: 0, slip: 0 });
+    Object.assign(this, { tipo, T, fuori, barca: true, dietro: true, lontana: true, eye: T.eye, muso: T.muso || 0, chase: T.chase, t: 0, riprova: 0, slip: 0 });
     const parti = MODELLI[tipo](this.model.root);
     this.remi = parti?.remi;
     const posto = POSTI[tipo]();
     this.cabin = posto.root;
     this.wheel = posto.wheel;
-    this.scia = scia(scene, T.largo);
+    this.scia = scia(scene, T);
+    this.mare = mareAlto(scene);
+    Object.assign(this, { volo: null, visto: null, salita: 0, picco: 0, becco: 0, rollio: 0, su: 0, botto: 0 });
   }
 
   // c'è acqua in questo punto?
   bagnato(x, z) {
     const city = this.city;
     if (!city.areas.length) return this.fuori(x, z);
-    if (city.molo?.(x, z)) return false;
+    if (city.molo?.(x, z) || city.argine?.(x, z, this.tipo)) return false;
     if (acquaCitta(city)(x, z)) return true;
     // verso il bordo dei dati i poligoni finiscono prima del disegno: lì vale la carta
     const t = city.terrain, orlo = Math.min(x - t.x0, z - t.z0, t.x0 + (t.nx - 1) * t.cell - x, t.z0 + (t.nz - 1) * t.cell - z);
@@ -161,11 +156,11 @@ export class Barca extends Ride {
   }
 
   // se sotto non c'è acqua ci si sposta sulla più vicina
-  assetta() {
-    if (this.bagnato(this.x, this.z)) return;
-    const q = this.vicina(this.x, this.z, this.cercato ? 600 : 70000);
-    this.cercato = true;
-    if (!q) return;
+  // "max": fin dove cercare. Lontano solo alla partenza: rifarlo mentre si naviga fermerebbe il gioco
+  assetta(max = 600) {
+    if (this.bagnato(this.x, this.z) || this.t < this.riprova) return;
+    const q = this.vicina(this.x, this.z, max);
+    if (!q) { this.riprova = this.t + 2; return; }
     if (Math.hypot(q.x - this.x, q.z - this.z) > 1500) this.message = 'Qui vicino non c’è acqua navigabile: ti porto alla più vicina';
     this.x = q.x; this.z = q.z;
     this.heading = this.rotta(this.heading);
@@ -173,37 +168,66 @@ export class Barca extends Ride {
   }
 
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, speed: 0, steer: 0, lean: 0, slip: 0, cercato: false });
-    this.assetta();
+    Object.assign(this, { x, z, heading, speed: 0, steer: 0, lean: 0, slip: 0, riprova: 0 });
+    this.assetta(70000);
     if (!heading) this.heading = this.rotta(0);        // partenza dal menu: la prua al largo
     this.lascia();
     this.sync(0);
   }
 
-  lascia() { this.scia?.azzera(); }
+  lascia() {
+    this.scia?.azzera();
+    this.mare.nascondi();
+    this.volo = null;
+    this.visto = null;
+    this.picco = this.su = this.botto = 0;
+  }
+
+  // com'è l'acqua qui, per il mare in rilievo
+  sonda() {
+    const city = this.city, citta = city.areas.length > 0;
+    return {
+      // il rilievo è solo del mare: fiumi, laghi e canali di paese restano piatti
+      acqua: (x, z) => this.bagnato(x, z) && !(citta && city.onRoad?.(x, z)) ,
+      quota: (x, z) => this.quota(x, z) - 0.02,
+      // la laguna di Barbana è riparata
+      riparo: (x, z) => city.scoglio?.(x, z) ? 0 : citta && city.luogo === 'grado' ? 0.08 + 0.92 * Math.max(0, Math.min(1, (z + 1150) / 300)) : 1,
+    };
+  }
+
+  alMare() {
+    const city = this.city;
+    return city.areas.length ? !!city.mare : city.ground(this.x, this.z) < 2;
+  }
 
   update(dt, input) {
     this.assetta();
     const T = this.T, v = this.speed;
     const andature = VELOCITA[this.tipo]?.[input.slow ? 'piano' : 'vera'];
     const [piena, turbo] = andature ?? T.passo;
-    const leva = this.tipo === 'motoscafo' || this.tipo === 'battello';
-    const avanti = input.manetta !== undefined && leva ? input.manetta * turbo
+    // l'andatura voluta: dalla manetta (negativa = indietro), oppure da tasti e levetta
+    const [spinta, maxRetro] = T.retro;
+    const manetta = input.manetta !== undefined && (this.tipo === 'motoscafo' || this.tipo === 'battello') ? input.manetta : undefined;
+    const voluta = input.brake ? -maxRetro
+      : manetta !== undefined ? manetta * turbo
       : input.pedal ? (input.sprint ? turbo : piena * (input.gas ?? 1)) : 0;
     let next = v;
-    if (input.brake) next = v > 0.15 ? v - Math.max(1, v * 0.7) * dt : Math.max(-piena * 0.25, v - 0.9 * dt);
-    else if (avanti > v) next = Math.min(avanti, v + Math.max(0.5, turbo * T.spinta * (1 - Math.max(0, v) / (turbo * 1.15))) * dt);
-    else {
-      // l'acqua frena: più forte quando si va forte, poi si scivola ancora un po'
-      next = v + (avanti - v) * Math.min(1, T.resa * 1.6 * dt);
-      if (!avanti && Math.abs(next) < 0.15) next = 0;
-    }
+    if (voluta > v) {
+      // motore avanti (o, se si andava indietro, l'acqua e il motore che fermano)
+      const su = v < 0 ? spinta : Math.max(0.5, turbo * T.spinta * (1 - v / (turbo * 1.15)));
+      next = Math.min(voluta, v + su * dt);
+    } else if (v > 0) {
+      // non ci sono freni: l'acqua rallenta, di più quando si va forte; col motore indietro prima
+      next = Math.max(Math.max(0, voluta), v - (T.frena[0] + T.frena[1] * v * v + (voluta < 0 ? spinta : 0)) * dt);
+    } else next = Math.max(voluta, v - spinta * 0.6 * dt);
+    this.speed = next;
+    if (this.volo) next = v;                  // in aria l'elica non spinge e l'acqua non frena
     this.speed = next;
     this.steer += (input.steer - this.steer) * Math.min(1, 5 * dt);
     // il timone vuole acqua che scorre; un filo di manovra resta anche da fermi
     const presa = Math.min(1, 0.25 + Math.abs(next) / 4) * (next < -0.1 ? -1 : 1);
     const yaw = this.steer * T.giro * presa / (1 + Math.max(0, Math.abs(next) - 14) / 30);
-    this.heading -= yaw * dt;
+    this.heading -= yaw * dt * (this.volo ? 0.2 : 1);
     // in virata lo scafo scarroda verso l'esterno
     this.slip += (this.steer * T.deriva * Math.min(1, Math.abs(next) / 14) - this.slip) * Math.min(1, 2 * dt);
     this.muovi(dt);
@@ -235,60 +259,366 @@ export class Barca extends Ride {
     }
   }
 
+  // Il galleggiamento: lo scafo segue l'acqua che ha sotto (prua, poppa e fianchi); passando
+  // veloce su un'onda ripida se ne stacca, vola e ricade. Quanto salta dipende da come la prende:
+  // di prua e veloce vola alto, di fianco rolla, piano la scavalca soltanto
+  galleggia(dt) {
+    const T = this.T, mare = this.mare, x = this.x, z = this.z;
+    const city = this.city, g = city.girevole;
+    // sotto il ponte niente salti e la telecamera si abbassa; il battello lo fa aprire
+    const coperto = city.sottoPonte?.(x, z);
+    if (coperto) this.volo = null;
+    this.chase = coperto && this.tipo !== 'battello' ? { dist: 6, height: 1.5 } : T.chase;
+    if (g && this.tipo === 'battello' && Math.hypot(x - g.x, z - g.z) < 90) {
+      g.chiesto = performance.now();
+      if (g.aperto < 0.97 && Math.hypot(x - g.x, z - g.z) < 45) this.message = 'Il ponte girevole si sta aprendo';
+    }
+    if (this.alMare()) mare.segui(x, z, this.sonda());
+    else mare.nascondi();
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading), m = T.lungo * 0.36, l = T.largo * 0.45;
+    const prua = mare.sopra(x + fx * m, z + fz * m), poppa = mare.sopra(x - fx * m, z - fz * m);
+    const destro = mare.sopra(x + fz * l, z - fx * l), sinistro = mare.sopra(x - fz * l, z + fx * l);
+    // lo scafo sta appoggiato sulla media di quello che ha sotto: centro, prua, poppa e fianchi
+    const onda = (2 * mare.sopra(x, z) + prua + poppa + destro + sinistro) / 6;
+    // beccheggio e rollio dell'acqua (x positiva = prua giù)
+    const becco = -Math.atan2(prua - poppa, m * 2), rollio = Math.atan2(destro - sinistro, l * 2);
+    const v = Math.abs(this.speed);
+    let y = onda, ripido = becco, fianco = rollio;
+    if (this.volo) {
+      const q = this.volo;
+      q.vy -= 9.81 * dt;
+      q.y += q.vy * dt;
+      q.becco += dt * 0.22;                      // il muso ricade piano
+      q.rollio += q.giro * dt;
+      y = q.y; ripido = q.becco; fianco = q.rollio;
+      if (q.vy < 0 && q.y <= onda) {
+        const urto = -q.vy, storto = Math.abs(q.becco - becco) + Math.abs(q.rollio - rollio);
+        // ricadendo storti o di piatto si perde velocità
+        if (urto > 2) this.speed *= 1 - Math.min(0.4, (urto - 2) * 0.03 + storto * 0.25);
+        this.botto = Math.min(0.35, urto * 0.06);
+        if (urto > 3.5) this.message = storto > 0.35 ? 'Ammaraggio storto!' : 'Bel salto!';
+        this.scia.tonfo(x, onda + this.quota(x, z), z, urto);
+        this.volo = null;
+        this.ammarato = this.t;
+        this.picco = 0;
+        this.visto = null;
+        y = onda;
+      }
+    } else if (dt > 0 && T.salto) {
+      // quanto in fretta sale l'acqua sotto lo scafo
+      const sale = this.visto === null ? 0 : (onda - this.visto) / dt;
+      this.salita += (Math.max(-8, Math.min(8, sale)) - this.salita) * Math.min(1, 14 * dt);
+      this.picco = this.salita > 0 ? Math.max(this.picco, this.salita) : 0;
+      // passata la parte più ripida, se si va forte lo scafo tira dritto e l'acqua gli manca sotto
+      if (this.speed > 12 && this.picco > 2.4 + (1 - stato.forza.value) * 4 && this.salita < this.picco * 0.7 && this.t - (this.ammarato ?? 0) > 1.2) {
+        this.volo = { y: onda, vy: Math.min(3.4, this.picco * T.salto), becco: Math.min(-0.08, becco * 1.3), rollio, giro: -rollio * 0.5 };
+        this.picco = 0;
+      }
+    }
+    this.visto = onda;
+    return { y, becco: ripido, rollio: fianco, v };
+  }
+
   sync(dt) {
     this.t += dt;
-    const T = this.T, v = Math.abs(this.speed), t = this.t;
-    const onda = this.tipo === 'battello' ? 0.05 : 0.09;
-    const y = this.quota(this.x, this.z) + Math.sin(t * 1.7 + this.x * 0.11) * onda * 0.5 + Math.sin(t * 2.9 + this.z * 0.17) * onda * 0.3;
+    const T = this.T, t = this.t, grande = this.tipo === 'battello';
+    const q = this.galleggia(dt), v = q.v;
+    const calma = grande ? 0.01 : 0.02;          // appena un respiro: a muovere la barca è l'onda
+    this.botto *= Math.exp(-dt * 5);
+    const y = this.quota(this.x, this.z) + q.y - this.botto - (grande ? 0.2 : 0.07) + Math.sin(t * 1.7 + this.x * 0.11) * calma * 0.4;
     this.object.position.set(this.x, y, this.z);
     this.object.rotation.set(0, this.heading, 0);
     const piana = Math.min(1, v / 12);
     this.lean += (this.steer * T.piega * piana - this.lean) * Math.min(1, 3 * dt);
+    // l'inclinazione insegue l'acqua con un po' di peso: di più la barca grande
+    const molle = dt ? Math.min(1, dt * (grande ? 3 : 14)) : 1, pesa = grande ? 0.8 : 1;
+    this.becco += (q.becco * pesa - this.becco) * molle;
+    this.rollio += (q.rollio * pesa - this.rollio) * molle;
     this.model.root.rotation.set(
-      -T.prua * Math.min(1, v / 8) * (1.6 - piana * 0.6) + Math.sin(t * 1.3) * onda * 0.12, 0,
-      this.lean + Math.sin(t * 1.9 + 1) * onda * (this.tipo === 'battello' ? 0.08 : 0.3) * (1 - piana));
+      -T.prua * Math.min(1, v / 8) * (1.2 - piana * 0.6) + this.becco + Math.sin(t * 1.3) * calma * 0.1, 0,
+      this.lean + this.rollio + Math.sin(t * 1.9 + 1) * calma * (grande ? 0.08 : 0.3) * (1 - piana));
     if (this.remi) this.remi(this.distance / 2.6, v > 0.1 ? 1 : 0);
     if (this.wheel) this.wheel.rotation.z = -this.steer * 1.4;
-    if (dt) this.scia.segna(dt, this.x - Math.sin(this.heading) * T.lungo * 0.45, y - 0.04, this.z - Math.cos(this.heading) * T.lungo * 0.45, v);
+    if (!dt) return;
+    const px = this.x - Math.sin(this.heading) * T.lungo * 0.45, pz = this.z - Math.cos(this.heading) * T.lungo * 0.45;
+    // in città la superficie dell'acqua sta 10 cm sopra il suolo (js/linee.js): la scia va più su, sennò sparisce sotto
+    const city = this.city, piano = (a, b) => city.areas.length ? (city.sottoPontili ?? city.height)(a, b) + 0.18 : this.quota(a, b);
+    // in volo non si lascia scia; le gocce già in aria continuano a cadere
+    this.scia.segna(dt, px, piano(px, pz), pz, this.volo ? 0 : v, this.heading, (a, b) => this.mare.sopra(a, b));
   }
 }
 
-// ---- la scia di schiuma dietro la poppa
-function scia(scene, largo) {
-  const N = 60, VITA = 7;
-  const pos = new Float32Array(N * 2 * 3), col = new Float32Array(N * 2 * 4), idx = [];
-  for (let i = 0; i + 1 < N; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
+// ---- la scia: schiuma ribollente dietro la poppa, le due onde che si aprono a V e gli spruzzi.
+// Tutto disegnato dalla scheda video su un nastro di pochi triangoli, senza immagini da caricare.
+const SCIA_VS = `
+attribute vec4 dati;          // di traverso (-1..1), metri percorsi, mezza larghezza, intensità
+attribute float eta;
+varying vec4 vDati;
+varying float vEta;
+#include <common>
+#include <fog_pars_vertex>
+#include <logdepthbuf_pars_vertex>
+void main() {
+  vDati = dati; vEta = eta;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  // un filo più avanti (stesso punto sullo schermo), sennò le onde la tagliano a gradini
+  float via = length(mvPosition.xyz);
+  mvPosition.xyz *= max(via - 0.3, via * 0.9) / max(via, 0.001);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <logdepthbuf_vertex>
+  #include <fog_vertex>
+}`;
+// La trama della schiuma: una piccola immagine calcolata una volta sola, che si ripete senza
+// giunte. r = merletto di bolle, g = macchie morbide. (Il rumore calcolato a celle nello shader,
+// tagliato a soglia, faceva dei quadrati: qui i bordi sono tondi e l'immagine si sfuma da sola.)
+let tramaFatta = null;
+function trama() {
+  if (tramaFatta) return tramaFatta;
+  const N = 256, dati = new Uint8Array(N * N * 4);
+  let seme = 7;
+  const caso = () => (seme = (seme * 16807) % 2147483647) / 2147483647;
+  // celle tonde (la distanza dai due punti più vicini), ripetibili
+  const celle = n => {
+    const p = Array.from({ length: n * n }, () => [caso(), caso()]);
+    return (x, y) => {
+      const i = Math.floor(x * n), j = Math.floor(y * n);
+      let a = 9, b = 9;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const [px, py] = p[((j + dj + n) % n) * n + (i + di + n) % n];
+        const d = Math.hypot(x * n - (i + di + px), y * n - (j + dj + py));
+        if (d < a) { b = a; a = d; } else if (d < b) b = d;
+      }
+      return [a, b];
+    };
+  };
+  const grosse = celle(9), piccole = celle(23), m1 = celle(5), m2 = celle(11), s1 = celle(7);
+  const liscio = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    // si storce un poco, sennò le celle si riconoscono
+    const [w] = s1(i / N, j / N), x = (i / N + 0.04 * w + 1) % 1, y = (j / N - 0.04 * w + 1) % 1;
+    const [a, b] = grosse(x, y), [c, d] = piccole(x, y);
+    const merletto = 0.6 * (1 - liscio(0.0, 0.45, b - a)) + 0.4 * (1 - liscio(0.0, 0.5, d - c));
+    const macchie = 1 - Math.min(1, m1(x, y)[0] * 0.65 + m2(y, x)[0] * 0.45);
+    dati.set([merletto * 255, liscio(0.1, 0.8, macchie) * 255, 0, 255], (j * N + i) * 4);
+  }
+  const t = new THREE.DataTexture(dati, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return tramaFatta = t;
+}
+
+const SCIA_FS = `
+varying vec4 vDati;
+varying float vEta;
+uniform float uTempo;
+uniform sampler2D uTrama;
+#include <common>
+#include <fog_pars_fragment>
+#include <logdepthbuf_pars_fragment>
+void main() {
+  #include <logdepthbuf_fragment>
+  float u = vDati.x, s = vDati.y, w = vDati.z, forza = vDati.w, a = abs(u);
+  vec2 m = vec2(u * w, s);                                   // metri: la schiuma resta ferma sull'acqua
+  mat2 gira = mat2(0.80, 0.60, -0.60, 0.80);
+  float chiazze = texture2D(uTrama, gira * m / 9.0 + vec2(0.0, uTempo * 0.015)).g;
+  float bolle = texture2D(uTrama, m / 3.2 + vec2(uTempo * 0.05, -uTempo * 0.11)).r;
+  float fini = texture2D(uTrama, gira * m / 1.3 - vec2(uTempo * 0.16, uTempo * 0.09)).r;
+  float grana = bolle * 0.6 + fini * 0.4;
+  float giovane = clamp(1.0 - vEta, 0.0, 1.0);
+  // il ribollio delle eliche: pieno e sfumato a poppa, poi un merletto sempre più rado
+  float centro = 1.0 - smoothstep(0.05, 0.55 + 0.2 * (chiazze - 0.5), a);
+  float rado = smoothstep(0.0, 0.45, vEta);
+  float schiuma = centro * giovane * mix(0.6 + 0.4 * grana + 0.3 * chiazze, smoothstep(0.15, 0.9, grana) * smoothstep(0.1, 0.75, chiazze) * 1.3, rado);
+  // le due onde a V: un filo morbido, mosso
+  float storto = (texture2D(uTrama, vec2(s / 17.0, u > 0.0 ? 0.25 : 0.75)).g - 0.5) * 0.12;
+  float cresta = exp(-pow((a - 0.82 + storto) / 0.085, 2.0));
+  float onda = cresta * (0.3 + 0.7 * grana) * pow(giovane, 0.7);
+  float seconda = exp(-pow((a - 0.56 + storto) / 0.07, 2.0)) * grana * giovane * 0.35;
+  float bianco = clamp(max(schiuma, max(onda, seconda)) * forza, 0.0, 1.0);
+  // l'acqua piena d'aria, più chiara, dove è passato lo scafo
+  float aria = (1.0 - smoothstep(0.1, 0.7, a)) * giovane * giovane * forza * 0.4;
+  // i bordi del nastro e la coda svaniscono
+  float alfa = max(bianco * 0.85, aria) * (1.0 - smoothstep(0.9, 1.0, a));
+  if (alfa < 0.01) discard;
+  vec3 colore = mix(vec3(0.34, 0.66, 0.68), vec3(0.90, 0.95, 0.96), clamp(bianco / max(alfa, 0.001), 0.0, 1.0));
+  gl_FragColor = vec4(colore, alfa);
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+
+function scia(scene, T) {
+  const N = 60, C = 13, VITA = 6, largo = T.largo, tempo = { value: 0 };
+  const pos = new Float32Array(N * C * 3), dati = new Float32Array(N * C * 4), eta = new Float32Array(N * C), idx = [];
+  for (let i = 0; i + 1 < N; i++)
+    for (let k = 0, a = i * C; k + 1 < C; k++, a++) idx.push(a, a + 1, a + C + 1, a, a + C + 1, a + C);
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  const attributo = (nome, a, n) => g.setAttribute(nome, new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage));
+  attributo('position', pos, 3); attributo('dati', dati, 4); attributo('eta', eta, 1);
   g.setIndex(idx);
   g.setDrawRange(0, 0);
-  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const materiale = new THREE.ShaderMaterial({ vertexShader: SCIA_VS, fragmentShader: SCIA_FS, fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTempo: tempo, uTrama: { value: trama() } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const mesh = new THREE.Mesh(g, materiale);
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
   scene.add(mesh);
-  let punti = [];
+  const spruzzi = T.spruzzi ? gocce(scene, T) : null;
+  let punti = [], metri = 0;
   return {
-    azzera() { punti = []; g.setDrawRange(0, 0); },
-    segna(dt, x, y, z, v) {
+    azzera() { punti = []; g.setDrawRange(0, 0); spruzzi?.azzera(); },
+    tonfo(x, y, z, urto) { spruzzi?.tonfo(x, y, z, urto); },
+    segna(dt, x, y, z, v, rotta, onda) {
+      tempo.value = (tempo.value + dt) % 600;
       for (const p of punti) p.eta += dt;
-      const ultimo = punti[1];
       // un salto (si entra o si esce da una città, cambiano le coordinate): si ricomincia
-      if (ultimo && Math.hypot(x - ultimo.x, z - ultimo.z) > 60) punti = [];
-      const forza = Math.min(1, v / 7);
-      if (!punti[1] || Math.hypot(x - punti[1].x, z - punti[1].z) > Math.max(1.2, v * 0.12)) punti.unshift({ x, y, z, eta: 0, forza });
-      else Object.assign(punti[0], { x, y, z, forza });
+      if (punti[0] && Math.hypot(x - punti[0].x, z - punti[0].z) > 60) this.azzera();
+      if (punti[0]) metri = (metri + Math.hypot(x - punti[0].x, z - punti[0].z)) % 2000;
+      const forza = Math.min(1, Math.max(0, v - 0.4) / 7);
+      // il primo punto segue la poppa, gli altri restano dove sono
+      if (!punti[1] || Math.hypot(x - punti[1].x, z - punti[1].z) > Math.max(1.2, v * 0.12)) punti.unshift({ x, y, z, eta: 0, forza, s: metri });
+      else Object.assign(punti[0], { x, y, z, forza, s: metri });
       while (punti.length > N || punti.length && punti.at(-1).eta > VITA) punti.pop();
       for (let i = 0; i < punti.length; i++) {
         const p = punti[i], a = punti[Math.max(0, i - 1)], b = punti[Math.min(punti.length - 1, i + 1)];
         const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l, sz = (b.x - a.x) / l;
-        const w = largo * (0.3 + p.eta * 0.35), alfa = 0.6 * p.forza * Math.max(0, 1 - p.eta / VITA);
-        pos.set([p.x - sx * w, p.y, p.z - sz * w, p.x + sx * w, p.y, p.z + sz * w], i * 6);
-        col.set([0.87, 0.93, 0.94, alfa, 0.87, 0.93, 0.94, alfa], i * 8);
+        const w = largo * 0.75 + p.eta * (0.9 + largo * 0.45), vecchio = i === punti.length - 1 ? 1 : p.eta / VITA;
+        for (let k = 0; k < C; k++) {
+          const u = k / (C - 1) * 2 - 1, px = p.x + sx * w * u, pz = p.z + sz * w * u, n = i * C + k, su = onda(px, pz);
+          pos.set([px, p.y + (su ? su + 0.04 : 0), pz], n * 3);
+          dati.set([u, p.s, w, p.forza], n * 4);
+          eta[n] = vecchio;
+        }
       }
-      g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
-      g.setDrawRange(0, Math.max(0, punti.length - 1) * 6);
+      for (const a of Object.values(g.attributes)) a.needsUpdate = true;
+      g.setDrawRange(0, Math.max(0, punti.length - 1) * 6 * (C - 1));
+      spruzzi?.segna(dt, x, y, z, v, rotta, onda);
+    },
+  };
+}
+
+// gli spruzzi alzati a poppa quando si va forte: poche gocce che ricadono
+// Gli spruzzi: gocce piccole che volano e ricadono, e sbuffi di acqua nebulizzata, sfumati e
+// sfrangiati. Partono da dove lo scafo taglia l'acqua: ai fianchi della prua e a poppa.
+function gocce(scene, T) {
+  const N = 420, pos = new Float32Array(N * 3), vel = new Float32Array(N * 3), vita = new Float32Array(N).fill(1),
+    misura = new Float32Array(N), tipo = new Float32Array(N), dura = new Float32Array(N).fill(1), seme = new Float32Array(N).map(() => Math.random());
+  const g = new THREE.BufferGeometry();
+  const attributo = (nome, a, n) => g.setAttribute(nome, new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage));
+  const pelo = new Float32Array(N);       // a che quota sta l'acqua sotto ogni goccia
+  attributo('position', pos, 3); attributo('vita', vita, 1); attributo('misura', misura, 1); attributo('tipo', tipo, 1); attributo('seme', seme, 1); attributo('pelo', pelo, 1);
+  const alto = { value: 800 };          // pixel in altezza dello schermo
+  const materiale = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uAlto: alto },
+    vertexShader: `attribute float vita, misura, tipo, seme, pelo;
+      varying float vPelo;
+      uniform float uAlto;
+      varying float vVita, vTipo, vSeme, vSfuma;
+      #include <common>
+      #include <fog_pars_vertex>
+      #include <logdepthbuf_pars_vertex>
+      void main() {
+        vVita = vita; vTipo = tipo; vSeme = seme;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        // gli sbuffi si allargano invecchiando
+        float largo = misura * (tipo > 0.5 ? 0.5 + 1.5 * vita : 1.0);
+        // dove lo sbuffo tocca l'acqua sfuma; e lo si porta un filo avanti (stesso punto sullo
+        // schermo), sennò il mare lo taglia di netto e sembra un cubetto
+        vPelo = (position.y - pelo) / max(largo * 0.5, 0.01);
+        float via = length(mvPosition.xyz);
+        mvPosition.xyz *= max(via - largo * 0.8, via * 0.5) / max(via, 0.001);
+        gl_Position = projectionMatrix * mvPosition;
+        float punti = largo * projectionMatrix[1][1] * uAlto * 0.5 / max(-(modelViewMatrix * vec4(position, 1.0)).z, 0.5);
+        // sotto i due pixel un punto è un quadratino: si tiene a due e si fa più tenue
+        vSfuma = clamp(punti / 2.5, 0.2, 1.0) * smoothstep(0.6, 2.5, -mvPosition.z);
+        gl_PointSize = vita < 1.0 ? clamp(punti, 2.5, 220.0) : 0.0;
+        #include <logdepthbuf_vertex>
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `varying float vVita, vTipo, vSeme, vSfuma, vPelo;
+      #include <common>
+      #include <fog_pars_fragment>
+      #include <logdepthbuf_pars_fragment>
+      float caso(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float grana(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(caso(i), caso(i + vec2(1, 0)), f.x), mix(caso(i + vec2(0, 1)), caso(i + vec2(1, 1)), f.x), f.y); }
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec2 c = (gl_PointCoord - 0.5) * 2.0;
+        float d = dot(c, c);
+        if (d >= 1.0) discard;
+        float a;
+        if (vTipo > 0.5) {
+          // nebbiolina: tonda ma sfrangiata, fitta al centro
+          float g = grana(c * 2.2 + vSeme * 57.0) * 0.65 + grana(c * 5.5 - vSeme * 31.0) * 0.35;
+          a = exp(-d * 1.8) * (1.0 - d) * smoothstep(0.15, 0.8, g) * (1.0 - vVita) * smoothstep(0.0, 0.12, vVita);
+        } else a = (1.0 - smoothstep(0.15, 1.0, d)) * 0.85 * (1.0 - vVita * vVita);
+        a *= vSfuma * smoothstep(0.0, 0.8, vPelo + 0.5 - c.y);
+        if (a < 0.015) discard;
+        gl_FragColor = vec4(mix(vec3(0.72, 0.82, 0.86), vec3(0.98), 1.0 - d), a);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }` });
+  const nuvola = new THREE.Points(g, materiale);
+  nuvola.frustumCulled = false;
+  nuvola.renderOrder = 3;
+  nuvola.onBeforeRender = renderer => { alto.value = renderer.domElement.height; };
+  scene.add(nuvola);
+  let prossima = 0, restoGocce = 0, restoNebbia = 0;
+  const butta = (x, y, z, vx, vy, vz, grande, nebbia, secondi) => {
+    const i = prossima = (prossima + 1) % N;
+    pelo[i] = y - 0.18;
+    pos.set([x, y, z], i * 3);
+    vel.set([vx, vy, vz], i * 3);
+    vita[i] = 0; misura[i] = grande; tipo[i] = nebbia; dura[i] = secondi;
+  };
+  const caso = (a, b) => a + Math.random() * (b - a);
+  return {
+    azzera() { vita.fill(1); g.attributes.vita.needsUpdate = true; },
+    // lo spruzzo della ricaduta: un ventaglio tutt'attorno allo scafo
+    tonfo(x, y, z, urto) {
+      for (let n = Math.min(200, urto * 40); n > 0; n--) {
+        const a = Math.random() * Math.PI * 2, f = caso(1, 1 + urto), nebbia = n % 4 === 0 ? 1 : 0;
+        butta(x + Math.cos(a) * T.largo * 0.55, y + 0.1, z + Math.sin(a) * T.largo * 0.55, Math.cos(a) * f, caso(0.8, 1.2 + urto * 0.7) * (nebbia ? 0.5 : 1), Math.sin(a) * f,
+          nebbia ? caso(0.8, 1.6) : caso(0.05, 0.13), nebbia, nebbia ? caso(0.8, 1.4) : caso(0.5, 1.1));
+      }
+    },
+    segna(dt, x, y, z, v, rotta, onda) {
+      const fx = Math.sin(rotta), fz = Math.cos(rotta), forza = Math.max(0, Math.min(1, (v - 4) / 15)) * T.spruzzi;
+      for (let i = 0; i < N; i++) {
+        if (vita[i] >= 1) continue;
+        vita[i] = Math.min(1, vita[i] + dt / dura[i]);
+        // la nebbiolina è frenata dall'aria e scende piano
+        const freno = tipo[i] ? Math.exp(-dt * 2.5) : Math.exp(-dt * 0.3);
+        vel[i * 3] *= freno; vel[i * 3 + 2] *= freno;
+        vel[i * 3 + 1] = vel[i * 3 + 1] * (tipo[i] ? freno : 1) - (tipo[i] ? 2.5 : 9.81) * dt;
+        for (let k = 0; k < 3; k++) pos[i * 3 + k] += vel[i * 3 + k] * dt;
+        if (pos[i * 3 + 1] < pelo[i] - 0.1) vita[i] = 1;          // ricaduta in acqua
+      }
+      // x, z sono la poppa: il punto in cui lo scafo taglia l'acqua è più avanti di metà barca
+      const taglio = (avanti, lato) => {
+        const px = x + fx * avanti + fz * lato, pz = z + fz * avanti - fx * lato;
+        return [px, y + onda(px, pz) + 0.15, pz];
+      };
+      for (restoGocce += forza * 170 * dt; restoGocce >= 1; restoGocce--) {
+        const lato = Math.random() < 0.5 ? 1 : -1, poppa = Math.random() < 0.35;
+        const p = poppa ? taglio(caso(-0.5, 0), caso(-0.25, 0.25) * T.largo) : taglio(T.lungo * caso(0.35, 0.65), lato * T.largo * 0.45);
+        const fuori = poppa ? caso(-0.6, 0.6) : lato * caso(1, 3.2), su = poppa ? caso(1.5, 4) : caso(0.8, 2.8);
+        const via = v * (poppa ? caso(0.35, 0.65) : caso(0.6, 0.85));
+        butta(...p, fx * via + fz * fuori, su * Math.min(1.2, T.spruzzi), fz * via - fx * fuori, caso(0.03, 0.09), 0, caso(0.35, 0.8));
+      }
+      for (restoNebbia += forza * 60 * dt; restoNebbia >= 1; restoNebbia--) {
+        const lato = Math.random() < 0.5 ? 1 : -1, poppa = Math.random() < 0.55;
+        const p = poppa ? taglio(caso(-1, 0), caso(-0.3, 0.3) * T.largo) : taglio(T.lungo * caso(0.25, 0.55), lato * T.largo * 0.55);
+        const fuori = poppa ? caso(-0.5, 0.5) : lato * caso(0.8, 2);
+        const via = v * caso(0.3, 0.55);
+        butta(...p, fx * via + fz * fuori, caso(0.6, 2), fz * via - fx * fuori, caso(0.7, 1.5), 1, caso(0.6, 1.2));
+      }
+      for (const a of Object.values(g.attributes)) a.needsUpdate = true;
     },
   };
 }

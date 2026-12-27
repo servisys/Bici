@@ -37,7 +37,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 199;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 205;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -517,6 +517,8 @@ async function start() {
       // in volo si guarda un po' in basso, a terra segue la pendenza
       const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6 : y + Math.max(-2, Math.min(2, city.height(ride.x + fx * 12, ride.z + fz * 12) - city.height(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), ride.z + fz * (12 + (ride.muso || 0)));
+      // in barca si sente l'onda: l'orizzonte sale, scende e rolla
+      if (ride.barca) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;
@@ -534,7 +536,7 @@ async function start() {
       if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(1.6, t * full - 0.4));
     }
     const x = ride.x - fx * dist, z = ride.z - fz * dist;
-    const floor = ride.flies ? ride.surface(x, z) - ride.chase.height + 1 : city.height(x, z);
+    const floor = ride.flies ? ride.surface(x, z) - ride.chase.height + 1 : (ride.barca ? city.sottoPontili ?? city.height : city.height)(x, z);
     const want = new THREE.Vector3(x, Math.max(y, floor) + ride.chase.height + (full - dist) * 0.35, z);
     if (!camPos) camPos = want.clone();
     camPos.lerp(want, 1 - Math.exp(-dt * 6));
@@ -617,7 +619,7 @@ async function start() {
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
     }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
-    cielo.muovi(dt, ride);
+    cielo.muovi(dt, ride, camera, city.height(ride.x, ride.z));
     luceRiflessi(hemi.intensity / 1.9);
     sky.position.copy(camera.position);
     monti?.sun.position.copy(SUN);

@@ -58,7 +58,7 @@ funziona: il browser blocca il caricamento dei dati.)
 | `js/main.js` | telecamera, comandi, mappe, giro a tempo |
 | `data/udine.json` | la città (generata, circa 1 MB compresso) |
 | `tools/build_udine.py` | rigenera `data/udine.json` |
-| `vendor/` | three.js 0.180 (licenza MIT) |
+| `vendor/` | three.js 0.180 (licenza MIT); licenza MIT di Slop New York, da cui viene il metodo di `js/guida.js` |
 
 ## Cosa è reale e cosa no
 

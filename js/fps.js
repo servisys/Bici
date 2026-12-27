@@ -4,6 +4,14 @@
 
 const SCATTO = 80;      // un fotogramma più lungo di così è uno scatto che si sente
 
+// Sempre lo stesso conto, che non dipende dal gioco: se ci mette di più, è il telefono che va piano
+function cronometro() {
+  const t = performance.now();
+  let x = 0;
+  for (let i = 1; i < 400000; i++) x = (x + Math.sqrt(i) * 1.0000001) % 1000;
+  return x < 0 ? 0 : performance.now() - t;          // x va usato, sennò il conto viene saltato
+}
+
 export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const query = new URLSearchParams(location.search);
   if (query.get('fps') !== '1') return null;
@@ -24,7 +32,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
     return b;
   };
 
-  let ombre = true, semplici = false;
+  let ombre = true, semplici = false, limite = false, conto = 0, disegni = 0;
   const scambiati = new Map();
   tasto('Ombre: sì', b => {
     if (ombre && !sun.castShadow) return;           // non erano accese
@@ -38,6 +46,10 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
     if (!semplici) { for (const [o, m] of scambiati) o.material = m; scambiati.clear(); }
   });
   if (fluido) tasto('Nitidezza: auto', b => { fluido.scegli(); b.textContent = `Nitidezza: ${fluido.gradino}`; });
+  tasto('Limite: no', b => {
+    limite = !limite;
+    b.textContent = `Limite: ${limite ? '30 fps' : 'no'}`;
+  });
   tasto(prof ? 'Profondità: semplice' : 'Profondità: normale', () => {
     const u = new URL(location.href);
     if (prof) u.searchParams.delete('prof'); else u.searchParams.set('prof', '1');
@@ -54,6 +66,15 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
     }
   });
   document.body.append(box);
+  // pagina messa da parte e ripresa: anche questo va nel resoconto
+  const segna = che => righe.push(`${ora()}s ${che}`);
+  document.addEventListener('visibilitychange', () => segna(`pagina ${document.hidden ? 'nascosta' : 'di nuovo visibile'}`));
+  addEventListener('blur', () => segna('pagina senza fuoco'));
+  addEventListener('focus', () => segna('pagina col fuoco'));
+  // quante dita sono sullo schermo: adesso e il massimo negli ultimi due secondi
+  let dita = 0, ditaMax = 0;
+  for (const tipo of ['touchstart', 'touchend', 'touchcancel'])
+    addEventListener(tipo, e => { dita = e.touches.length; ditaMax = Math.max(ditaMax, dita); }, { capture: true, passive: true });
 
   let fotogrammi = [], cpu = 0, tempo = 0, prima = null, avvio = 3000;
   const righe = [], scatti = [];
@@ -61,17 +82,21 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const ora = () => Math.round(performance.now() / 1000);
 
   // le condizioni di adesso, in una riga
-  const come = () => `ombre ${ombre && sun.castShadow ? 'sì' : 'no'}, facciate ${semplici ? 'spente' : 'piene'}, nitidezza ${renderer.getPixelRatio()}${prof ? ', profondità semplice' : ''}`;
+  const come = () => `ombre ${ombre && sun.castShadow ? 'sì' : 'no'}, facciate ${semplici ? 'spente' : 'piene'}, nitidezza ${renderer.getPixelRatio()}${limite ? ', limite 30' : ''}${prof ? ', profondità semplice' : ''}`;
 
   function resoconto() {
     return [`Xplore fps, ${new Date().toLocaleString('it-IT')}`, location.search, `${screen.width}x${screen.height} @${devicePixelRatio}`,
       '-- scatti (secondo, ms, dove, che cosa è arrivato)', ...scatti.slice(-25),
-      '-- ogni 2 secondi (secondo, fps, ms del gioco, disegni, triangoli, dove, condizioni)', ...righe.slice(-90)].join('\n');
+      '-- ogni 2 secondi (secondo, fps, ms mediana/peggiore, ms del gioco di cui disegno, conto fisso, dita adesso/massimo, disegni, triangoli, dove, condizioni)', ...righe.slice(-150)].join('\n');
   }
 
   return {
-    /** ms: dall'ultimo fotogramma; gioco: quanto ne ha usato il codice del gioco */
-    fotogramma(ms, gioco) {
+    /** vero: questo fotogramma si salta (limite a 30) */
+    salta: ms => limite && ms < 30,
+    get limite() { return limite; },
+    /** ms: dall'ultimo fotogramma; gioco: quanto ne ha usato il codice del gioco; disegno: la parte
+     *  di quello passata a mandare i disegni alla scheda grafica (se è indietro, lì si aspetta) */
+    fotogramma(ms, gioco, disegno) {
       if (semplici && stato().world?.mats.facciata) {      // anche le case dei tasselli appena arrivati
         const { world } = stato();
         scene.traverse(o => { if (o.material === world.mats.facciata) { scambiati.set(o, o.material); o.material = world.mats.plain; o.visible = !o.userData.dettaglio; } });
@@ -87,14 +112,16 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
       prima = adesso;
       fotogrammi.push(ms);
       cpu += gioco;
+      disegni += disegno;
       if ((tempo += ms) < 2000) return;
       const n = fotogrammi.length, ordinati = fotogrammi.sort((a, b) => a - b);
       const fps = Math.round(1000 * n / tempo), mediana = Math.round(ordinati[n >> 1]), peggio = Math.round(ordinati[n - 1]);
       const { calls, triangles } = renderer.info.render, dove = stato().dove;
-      testo.textContent = `${fps} fps   ${mediana} ms\npeggiore ${peggio} ms\ngioco ${Math.round(cpu / n)} ms\n${calls} disegni ${(triangles / 1e6).toFixed(1)}M tri\nnitidezza ${renderer.getPixelRatio()}\nscatti ${scatti.length}`;
-      righe.push(`${ora()}s ${fps}fps ${mediana}/${peggio}ms gioco ${Math.round(cpu / n)} ${calls}d ${(triangles / 1e6).toFixed(1)}M ${dove}; ${come()}`);
+      conto = cronometro();
+      testo.textContent = `${fps} fps   ${mediana} ms\npeggiore ${peggio} ms\ngioco ${Math.round(cpu / n)} ms (disegno ${Math.round(disegni / n)})\nconto fisso ${conto.toFixed(1)} ms\n${calls} disegni ${(triangles / 1e6).toFixed(1)}M tri\nnitidezza ${renderer.getPixelRatio()}\nscatti ${scatti.length}`;
+      righe.push(`${ora()}s ${fps}fps ${mediana}/${peggio}ms gioco ${Math.round(cpu / n)}/${Math.round(disegni / n)} conto ${conto.toFixed(1)} dita ${dita}/${ditaMax} ${calls}d ${(triangles / 1e6).toFixed(1)}M ${dove}; ${come()}`);
       if (righe.length > 300) righe.shift();
-      fotogrammi = []; cpu = 0; tempo = 0;
+      fotogrammi = []; cpu = 0; disegni = 0; tempo = 0; ditaMax = dita;
     },
   };
 }

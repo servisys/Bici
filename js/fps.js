@@ -18,7 +18,20 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const prof = query.get('prof') === '1';
   const box = document.createElement('div');
   box.id = 'fps';
-  box.style.cssText = 'position:fixed;left:10px;top:178px;z-index:30;width:190px;padding:6px 8px;border-radius:10px;background:#0b0c10d9;color:#fff;font:11px/1.35 ui-monospace,monospace';
+  // sotto il riquadro della velocità; coricato, accanto. Le misure seguono i bordi dell'iPhone
+  // (tacca, barra in basso), anche quando si gioca dall'icona sulla Home
+  const stile = document.createElement('style');
+  stile.textContent = `#fps { position: fixed; z-index: 30; box-sizing: border-box; width: 190px; padding: 6px 8px; border-radius: 10px;
+      background: #0b0c10d9; color: #fff; font: 11px/1.35 ui-monospace, monospace; overflow-y: auto;
+      left: max(10px, var(--bordo-left, env(safe-area-inset-left)));
+      top: calc(max(10px, var(--bordo-top, env(safe-area-inset-top))) + 168px);
+      max-height: calc(100vh - max(10px, var(--bordo-top, env(safe-area-inset-top))) - 168px - 230px); }
+    #fps button { display: inline-block; margin: 4px 4px 0 0; padding: 5px 7px; border: 0; border-radius: 7px; background: #fff; color: #111; font: 600 11px system-ui; }
+    #fps button.copia { display: block; width: 100%; margin: 0 0 6px; padding: 9px 7px; background: #ffd34d; font-size: 14px; }
+    @media (orientation: landscape) and (max-height: 500px) {
+      #fps { left: calc(max(10px, var(--bordo-left, env(safe-area-inset-left))) + 185px);
+        top: max(8px, var(--bordo-top, env(safe-area-inset-top))); max-height: calc(100vh - 110px); } }`;
+  document.head.append(stile);
   const testo = document.createElement('div');
   testo.style.whiteSpace = 'pre';
   box.append(testo);
@@ -26,7 +39,6 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = scritta;
-    b.style.cssText = 'display:inline-block;margin:4px 4px 0 0;padding:5px 7px;border:0;border-radius:7px;background:#fff;color:#111;font:600 11px system-ui';
     b.onclick = () => fai(b);
     box.append(b);
     return b;
@@ -55,16 +67,24 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
     if (prof) u.searchParams.delete('prof'); else u.searchParams.set('prof', '1');
     location.replace(u);
   });
-  tasto('Copia', async b => {
+  let campo = null, rimetti = 0;
+  const copia = tasto('Copia', async b => {
     const r = resoconto();
-    try { await navigator.clipboard.writeText(r); b.textContent = 'Copiato'; }
-    catch {
-      const t = Object.assign(document.createElement('textarea'), { value: r, readOnly: true });
+    campo?.remove();
+    try {
+      await navigator.clipboard.writeText(r);
+      b.textContent = 'Copiato ✓';
+      clearTimeout(rimetti);
+      rimetti = setTimeout(() => { b.textContent = 'Copia'; }, 2500);      // si può rifare
+    } catch {
+      const t = campo = Object.assign(document.createElement('textarea'), { value: r, readOnly: true });
       t.style.cssText = 'display:block;width:100%;height:110px;margin-top:4px;font:10px monospace';
-      box.append(t);
+      copia.after(t);
       t.select();
     }
   });
+  copia.className = 'copia';
+  box.prepend(copia);               // in cima: resta in vista qualunque sia l'altezza del pannello
   document.body.append(box);
   // pagina messa da parte e ripresa: anche questo va nel resoconto
   const segna = che => righe.push(`${ora()}s ${che}`);

@@ -92,10 +92,18 @@ def propri(luogo, data):
 
     src = leggi(luogo + '.js')
     ids = {int(i) for i in re.findall(r'buildings\[(\d+)\]', src)}
-    consts = dict(re.findall(r'\b([A-Z][A-Z_0-9]*) = (\d+)', src))
-    ids |= {int(v) for v in consts.values() if int(v) < len(data['buildings'])}
-    for lista in re.findall(r'\bPROPRI = \[([^\]]*)\]', src):
-        ids |= {int(consts.get(v.strip(), v)) for v in lista.split(',') if v.strip()}
+    consts = dict(re.findall(r'\b([A-Z][A-Z_0-9]*) = (\d+)(?![\d.])', src))
+    # solo le costanti usate come indice di edificio: N, L, SOLETTA e simili sono misure
+    usate = set(re.findall(r'buildings\[([A-Z_0-9]+)\]', src))
+    usate |= set(re.findall(r'\bringOf\(\s*city,\s*([A-Z_0-9]+)', src))
+    usate |= set(re.findall(r'\bshell\(\s*city,\s*M,\s*[\w.]+,\s*([A-Z_0-9]+)', src))
+    for lista in re.findall(r'for \(const \w+ of \[([^\]]*)\]\)[^;{]*\{?[^;}]*buildings\[', src) + re.findall(r'\bPROPRI = \[([^\]]*)\]', src):
+        for v in (v.strip() for v in lista.split(',')):
+            if v.isdigit():
+                ids.add(int(v))
+            else:
+                usate.add(v)
+    ids |= {int(consts[v]) for v in usate if v in consts}
     salta = re.search(rf'\b{luogo}: \[([\d, ]+)\]', leggi('monumenti.js'))
     if salta:
         ids |= {int(v) for v in salta.group(1).split(',') if v.strip()}

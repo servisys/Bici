@@ -17,12 +17,14 @@ function riva(s, v = 0) {                 // v positivo verso il mare
   const [ax, az] = RIVA[i], [bx, bz] = RIVA[i + 1], ux = (bx - ax) / lunghi[i], uz = (bz - az) / lunghi[i];
   return { x: ax + ux * s - uz * v, z: az + uz * s + ux * v, turn: Math.atan2(uz, ux) };
 }
-// La passeggiata sta più alta del mare. Senza rilievo LiDAR il dislivello è stimato dalla foto.
-const ALTA = 1.6, TESTATA = 40;           // metri; agli estremi sale in 40 m
+// La passeggiata sta a 3,2 m s.l.m. (LiDAR, data/misure/grado.json): y 2,6. Il terreno del gioco,
+// a maglie di 25 m, ne contiene solo una parte: si alza fino a quella quota.
+const PIANO = 2.6, TESTATA = 40;          // metri; agli estremi sale in 40 m
 const morbido = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-const salita = s => ALTA * morbido(Math.min(s, TOT - s) / TESTATA);
+// di quanto si alza un terreno a quota "terra", a s metri dall'inizio della riva
+const salita = (s, terra) => Math.max(0, PIANO - terra) * morbido(Math.min(s, TOT - s) / TESTATA);
 // di quanto è rialzato il punto: pieno fra v = -6 e il muretto, verso terra una scarpata dolce fino a -14
-function rialzo(x, z) {
+function rialzo(x, z, terra) {
   if (x < -790 || x > -420 || z < 350 || z > 430) return 0;
   let s0 = 0, best = 1e9, s = 0, v = 0;
   for (let i = 0; i < lunghi.length; s0 += lunghi[i++]) {
@@ -30,13 +32,13 @@ function rialzo(x, z) {
     const t = Math.max(0, Math.min(lunghi[i], (x - ax) * ux + (z - az) * uz)), d = Math.hypot(x - ax - ux * t, z - az - uz * t);
     if (d < best) { best = d; s = s0 + t; v = (z - az) * ux - (x - ax) * uz; }
   }
-  return v > 8.6 || v < -14 ? 0 : salita(s) * Math.min(1, (v + 14) / 8);
+  return v > 8.6 || v < -14 ? 0 : salita(s, terra) * Math.min(1, (v + 14) / 8);
 }
 const caso = n => Math.abs(Math.sin(n * 12.9898) * 43758.5) % 1;
 
 export function mareGradoPrima(city) {
   const terra = city.height;
-  city.height = (x, z) => terra(x, z) + rialzo(x, z);
+  city.height = (x, z) => { const t = terra(x, z); return t + rialzo(x, z, t); };
   for (const i of [PALAZZINA, MUNICIPIO, LAMELLE]) city.buildings[i].skip = true;
   // gli alberi generici lasciano il posto a pini e olivi
   city.trees = city.trees.filter((_, i, a) => {
@@ -143,14 +145,15 @@ function municipio(city, M) {
 
 function palazzina(city, M) {
   const ROSA = rgb('#dfa585'), ferro = rgb('#4a3a34');
-  casa(city, M, oriented(city.buildings[PALAZZINA].rings[0], false), 14.4, rgb('#9a5139'), f => {
-    f.quad(M.plain, 0, f.len, -1, 14.4, 0, ROSA);
-    f.quad(M.plain, 0, f.len, 14.2, 14.55, 0.6, BIANCO);
+  const H = city.buildings[PALAZZINA].h;
+  casa(city, M, oriented(city.buildings[PALAZZINA].rings[0], false), H, rgb('#9a5139'), f => {
+    f.quad(M.plain, 0, f.len, -1, H, 0, ROSA);
+    f.quad(M.plain, 0, f.len, H - 0.2, H + 0.15, 0.6, BIANCO);
     const n = Math.floor(f.len / 3.6);
     for (let k = 0; k < n; k++) {
       const u = f.len * (k + 0.5) / n;
       f.quad(M.plain, u - 1, u + 1, 0, 2.3, 0.05, rgb('#8d6a58'));
-      for (const h of [3.6, 7.2, 10.8]) {
+      for (let h = 3.6; h + 2.6 < H; h += 3.6) {
         f.quad(M.plain, u - 0.8, u + 0.8, h, h + 2.2, 0.05, BIANCO);
         f.quad(M.plain, u - 0.65, u + 0.65, h, h + 2.05, 0.08, rgb('#8a5230'));
         M.plain.quad(f.at(u - 1.5, h, 0), f.at(u + 1.5, h, 0), f.at(u + 1.5, h, 1.1), f.at(u - 1.5, h, 1.1), BIANCO);
@@ -190,7 +193,10 @@ function largo(city, M) {
 
 function lungomare(city, M) {
   // h è sopra il piano della passeggiata; giu = quanta parte del rialzo si è già scesa (1 = a terra)
-  const P = (s, v, h = 0, giu = 0) => { const p = riva(s, v), c = riva(s); return [p.x, city.ground(c.x, c.z) + salita(s) * (1 - giu) + h, p.z]; };
+  const P = (s, v, h = 0, giu = 0) => {
+    const p = riva(s, v), c = riva(s), t = city.ground(c.x, c.z);
+    return [p.x, (t + salita(s, t)) * (1 - giu) + city.ground(p.x, p.z) * giu + h, p.z];
+  };
   const striscia = (s0, s1, v0, v1, h0, h1, c, g0 = 0, g1 = 0) => M.plain.quad(P(s0, v0, h0, g0), P(s0, v1, h1, g1), P(s1, v1, h1, g1), P(s1, v0, h0, g0), c);
   let n = 0;
   for (let s = 0; s < TOT - 1; s += 2.4) {

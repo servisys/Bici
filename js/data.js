@@ -7,7 +7,7 @@ import { cividaleTerrain, cividaleDeck } from './cividale.js';
 import { gemonaTerrain } from './gemona.js';
 import { triestePrima } from './trieste.js';
 import { gradoPrima } from './grado.js';
-import { pontiPrima } from './ponti.js';
+import { pontiPrima, acquaSottoPonte } from './ponti.js';
 import { monumentiPrima, terrenoFine } from './monumenti.js';
 import colleUdine from './colle-udine.js';
 import stadioUdine from './terreno-stadio.js';
@@ -223,7 +223,9 @@ export async function loadCity(url, luogo = 'udine') {
     terrain: T,
   };
   if (udine) correzioniUdine(city);
+  const piatta = T.h;
   T.h = livella(T, city.roads, city.rails, await quoteBinari(city, T));
+  if (luogo === 'grado') acquaSottoPonte(T, piatta);
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {
       const r = rings.map(unpack);

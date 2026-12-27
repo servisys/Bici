@@ -30,7 +30,14 @@ function caselle() {
 }
 
 // fermi: indici degli edifici da non toccare (foto sulle facciate, monumenti, modelli fatti a mano)
-export function allargaVie(city, fermi = new Set()) {
+// spinte: [edificio, anello, vertice, dx, dz] in decimetri, i vertici che finivano sulla carreggiata vera
+export function allargaVie(city, fermi = new Set(), spinte = []) {
+  const fermo = k => { const b = city.buildings[k]; return b.skip || b.own || b.ownWalls || fermi.has(k) || city.landmarks.has(k); };
+  for (const [k, n, v, dx, dz] of spinte) {
+    if (fermo(k)) continue;
+    const r = city.buildings[k].rings[n];
+    r[2 * v] += dx / 10; r[2 * v + 1] += dz / 10;
+  }
   const vie = caselle();
   for (const road of city.roads) {
     if (!MEZZO[road.type] || road.bridge) continue;
@@ -39,12 +46,12 @@ export function allargaVie(city, fermi = new Set()) {
       const len = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
       if (len < 0.5) continue;
       vie.add(p[i] - 5, p[i + 1] - 5, p[i + 2] + (p[i + 2] < p[i] ? -5 : 5), p[i + 3] + (p[i + 3] < p[i + 1] ? -5 : 5),
-        { x: p[i], z: p[i + 1], ux: (p[i + 2] - p[i]) / len, uz: (p[i + 3] - p[i + 1]) / len, len, h: MEZZO[road.type] });
+        { x: p[i], z: p[i + 1], ux: (p[i + 2] - p[i]) / len, uz: (p[i + 3] - p[i + 1]) / len, len, h: road.misurata ? road.w / 2 + 0.5 : MEZZO[road.type] });
     }
   }
 
   city.buildings.forEach((b, k) => {
-    if (b.skip || b.own || b.ownWalls || fermi.has(k) || city.landmarks.has(k)) return;
+    if (fermo(k)) return;
     const near = vie.near(b.box[0] - 5, b.box[1] - 5, b.box[2] + 5, b.box[3] + 5);
     if (!near.size) return;
     let cx = 0, cz = 0;
@@ -140,7 +147,7 @@ function stringiStrade(city) {
     return best;
   };
   for (const road of city.roads) {
-    if (!road.type || road.type > 4 || road.bridge || road.w <= 3.5) continue;
+    if (!road.type || road.type > 4 || road.bridge || road.misurata || road.w <= 3.5) continue;
     const p = road.pts, spazi = [];
     let campioni = 0;
     for (let i = 0; i + 3 < p.length; i += 2) {

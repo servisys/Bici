@@ -299,6 +299,7 @@ export class Traffico {
       const g = this.city.girevole;
       if (g && Math.hypot(c.x - g.x, c.z - g.z) < 60) {
         const sopra = [-muso, 0, muso].some(k => g.dentro(c.x + fx * k, c.z + fz * k));
+        if (sopra && g.aperto > 0.05) { c.vivo = false; c.obj.visible = false; continue; }
         if (sopra) g.occupato = performance.now();
         else if (g.vietato())
           for (let d = muso; d < 45; d++) {
@@ -396,6 +397,7 @@ export class Traffico {
       const alVarco = !!g && Math.hypot(o.x - g.x, o.z - g.z) < 30;
       if (alVarco) {
         if (g.dentro(o.x, o.z)) {
+          if (g.aperto > 0.05) { o.vivo = false; return this.nascondi(i); }
           g.occupato = performance.now();
           if (g.vietato()) andatura = 3.5;
         } else if (g.vietato()) {

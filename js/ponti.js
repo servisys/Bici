@@ -333,12 +333,15 @@ function girevole(city, M, g, perno, mobile) {
   braccio.position.set(perno.x, 0, perno.z);
   braccio.add(m);
   // si muove mentre lo si guarda: aperto finché il battello lo chiede
-  let prima = null;
+  let prima = null, attesa = 0;
   m.onBeforeRender = () => {
     const ora = performance.now(), dt = prima === null ? 0 : Math.min(0.1, (ora - prima) / 1000);
     prima = ora;
     // non parte finché qualcuno è ancora sopra
-    const vuole = ora - g.chiesto < 1500 && (g.aperto > 0 || ora - g.occupato > 300) ? 1 : 0;
+    // (se dopo 12 secondi non si è liberato, si apre lo stesso: traffico.js toglie chi è rimasto)
+    const chiesto = ora - g.chiesto < 1500;
+    attesa = chiesto && g.aperto === 0 ? attesa + dt : 0;
+    const vuole = chiesto && (g.aperto > 0 || ora - g.occupato > 300 || attesa > 12) ? 1 : 0;
     g.aperto = Math.max(0, Math.min(1, g.aperto + Math.sign(vuole - g.aperto) * dt / 4));
     braccio.rotation.y = -g.aperto * Math.PI / 2;
     braccio.updateMatrixWorld(true);

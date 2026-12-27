@@ -31,6 +31,7 @@ export function omino(colori = {}, { corto = false, imbrago = true, casco: tipo 
   const C = { tuta: '#1f4e96', fascia: '#ffb12b', casco: '#f2f2ee', zaino: '#2b2f36', cinghia: '#111214', guanto: '#17181b', scarpa: '#4a3524', pelle: '#d9a183', ...colori };
   const M = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, liscio(v, k === 'casco' ? 90 : 12)]));
   const root = new THREE.Group();
+  root.userData.persona = true;      // (per chi copia un mezzo senza chi lo guida)
   // ---- il busto, nel suo gruppo: origine al bacino, y verso la testa, z davanti (il petto)
   const busto = new THREE.Group();
   root.add(busto);

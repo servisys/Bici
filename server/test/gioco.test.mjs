@@ -7,6 +7,7 @@ const DATI = {
   multa: 50, mezzi: { bici: 0, moto: 100, auto: 500 },
   missioni: [
     { id: 'uno', titolo: 'Uno', premio: 120, tempo: 60, minimo: 1, percorsi: [{ punti: [] }] },
+    { id: 'seguito', titolo: 'Dopo', richiede: ['uno'], premio: 1, minimo: 0, percorsi: [{ punti: [] }] },
     { id: 'corta', titolo: 'Corta', premio: 10, tempo: 0.5, minimo: 0, percorsi: [{ punti: [] }] },
   ],
 };
@@ -47,6 +48,10 @@ test('abilitato: stato, senza i percorsi; file del gioco; origine controllata', 
   assert.equal((await manda(io, '/api/gioco/avvia', { missione: 'uno' }, { origine: 'https://altro.example' })).status, 403);
 });
 
+test('i capitoli vanno in ordine', async () => {
+  assert.equal((await manda(io, '/api/gioco/avvia', { missione: 'seguito' })).status, 409);
+});
+
 test('premio: non prima del tempo minimo, una volta sola, importo del server', async () => {
   const { corsa } = await leggi(await manda(io, '/api/gioco/avvia', { missione: 'uno' }));
   assert.equal((await manda(io, '/api/gioco/fine', { corsa, esito: 'riuscita' })).status, 422);
@@ -57,6 +62,7 @@ test('premio: non prima del tempo minimo, una volta sola, importo del server', a
   assert.equal(ok.soldi, 120);
   assert.equal(ok.fatte.uno, 1);
   assert.equal((await manda(io, '/api/gioco/fine', { corsa: 'inventata', esito: 'riuscita' })).status, 409);
+  assert.equal((await manda(io, '/api/gioco/avvia', { missione: 'seguito' })).status, 200, 'dopo il primo si apre il secondo');
 });
 
 test('a tempo scaduto non paga', async () => {

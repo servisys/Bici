@@ -52,13 +52,16 @@ export const leggi = gioco(async ({ env, dati, utente }) => {
   const s = await stato(env, utente);
   // i percorsi si conoscono solo quando si accetta la missione
   const missioni = dati.missioni.map(({ percorsi, minimo, ...m }) => m);
-  return json(200, { ...pubblico(s, dati), mezzi: dati.mezzi, multa: dati.multa, missioni });
+  return json(200, { ...pubblico(s, dati), mezzi: dati.mezzi, multa: dati.multa, missioni, veicoli: dati.veicoli || [] });
 });
 
 export const avvia = gioco(async ({ env, dati, corpo, utente }) => {
   const m = dati.missioni.find(m => m.id === corpo.missione);
   if (!m) return errore(404, 'missione');
-  await stato(env, utente);
+  const s = await stato(env, utente);
+  // i capitoli della storia vanno in ordine
+  const fatte = JSON.parse(s.fatte);
+  if (m.richiede?.some(id => !fatte[id])) return errore(409, 'non_ancora');
   const corsa = crypto.randomUUID(), n = crypto.getRandomValues(new Uint32Array(1))[0] % m.percorsi.length;
   // una corsa per volta: quella nuova cancella la vecchia
   await env.DB.prepare('UPDATE gioco SET corsa = ?2, missione = ?3, percorso = ?4, inizio = ?5 WHERE utente = ?1')

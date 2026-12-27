@@ -30,6 +30,7 @@ import * as grafica from './grafica.js';
 import { FACCIATE, VICINO, Facciate } from './facciate.js';
 import { creaTetti, forma } from './tetti.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
+import { LEGGERA } from './leggera.js';
 
 // le città fuori Udine hanno anche i ponti sull'acqua (js/ponti.js)
 const conPonti = (c, modelli) => M => { modelli(M); ponti(c, M); };
@@ -39,7 +40,6 @@ const SHARP = 170;     // entro questo raggio il suolo è ad alta risoluzione
 // Versione leggera per il telefono, in prova (&leggera=si): solo vicino le case sono intere e ci
 // sono alberi, auto e lampioni; più in là case semplici (muri e tetto, come viste dall'alto)
 const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
-const LEGGERA = chiesta.get('leggera') === 'si';
 // col misuratore si spezza comunque, perché la prova automatica la accende e la spegne al volo
 const SPEZZA = LEGGERA || chiesta.get('fps') === '1';
 const VICINI = 200;    // distanza del centro del tassello entro cui resta tutto intero

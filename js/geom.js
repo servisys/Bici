@@ -1,5 +1,6 @@
 // Utilità per costruire le forme: triangoli, prismi, solidi di rotazione.
 import * as THREE from '../vendor/three.module.min.js';
+import { LEGGERA } from './leggera.js';
 
 export const hash = (x, z) => Math.abs(Math.floor(x * 7.31 + z * 13.77));
 export const rgb = c => new THREE.Color(c);
@@ -10,7 +11,7 @@ function butta() { this.array = null; }
 globalThis.document?.addEventListener('webglcontextrestored', () => location.reload(), true);
 
 const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
-const INDICI = chiesta.get('leggera') === 'si' || chiesta.get('fps') === '1';
+const INDICI = LEGGERA || chiesta.get('fps') === '1';
 
 export class Mesh {  // accumulatore di triangoli con colore per vertice
   constructor() { this.p = []; this.c = []; this.uv = []; }

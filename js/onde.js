@@ -24,21 +24,24 @@ function materiale(uniformi) {
       uniform vec2 uRotta;
       varying vec3 vMondo;
       varying vec4 vMare;          // x, z sull'acqua, quanto si alza, quanto si vede
-      varying float vFondo;
+      varying float vCalma;        // 0 in laguna, 1 in mare aperto
       ` + TRENI_GLSL + shader.vertexShader.replace('#include <begin_vertex>', `
         vec2 p = position.xz + uCentro;
+        // le onde si contano nelle coordinate della scena, come nel mare piatto: nella carta del
+        // Friuli la città è spostata, e i due strati andrebbero sfasati (macchie a zig-zag)
+        vec2 pm = (modelMatrix * vec4(position, 1.0)).xz;
         vec4 campo = texture2D(uCampo, (p - uOrigine) / ${v(N * CELLA)});
         float lontano = length(position.xz) / ${v(RAGGIO)};
         float passo = ${v(RAGGIO * 2 / (LATO - 1))} * (0.22 + 2.34 * lontano * lontano);
         float quanto = campo.r * uAmpiezza * (1.0 - smoothstep(0.55, 0.92, lontano));
-        vMare = vec4(p, quanto, campo.g * (1.0 - smoothstep(0.72, 1.0, lontano)));
-        vFondo = mix(mix(0.55, 0.75, smoothstep(0.0, 0.5, campo.r)), 0.75, smoothstep(0.35, 0.75, lontano));
-        vec3 transformed = vec3(position.x, uBase + campo.b + quanto * (${v(FONDO)} + treni(p, passo).x) + 0.03, position.z);
+        vMare = vec4(pm, quanto, campo.g * (1.0 - smoothstep(0.72, 1.0, lontano)));
+        vCalma = campo.a;
+        vec3 transformed = vec3(position.x, uBase + campo.b + quanto * (${v(FONDO)} + treni(pm, passo).x) + 0.03, position.z);
         vMondo = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = `uniform float uOnde;
       varying vec3 vMondo;
       varying vec4 vMare;
-      varying float vFondo;
+      varying float vCalma;
       ` + ONDE_MARE + TRENI_GLSL + ACQUA_GLSL + shader.fragmentShader
       .replace('#include <opaque_fragment>', `
         {
@@ -46,9 +49,10 @@ function materiale(uniformi) {
           float passo = max(length(dFdx(p)), length(dFdy(p)));
           // la pendenza si calcola punto per punto: l'onda è liscia anche dove la maglia è rada
           vec3 o = onde(p, passo, cameraPosition - vMondo);
-          // al largo, dove il rilievo finisce, l'onda resta nel disegno come nel mare piatto
-          float amp = mix(vMare.z, 0.2 + uForza * 1.55, smoothstep(90.0, 170.0, distance(cameraPosition.xz, vMondo.xz)));
-          outgoingLight = acqua(p, o.yz * amp, o.x / 0.55, normalize(cameraPosition - vMondo), passo, vFondo);
+          // stesso disegno e stesso colore del mare piatto, anche dove la maglia è quasi ferma:
+          // sennò a riva e sotto i ponti i due strati si vedono come macchie a zig-zag
+          float amp = (0.2 + uForza * 1.55) * (0.08 + 0.92 * vCalma);
+          outgoingLight = acqua(p, o.yz * amp, o.x * amp / (0.55 * max(amp, 0.3)), normalize(cameraPosition - vMondo), passo, 0.75);
           diffuseColor.a = smoothstep(0.05, 0.6, vMare.w);
           if (diffuseColor.a < 0.02) discard;
         }
@@ -114,11 +118,11 @@ function campo(x, z, sonda) {
       const H = THREE.DataUtils.toHalfFloat;
       for (let k = 0; k < N * N; k++) {
         const m = dist[k] * CELLA, j = k / N | 0, pz = z0 + (j + 0.5) * CELLA;
-        const alto = liscio(8, 48, m) * sonda.riparo(x0 + (k % N + 0.5) * CELLA, pz);
+        const calma = sonda.riparo(x0 + (k % N + 0.5) * CELLA, pz), alto = liscio(8, 48, m) * calma;
         dati[k * 4] = H(alto);
         dati[k * 4 + 1] = H(liscio(4, 10, m));
         dati[k * 4 + 2] = H(suolo[k]);
-        dati[k * 4 + 3] = H(1);
+        dati[k * 4 + 3] = H(calma);
       }
     },
   };
@@ -162,7 +166,8 @@ export function mareAlto(scene) {
         c.avanti(N);
         metti(c);
       } else {
-        if (!nuovo && Math.hypot(x - ora.x, z - ora.z) > 40) nuovo = campo(x, z, sonda);
+        // si rifà anche se il fondo è cambiato dopo (la città che finisce di caricarsi)
+        if (!nuovo && (Math.hypot(x - ora.x, z - ora.z) > 40 || Math.abs(sonda.quota(ora.x, ora.z) - ora.base) > 0.1)) nuovo = campo(x, z, sonda);
         if (nuovo?.avanti(10)) metti(nuovo);
       }
       const passo = RAGGIO * 2 * 0.22 / (LATO - 1);              // a scatti di maglia, sennò l'acqua vibra
@@ -174,7 +179,8 @@ export function mareAlto(scene) {
     sopra(x, z) {
       if (!ora) return 0;
       const quanto = leggi(x, z, 0) * ampiezza();
-      return quanto > 0.001 ? quanto * (FONDO + altezzaOnda(x, z, tempo.value)) + 0.03 : 0;
+      const m = mesh.parent?.matrixWorld.elements;               // le stesse coordinate dello shader
+      return quanto > 0.001 ? quanto * (FONDO + altezzaOnda(m ? m[0] * x + m[12] : x, m ? m[10] * z + m[14] : z, tempo.value)) + 0.03 : 0;
     },
     nascondi() { mesh.visible = false; ora = nuovo = null; },
   };

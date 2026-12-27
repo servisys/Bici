@@ -7,14 +7,13 @@ const DURATA = 20000;           // per ogni livello
 const ASSESTA = 3000;           // i primi secondi di un livello non contano
 const CHIAVE = 'prova-auto';
 
-// Disegnare gli edifici solo davanti ha riportato i fotogrammi in alto, ma per pochi secondi: qui
-// si tiene un minuto intero, due volte, alternato al gioco com'è, per vedere se regge.
-// "modo": faccia = gli edifici si disegnano solo dal davanti
+// La versione leggera (&leggera=si) contro il gioco com'è, un minuto per volta e due volte, sullo
+// stesso telefono nelle stesse condizioni. "leggera" la accende e la spegne senza ricaricare
 export const LIVELLI = [
   { nome: 'riscaldamento, gioco intero', durata: SCALDA },
-  { nome: 'edifici solo davanti', modo: 'faccia', durata: 60000 },
+  { nome: 'versione leggera', leggera: true, durata: 60000 },
   { nome: 'gioco intero', durata: 30000 },
-  { nome: 'di nuovo edifici solo davanti', modo: 'faccia', durata: 60000 },
+  { nome: 'di nuovo versione leggera', leggera: true, durata: 60000 },
   { nome: 'di nuovo gioco intero' },
 ];
 
@@ -47,28 +46,15 @@ export async function copiaTesto(b, testo, dopo) {
   }
 }
 
-export function creaProva({ renderer, scene }) {
-  // tutto quello che si cambia si ricorda com'era, e si rimette a ogni passo
-  const rimetti = [];
-  const cambia = (o, k, v) => { const prima = o[k]; rimetti.push(() => { o[k] = prima; if (k === 'side') o.needsUpdate = true; }); o[k] = v; if (k === 'side') o.needsUpdate = true; };
-  let modo = null, n = 0, inizio = 0, serie = [], fatti = [], uscite = 0, dove = '', entra = 0, velo = null, scritta, basta, sveglio = null;
+export function creaProva({ renderer, mondo }) {
+  // leggera: null = com'era prima della prova
+  let leggera = null, era = null, mondoUsato = null, n = 0, inizio = 0, serie = [], fatti = [], uscite = 0, dove = '', entra = 0, velo = null, scritta, basta, sveglio = null;
 
-  // gli edifici: forme colorate che non sono copie ripetute né terreno
-  const edifici = fai => {
-    const moto = window.gioco?.ride?.group;
-    const passa = o => {
-      if (o === moto) return;
-      if (o.isMesh && !o.isInstancedMesh && !o.material.userData?.mask && o.geometry.attributes.color) fai(o);
-      o.children.forEach(passa);
-    };
-    passa(scene);
-  };
   function applica() {
-    for (const f of rimetti.splice(0).reverse()) f();
-    if (modo === 'faccia') {
-      const visti = new Set();
-      edifici(o => { if (!visti.has(o.material)) { visti.add(o.material); if (o.material.side === 2) cambia(o.material, 'side', 0); } });
-    }
+    const w = mondo();
+    if (!w) return;
+    if (w !== mondoUsato) { mondoUsato = w; era = w.leggera; }
+    w.leggera = leggera ?? era;
   }
 
   const tasto = (t, fai) => {
@@ -87,7 +73,7 @@ export function creaProva({ renderer, scene }) {
 
   function chiudi(come) {
     clearInterval(entra);
-    modo = null;
+    leggera = null;
     applica();
     inizio = 0;
     sveglio?.release().catch(() => {});
@@ -101,7 +87,7 @@ export function creaProva({ renderer, scene }) {
 
   function livello(k) {
     n = k;
-    modo = LIVELLI[n].modo;
+    leggera = !!LIVELLI[n].leggera;
     applica();
     serie = [];
     inizio = performance.now();

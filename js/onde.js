@@ -45,7 +45,7 @@ function materiale(uniformi) {
           vec2 p = vMare.xy;
           float passo = max(length(dFdx(p)), length(dFdy(p)));
           // la pendenza si calcola punto per punto: l'onda è liscia anche dove la maglia è rada
-          vec3 o = treni(p, passo);
+          vec3 o = onde(p, passo, cameraPosition - vMondo);
           // al largo, dove il rilievo finisce, l'onda resta nel disegno come nel mare piatto
           float amp = mix(vMare.z, 0.2 + uForza * 1.55, smoothstep(90.0, 170.0, distance(cameraPosition.xz, vMondo.xz)));
           outgoingLight = acqua(p, o.yz * amp, o.x / 0.55, normalize(cameraPosition - vMondo), passo, vFondo);

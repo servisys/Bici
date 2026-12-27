@@ -14,6 +14,7 @@ import stadioUdine from './terreno-stadio.js';
 import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 import { creaPiani } from './piani.js';
+import { allargaVie } from './carreggiate.js';
 
 // parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
 export const PARAPET = [[7, -140], [-1, -148], [-9, -155], [-15, -163], [-19, -171], [-18, -186], [-16, -195], [-20, -202], [-15, -211], [-11, -219], [-7, -228], [4, -234], [14, -242], [21, -244]];      // ciglio del piazzale nel rilievo
@@ -263,6 +264,12 @@ export async function loadCity(url, luogo = 'udine') {
     pontiPrima(city);                         // le strade sull'acqua salgono su ponti e argini
     city.slope0 = city.ground;
   }
+  // le case che invadono le vie si tirano indietro; quelle con una foto vera sul muro restano dove sono
+  const fermi = new Set();
+  if (udine)
+    for (const u of ['facciate.json', 'mapillary.json'])
+      for (const e of await fetch(new URL(u, new URL(url, location.href))).then(r => r.ok ? r.json() : []).catch(() => [])) fermi.add(e.edificio);
+  allargaVie(city, fermi);
   city.altitude = (x, z) => city.height(x, z) + T.base;
   city.roofBase = (x, z) => {                 // quota del terreno senza terrapieni
     const y = city.height(x, z);
@@ -329,7 +336,10 @@ export async function loadCity(url, luogo = 'udine') {
       if (Math.abs(den) < 1e-6) continue;
       const t = ((cx - ax) * rz - (cz - az) * rx) / den, u = ((cx - ax) * wz - (cz - az) * wx) / den;
       if (t < 0 || t > 1 || u < 0 || u > 1) continue;
-      const sin = Math.max(0.5, Math.abs(den) / (len * Math.hypot(rx, rz)));
+      // chi sfiora il muro non lo attraversa: niente feritoie (vialetti e ciclabili solo quasi di fronte)
+      const angolo = Math.abs(den) / (len * Math.hypot(rx, rz));
+      if (angolo < (s.road.type >= 5 ? 0.7 : 0.35)) continue;
+      const sin = Math.max(0.5, angolo);
       const half = Math.max(1.1, Math.min(3, s.road.w / 2)) / sin / len;
       found.push([Math.max(0, t - half), Math.min(1, t + half)]);
     }

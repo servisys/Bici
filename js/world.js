@@ -13,11 +13,11 @@ import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
 import { pecile, STRISCE } from './pecile.js';
 import { spazio35 } from './spazio35.js';
 import { stadio, PIAZZALE, PARCHEGGI } from './stadio.js';
-import { carShape } from './carshape.js';
+import { formaAuto, verniceTraffico } from './traffico-modelli.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
-import { nearBelvedere } from './data.js';
+import { nearBelvedere, segmentDistance } from './data.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { luci } from './meteo.js';
 import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
@@ -46,11 +46,6 @@ const CAR_COLORS = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78', '#cfd
 // vie con i portici
 const STONE = rgb('#e3dccd'), INSIDE = rgb('#6e6255');
 
-function carGeometry() {
-  const M = new Mesh();
-  carShape(M, rgb('#ffffff'));
-  return M.build(new THREE.MeshBasicMaterial()).geometry;
-}
 
 // Chioma: più "nuvole" di foglie con sfumature di verde
 function crownGeometry() {
@@ -242,7 +237,7 @@ export class World {
       crown: [crownGeometry(), solid({ vertexColors: true })],
       plane: [planeGeometry(), solid({ vertexColors: true, side: THREE.DoubleSide })],
       cypress: [new THREE.ConeGeometry(1.1, 9, 8).translate(0, 5.5, 0), solid({ color: '#2f4f2c', flatShading: true })],
-      car: [carGeometry(), solid({ vertexColors: true, side: THREE.DoubleSide })],
+      car: [formaAuto('compatta'), verniceTraffico()],
       pole: [new THREE.CylinderGeometry(0.06, 0.1, 5.4, 6).translate(0, 2.7, 0), solid({ color: '#2f3438' })],
       lamp: [new THREE.BoxGeometry(0.3, 0.45, 0.3).translate(0, 5.6, 0), solid({ color: '#3b3f44', emissive: '#4a3d18' })],
     };
@@ -675,12 +670,14 @@ export class World {
         for (let d = 4; d < len - 3; d += 6.5) {
           const bx = p[i] + ux * d, bz = p[i + 1] + uz * d, h = hash(bx, bz);
           if (!inside(bx, bz)) continue;
+          // niente auto né lampioni dentro i muri
+          const libero = (x, z, r) => ![...city.walls.near(x, z, r)].some(w => segmentDistance(x, z, ...w).d < r);
           // parcheggio sul lato destro, ai margini della carreggiata (non in centro storico)
           const x = bx - uz * (r.w / 2 + 0.55), z = bz + ux * (r.w / 2 + 0.55);
-          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z) && !city.piani?.vicino(x, z, 2))
+          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z) && !city.piani?.vicino(x, z, 2) && libero(x, z, 1.1))
             cars.push([x, z, heading, 1, CAR_COLORS[h % CAR_COLORS.length]]);
           const lx = bx + uz * (r.w / 2 + 1), lz = bz - ux * (r.w / 2 + 1);
-          if (h % 5 === 0 && !city.onRoad(lx, lz) && !city.piani?.vicino(lx, lz, 1)) lamps.push([lx, lz, heading, 1]);
+          if (h % 5 === 0 && !city.onRoad(lx, lz) && !city.piani?.vicino(lx, lz, 1) && libero(lx, lz, 0.3)) lamps.push([lx, lz, heading, 1]);
         }
       }
     }

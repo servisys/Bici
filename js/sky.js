@@ -11,11 +11,11 @@ export function makeSky() {
       horizon: { value: new THREE.Color(HORIZON) }, sun: { value: new THREE.Vector3(0.45, 0.62, 0.64).normalize() },
       zenith: { value: new THREE.Color().setRGB(0.20, 0.42, 0.74) }, cloudColor: { value: new THREE.Color().setRGB(0.97, 0.97, 0.96) },
       ridgeColor: { value: new THREE.Color().setRGB(0.38, 0.49, 0.62) }, cover: { value: 0.4 }, night: { value: 0 }, disc: { value: 1 },
-      time: { value: 0 }, drift: { value: new THREE.Vector2() },
+      time: { value: 0 }, drift: { value: new THREE.Vector2() }, cirri: { value: 0 },
     },
     vertexShader: `varying vec3 dir;
       void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform vec3 horizon, sun, zenith, cloudColor, ridgeColor; uniform float cover, night, disc, time; uniform vec2 drift; varying vec3 dir;
+    fragmentShader: `uniform vec3 horizon, sun, zenith, cloudColor, ridgeColor; uniform float cover, night, disc, time, cirri; uniform vec2 drift; varying vec3 dir;
       float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -32,6 +32,12 @@ export function makeSky() {
         float soglia = mix(0.70, 0.08, cover);
         float cloud = smoothstep(soglia, soglia + 0.30, fbm(d.xz / (up + 0.12) * 1.3 - drift * time));
         col = mix(col, cloudColor, cloud * smoothstep(0.02, 0.2, up));
+        // veli e cirri, altissimi: strisce stirate
+        if (cirri > 0.05) {
+          vec2 q = d.xz / (up + 0.25);
+          float filo = fbm(vec2(q.x * 0.7 + q.y * 0.3, q.y * 4.0 - q.x * 1.6) - drift * time * 0.3);
+          col = mix(col, cloudColor, smoothstep(0.42, 0.85, filo) * cirri * 0.75 * smoothstep(0.03, 0.3, up));
+        }
         float verso = max(dot(d, sun), 0.0);
         col += mix(vec3(1.0, 0.85, 0.6) * pow(verso, 300.0), vec3(0.75, 0.8, 0.9) * smoothstep(0.99975, 0.99985, verso), step(0.5, night)) * disc;
         // montagne verso nord (z negativo)

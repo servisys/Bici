@@ -1,77 +1,195 @@
-// Il mare che si muove: onde lunghe, increspature, creste che si rompono e risacca sulla riva.
-// Le onde sono disegnate sulla superficie (colore e luce), non la sollevano: così non coprono
-// mai rive, strade, moli e barche. Stesso calcolo in città, da lontano e sulla carta del Friuli,
-// in metri del mondo, così passando da una all'altra il disegno continua.
+// Il mare che si muove: onde lunghe spinte dal vento, increspature nella luce, il cielo riflesso,
+// schiuma sulle creste e risacca sulla riva. Qui la superficie resta piatta (colore e luce), così
+// non copre mai rive, strade, moli e barche. Stesso calcolo in città, da lontano e sulla carta del
+// Friuli, in metri del mondo, così passando da una all'altra il disegno continua.
 import * as THREE from '../vendor/three.module.min.js';
+import { vento } from './meteo.js';
 
 export const MARE = '#4f93b8';
 
 // l'orologio delle onde, condiviso: la scheda video lo rilegge a ogni fotogramma
-const tempo = { get value() { return performance.now() / 1000 % 3600; } };
+export const tempo = { get value() {
+  if (performance.now() - ultimo > 500) stato.avanza();
+  return performance.now() / 1000 % 3600;
+} };
 
+// com'è il mare adesso, secondo il vento del meteo (js/meteo.js): forza 0..1, verso delle onde
+// (coseno e seno della rotta, 0 gradi = vanno a nord) e cielo coperto 0..1. Senza meteo, o col
+// «giorno sereno», il vento è quello leggero di sempre e il mare è appena mosso
+const voluta = () => Math.max(0.2, Math.min(1, 0.2 + vento.ms / 14));
+let ultimo = 0;
+export const stato = {
+  forza: { value: 0.4 }, coperto: { value: 0 }, rotta: { value: new THREE.Vector2(1, 0) },
+  // il mare si alza e si calma poco alla volta (alla partenza è subito com'è)
+  avanza() {
+    const t = performance.now(), q = ultimo ? Math.min(1, (t - ultimo) / 6000) : 1;
+    ultimo = t;
+    stato.forza.value += (voluta() - stato.forza.value) * q;
+    stato.coperto.value += ((vento.coperto || 0) - stato.coperto.value) * q;
+    stato.rotta.value.set(-vento.z, vento.x);
+  },
+};
 const v = n => n.toFixed(4);
 const tinta = new THREE.Color(MARE);       // in lineare, come diffuseColor
 
-const GLSL = `
-uniform float uOnde;
+// il cielo che l'acqua riflette: lo tiene aggiornato atmosfera() (js/meteo.js)
+export const cielo = {
+  orizzonte: { value: new THREE.Color('#cfdfea') }, zenit: { value: new THREE.Color().setRGB(0.20, 0.42, 0.74) },
+  sole: { value: new THREE.Vector3(0.45, 0.62, 0.64).normalize() }, disco: { value: 1 },
+};
+export const uniformiMare = () => {
+  stato.avanza();
+  return { uOnde: tempo, uForza: stato.forza, uCoperto: stato.coperto, uRotta: stato.rotta,
+    uMareOrizzonte: cielo.orizzonte, uMareZenit: cielo.zenit, uMareSole: cielo.sole, uMareDisco: cielo.disco };
+};
+
+// Le onde: poche e lunghe, tutte spinte dal vento, così si vedono arrivare.
+// lunghezza (m), ampiezza (m), angolo rispetto al vento (rad)
+export const TRENI = [[32, 0.40, 0], [20, 0.13, 0.32], [53, 0.13, -0.26]];
+export const ampiezza = () => 0.2 + stato.forza.value * 1.55;
+const passoOnda = k => Math.sqrt(9.81 * k) * 0.8;      // quanto in fretta corre la fase
+
+// l'altezza in (x, z) al tempo t, per le barche: la stessa formula di treni() qui sotto
+export function altezzaOnda(x, z, t) {
+  const [c, s] = stato.rotta.value.toArray();
+  let h = 0;
+  TRENI.forEach(([lunga, a, angolo], i) => {
+    const dx0 = Math.sin(angolo), dz0 = -Math.cos(angolo), dx = dx0 * c - dz0 * s, dz = dx0 * s + dz0 * c;
+    const k = 6.2832 / lunga, lungo = (x * dx + z * dz) * k, largo = (z * dx - x * dz) * k;
+    const f = lungo - t * passoOnda(k) + 0.7 * Math.sin(largo * 0.11 + i * 2.1);
+    const onda = Math.sin(f), gruppo = 0.88 + 0.16 * Math.sin(lungo * 0.11 + largo * 0.17 - t * 0.17 + i * 1.7);
+    h += a * gruppo * (onda + 0.2 * (onda * onda - 0.5));
+  });
+  return h;
+}
+
+export const ONDE_MARE = `
+uniform float uForza, uCoperto, uMareDisco;
+uniform vec2 uRotta;
+uniform vec3 uMareOrizzonte, uMareZenit, uMareSole;
 float caosM(vec2 c) { return fract(sin(dot(mod(c, 289.0), vec2(127.1, 311.7))) * 43758.5453); }
 float granaM(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(caosM(i), caosM(i + vec2(1, 0)), f.x), mix(caosM(i + vec2(0, 1)), caosM(i + vec2(1, 1)), f.x), f.y); }
-// un treno d'onde lungo "dir": x = altezza (creste strette), y = pendenza. "passo" sono i metri
-// coperti da un pixel: le onde troppo fitte per essere viste si spengono, sennò sfarfallano
-vec2 ondaM(vec2 p, vec2 dir, float lunga, float passo, float torto) {
-  float peso = 1.0 - smoothstep(lunga / 9.0, lunga / 3.0, passo);
-  if (peso <= 0.0) return vec2(0.0);
-  float k = 6.2832 / lunga, fase = dot(p, normalize(dir)) * k - uOnde * sqrt(9.81 * k) * 0.75 + torto;
-  float s = 0.5 + 0.5 * sin(fase);
-  return vec2(s * s - 0.375, cos(fase) * s) * peso;
+// la stessa grana con la sua pendenza (y, z): serve a dare la forma alle increspature
+vec3 granaD(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = caosM(i), b = caosM(i + vec2(1, 0)), c = caosM(i + vec2(0, 1)), d = caosM(i + vec2(1, 1));
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y,
+    du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
 }
-vec3 ondeMare(vec3 base, vec2 p, float passo) {
-  float a = granaM(p / 23.0 + vec2(uOnde * 0.05, 0.0)), b = granaM(p / 61.0 - vec2(0.0, uOnde * 0.03));
-  float c = granaM(p / 7.0 - vec2(uOnde * 0.12, uOnde * 0.2)), d = granaM(p.yx / 3.3 + vec2(uOnde * 0.21, -uOnde * 0.16));
-  vec2 lunga = ondaM(p, vec2(0.22, -1.0), 37.0, passo, b * 5.0) ;
-  vec2 media = ondaM(p, vec2(-0.45, -0.9), 15.0, passo, a * 6.0 + b * 3.0);
-  vec2 corta = ondaM(p, vec2(0.75, -0.65), 6.3, passo, a * 5.0 + c * 7.0);
-  vec2 fine = ondaM(p, vec2(-0.1, -1.0), 2.6, passo, c * 4.0 + d * 7.0);
-  float alto = lunga.x * 0.9 + media.x * 0.7 + corta.x * 0.45 + fine.x * 0.25;
-  float pendio = lunga.y * 0.8 + media.y * 0.9 + corta.y * 0.7 + fine.y * 0.45;
-  vec3 col = base;
-  // le chiazze del vento: si vedono anche dall'alto
-  float largo = granaM(p / 190.0 + vec2(uOnde * 0.012, -uOnde * 0.02)) * 0.65 + granaM(p / 57.0 - uOnde * 0.04) * 0.35;
-  // le onde piccole vanno a gruppi, sennò fanno una trama regolare
-  float pendio2 = corta.y * (0.3 + 1.1 * granaM(p / 13.0 + uOnde * 0.07)) + fine.y * (0.2 + 1.2 * d);
-  vec2 minuta = ondaM(p, vec2(0.45, -0.9), 1.15, passo, d * 7.0 + c * 9.0);
-  pendio = lunga.y * 0.8 + media.y * 0.9 + pendio2 * 0.85 + minuta.y * 0.7 * granaM(p / 4.0 - uOnde * 0.2);
-  col *= 0.86 + 0.28 * mix(largo, 0.5, smoothstep(30.0, 120.0, passo));
-  col = mix(col, base * vec3(0.45, 0.62, 0.74), clamp(-pendio * 0.75 - alto * 0.25, 0.0, 0.85));   // il fianco in ombra
-  col = mix(col, vec3(0.33, 0.62, 0.72), clamp(pendio * 0.45 + alto * 0.3, 0.0, 0.8));              // quello che prende il cielo
-  // qualche cresta che si rompe in schiuma
-  float rompe = smoothstep(0.42, 0.75, lunga.x * 0.5 + media.x) * smoothstep(0.55, 0.8, granaM(p / 11.0 + uOnde * 0.11))
-    * smoothstep(0.35, 0.75, granaM(p * 1.9 - uOnde * 0.6) * 0.6 + granaM(p * 5.3 + uOnde) * 0.4) * (1.0 - smoothstep(1.5, 5.0, passo));
-  return mix(col, vec3(0.86, 0.92, 0.93), clamp(rompe, 0.0, 0.75));
+`;
+
+// le onde lunghe: x = altezza, yz = pendenza. "passo" sono i metri coperti da un pixel (o i
+// passi della maglia): un'onda troppo fitta per essere vista si spegne
+export const TRENI_GLSL = `
+vec3 treni(vec2 p, float passo) {
+  vec3 r = vec3(0.0); vec2 d; float k, lungo, largo, f, s, g, peso;
+${TRENI.map(([lunga, a, angolo], i) => {
+    const k = 6.2832 / lunga, x = Math.sin(angolo), z = -Math.cos(angolo);
+    return `  d = vec2(${v(x)} * uRotta.x - ${v(z)} * uRotta.y, ${v(x)} * uRotta.y + ${v(z)} * uRotta.x);
+  k = ${k.toFixed(6)}; lungo = dot(p, d) * k; largo = (p.y * d.x - p.x * d.y) * k;
+  f = lungo - uOnde * ${passoOnda(k).toFixed(6)} + 0.7 * sin(largo * 0.11 + ${v(i * 2.1)});
+  s = sin(f); g = 0.88 + 0.16 * sin(lungo * 0.11 + largo * 0.17 - uOnde * 0.17 + ${v(i * 1.7)});
+  peso = ${v(a)} * (1.0 - smoothstep(${v(lunga / 6)}, ${v(lunga / 2.5)}, passo));
+  r += peso * g * vec3(s + 0.2 * (s * s - 0.5), d * (k * cos(f) * (1.0 + 0.4 * s)));`;
+  }).join('\n')}
+  return r;
+}
+`;
+
+// Il colore dell'acqua: il suo (cupo al largo, verde dove è bassa), il cielo che riflette di
+// più quanto più la si guarda di taglio, il luccichio del sole e la schiuma sulle creste.
+// p = metri sull'acqua, pendio = pendenza delle onde lunghe, cresta = quanto si è in cima (-1..1),
+// occhio = verso chi guarda, fondo = 0 riva bassa .. 1 largo
+export const ACQUA_GLSL = `
+// da vicino le onde come sono, in fila nel vento; da lontano (e dall'alto) la stessa fila
+// sembrerebbe rigata col righello: le creste si piegano, si spezzano e vanno a chiazze
+// ("da" è il vettore dall'acqua all'occhio: conta la distanza, e ancora di più l'altezza)
+vec3 onde(vec2 p, float passo, vec3 da) {
+  float lontano = max(smoothstep(35.0, 130.0, length(da)), smoothstep(8.0, 45.0, da.y));
+  vec3 vicine = treni(p, passo);
+  if (lontano <= 0.0) return vicine;
+  vec3 a = granaD(p / 63.0), b = granaD(p.yx / 41.0 + 19.0);
+  vec2 storto = vec2(a.x - 0.5, b.x - 0.5) * 13.0 + (vec2(granaM(p / 17.0), granaM(p / 17.0 + 7.0)) - 0.5) * 7.0;
+  float chiazza = smoothstep(0.2, 0.85, granaM(p / 71.0 + vec2(uOnde * 0.02, -uOnde * 0.03)));
+  vec3 rotte = treni(p + storto, passo) * (0.12 + 0.5 * chiazza);
+  // visto dall'alto il mare è soprattutto maretta minuta, nel verso del vento ma spezzata
+  vec2 q = vec2(dot(p, uRotta), dot(p, vec2(-uRotta.y, uRotta.x))), g = vec2(0.0);
+  g += granaD(q * vec2(0.07, 0.13) + vec2(0.0, uOnde * 0.33)).yz * vec2(0.07, 0.13) * 0.75 * (1.0 - smoothstep(3.0, 7.0, passo));
+  g += granaD(mat2(0.87, 0.5, -0.5, 0.87) * q * 0.23 + uOnde * 0.5).yz * mat2(0.87, 0.5, -0.5, 0.87) * 0.23 * 0.34 * (1.0 - smoothstep(1.2, 3.0, passo));
+  rotte.yz += (uRotta * g.x + vec2(-uRotta.y, uRotta.x) * g.y) * (0.35 + 0.9 * chiazza);
+  return mix(vicine, rotte, lontano);
+}
+vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fondo) {
+  // le increspature seguono il vento: piccole, irregolari, solo nella luce
+  vec2 q = vec2(dot(p, uRotta), dot(p, vec2(-uRotta.y, uRotta.x))), g = vec2(0.0);
+  float mosso = 0.45 + 0.75 * uForza;
+  g += granaD(q * vec2(0.17, 0.21) + vec2(0.0, uOnde * 0.55)).yz * vec2(0.17, 0.21) * 0.36 * (1.0 - smoothstep(1.5, 4.0, passo));
+  g += granaD(mat2(0.87, 0.5, -0.5, 0.87) * q * 0.56 + vec2(7.3, uOnde * 1.2)).yz * mat2(0.87, 0.5, -0.5, 0.87) * 0.56 * 0.17 * (1.0 - smoothstep(0.5, 1.4, passo));
+  g += granaD(mat2(0.82, -0.57, 0.57, 0.82) * q * 1.45 + vec2(uOnde * 1.9, 3.1)).yz * mat2(0.82, -0.57, 0.57, 0.82) * 1.45 * 0.075 * (1.0 - smoothstep(0.17, 0.5, passo));
+  g += granaD(q * 3.4 + vec2(uOnde * 0.9, uOnde * 3.2)).yz * 0.035 * (1.0 - smoothstep(0.07, 0.2, passo));
+  g *= mosso;
+  vec2 pend = pendio + uRotta * g.x + vec2(-uRotta.y, uRotta.x) * g.y;
+  vec3 n = normalize(vec3(-pend.x, 1.0, -pend.y));
+  float diretto = max(dot(n, occhio), 0.0);
+  float specchio = 0.02 + 0.98 * pow(1.0 - diretto, 5.0);
+  vec3 r = reflect(-occhio, n);
+  r.y = abs(r.y);
+  vec3 riflesso = mix(uMareOrizzonte, uMareZenit, pow(r.y, 0.45));
+  float luce = clamp(dot(uMareOrizzonte, vec3(0.3, 0.55, 0.15)) * 1.45, 0.06, 1.0);
+  // il corpo dell'acqua, con la luce che passa attraverso le creste
+  vec3 corpo = mix(vec3(0.045, 0.165, 0.150), vec3(0.006, 0.066, 0.115), fondo);
+  float sole = max(dot(n, uMareSole), 0.0);
+  corpo *= (0.75 + 0.4 * sole) * (1.0 + 0.45 * clamp(cresta, -1.0, 1.0));     // cupo nel cavo, chiaro in cresta
+  corpo += vec3(0.010, 0.110, 0.100) * max(cresta, 0.0) * (1.0 - diretto * 0.5);
+  corpo = mix(corpo, vec3(dot(corpo, vec3(0.3, 0.5, 0.2))) * vec3(0.8, 1.0, 1.1), uCoperto * 0.6) * luce;
+  vec3 col = mix(corpo, riflesso, clamp(specchio, 0.0, 0.92));
+  // il sole che brilla
+  float verso = max(dot(r, uMareSole), 0.0);
+  // (a scintille, non a macchie: brilla solo qualche faccetta alla volta)
+  float scintille = mix(2.2 * smoothstep(0.3, 0.6, granaM(mat2(0.8, 0.6, -0.6, 0.8) * q * 7.0 + vec2(uOnde * 2.3, uOnde * 3.7)) * granaM(q * 11.0 - uOnde * 3.1)), 0.4, smoothstep(0.04, 0.25, passo));
+  col += vec3(1.0, 0.9, 0.72) * (pow(verso, 500.0) * 0.75 * scintille + pow(verso, 120.0) * 0.06) * uMareDisco * (1.0 - uCoperto);
+  // col vento le creste si rompono in schiuma
+  float forte = smoothstep(0.55, 0.95, uForza);
+  if (forte > 0.0) {
+    float bianco = smoothstep(0.55, 0.95, cresta) * forte
+      * smoothstep(0.45, 0.75, granaM(q * vec2(0.35, 0.8) - vec2(0.0, uOnde * 0.4)) * 0.6 + granaM(q * 2.3 + uOnde * 0.5) * 0.4)
+      * (1.0 - smoothstep(1.0, 4.0, passo));
+    col = mix(col, vec3(0.80, 0.85, 0.87) * luce, bianco * 0.85);
+  }
+  return col;
 }
 `;
 
 // aggiunge le onde a un materiale: "tutto" se è tutto mare, altrimenti solo dove il colore
-// è quello del mare (il suolo dipinto, la carta)
+// è quello del mare (il suolo dipinto, la carta). La superficie resta piatta: le onde sono
+// nella luce, e quella in rilievo attorno alle barche (js/onde.js) è la stessa
 // "laguna": a nord di questa z (coordinate della città) l'acqua è riparata e le onde si spengono
 export function ondeggia(material, tutto = false, laguna = null) {
   const prima = material.onBeforeCompile, chiave = material.customProgramCacheKey.call(material);
   material.onBeforeCompile = (shader, renderer) => {
     prima.call(material, shader, renderer);
-    shader.uniforms.uOnde = tempo;
-    shader.vertexShader = (laguna === null ? '' : 'varying float vZ;\n') + 'varying vec2 vOnda;\n' + shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n vOnda = (modelMatrix * vec4(transformed, 1.0)).xz;' + (laguna === null ? '' : ' vZ = transformed.z;'));
+    Object.assign(shader.uniforms, uniformiMare());
+    shader.vertexShader = (laguna === null ? '' : 'varying float vZ;\n') + 'varying vec3 vOnda;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n vOnda = (modelMatrix * vec4(transformed, 1.0)).xyz;' + (laguna === null ? '' : ' vZ = transformed.z;'));
     // il passo si misura fuori dal se: dentro un ramo le derivate non sono affidabili
     const quanto = tutto ? '1.0' : `1.0 - smoothstep(0.06, 0.13, distance(diffuseColor.rg / max(diffuseColor.b, 0.001), vec2(${v(tinta.r / tinta.b)}, ${v(tinta.g / tinta.b)})))`;
-    shader.fragmentShader = (laguna === null ? '' : 'varying float vZ;\n') + 'varying vec2 vOnda;\n' + GLSL + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    shader.fragmentShader = (laguna === null ? '' : 'varying float vZ;\n') + 'varying vec3 vOnda;\nuniform float uOnde;\n' + ONDE_MARE + TRENI_GLSL + ACQUA_GLSL
+      + shader.fragmentShader.replace('#include <opaque_fragment>', `
       {
-        float passo = max(length(dFdx(vOnda)), length(dFdy(vOnda)));
+        float passo = max(length(dFdx(vOnda.xz)), length(dFdy(vOnda.xz)));
         float mare = ${tutto ? '1.0' : `diffuseColor.b > 0.2 ? ${quanto} : 0.0`};
-        // il mare piatto ha un colore solo, senza la grana della terra
-        if (mare > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, ondeMare(vec3(${v(tinta.r)}, ${v(tinta.g)}, ${v(tinta.b)}), vOnda, passo), mare);
-        ${laguna === null ? '' : `if (mare > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${v(tinta.r)}, ${v(tinta.g)}, ${v(tinta.b)}) * 0.92, 0.7 * mare * (1.0 - smoothstep(${v(laguna - 250)}, ${v(laguna)}, vZ)));`}
-      }`);
+        if (mare > 0.0) {
+          float calma = ${laguna === null ? '1.0' : `0.08 + 0.92 * smoothstep(${v(laguna - 250)}, ${v(laguna)}, vZ)`};
+          float amp = (0.2 + uForza * 1.55) * calma;
+          vec3 o = onde(vOnda.xz, passo, cameraPosition - vOnda) * amp;
+          vec3 col = acqua(vOnda.xz, o.yz, o.x / (0.55 * max(amp, 0.3)), normalize(cameraPosition - vOnda), passo, 0.75);
+          // molto da lontano torna il colore della carta
+          col = mix(col, vec3(${v(tinta.r)}, ${v(tinta.g)}, ${v(tinta.b)}) * (0.9 + 0.2 * granaM(vOnda.xz / 190.0)) * clamp(dot(uMareOrizzonte, vec3(0.3, 0.55, 0.15)) * 1.45, 0.06, 1.0), smoothstep(6.0, 45.0, passo));
+          outgoingLight = mix(outgoingLight, col, mare);
+        }
+      }
+      #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => `onde${tutto ? 1 : 0}-${laguna}-${chiave}`;
   return material;
@@ -84,8 +202,8 @@ export function materialeRisacca() {
     side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   material.defines = { USE_UV: '' };
   material.onBeforeCompile = shader => {
-    shader.uniforms.uOnde = tempo;
-    shader.fragmentShader = GLSL + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    Object.assign(shader.uniforms, uniformiMare());
+    shader.fragmentShader = 'uniform float uOnde;\n' + ONDE_MARE + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
         float s = vUv.x, d = vUv.y;
         float g = granaM(vec2(s / 3.1, d * 3.0 - uOnde * 0.5)), h = granaM(vec2(s * 1.7, d * 7.0 + uOnde * 0.7));

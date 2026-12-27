@@ -1,0 +1,181 @@
+// Il mare in rilievo attorno a chi naviga. È una sola maglia, fitta vicino e rada al largo, che
+// segue la barca: le onde le alza la scheda video, e le barche leggono la stessa identica altezza
+// (stesse formule, stesso orologio). Vicino a riva, moli, ponti e nella laguna l'onda si spegne,
+// sennò coprirebbe la terra: lì resta l'acqua piatta di sempre.
+import * as THREE from '../vendor/three.module.min.js';
+import { tempo, stato, uniformiMare, altezzaOnda, ampiezza, ONDE_MARE, TRENI_GLSL, ACQUA_GLSL } from './mare.js';
+
+const RAGGIO = 180;             // metri di mare in rilievo attorno alla barca
+const LATO = 112;               // vertici per lato
+const N = 128, CELLA = 4;       // il campo "quanto si è lontani da terra": 512 m a passi di 4
+const v = n => n.toFixed(5);
+const liscio = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const alza = { get value() { return ampiezza(); } };
+const FONDO = 0.72;             // il mare mosso sta tutto sopra quello piatto, sennò il cavo sparirebbe
+
+function materiale(uniformi) {
+  // il colore lo calcola tutto acqua() (js/mare.js): qui niente luci della scena
+  const m = new THREE.MeshBasicMaterial({ transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniformi, uniformiMare(), { uAmpiezza: alza });
+    shader.vertexShader = `uniform sampler2D uCampo;
+      uniform vec2 uCentro, uOrigine;
+      uniform float uBase, uOnde, uAmpiezza;
+      uniform vec2 uRotta;
+      varying vec3 vMondo;
+      varying vec4 vMare;          // x, z sull'acqua, quanto si alza, quanto si vede
+      varying float vFondo;
+      ` + TRENI_GLSL + shader.vertexShader.replace('#include <begin_vertex>', `
+        vec2 p = position.xz + uCentro;
+        vec4 campo = texture2D(uCampo, (p - uOrigine) / ${v(N * CELLA)});
+        float lontano = length(position.xz) / ${v(RAGGIO)};
+        float passo = ${v(RAGGIO * 2 / (LATO - 1))} * (0.22 + 2.34 * lontano * lontano);
+        float quanto = campo.r * uAmpiezza * (1.0 - smoothstep(0.55, 0.92, lontano));
+        vMare = vec4(p, quanto, campo.g * (1.0 - smoothstep(0.72, 1.0, lontano)));
+        vFondo = mix(mix(0.55, 0.75, smoothstep(0.0, 0.5, campo.r)), 0.75, smoothstep(0.35, 0.75, lontano));
+        vec3 transformed = vec3(position.x, uBase + campo.b + quanto * (${v(FONDO)} + treni(p, passo).x) + 0.03, position.z);
+        vMondo = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    shader.fragmentShader = `uniform float uOnde;
+      varying vec3 vMondo;
+      varying vec4 vMare;
+      varying float vFondo;
+      ` + ONDE_MARE + TRENI_GLSL + ACQUA_GLSL + shader.fragmentShader
+      .replace('#include <opaque_fragment>', `
+        {
+          vec2 p = vMare.xy;
+          float passo = max(length(dFdx(p)), length(dFdy(p)));
+          // la pendenza si calcola punto per punto: l'onda è liscia anche dove la maglia è rada
+          vec3 o = onde(p, passo, cameraPosition - vMondo);
+          // al largo, dove il rilievo finisce, l'onda resta nel disegno come nel mare piatto
+          float amp = mix(vMare.z, 0.2 + uForza * 1.55, smoothstep(90.0, 170.0, distance(cameraPosition.xz, vMondo.xz)));
+          outgoingLight = acqua(p, o.yz * amp, o.x / 0.55, normalize(cameraPosition - vMondo), passo, vFondo);
+          diffuseColor.a = smoothstep(0.05, 0.6, vMare.w);
+          if (diffuseColor.a < 0.02) discard;
+        }
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'onde-rilievo';
+  return m;
+}
+
+function maglia() {
+  const pos = [], idx = [], nrm = [];
+  const dove = i => { const u = i / (LATO - 1) * 2 - 1; return RAGGIO * (0.22 * u + 0.78 * u * u * u); };
+  for (let j = 0; j < LATO; j++) for (let i = 0; i < LATO; i++) { pos.push(dove(i), 0, dove(j)); nrm.push(0, 1, 0); }
+  for (let j = 0; j + 1 < LATO; j++)
+    for (let i = 0; i + 1 < LATO; i++) {
+      const a = j * LATO + i;
+      idx.push(a, a + LATO, a + 1, a + 1, a + LATO, a + LATO + 1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+// Il campo attorno alla barca: per ogni casella quanto l'onda può alzarsi (r), se il mare in
+// rilievo si vede (g) e il dislivello del suolo (b). Si calcola a poco a poco, per non scattare.
+function campo(x, z, sonda) {
+  const x0 = Math.round(x / CELLA - N / 2) * CELLA, z0 = Math.round(z / CELLA - N / 2) * CELLA;
+  const dist = new Float32Array(N * N), suolo = new Float32Array(N * N), base = sonda.quota(x, z);
+  let riga = 0;
+  return {
+    x, z, x0, z0, base,
+    avanti(righe) {
+      for (const fine = Math.min(N, riga + righe); riga < fine; riga++)
+        for (let i = 0; i < N; i++) {
+          const px = x0 + (i + 0.5) * CELLA, pz = z0 + (riga + 0.5) * CELLA, k = riga * N + i;
+          const q = sonda.quota(px, pz) - base;
+          suolo[k] = Math.max(-2, Math.min(2, q));
+          // un dosso o uno scalino non è mare
+          dist[k] = Math.abs(q) < 1.5 && sonda.acqua(px, pz) ? 1e3 : 0;
+        }
+      return riga >= N;
+    },
+    chiudi(dati) {
+      // distanza da terra, in caselle: due passate
+      const passa = (da, a, verso) => {
+        for (let j = da; j !== a; j += verso)
+          for (let i = verso > 0 ? 0 : N - 1; i >= 0 && i < N; i += verso) {
+            const k = j * N + i;
+            let d = dist[k];
+            if (i - verso >= 0 && i - verso < N) d = Math.min(d, dist[k - verso] + 1);
+            if (j - verso >= 0 && j - verso < N) {
+              d = Math.min(d, dist[k - verso * N] + 1);
+              if (i > 0) d = Math.min(d, dist[k - verso * N - 1] + 1.414);
+              if (i < N - 1) d = Math.min(d, dist[k - verso * N + 1] + 1.414);
+            }
+            dist[k] = d;
+          }
+      };
+      passa(0, N, 1);
+      passa(N - 1, -1, -1);
+      const H = THREE.DataUtils.toHalfFloat;
+      for (let k = 0; k < N * N; k++) {
+        const m = dist[k] * CELLA, j = k / N | 0, pz = z0 + (j + 0.5) * CELLA;
+        const alto = liscio(8, 48, m) * sonda.riparo(x0 + (k % N + 0.5) * CELLA, pz);
+        dati[k * 4] = H(alto);
+        dati[k * 4 + 1] = H(liscio(4, 10, m));
+        dati[k * 4 + 2] = H(suolo[k]);
+        dati[k * 4 + 3] = H(1);
+      }
+    },
+  };
+}
+
+// Uno per scena. "sonda" dice com'è il posto: acqua(x, z), quota(x, z) del mare piatto,
+// riparo(x, z) da 0 (laguna) a 1 (mare aperto)
+export function mareAlto(scene) {
+  if (scene.userData.mareAlto) return scene.userData.mareAlto;
+  const dati = new Uint16Array(N * N * 4);
+  const foto = new THREE.DataTexture(dati, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
+  foto.magFilter = foto.minFilter = THREE.LinearFilter;
+  const uniformi = { uCampo: { value: foto }, uCentro: { value: new THREE.Vector2() }, uOrigine: { value: new THREE.Vector2() }, uBase: { value: 0 } };
+  const mesh = new THREE.Mesh(maglia(), materiale(uniformi));
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = false;
+  mesh.renderOrder = 0.5;
+  mesh.visible = false;
+  scene.add(mesh);
+  let ora = null, nuovo = null;
+  const metti = c => {
+    c.chiudi(dati);
+    foto.needsUpdate = true;
+    uniformi.uOrigine.value.set(c.x0, c.z0);
+    uniformi.uBase.value = c.base;
+    ora = c;
+    nuovo = null;
+  };
+  // il valore del campo in (x, z), come lo legge la scheda video
+  const leggi = (x, z, canale) => {
+    const u = Math.max(0, Math.min(N - 1.001, (x - ora.x0) / CELLA - 0.5)), w = Math.max(0, Math.min(N - 1.001, (z - ora.z0) / CELLA - 0.5));
+    const i = u | 0, j = w | 0, a = u - i, b = w - j, D = (i, j) => THREE.DataUtils.fromHalfFloat(dati[(j * N + i) * 4 + canale]);
+    return (D(i, j) * (1 - a) + D(i + 1, j) * a) * (1 - b) + (D(i, j + 1) * (1 - a) + D(i + 1, j + 1) * a) * b;
+  };
+  return scene.userData.mareAlto = {
+    segui(x, z, sonda) {
+      stato.avanza();
+      // un salto (partenza, teletrasporto, ingresso in città): il campo si rifà subito
+      if (!ora || Math.hypot(x - ora.x, z - ora.z) > 100) {
+        const c = campo(x, z, sonda);
+        c.avanti(N);
+        metti(c);
+      } else {
+        if (!nuovo && Math.hypot(x - ora.x, z - ora.z) > 40) nuovo = campo(x, z, sonda);
+        if (nuovo?.avanti(10)) metti(nuovo);
+      }
+      const passo = RAGGIO * 2 * 0.22 / (LATO - 1);              // a scatti di maglia, sennò l'acqua vibra
+      uniformi.uCentro.value.set(Math.round(x / passo) * passo, Math.round(z / passo) * passo);
+      mesh.position.set(uniformi.uCentro.value.x, 0, uniformi.uCentro.value.y);
+      mesh.visible = true;
+    },
+    // di quanto l'acqua in (x, z) sta sopra il mare piatto
+    sopra(x, z) {
+      if (!ora) return 0;
+      const quanto = leggi(x, z, 0) * ampiezza();
+      return quanto > 0.001 ? quanto * (FONDO + altezzaOnda(x, z, tempo.value)) + 0.03 : 0;
+    },
+    nascondi() { mesh.visible = false; ora = nuovo = null; },
+  };
+}

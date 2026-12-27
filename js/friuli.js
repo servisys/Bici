@@ -491,7 +491,7 @@ async function start() {
     };
   }
   // in acqua: fuori dalle città conta l'acqua dipinta sulla carta
-  const carta = cartaBagnata(R), fuori = (x, z) => carta(wx(x), wz(z));
+  const carta = await cartaBagnata(R), fuori = (x, z) => carta(wx(x), wz(z));
   for (const [id, name, go] of [['motoscafo', '🚤 Motoscafo', 'GAS'], ['acquascooter', '🌊 Moto d’acqua', 'GAS'], ['remi', '🚣 Barca a remi', 'REMA'], ['battello', '⛴️ Battello', 'GAS']])
     MEZZI[id] = { name, ride: new Barca(city, quadro, id, fuori), pad: [go, 'INDIETRO', id === 'remi' ? 'FORZA' : 'TURBO'] };
   const BARCHE_IDS = ['motoscafo', 'acquascooter', 'remi', 'battello'];
@@ -1007,6 +1007,8 @@ async function start() {
       const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6
         : y + Math.max(-2, Math.min(2, city.ground(ride.x + fx * 12, ride.z + fz * 12) - city.ground(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.7, ride.z + fz * (12 + (ride.muso || 0)));
+      // in barca si sente l'onda: l'orizzonte sale, scende e rolla
+      if (ride.barca) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;
@@ -1096,7 +1098,7 @@ async function start() {
       if (buio !== !galleria.hidden) galleria.hidden = !buio;
     }
     cockpit.update(ride.steer, Math.round(Math.abs(ride.speed) * 3.6), Math.sin(ride.distance * 2.4) * 0.003, camera.aspect);
-    cielo.muovi(dt, unica ? { x: gx, y: unica.y(ride.y), z: gz, heading: ride.heading } : ride);
+    cielo.muovi(dt, unica ? { x: gx, y: unica.y(ride.y), z: gz, heading: ride.heading } : ride, camera, unica ? unica.y(city.ground(ride.x, ride.z)) : city.ground(ride.x, ride.z));
     luceRiflessi(hemi.intensity / 1.9);
     camera.getWorldPosition(sky.position);
     scegliCartelli(camera, innerWidth, innerHeight, gx, gz, cartelli);

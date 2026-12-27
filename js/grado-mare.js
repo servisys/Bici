@@ -210,8 +210,11 @@ function lungomare(city, M) {
     const p = riva(s, 13.8 + caso(k) * 2.6), d = 0.7 + caso(k + 9) * 0.9;
     box(M.stone, p.x, city.ground(p.x, p.z) - 0.2, p.z, d, 0.6 + caso(k + 3) * 0.8, d * 0.8, rgb(['#8f8a80', '#a29c90', '#777269'][k % 3]), caso(k + 5) * 3);
   }
+  const massi = [];
+  city.scoglio = (x, z) => massi.some(([mx, mz]) => Math.abs(x - mx) < 4 && Math.abs(z - mz) < 4);      // lì l'onda si spegne
   for (const s of [70, 190]) for (let v = 17, k = 0; v < 75; v += 1.3, k++) {          // i pennelli di scogli
     const p = riva(s, v);
+    massi.push([p.x, p.z]);
     box(M.stone, p.x + caso(k) - 0.5, city.ground(p.x, p.z) - 0.3, p.z, 1.6, 0.6 + caso(k + 2) * 0.6, 1.4, rgb(k % 2 ? '#8f8a80' : '#77736a'), caso(k) * 3);
   }
   // parapetto a cavi, lampioni ad ala, panche di pietra

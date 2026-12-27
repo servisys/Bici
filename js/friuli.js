@@ -1,4 +1,5 @@
 import { sceltaMezzo } from './scelta.js';
+import { LEGGERA, IPHONE, cambiaLeggera } from './leggera.js';
 import { joypad } from './joypad.js';
 import { VELOCITA } from './velocita.js';
 import { creaGiro, TAPPE } from './giro.js';
@@ -777,6 +778,12 @@ async function start() {
     };
     scritta(unica.conTraffico);
     $('share').before(bottone);
+  }
+  if (IPHONE) {                                    // di base su iPhone: qui si torna al gioco intero
+    const bottone = $('leggera-btn');
+    bottone.textContent = LEGGERA ? '📱 Versione leggera (30 fps): sì' : '📱 Versione leggera (30 fps): no';
+    bottone.onclick = cambiaLeggera;
+    bottone.hidden = false;
   }
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; riempiLuoghi(); };
 

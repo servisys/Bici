@@ -17,7 +17,7 @@ import { formaAuto, verniceTraffico } from './traffico-modelli.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
-import { nearBelvedere } from './data.js';
+import { nearBelvedere, segmentDistance } from './data.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { luci } from './meteo.js';
 import { Mesh, oriented, roof, box, hash, rgb } from './geom.js';
@@ -670,12 +670,14 @@ export class World {
         for (let d = 4; d < len - 3; d += 6.5) {
           const bx = p[i] + ux * d, bz = p[i + 1] + uz * d, h = hash(bx, bz);
           if (!inside(bx, bz)) continue;
+          // niente auto né lampioni dentro i muri
+          const libero = (x, z, r) => ![...city.walls.near(x, z, r)].some(w => segmentDistance(x, z, ...w).d < r);
           // parcheggio sul lato destro, ai margini della carreggiata (non in centro storico)
           const x = bx - uz * (r.w / 2 + 0.55), z = bz + ux * (r.w / 2 + 0.55);
-          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z) && !city.piani?.vicino(x, z, 2))
+          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z) && !city.piani?.vicino(x, z, 2) && libero(x, z, 1.1))
             cars.push([x, z, heading, 1, CAR_COLORS[h % CAR_COLORS.length]]);
           const lx = bx + uz * (r.w / 2 + 1), lz = bz - ux * (r.w / 2 + 1);
-          if (h % 5 === 0 && !city.onRoad(lx, lz) && !city.piani?.vicino(lx, lz, 1)) lamps.push([lx, lz, heading, 1]);
+          if (h % 5 === 0 && !city.onRoad(lx, lz) && !city.piani?.vicino(lx, lz, 1) && libero(lx, lz, 0.3)) lamps.push([lx, lz, heading, 1]);
         }
       }
     }

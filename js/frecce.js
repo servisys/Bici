@@ -152,18 +152,23 @@ class Smoke {
     const material = new THREE.ShaderMaterial({
       uniforms, transparent: true, depthWrite: false,
       vertexShader: `
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
         attribute float born; attribute vec3 tint; uniform float now, pixels, life; varying vec3 c; varying float a;
         void main() {
           float age = now - born, k = clamp(age / life, 0.0, 1.0);
           vec4 mv = modelViewMatrix * vec4(position + vec3(0.0, k * 3.0, 0.0), 1.0);
           gl_Position = projectionMatrix * mv;
+          #include <logdepthbuf_vertex>
           float size = 1.1 + 11.5 * sqrt(k);
           gl_PointSize = age > life ? 0.0 : min(380.0, size * pixels / max(1.0, -mv.z));
           c = tint; a = 0.85 * (1.0 - k) * smoothstep(0.0, 0.08, age) * smoothstep(3.0, 9.0, -mv.z) * (0.45 + 0.55 * smoothstep(14.0, 60.0, -mv.z));
         }`,
       fragmentShader: `
+        #include <logdepthbuf_pars_fragment>
         varying vec3 c; varying float a;
         void main() {
+          #include <logdepthbuf_fragment>
           float d = length(gl_PointCoord - 0.5) * 2.0;
           if (d > 1.0 || a <= 0.0) discard;
           gl_FragColor = vec4(c * (1.0 - 0.12 * gl_PointCoord.y), a * (1.0 - d * d));

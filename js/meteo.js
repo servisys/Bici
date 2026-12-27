@@ -136,7 +136,9 @@ function precipita(neve) {
   g.setAttribute('capo', new THREE.BufferAttribute(capo, 1));
   const m = new THREE.ShaderMaterial({
     uniforms: { t: { value: 0 }, vel: { value: new THREE.Vector3() }, chiaro: { value: 1 } },
-    vertexShader: `uniform float t; uniform vec3 vel; attribute float capo;
+    vertexShader: `#include <common>
+      #include <logdepthbuf_pars_vertex>
+      uniform float t; uniform vec3 vel; attribute float capo;
       void main() {
         vec3 box = vec3(36.0, 22.0, 36.0);
         vec3 p = position * box + vel * t;
@@ -146,9 +148,12 @@ function precipita(neve) {
         vec4 mv = viewMatrix * vec4(p, 1.0);
         ${neve ? 'gl_PointSize = clamp(90.0 / -mv.z, 1.5, 9.0);' : ''}
         gl_Position = projectionMatrix * mv;
+        #include <logdepthbuf_vertex>
       }`,
-    fragmentShader: `uniform float chiaro;
+    fragmentShader: `#include <logdepthbuf_pars_fragment>
+      uniform float chiaro;
       void main() {
+        #include <logdepthbuf_fragment>
         ${neve ? 'if (length(gl_PointCoord - 0.5) > 0.5) discard;' : ''}
         gl_FragColor = vec4(vec3(${neve ? '0.97, 0.98, 1.0' : '0.74, 0.8, 0.9'}) * chiaro, ${neve ? '0.9' : '0.45'});
       }`,

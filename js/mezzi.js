@@ -1,6 +1,7 @@
 // Gli altri mezzi oltre alla bici: a piedi e in elicottero. Stessa interfaccia
 // della bici: x, z, heading, speed, distance, place(), update(), y.
 import { Cabina } from './cabina.js';
+import { forma } from './tetti.js';
 import { postoAuto } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
@@ -134,8 +135,10 @@ export function roofs(city) {
   return (x, z) => {
     let top = city.height(x, z) + giacomoRise(x, z);
     for (const b of grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) || [])
-      if (x >= b.box[0] && x <= b.box[2] && z >= b.box[1] && z <= b.box[3] && inRing(b.rings[0], x, z) && !b.rings.slice(1).some(h => inRing(h, x, z)))
-        top = Math.max(top, city.roofBase(x, z) + b.h + 1.5);
+      if (x >= b.box[0] && x <= b.box[2] && z >= b.box[1] && z <= b.box[3] && inRing(b.rings[0], x, z) && !b.rings.slice(1).some(h => inRing(h, x, z))) {
+        const v = city.tetti?.di(b);        // col tetto del rilievo ci si posa sulle falde vere
+        top = Math.max(top, city.roofBase(x, z) + (v ? forma(v).quota(x - v.p[0] / 10, z - v.p[1] / 10) + 0.3 : b.h + 1.5));
+      }
     return top;
   };
 }

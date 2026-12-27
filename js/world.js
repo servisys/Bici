@@ -406,7 +406,7 @@ export class World {
     }
     for (const a of data.reali)
       if (a.tipo === 3) reale(a, '#9a5446');
-      else if (a.tipo !== 2) reale(a, centre(a) < 420 ? cobble : asphalt);
+      else if (a.tipo !== 2) reale(a, a.tipo !== 4 && centre(a) < 420 ? cobble : asphalt);
     // il piazzale di porfido davanti all'ospedale
     if (this.city.luogo === 'udine' && (data.i + 1) * CHUNK > -580 && data.i * CHUNK < -440 && (data.j + 1) * CHUNK > -1610 && data.j * CHUNK < -1420) {
       for (const c of [g, h]) c.beginPath();

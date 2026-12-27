@@ -1081,8 +1081,9 @@ async function start() {
   function frame(now) {
     requestAnimationFrame(frame);       // per primo: un errore in un fotogramma non deve bloccare il gioco
     if (fps?.salta(now - last)) return;  // limite a 30 e pause del misuratore
-    // versione leggera a terra: 30 fps fissi dall'inizio, così l'iPhone non arriva a rallentarsi da solo
-    const trenta = !!unica?.stato.world?.alleggerita;
+    // versione leggera: 30 fps fissi dall'inizio, a terra e in volo, così il telefono non arriva a
+    // rallentare da solo (in volo il disegno resta pieno). La prova automatica la spegne dal mondo
+    const trenta = unica?.stato.world?.leggera ?? LEGGERA;
     if (trenta && now - last < 30) return;
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     const passo = now - last, inizio = performance.now();

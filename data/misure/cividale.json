@@ -74,5 +74,77 @@
     21.2
    ]
   }
+ },
+ "Duomo, tetti": {
+  "nota": "assi di js/cividale.js: u lungo la facciata da [25,29] verso [36,56], v dalla facciata verso il fondo; terra = 136,0 m s.l.m. attorno alla chiesa",
+  "terra_slm_p10_p50_p90": [
+   135.2,
+   136.0,
+   136.5
+  ],
+  "navata_centrale": {
+   "u_da_a": [
+    7.7,
+    21.5
+   ],
+   "v_da_a": [
+    1,
+    49
+   ],
+   "gronda": {
+    "slm": 159.1,
+    "da_terra": 23.1
+   },
+   "colmo": {
+    "slm": 161.9,
+    "da_terra": 25.9
+   },
+   "colmo_u": 14.5
+  },
+  "navate_laterali": {
+   "u_da_a": [
+    [
+     1,
+     7.7
+    ],
+    [
+     21.5,
+     28.5
+    ]
+   ],
+   "gronda": {
+    "slm": 152.3,
+    "da_terra": 16.3
+   },
+   "attacco_alla_navata": {
+    "slm": 155.1,
+    "da_terra": 19.1
+   }
+  },
+  "corpo_rialzato_in_fondo": {
+   "v_da_a": [
+    50,
+    61
+   ],
+   "gronda": {
+    "slm": 164.2,
+    "da_terra": 28.2
+   },
+   "colmo": {
+    "slm": 167.1,
+    "da_terra": 31.1
+   }
+  },
+  "coronamento_facciata": {
+   "slm": 167.4,
+   "da_terra": 31.4
+  },
+  "campanile": {
+   "terra_slm": 135.7,
+   "cima_slm": 178.1,
+   "punto_piu_alto_slm": 178.8,
+   "altezza": 42.4,
+   "altezza_massima": 43.4
+  }
  }
 }

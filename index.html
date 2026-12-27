@@ -22,13 +22,12 @@
 <!-- aggiunto alla Home del telefono: tutte le pagine del gioco restano dentro la stessa app -->
 <link rel="manifest" href="manifest.webmanifest">
 <!-- tutto apre la mappa unica: anche i vecchi link a una città (?luogo, da, mezzo, vai), che diventano
-     citta, partenza, mezzo, vai. Si resta qui con ?unica=no, passando dalla carta senza mappa unica, o se
-     lì il telefono è appena caduto (js/unica.js) -->
+     citta, partenza, mezzo, vai. Si resta qui con ?unica=no o passando dalla carta senza mappa unica
+     (dopo le cadute la spegne la carta, js/unica.js) -->
 <script>
   try {
     const q = new URLSearchParams(location.search);
-    if (q.get('unica') !== 'no' && !sessionStorage.getItem('passaggio')
-      && !(Date.now() - localStorage.getItem('unica-caduta') < 600000)) {
+    if (q.get('unica') !== 'no' && !sessionStorage.getItem('passaggio')) {
       if (['luogo', 'da', 'mezzo', 'vai'].some(k => q.has(k))) {
         q.set('citta', q.get('luogo') || 'udine');
         if (q.has('da')) q.set('partenza', q.get('da'));

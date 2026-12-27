@@ -31,7 +31,7 @@ export function condivisione(button, selects, dati) {
   // anche l'indirizzo nella barra segue la scelta
   // nella barra restano anche ?unica= e ?prova= (le prove): ricaricando non si torna al gioco di prima
   const query = new URLSearchParams(location.search);
-  const barra = () => link() + ['unica', 'prova', 'tetti', 'facciate', 'ombre'].filter(k => query.get(k)).map(k => `&${k}=${encodeURIComponent(query.get(k))}`).join('');
+  const barra = () => link() + ['unica', 'prova', 'tetti', 'facciate', 'ombre', 'fps', 'prof', 'fluido'].filter(k => query.get(k)).map(k => `&${k}=${encodeURIComponent(query.get(k))}`).join('');
   for (const s of selects) s.addEventListener('change', () => history.replaceState(null, '', barra()));
   const label = button.textContent;
   let timer;

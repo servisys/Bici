@@ -35,6 +35,10 @@ import { creaFilm } from './film.js';
 import { creaSuoni } from './suoni.js';
 import * as aria from './aria.js';
 import { creaOmbre } from './ombre.js';
+import { creaFluido } from './fluido.js';
+import { creaFps } from './fps.js';
+import { FACCIATE } from './facciate.js';
+import { TETTI } from './tetti.js';
 import { atmosfera } from './meteo.js';
 import { LUOGHI, STAZIONI, APPRODI, partenze, alfabetico } from './luogo.js';
 import { tratteggia } from './confine.js';
@@ -143,7 +147,10 @@ async function start() {
   const city = UNICA ? { ...regione } : regione;
 
   // ---- scena
-  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, logarithmicDepthBuffer: true });
+  // &prof=1 (dal misuratore, &fps=1): profondità senza logaritmo, per vedere quanto costa. La
+  // scheda del telefono torna a scartare le superfici coperte prima di colorarle
+  const profSemplice = new URLSearchParams(location.search).get('prof') === '1';
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, logarithmicDepthBuffer: !profSemplice });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.NeutralToneMapping;
   riflessi(renderer);
@@ -158,7 +165,7 @@ async function start() {
   grafica.prepara(renderer, scene, hemi, sun);
   grafica.specchia(sky);
   aria.prepara(renderer, scene, sky);
-  const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 90000);
+  const camera = new THREE.PerspectiveCamera(68, 1, profSemplice ? 0.25 : 0.1, 90000);
   const quadro = UNICA ? new THREE.Group() : scene;      // mezzi e telecamera
   if (UNICA) scene.add(quadro);
   quadro.add(camera);
@@ -996,6 +1003,18 @@ async function start() {
   // in prova: riprese da film e suoni d'ambiente
   const film = creaFilm(camera), suoni = creaSuoni();
   const ombre = creaOmbre({ renderer, sun, prova: grafica.GRAFICA });
+  // solo con la grafica nuova in prova e sul telefono: la risoluzione segue i tempi di fotogramma
+  const fluido = creaFluido(renderer, {
+    attivo: (FACCIATE || TETTI || !!ombre) && matchMedia('(pointer: coarse)').matches
+      && new URLSearchParams(location.search).get('fluido') !== 'no',
+  });
+  const fps = creaFps({
+    renderer, sun, scene, fluido,
+    stato: () => ({
+      world: unica?.pronta ? unica.stato.world : null,
+      dove: `${$('street')?.textContent || '?'} (${Math.round(wx(ride.x))},${Math.round(wz(ride.z))}) ${mezzo} ${Math.round(Math.abs(ride.speed) * 3.6)}km/h`,
+    }),
+  });
 
   // ---- ciclo di gioco
   const camTarget = new THREE.Vector3();
@@ -1053,6 +1072,7 @@ async function start() {
   function frame(now) {
     requestAnimationFrame(frame);       // per primo: un errore in un fotogramma non deve bloccare il gioco
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
+    const passo = now - last, inizio = performance.now();
     last = now;
     if (playing && $('bigmap').hidden && !navi?.aperto && !inPartenza()) {
       const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
@@ -1135,6 +1155,8 @@ async function start() {
     renderer.render(scene, camera);
     ombre?.dopo();
     grafica.dopo();
+    fluido?.fotogramma(passo);
+    fps?.fotogramma(passo, performance.now() - inizio);
     if ((hudTime += dt) > 0.15) {
       hudTime = 0;
       $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);

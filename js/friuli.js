@@ -1071,6 +1071,7 @@ async function start() {
   let last = performance.now(), hudTime = 1, there = null, controllo = 0;
   function frame(now) {
     requestAnimationFrame(frame);       // per primo: un errore in un fotogramma non deve bloccare il gioco
+    if (fps?.salta(now - last)) return;  // limite a 30, solo dal misuratore
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     const passo = now - last, inizio = performance.now();
     last = now;
@@ -1152,11 +1153,13 @@ async function start() {
       punto: { x: gx, y: unica ? unica.y(ride.y) : ride.y, z: gz }, avanti: ride.heading, velocita: Math.abs(ride.speed),
       world: unica?.pronta ? unica.stato.world : null, gruppo: unica?.stato.gruppo, dentro: !!unica?.dentro,
     });
+    const primaDelDisegno = performance.now();
     renderer.render(scene, camera);
+    const disegno = performance.now() - primaDelDisegno;
     ombre?.dopo();
     grafica.dopo();
-    fluido?.fotogramma(passo);
-    fps?.fotogramma(passo, performance.now() - inizio);
+    if (!fps?.limite) fluido?.fotogramma(passo);
+    fps?.fotogramma(passo, performance.now() - inizio, disegno);
     if ((hudTime += dt) > 0.15) {
       hudTime = 0;
       $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);

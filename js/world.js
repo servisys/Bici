@@ -655,7 +655,7 @@ export class World {
           contact(M.shade, city, p, q, WHITE);
           const mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2, windows = style ? style.scuri !== 4 && style.scuri < 9 : seed % 4 >= 0;
           const near = len > 3.2 && windows && !covered(this.photos, p, q) && city.nearestRoad(mx, mz, 14, r => r.type <= 4);
-          if (near && (near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x) > 0) sills(M.plain, p, q, ground, top, bays, floors, CORNICE);
+          if (near && (near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x) > 0) sills(M.davanzali || M.plain, p, q, ground, top, bays, floors, CORNICE);
         }
         // marcapiano e cornicione
         if (len > 2 && dist < 1200) {
@@ -723,15 +723,18 @@ export class World {
   addBuildings(list, parent, extra) {
     const M = Object.fromEntries(Object.keys(this.mats).map(k => [k, new Mesh()]));
     if (this.facciate) { M.facciata = this.facciate.nuove(); M.dettaglio = this.facciate.nuove(); }
+    if (SPEZZA) M.davanzali = new Mesh();      // a parte: nella versione leggera solo da vicino
     for (const b of list) this.building(b, M);
     extra?.(M);
     for (const [k, m] of Object.entries(M)) {
       if (m.empty) continue;
       // balconi, davanzali e pluviali stanno a parte: da lontano si spengono
-      const spezza = SPEZZA && parent === this.scene && m.constructor === Mesh && m.p.length > 9 * 5000;
-      for (const pezzo of spezza ? m.zone(CHUNK) : [m]) {
-        const mesh = pezzo.build(this.mats[k === 'dettaglio' ? 'facciata' : k]);
+      const davanzali = k === 'davanzali';
+      const spezza = SPEZZA && parent === this.scene && m.constructor === Mesh && (davanzali || m.p.length > 9 * 5000);
+      for (const pezzo of spezza ? m.zone(davanzali ? CHUNK / 2 : CHUNK) : [m]) {
+        const mesh = pezzo.build(this.mats[k === 'dettaglio' ? 'facciata' : davanzali ? 'plain' : k]);
         if (k === 'dettaglio') { mesh.userData.dettaglio = true; mesh.castShadow = false; }
+        if (davanzali) mesh.userData.davanzali = true;
         parent.add(mesh);
         if (spezza) this.fissi.push(mesh);
       }
@@ -832,8 +835,9 @@ export class World {
     // i blocchi fissi oltre i 350 m si spengono, meno quelli del Castello che si vede da lontano
     for (const mesh of this.fissi) {
       const s = mesh.geometry.boundingSphere;
-      const lontano = this.leggera && Math.hypot(s.center.x - x, s.center.z - z) - s.radius > 350
-        && Math.hypot(s.center.x - this.castle[0], s.center.z - this.castle[1]) > 250;
+      const d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius;
+      const lontano = this.leggera && (mesh.userData.davanzali ? d > 80
+        : d > 350 && Math.hypot(s.center.x - this.castle[0], s.center.z - this.castle[1]) > 250);
       // si riaccende solo quello che è stato spento qui
       if (lontano && mesh.visible) { mesh.visible = false; mesh.userData.spento = true; }
       else if (!lontano && mesh.userData.spento) { mesh.visible = true; mesh.userData.spento = false; }
@@ -846,9 +850,12 @@ export class World {
         if (daFare-- > 0) chunk.group.add(chunk.semplici = this.farCell(chunk.data));
         else lontano = false;
       }
+      // i davanzali dei tasselli: solo in quello dove si è e in quelli che lo toccano da vicino
+      const senza = lontano || this.leggera && d > 150;
+      for (const o of chunk.case_) if (o.userData.davanzali) o.visible = !senza;
       if (lontano === chunk.lontano) continue;
       chunk.lontano = lontano;
-      for (const o of chunk.case_) o.visible = !lontano;
+      for (const o of chunk.case_) o.visible = o.userData.davanzali ? !senza : !lontano;
       for (const o of chunk.arredo) o.visible = !lontano;
       if (chunk.semplici) chunk.semplici.visible = lontano;
     }

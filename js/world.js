@@ -13,7 +13,7 @@ import { ospedale, PIAZZALE_OSPEDALE } from './ospedale.js';
 import { pecile, STRISCE } from './pecile.js';
 import { spazio35 } from './spazio35.js';
 import { stadio, PIAZZALE, PARCHEGGI } from './stadio.js';
-import { carShape } from './carshape.js';
+import { formaAuto, verniceTraffico } from './traffico-modelli.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
@@ -46,11 +46,6 @@ const CAR_COLORS = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78', '#cfd
 // vie con i portici
 const STONE = rgb('#e3dccd'), INSIDE = rgb('#6e6255');
 
-function carGeometry() {
-  const M = new Mesh();
-  carShape(M, rgb('#ffffff'));
-  return M.build(new THREE.MeshBasicMaterial()).geometry;
-}
 
 // Chioma: più "nuvole" di foglie con sfumature di verde
 function crownGeometry() {
@@ -242,7 +237,7 @@ export class World {
       crown: [crownGeometry(), solid({ vertexColors: true })],
       plane: [planeGeometry(), solid({ vertexColors: true, side: THREE.DoubleSide })],
       cypress: [new THREE.ConeGeometry(1.1, 9, 8).translate(0, 5.5, 0), solid({ color: '#2f4f2c', flatShading: true })],
-      car: [carGeometry(), solid({ vertexColors: true, side: THREE.DoubleSide })],
+      car: [formaAuto('compatta'), verniceTraffico()],
       pole: [new THREE.CylinderGeometry(0.06, 0.1, 5.4, 6).translate(0, 2.7, 0), solid({ color: '#2f3438' })],
       lamp: [new THREE.BoxGeometry(0.3, 0.45, 0.3).translate(0, 5.6, 0), solid({ color: '#3b3f44', emissive: '#4a3d18' })],
     };

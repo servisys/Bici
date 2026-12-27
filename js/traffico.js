@@ -3,9 +3,8 @@
 // Nei dati non ci sono i sensi unici: le strade sono tutte a doppio senso, si tiene la destra.
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
-import { Mesh, rgb, box } from './geom.js';
-import { carShape, wheel } from './carshape.js';
-import { model as ciclista } from './bike.js';
+import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
+import { Persone } from './traffico-persone.js';
 import { giacomoRise } from './sangiacomo.js';
 
 const MOBILE = matchMedia('(pointer: coarse)').matches;
@@ -24,9 +23,9 @@ const INGOMBRO = {
   bici: [[0], 0.55], piedi: [[0], 0.32], auto: [[1.1, -1.1], 0.95], babbo: [[0.4, -0.4], 0.55],
   motostrada: [[0.5, -0.5], 0.5], motocross: [[0.5, -0.5], 0.5], corriera: [[4.3, 2.15, 0, -2.15, -4.3], 1.2],
 };
-const COLORI = ['#e8e9ea', '#1d2127', '#9aa0a6', '#b3202c', '#214a78', '#cfd2d6', '#3d4a3c', '#e0a11b', '#2b7a78'];
-const MAGLIE = ['#b3202c', '#1f5fae', '#2e7d4f', '#e0a11b', '#6b4c9a', '#e8e9ea', '#22252b', '#d9668a', '#3f8fb5', '#8a5a32'];
-
+// colori da strada: molti bianchi, grigi e scuri, pochi accesi
+const COLORI = ['#e9eaec', '#e9eaec', '#14161a', '#9a9ea4', '#9a9ea4', '#4a4e55', '#1c3357', '#6f1a1d', '#8fa3b5', '#2e3b30', '#b3261e', '#cfc9bb'];
+const TINTE = { furgone: ['#e9eaec', '#c9ccd0', '#27406b'], corriera: ['#1c4f8f', '#d9661a'], bici: ['#8e1f1f', '#1f4a6e', '#1d1f23', '#40604a', '#c9ccd0'] };
 const caso = (a, b) => a + Math.random() * (b - a);
 const uno = list => list[Math.floor(Math.random() * list.length)];
 const piega = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -135,32 +134,6 @@ function posto(net, m, lato) {
   return { x: A.x + ux * s - uz * lato, z: A.z + uz * s + ux * lato, h: Math.atan2(ux, uz), ux, uz };
 }
 
-// ---- modelli
-function furgone(colore) {
-  const M = new Mesh(), vetro = rgb('#43596c'), scuro = rgb('#2a2d32');
-  box(M, 0, 0.45, -0.55, 1.95, 1.75, 3.5, colore);
-  box(M, 0, 0.45, 1.75, 1.9, 0.75, 1.1, colore);
-  box(M, 0, 1.2, 1.6, 1.82, 0.7, 0.8, vetro);
-  box(M, 0, 1.9, 1.55, 1.86, 0.1, 0.9, colore);
-  box(M, 0, 0.4, 2.32, 1.95, 0.3, 0.08, scuro);
-  for (const x of [-0.6, 0.6]) box(M, x, 0.8, 2.32, 0.35, 0.16, 0.05, rgb('#fff1c4'));
-  for (const x of [-0.9, 0.9]) for (const z of [-1.55, 1.55]) wheel(M, x, 0.36, z);
-  return M;
-}
-function corriera(colore) {
-  const M = new Mesh(), vetro = rgb('#20354a'), bianco = rgb('#eef0f2');
-  box(M, 0, 0.55, 0, 2.5, 1.2, 11, colore);
-  box(M, 0, 1.75, 0, 2.46, 1.1, 10.95, vetro);
-  box(M, 0, 2.85, 0, 2.52, 0.36, 10.9, bianco);
-  for (let z = -5.45; z <= 5.5; z += 1.82) for (const x of [-1.24, 1.24]) box(M, x, 1.75, z, 0.06, 1.1, 0.14, bianco);
-  for (const x of [-0.85, 0.85]) {
-    box(M, x, 0.75, 5.52, 0.4, 0.22, 0.04, rgb('#fff1c4'));
-    box(M, x, 0.75, -5.52, 0.3, 0.3, 0.04, rgb('#c4201a'));
-  }
-  for (const x of [-1.1, 1.1]) for (const z of [-3.1, 3.7]) wheel(M, x, 0.4, z);
-  return M;
-}
-
 export class Traffico {
   constructor(city, scene, barriere = []) {
     this.city = city;
@@ -174,53 +147,35 @@ export class Traffico {
     this.centro = null;
     this.tempo = 0;
 
-    const vernice = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    const forma = M => M.build(vernice).geometry;
-    const geometrie = {
-      auto: COLORI.map(c => { const M = new Mesh(); carShape(M, rgb(c)); return forma(M); }),
-      furgone: ['#e8e9ea', '#cfd2d6', '#214a78'].map(c => forma(furgone(rgb(c)))),
-      corriera: ['#1456a0', '#c85a17'].map(c => forma(corriera(rgb(c)))),
-    };
-    this.mezzi = [];
-    for (const tipo of Object.keys(TIPI))
-      for (let i = 0; i < QUANTI[tipo]; i++) {
-        let obj, gambe;
-        if (tipo === 'bici') {
-          const b = ciclista();
-          obj = b.root; gambe = b.pedal;
-        } else {
-          obj = new THREE.Mesh(geometrie[tipo][i % geometrie[tipo].length], vernice);
-          obj.castShadow = true;
-        }
-        obj.visible = false;
-        this.root.add(obj);
-        this.mezzi.push({ tipo, obj, gambe, ...TIPI[tipo], vivo: false });
-      }
-
-    // i pedoni: pochi disegni per tutti (busto, testa, gambe, braccia ripetuti)
-    const N = QUANTI.pedoni;
-    const parte = (geometria, quante, colore) => {
-      const m = new THREE.InstancedMesh(geometria, new THREE.MeshLambertMaterial(), quante);
+    // un disegno per tipo, ripetuto: le carrozzerie delle auto sono tre, a turno
+    const vernice = verniceTraffico(), tinta = new THREE.Color();
+    const sagoma = (geometria, n) => {
+      const m = new THREE.InstancedMesh(geometria, vernice, n);
       m.castShadow = true;
       m.frustumCulled = false;
-      for (let i = 0; i < quante; i++) m.setColorAt(i, new THREE.Color(colore(i)));
       this.root.add(m);
       return m;
     };
-    const maglia = Array.from({ length: N }, () => uno(MAGLIE));
-    const calzoni = Array.from({ length: N }, () => uno(['#2b2f38', '#3d4a66', '#6b5d4a', '#1d1f24']));
-    const pelle = Array.from({ length: N }, () => uno(['#d9a47f', '#c68a63', '#e8bd98', '#8d5a3b']));
-    this.busti = parte(new THREE.CapsuleGeometry(0.19, 0.42, 3, 8), N, i => maglia[i]);
-    this.teste = parte(new THREE.SphereGeometry(0.13, 10, 8), N, i => pelle[i]);
-    this.gambe = parte(new THREE.CapsuleGeometry(0.075, 0.76, 2, 6).translate(0, -0.45, 0), N * 2, i => calzoni[i >> 1]);
-    this.braccia = parte(new THREE.CapsuleGeometry(0.05, 0.52, 2, 6).translate(0, -0.3, 0), N * 2, i => maglia[i >> 1]);
-    this.pedoni = Array.from({ length: N }, () => ({ vivo: false }));
-    this.m = new THREE.Matrix4();
-    this.q = new THREE.Quaternion();
-    this.e = new THREE.Euler();
-    this.v = new THREE.Vector3();
-    this.uni = new THREE.Vector3(1, 1, 1);
+    const disegni = {
+      auto: ['compatta', 'berlina', 'familiare'].map(t => sagoma(formaAuto(t), Math.ceil(QUANTI.auto / 3))),
+      furgone: [sagoma(formaFurgone(), QUANTI.furgone)],
+      corriera: [sagoma(formaCorriera(), QUANTI.corriera)],
+      bici: [sagoma(formaBici(), QUANTI.bici)],
+    };
+    this.sagome = Object.values(disegni).flat();
+    // i ciclisti stanno in fondo all'elenco delle persone, dopo i pedoni
+    this.persone = new Persone(this.root, QUANTI.pedoni + QUANTI.bici, QUANTI.bici);
+    this.mezzi = [];
     this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const tipo of Object.keys(TIPI))
+      for (let i = 0; i < QUANTI[tipo]; i++) {
+        const d = disegni[tipo], mesh = d[i % d.length], n = Math.floor(i / d.length);
+        mesh.setColorAt(n, tinta.set(tipo === 'auto' ? uno(COLORI) : uno(TINTE[tipo])));
+        mesh.setMatrixAt(n, this.zero);
+        const chi = tipo === 'bici' ? QUANTI.pedoni + i : -1;
+        this.mezzi.push({ tipo, obj: new THREE.Object3D(), mesh, n, chi, ...TIPI[tipo], vivo: false });
+      }
+    this.pedoni = Array.from({ length: QUANTI.pedoni }, () => ({ vivo: false }));
   }
 
   attiva(si) {
@@ -253,7 +208,7 @@ export class Traffico {
       const lato = this.marciapiede(e) * (Math.random() < 0.5 ? -1 : 1);
       const p = this.postoPedone(m, lato), d = Math.hypot(p.x - x, p.z - z);
       if (d < vicino || d > 150 || this.dentro(p.x, p.z) || this.varco(p.x, p.z)) continue;
-      Object.assign(o, { vivo: true, m, x: p.x, z: p.z, h: p.h, lato, meta: lato, passo: caso(0.9, 1.5), fase: caso(0, 6), alto: caso(0.9, 1.08),
+      Object.assign(o, { vivo: true, m, x: p.x, z: p.z, h: p.h, lato, meta: lato, passo: caso(0.9, 1.5), fase: caso(0, 6),
         salto: 0, spinta: 0, vx: 0, vz: 0, dx: 0, dz: 0 });
       return;
     }
@@ -300,6 +255,7 @@ export class Traffico {
     const cerchi = aTerra ? capi.map(k => [x + Math.sin(ride.heading) * k, z + Math.cos(ride.heading) * k]) : [];
     const va = ride.speed || 0, avviso = this.muoviMezzi(dt, ride, tipo, cerchi, raggio, va, nuovo);
     this.muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera);
+    this.persone.finito();
     return avviso;
   }
 
@@ -410,8 +366,18 @@ export class Traffico {
       c.obj.position.set(c.x, y, c.z);
       c.obj.rotation.set(-Math.atan(Math.max(-0.2, Math.min(0.2, s))), c.h + c.giro, 0, 'YXZ');
       c.obj.visible = true;
-      if (c.gambe) c.gambe(c.ruota = (c.ruota || 0) - c.vel * dt * 1.6);
+      if (c.chi >= 0) c.ruota = (c.ruota || 0) - c.vel * dt * 2.6;
     }
+    // si scrivono le posizioni nei disegni ripetuti; chi non c'è sparisce
+    for (const c of this.mezzi) {
+      const si = c.vivo && c.obj.visible;
+      if (si) c.obj.updateMatrix();
+      c.mesh.setMatrixAt(c.n, si ? c.obj.matrix : this.zero);
+      if (c.chi < 0) continue;
+      if (si) this.persone.pedala(c.chi, c.obj.position.x, c.obj.position.y, c.obj.position.z, c.obj.rotation.y, c.ruota || 0);
+      else this.persone.nascondi(c.chi);
+    }
+    for (const m of this.sagome) m.instanceMatrix.needsUpdate = true;
     this.city.quota = mia;
     return avviso;
   }
@@ -423,7 +389,7 @@ export class Traffico {
         o.vivo = false;
         this.nascePedone(o, x, z, nuovo ? 6 : 60);
       }
-      if (!o.vivo) return this.nascondi(i);
+      if (!o.vivo) return this.persone.nascondi(i);
       // sul ponte girevole: chi è sopra si sbriga, chi arriva si ferma prima del varco
       const g = this.city.girevole;
       let andatura = o.passo;
@@ -474,36 +440,15 @@ export class Traffico {
         o.controllo = 0.5;
         o.coperto = this.dentro(o.x, o.z);
       }
-      if (o.coperto) return this.nascondi(i);
+      if (o.coperto) return this.persone.nascondi(i);
       const sg = Math.sign(o.meta - o.lato);                 // chi attraversa guarda di là
       o.h += piega((attraversa ? Math.atan2(-p.uz * sg, p.ux * sg) : p.h) - o.h) * Math.min(1, dt * 6);
       const lontano = camera && Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130;
-      if (lontano) return this.nascondi(i);
-      o.fase += andatura * dt * (o.salto > 0 ? 9 : 4.4);
-      this.disegna(i, o, this.suolo(o.x, o.z) + y);
+      if (lontano) return this.persone.nascondi(i);
+      // un passo è circa 0,72 m: le gambe vanno col terreno percorso
+      o.fase += (o.salto > 0 ? 9 : (attraversa ? o.passo : andatura) * 4.3) * dt;
+      const quanto = andatura === 0 && !attraversa ? 0 : Math.min(1.15, (andatura || o.passo) / 1.25);
+      this.persone.cammina(i, o.x, this.suolo(o.x, o.z) + y, o.z, o.h, o.fase, quanto, o.salto > 0);
     });
-    for (const m of [this.busti, this.teste, this.gambe, this.braccia]) m.instanceMatrix.needsUpdate = true;
-  }
-
-  nascondi(i) {
-    this.busti.setMatrixAt(i, this.zero);
-    this.teste.setMatrixAt(i, this.zero);
-    for (const k of [0, 1]) { this.gambe.setMatrixAt(i * 2 + k, this.zero); this.braccia.setMatrixAt(i * 2 + k, this.zero); }
-  }
-
-  disegna(i, o, y) {
-    const cos = Math.cos(o.h), sin = Math.sin(o.h), h = o.alto;
-    const metti = (mesh, n, lx, ly, rx) => {
-      this.v.set(o.x + cos * lx * h, y + ly * h, o.z - sin * lx * h);
-      this.q.setFromEuler(this.e.set(rx, o.h, 0, 'YXZ'));
-      mesh.setMatrixAt(n, this.m.compose(this.v, this.q, this.uni.setScalar(h)));
-    };
-    const passo = Math.sin(o.fase) * 0.45, su = o.salto > 0;
-    metti(this.busti, i, 0, 1.22, 0);
-    metti(this.teste, i, 0, 1.68, 0);
-    metti(this.gambe, i * 2, -0.1, 0.9, passo);
-    metti(this.gambe, i * 2 + 1, 0.1, 0.9, -passo);
-    metti(this.braccia, i * 2, -0.27, 1.45, su ? -2.6 : -passo * 0.8);
-    metti(this.braccia, i * 2 + 1, 0.27, 1.45, su ? -2.6 : passo * 0.8);
   }
 }

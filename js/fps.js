@@ -125,7 +125,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const ora = () => Math.round(performance.now() / 1000);
 
   // le condizioni di adesso, in una riga
-  const come = () => `ombre ${ombre && sun.castShadow ? 'sì' : 'no'}, facciate ${semplici ? 'spente' : 'piene'}, nitidezza ${renderer.getPixelRatio()}${limite ? ', limite 30' : ''}${traffico ? '' : ', senza traffico'}${mappa ? '' : ', mappa ferma'}${scritte ? '' : ', senza scritte'}${prof ? ', profondità semplice' : ''}`;
+  const come = () => `ombre ${ombre && sun.castShadow ? 'sì' : 'no'}, facciate ${semplici ? 'spente' : 'piene'}, nitidezza ${renderer.getPixelRatio()}${limite || stato().world?.alleggerita ? ', limite 30' : ''}${traffico ? '' : ', senza traffico'}${mappa ? '' : ', mappa ferma'}${scritte ? '' : ', senza scritte'}${prof ? ', profondità semplice' : ''}`;
 
   function resoconto() {
     return [`Xplore fps, ${new Date().toLocaleString('it-IT')}`, location.search, `${screen.width}x${screen.height} @${devicePixelRatio}`, telefono(),

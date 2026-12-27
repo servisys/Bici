@@ -831,12 +831,16 @@ export class World {
 
   // versione leggera: nei tasselli lontani le case semplici al posto di quelle intere, senza arredo.
   // Con un margine, perché al confine non si cambi avanti e indietro
+  // solo con i mezzi a terra: in volo si vede lontano e veloce, e le case semplici si noterebbero
+  get alleggerita() { return this.leggera && !this.volo; }
+
   alleggerisci(x, z) {
+    const leggera = this.alleggerita;
     // i blocchi fissi oltre i 350 m si spengono, meno quelli del Castello che si vede da lontano
     for (const mesh of this.fissi) {
       const s = mesh.geometry.boundingSphere;
       const d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius;
-      const lontano = this.leggera && (mesh.userData.davanzali ? d > 80
+      const lontano = leggera && (mesh.userData.davanzali ? d > 80
         : d > 350 && Math.hypot(s.center.x - this.castle[0], s.center.z - this.castle[1]) > 250);
       // si riaccende solo quello che è stato spento qui
       if (lontano && mesh.visible) { mesh.visible = false; mesh.userData.spento = true; }
@@ -845,13 +849,13 @@ export class World {
     let daFare = 1;                                       // una città semplice per fotogramma
     for (const chunk of this.chunks.values()) {
       const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);
-      let lontano = this.leggera && d > (chunk.lontano ? VICINI - 30 : VICINI + 30);
+      let lontano = leggera && d > (chunk.lontano ? VICINI - 30 : VICINI + 30);
       if (lontano && !chunk.semplici) {
         if (daFare-- > 0) chunk.group.add(chunk.semplici = this.farCell(chunk.data));
         else lontano = false;
       }
       // i davanzali dei tasselli: solo in quello dove si è e in quelli che lo toccano da vicino
-      const senza = lontano || this.leggera && d > 150;
+      const senza = lontano || leggera && d > 150;
       for (const o of chunk.case_) if (o.userData.davanzali) o.visible = !senza;
       if (lontano === chunk.lontano) continue;
       chunk.lontano = lontano;

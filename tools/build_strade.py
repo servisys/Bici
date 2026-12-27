@@ -2,7 +2,7 @@
 """Larghezze vere delle vie dal database topografico della Regione FVG (IODL 2.0).
 
 Legge data/misure/strade-<area>/strade-<area>.geojson.gz e scrive data/strade-<luogo>.json:
-  aree      [tipo, anello, buchi...] da disegnare a terra (0 carreggiata, 1 sosta, 2 pedoni, 3 bici)
+  aree      [tipo, anello, buchi...] da disegnare a terra (0 carreggiata, 1 sosta, 2 pedoni, 3 bici, 4 vialetti privati)
   larghezze {indice della strada nel json del luogo: larghezza della carreggiata in decimetri}
   spinte    [edificio, anello, vertice, dx, dz] vertici delle sagome che finivano sulla carreggiata vera
 
@@ -38,7 +38,9 @@ def leggi(area, lon0, lat0, riquadro):
             zona, sede = p['z'], p.get('s', '')
             if p.get('l') == 'in sottopasso' or sede == 'in galleria':
                 continue                                  # sotto terra: li disegna js/piani.js
-            if p['t'] == 'veicolare':
+            if zona.startswith('pertinenza - '):
+                tipo = 4                                  # vialetti privati (DBTsped): sempre asfalto
+            elif p['t'] == 'veicolare':
                 tipo = 1 if any(s in zona for s in SOSTA) else 0
             elif p['t'] == 'pedonale':
                 if 'passerella' in sede or 'gradinate' in zona or 'porticato' in zona:

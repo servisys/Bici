@@ -1,21 +1,24 @@
 // Prova automatica per il telefono (dal misuratore, &fps=1): stando fermi, nella stessa partita e
-// senza ricaricare la pagina, prima aspetta che i fotogrammi crollino, poi toglie un pezzo di città
-// per volta. Quello che, tolto, li fa risalire è quello che pesa. Non manda niente.
+// senza ricaricare la pagina, prima aspetta che i fotogrammi crollino, poi cambia una cosa per
+// volta. Quella che li fa risalire è quella che pesa. Non manda niente.
 
 const SCALDA = 40000;           // il crollo finora è arrivato fra 12 e 36 secondi
 const DURATA = 20000;           // per ogni livello
 const ASSESTA = 3000;           // i primi secondi di un livello non contano
 const CHIAVE = 'prova-auto';
 
-// "via": "arredo" (le copie ripetute: alberi, auto, lampioni), "edifici", "terreno" (con le strade)
+// Gli edifici sono quello che pesa: si cambia una cosa per volta per capire quale parte di loro.
+// "modo": nitidezza (meno punti), faccia (solo il davanti), semplici (un colore, senza immagini),
+// grandi (via i pochi blocchi che coprono tutta la città), via (via tutti gli edifici)
 export const LIVELLI = [
-  { nome: 'riscaldamento, gioco intero', via: [], durata: SCALDA },
-  { nome: 'gioco intero', via: [] },
-  { nome: 'senza alberi, auto e lampioni', via: ['arredo'] },
-  { nome: 'senza edifici', via: ['edifici'] },
-  { nome: 'senza terreno e strade', via: ['terreno'] },
-  { nome: 'senza tutti e tre', via: ['arredo', 'edifici', 'terreno'] },
-  { nome: 'di nuovo gioco intero', via: [] },
+  { nome: 'riscaldamento, gioco intero', durata: SCALDA },
+  { nome: 'gioco intero' },
+  { nome: 'nitidezza 1,0', modo: 'nitidezza' },
+  { nome: 'edifici disegnati solo davanti', modo: 'faccia' },
+  { nome: 'edifici a colore piatto, senza immagini', modo: 'semplici' },
+  { nome: 'senza i blocchi grandi di edifici', modo: 'grandi' },
+  { nome: 'senza edifici', modo: 'via' },
+  { nome: 'di nuovo gioco intero' },
 ];
 
 // Sempre lo stesso conto, che non dipende dal gioco: se ci mette di più, è il telefono che va piano
@@ -48,24 +51,39 @@ export async function copiaTesto(b, testo, dopo) {
 }
 
 export function creaProva({ renderer, scene }) {
-  const spente = new Set();
-  let via = [], n = 0, inizio = 0, serie = [], fatti = [], uscite = 0, velo = null, scritta, basta, sveglio = null;
+  // tutto quello che si cambia si ricorda com'era, e si rimette a ogni passo
+  const rimetti = [];
+  const cambia = (o, k, v) => { const prima = o[k]; rimetti.push(() => { o[k] = prima; if (k === 'side') o.needsUpdate = true; }); o[k] = v; if (k === 'side') o.needsUpdate = true; };
+  let modo = null, piatto = null, n = 0, inizio = 0, serie = [], fatti = [], uscite = 0, dove = '', entra = 0, velo = null, scritta, basta, sveglio = null;
 
-  // si riaccende solo quello che è stato spento qui
-  function applica() {
-    for (const o of spente) o.visible = true;
-    spente.clear();
-    if (!via.length) return;
+  // gli edifici: forme colorate che non sono copie ripetute né terreno
+  const edifici = fai => {
     const moto = window.gioco?.ride?.group;
     const passa = o => {
       if (o === moto) return;
-      if (o.isMesh && o.visible) {
-        const tipo = o.isInstancedMesh ? 'arredo' : o.material.userData?.mask ? 'terreno' : o.geometry.attributes.color ? 'edifici' : null;
-        if (via.includes(tipo)) { o.visible = false; spente.add(o); }
-      }
+      if (o.isMesh && !o.isInstancedMesh && !o.material.userData?.mask && o.geometry.attributes.color) fai(o);
       o.children.forEach(passa);
     };
     passa(scene);
+  };
+  function applica() {
+    for (const f of rimetti.splice(0).reverse()) f();
+    if (modo === 'nitidezza') {
+      const prima = renderer.getPixelRatio();
+      if (prima > 1) { renderer.setPixelRatio(1); rimetti.push(() => renderer.setPixelRatio(prima)); }
+    } else if (modo === 'faccia') {
+      const visti = new Set();
+      edifici(o => { if (!visti.has(o.material)) { visti.add(o.material); if (o.material.side === 2) cambia(o.material, 'side', 0); } });
+    } else if (modo === 'semplici') {
+      edifici(o => {
+        piatto ||= new o.material.constructor({ vertexColors: true, side: 2 });
+        cambia(o, 'material', piatto);
+      });
+    } else if (modo === 'grandi') {
+      edifici(o => { if (o.visible && o.geometry.attributes.position.count > 60000) cambia(o, 'visible', false); });
+    } else if (modo === 'via') {
+      edifici(o => { if (o.visible) cambia(o, 'visible', false); });
+    }
   }
 
   const tasto = (t, fai) => {
@@ -78,12 +96,13 @@ export function creaProva({ renderer, scene }) {
 
   function testo(come) {
     return [`Xplore prova automatica, ${new Date().toLocaleString('it-IT')}`, `${screen.width}x${screen.height} @${devicePixelRatio}, uscite dalla pagina ${uscite}`,
-      telefono(), come, ...fatti.map(riassunto)].join('\n');
+      telefono(), dove, come, ...fatti.map(riassunto)].join('\n');
   }
   const salva = come => { try { localStorage.setItem(CHIAVE, testo(come)); } catch { /* resta a schermo */ } };
 
   function chiudi(come) {
-    via = [];
+    clearInterval(entra);
+    modo = null;
     applica();
     inizio = 0;
     sveglio?.release().catch(() => {});
@@ -97,7 +116,7 @@ export function creaProva({ renderer, scene }) {
 
   function livello(k) {
     n = k;
-    via = LIVELLI[n].via;
+    modo = LIVELLI[n].modo;
     applica();
     serie = [];
     inizio = performance.now();
@@ -135,7 +154,24 @@ export function creaProva({ renderer, scene }) {
       chiediSveglio();
       fatti = [];
       uscite = 0;
-      livello(0);
+      // si misura il gioco, non quello che sta dietro al menu: se si è ancora lì, si entra
+      const menu = document.getElementById('menu'), via = document.getElementById('free');
+      let attesa = 0;
+      const pronto = () => {
+        const g = window.gioco;
+        if (menu && !menu.hidden) {
+          if (via && !via.disabled && attesa % 10 === 0) via.click();      // si riprova ogni 5 secondi
+          scritta.textContent = attesa < 60 ? 'Entro nel gioco…' : 'Il gioco non parte: tocca tu il tasto di avvio nel menu.';
+        } else if (g?.unica?.dentro) {
+          clearInterval(entra);
+          const dov = document.getElementById('where')?.innerText.replace(/\s+/g, ' ').trim();
+          dove = `in gioco: ${dov}, x ${Math.round(g.ride.x)}, z ${Math.round(g.ride.z)}`;
+          livello(0);
+        } else scritta.textContent = 'Aspetto che la città sia caricata…';
+        attesa++;
+      };
+      entra = setInterval(pronto, 500);
+      pronto();
     },
     /** una riga ogni due secondi: fotogrammi al secondo e conto fisso */
     campione(fps, conto) {

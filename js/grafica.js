@@ -1,6 +1,6 @@
 // Grafica più realistica, per ora solo in prova: friuli.html?prova=grafica
 // Rilievo di pietre e intonaci, asfalto consumato, vetri che specchiano il cielo, strade bagnate con
-// riflessi quando piove, di notte la luce dei lampioni e delle lanterne, foschia, ombre del sole,
+// riflessi quando piove, di notte la luce dei lampioni e delle lanterne, foschia (le ombre sono in js/ombre.js),
 // alone sulle luci e colore curato. Tutto calcolato dalla scheda grafica: nessuna immagine nuova.
 // Senza il parametro non cambia nulla. Per provare un effetto alla volta: &senza=riflessi,alone,
 // colore,rilievo,luci,ombre,lanterne,foschia
@@ -14,10 +14,9 @@ export const GRAFICA = query.get('prova') === 'grafica';
 const SENZA = new Set((query.get('senza') || '').split(','));
 const con = nome => GRAFICA && !SENZA.has(nome);
 
-// sul telefono meno lampioni accesi insieme, ombre più piccole, niente riflesso vero degli edifici
+// sul telefono meno lampioni accesi insieme, niente riflesso vero degli edifici
 const TELEFONO = matchMedia('(pointer: coarse)').matches;
 const LUCI = TELEFONO ? 10 : 24;
-const OMBRA = TELEFONO ? 1024 : 2048;
 const SPECCHIO = 3;          // il livello degli oggetti che si specchiano nel bagnato
 
 // valori condivisi da tutti i materiali: si cambiano qui e valgono subito dappertutto
@@ -310,32 +309,16 @@ export function specchia(oggetto, tranne) {
 }
 
 // ---- scena: ombre, riflesso sul bagnato, alone e colore
-let renderer = null, scena = null, sole = null, specchio = null, occhio = null, posaTra = 0;
-let foto = null, quarti = null, quadro = null, mm = null;
-const direzione = new THREE.Vector3(), salvata = new THREE.Vector3(), centro = new THREE.Vector3(), locale = new THREE.Vector3(), scelteDa = new THREE.Vector3();
+let renderer = null, scena = null, specchio = null, occhio = null, posaTra = 0;
+let foto = null, quarti = null, quadro = null;
+const direzione = new THREE.Vector3(), centro = new THREE.Vector3(), locale = new THREE.Vector3(), scelteDa = new THREE.Vector3();
 
-export function prepara(r, s, hemi, sun, { ombre = true } = {}) {
+export function prepara(r, s, hemi, sun) {
   if (!GRAFICA) return;
   renderer = r;
   window.grafica = U;                        // utile per le prove
   scena = s;
-  sole = sun;
   for (const l of [hemi, sun]) l.layers.enable(SPECCHIO);
-  // la carta del Friuli non ha le ombre del sole: in città si accendono qui. Sul telefono costano
-  // troppo (metà triangoli in più a ogni fotogramma): si provano con &ombre=si
-  if (ombre && con('ombre') && (!TELEFONO || query.get('ombre') === 'si')) {
-    r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(OMBRA, OMBRA);
-    const lato = TELEFONO ? 55 : 85;
-    Object.assign(sun.shadow.camera, { left: -lato, right: lato, top: lato, bottom: -lato, near: 1, far: 500 });
-    sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.6;
-    s.add(sun.target);
-    mm = { sposta: true };
-  }
 }
 
 // le luci più vicine a chi guarda (un po' in avanti)
@@ -419,13 +402,6 @@ export function prima(dt, { camera, world, gruppo, giocatore, suolo }) {
     U.gPiano.value = suolo;
     rifletti(camera, suolo);
   } else U.gConRiflesso.value = 0;
-  if (mm) {
-    // il sole (la sua posizione è solo la direzione) segue il giocatore, per le ombre vicine
-    salvata.copy(sole.position);
-    sole.target.position.set(giocatore.x, giocatore.y, giocatore.z);
-    sole.position.copy(salvata).normalize().multiplyScalar(250).add(sole.target.position);
-    sole.target.updateMatrixWorld();
-  }
 }
 
 // ---- l'ultimo passaggio sull'immagine finita: alone attorno alle luci e colore
@@ -519,7 +495,6 @@ function passa(materiale, dove) {
 /** Da chiamare subito dopo aver disegnato la scena. */
 export function dopo() {
   if (!GRAFICA || !renderer) return;
-  if (mm) sole.position.copy(salvata);           // il meteo la tratta come direzione
   const alone = con('alone'), colore = con('colore'), fasci = aria.raggi.forza > 0.02;
   if (!alone && !colore && !fasci) return;
   const misura = renderer.getDrawingBufferSize(new THREE.Vector2()), w = misura.x, h = misura.y;

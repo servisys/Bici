@@ -125,69 +125,6 @@ export function modelloBici() {
   return { root, wheels, pedal };
 }
 
-// quella leggera, per i ciclisti nel traffico
-export function model() {
-  const mat = c => new THREE.MeshLambertMaterial({ color: c });
-  const frame = mat('#c8102e'), dark = mat('#222428'), metal = mat('#b9bec4');
-  const shirt = mat('#1f5fae'), skin = mat('#d9a47f'), trousers = mat('#2b2f38');
-  const root = new THREE.Group(), v = (x, y, z) => new THREE.Vector3(x, y, z);
-  const add = (m, a, b, r) => { const t = tube(m, r).stretch(a, b); root.add(t); return t; };
-
-  const wheel = z => {
-    const w = new THREE.Group();
-    w.add(new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.028, 6, 24), dark));
-    for (let i = 0; i < 6; i++) {
-      const a = i * Math.PI / 6, p = v(Math.cos(a) * 0.31, Math.sin(a) * 0.31, 0);
-      w.add(tube(metal, 0.004).stretch(p, p.clone().negate()));
-    }
-    w.rotation.y = Math.PI / 2;
-    const hub = new THREE.Group();
-    hub.position.set(0, 0.35, z);
-    hub.add(w);
-    root.add(hub);
-    return hub;
-  };
-  const wheels = [wheel(-0.55), wheel(0.55)];
-
-  const rear = v(0, 0.35, -0.55), front = v(0, 0.35, 0.55), bb = v(0, 0.3, -0.08);
-  const seat = v(0, 0.82, -0.22), head = v(0, 0.82, 0.36), bar = v(0, 1.02, 0.34);
-  for (const [a, b] of [[rear, bb], [rear, seat], [bb, seat], [bb, head], [seat, head], [head, front], [head, bar]])
-    add(frame, a, b, 0.022);
-  add(dark, v(-0.27, 1.02, 0.36), v(0.27, 1.02, 0.36), 0.018);
-  add(dark, v(0, 0.88, -0.32), v(0, 0.88, -0.14), 0.045);
-
-  const hip = v(0, 0.98, -0.2), neck = v(0, 1.45, 0.08);
-  add(shirt, hip, neck, 0.14);
-  for (const s of [-1, 1]) {
-    add(shirt, v(s * 0.17, 1.38, 0.05), v(s * 0.24, 1.14, 0.18), 0.045);
-    add(skin, v(s * 0.24, 1.14, 0.18), v(s * 0.23, 1.04, 0.35), 0.035);
-  }
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), skin);
-  skull.position.set(0, 1.62, 0.14);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#f2f2f2'));
-  helmet.position.set(0, 1.65, 0.13);
-  root.add(skull, helmet);
-
-  const legs = [-1, 1].map(s => ({ s, thigh: add(trousers, hip, bb, 0.065), shin: add(trousers, hip, bb, 0.048) }));
-  const pedal = angle => {
-    for (const leg of legs) {
-      const a = angle + (leg.s > 0 ? Math.PI : 0), x = leg.s * 0.11;
-      const foot = v(x, bb.y + Math.sin(a) * 0.17, bb.z + Math.cos(a) * 0.17);
-      const top = v(x, hip.y - 0.03, hip.z);
-      const mid = top.clone().add(foot).multiplyScalar(0.5);
-      const d = foot.clone().sub(top);
-      const bend = Math.sqrt(Math.max(0, 0.44 * 0.44 - d.lengthSq() / 4));
-      const out = v(0, d.z, -d.y).normalize();
-      if (out.z < 0) out.negate();
-      const knee = mid.addScaledVector(out, bend);
-      leg.thigh.stretch(top, knee);
-      leg.shin.stretch(knee, foot);
-    }
-  };
-  pedal(0);
-  return { root, wheels, pedal };
-}
-
 export class Bike {
   constructor(city, scene) {
     this.city = city;

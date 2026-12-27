@@ -1073,7 +1073,10 @@ async function start() {
   let last = performance.now(), hudTime = 1, there = null, controllo = 0;
   function frame(now) {
     requestAnimationFrame(frame);       // per primo: un errore in un fotogramma non deve bloccare il gioco
-    if (fps?.salta(now - last)) return;  // limite a 30 e pause, solo dal misuratore
+    if (fps?.salta(now - last)) return;  // limite a 30 e pause del misuratore
+    // versione leggera a terra: 30 fps fissi dall'inizio, così l'iPhone non arriva a rallentarsi da solo
+    const trenta = !!unica?.stato.world?.alleggerita;
+    if (trenta && now - last < 30) return;
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
     const passo = now - last, inizio = performance.now();
     last = now;
@@ -1160,7 +1163,7 @@ async function start() {
     const disegno = performance.now() - primaDelDisegno;
     ombre?.dopo();
     grafica.dopo();
-    if (!fps?.limite) fluido?.fotogramma(passo);
+    if (!fps?.limite && !trenta) fluido?.fotogramma(passo);   // a 30 voluti la nitidezza non si tocca
     fps?.fotogramma(passo, performance.now() - inizio, disegno);
     if ((hudTime += dt) > 0.15) {
       hudTime = 0;

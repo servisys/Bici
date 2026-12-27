@@ -2,6 +2,7 @@
 // stava succedendo, con qualche interruttore per capire che cosa pesa nel punto in cui ci si trova.
 // "Copia" mette negli appunti un resoconto da mandare. Non manda niente da solo.
 
+import { LEGGERA } from './leggera.js';
 import { creaProva, cronometro, telefono, ultima, copiaTesto } from './fps-auto.js';
 
 const SCATTO = 80;      // un fotogramma più lungo di così è uno scatto che si sente
@@ -125,7 +126,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const ora = () => Math.round(performance.now() / 1000);
 
   // le condizioni di adesso, in una riga
-  const come = () => `ombre ${ombre && sun.castShadow ? 'sì' : 'no'}, facciate ${semplici ? 'spente' : 'piene'}, nitidezza ${renderer.getPixelRatio()}${limite || stato().world?.alleggerita ? ', limite 30' : ''}${traffico ? '' : ', senza traffico'}${mappa ? '' : ', mappa ferma'}${scritte ? '' : ', senza scritte'}${prof ? ', profondità semplice' : ''}`;
+  const come = () => `ombre ${ombre && sun.castShadow ? 'sì' : 'no'}, facciate ${semplici ? 'spente' : 'piene'}, nitidezza ${renderer.getPixelRatio()}${limite || (stato().world?.leggera ?? LEGGERA) ? ', limite 30' : ''}${traffico ? '' : ', senza traffico'}${mappa ? '' : ', mappa ferma'}${scritte ? '' : ', senza scritte'}${prof ? ', profondità semplice' : ''}`;
 
   function resoconto() {
     return [`Xplore fps, ${new Date().toLocaleString('it-IT')}`, location.search, `${screen.width}x${screen.height} @${devicePixelRatio}`, telefono(),

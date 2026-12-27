@@ -30,6 +30,7 @@ import { Moto } from './moto.js';
 import { acrobazie } from './salti.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
+import * as grafica from './grafica.js';
 import { atmosfera } from './meteo.js';
 import { LUOGHI, STAZIONI, APPRODI, partenze, alfabetico } from './luogo.js';
 import { tratteggia } from './confine.js';
@@ -150,6 +151,8 @@ async function start() {
   const sun = new THREE.DirectionalLight('#ffdfae', 2.8);
   sun.position.set(0.45, 0.62, 0.64);
   scene.add(sun);
+  grafica.prepara(renderer, scene, hemi, sun);
+  grafica.specchia(sky);
   const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 90000);
   const quadro = UNICA ? new THREE.Group() : scene;      // mezzi e telecamera
   if (UNICA) scene.add(quadro);
@@ -977,7 +980,7 @@ async function start() {
   }
 
   // cielo vero: ora e meteo della città più vicina
-  const cielo = atmosfera({ scene, sky, hemi, sun, dir: sun.position, luogo: 'udine', chiaroNotte: 1.7, avviso: text => toast(text) });
+  const cielo = atmosfera({ scene, sky, hemi, sun, dir: sun.position, luogo: 'udine', chiaroNotte: grafica.GRAFICA ? 1.3 : 1.7, avviso: text => toast(text) });
 
   // sotto la montagna non c'è niente da disegnare: un velo scuro, con i comandi sopra
   const galleria = Object.assign(document.createElement('div'), { textContent: 'In galleria', hidden: true });
@@ -1104,7 +1107,15 @@ async function start() {
     scegliCartelli(camera, innerWidth, innerHeight, gx, gz, cartelli);
     // a terra dentro una città i cartelli coprono le case: si vedono solo volando o fuori
     if (unica?.dentro && !ride.flies) for (const c of cartelli) c.sprite.visible = false;
+    if (grafica.GRAFICA) {
+      const dentro = unica?.dentro, sotto = city.ground(ride.x, ride.z);
+      grafica.prima(dt, {
+        camera, world: unica?.pronta ? unica.stato.world : null, gruppo: unica?.stato.gruppo,
+        giocatore: { x: gx, y: unica ? unica.y(ride.y) : ride.y, z: gz }, suolo: dentro ? unica.y(sotto) : sotto,
+      });
+    }
     renderer.render(scene, camera);
+    grafica.dopo();
     if ((hudTime += dt) > 0.15) {
       hudTime = 0;
       $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);

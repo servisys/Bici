@@ -26,6 +26,7 @@ import { addPhotos, covered } from './photos.js';
 import { addChiosco } from './chiosco.js';
 import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
 import { ondeggia } from './mare.js';
+import * as grafica from './grafica.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 
 // le città fuori Udine hanno anche i ponti sull'acqua (js/ponti.js)
@@ -224,6 +225,11 @@ export class World {
     [...textures.night.map((t, i) => [`f${i}`, t]), ['shop', textures.nightShop], ['door', textures.nightDoor]].forEach(([k, t]) => {
       Object.assign(this.mats[k], { emissiveMap: t });
       luci.finestre.push(this.mats[k]);
+    });
+    // grafica in prova (js/grafica.js): rilievo, vetri, luce dei lampioni
+    for (const [k, m] of Object.entries(this.mats)) grafica.muro(m, {
+      vetri: /^(f\d+|shop|door|portico|work|palace)$/.test(k),
+      rilievo: { brick: 0.05, stone: 0.05, tiles: 0.09, piazza: 0.04, plaster: 0.02 }[k] ?? 0.03,
     });
     this.mats.shade = contactMaterial();
     this.mats.flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // tetti piani
@@ -475,6 +481,7 @@ export class World {
     material.userData.mask = { value: null };
     if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);
     if (this.city.mare) ondeggia(material, false, this.city.luogo === 'grado' ? -900 : null);
+    if (this.textures.detail) grafica.terreno(material);
     const m = new THREE.Mesh(g, material);
     m.receiveShadow = true;
     return m;
@@ -685,6 +692,7 @@ export class World {
     this.instances(group, 'pole', lamps, false);
     this.instances(group, 'lamp', lamps, false);
     this.instances(group, 'glow', lamps, false);
+    grafica.arredo(this, data, group, lamps);
   }
 
   create(data) {
@@ -697,6 +705,7 @@ export class World {
     this.furniture(data, group);
     const lines = this.lines.build(`${data.i},${data.j}`);
     if (lines) group.add(lines.group);
+    grafica.specchia(group, ground);
     this.scene.add(group);
     this.city.quota = quota;
     return { group, ground, data, detail: lines?.detail, sharp: null };
@@ -730,6 +739,7 @@ export class World {
     const group = new THREE.Group();
     for (const [k, m] of Object.entries(M)) if (!m.empty) group.add(m.build(this.mats[k]));
     group.traverse(o => { o.castShadow = o.receiveShadow = false; });
+    grafica.specchia(group);
     return group;
   }
 

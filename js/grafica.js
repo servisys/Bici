@@ -1,0 +1,498 @@
+// Grafica più realistica, per ora solo in prova: friuli.html?prova=grafica
+// Rilievo di pietre e intonaci, asfalto consumato, vetri che specchiano il cielo, strade bagnate con
+// riflessi quando piove, di notte la luce dei lampioni e delle lanterne, foschia, ombre del sole,
+// alone sulle luci e colore curato. Tutto calcolato dalla scheda grafica: nessuna immagine nuova.
+// Senza il parametro non cambia nulla. Per provare un effetto alla volta: &senza=riflessi,alone,
+// colore,rilievo,luci,ombre,lanterne,foschia
+import * as THREE from '../vendor/three.module.min.js';
+import { cielo } from './mare.js';
+import { oggi } from './meteo.js';
+
+const query = new URLSearchParams(location.search);
+export const GRAFICA = query.get('prova') === 'grafica';
+const SENZA = new Set((query.get('senza') || '').split(','));
+const con = nome => GRAFICA && !SENZA.has(nome);
+
+// sul telefono meno lampioni accesi insieme, ombre più piccole, niente riflesso vero degli edifici
+const TELEFONO = matchMedia('(pointer: coarse)').matches;
+const LUCI = TELEFONO ? 10 : 24;
+const OMBRA = TELEFONO ? 1024 : 2048;
+const SPECCHIO = 3;          // il livello degli oggetti che si specchiano nel bagnato
+
+// valori condivisi da tutti i materiali: si cambiano qui e valgono subito dappertutto
+export const U = {
+  gLuci: { value: Array.from({ length: LUCI }, () => new THREE.Vector4(0, -1e5, 0, 0)) },
+  gNotte: { value: 0 }, gBagnato: { value: 0 }, gTempo: { value: 0 }, gDensita: { value: 0 },
+  gOrizzonte: cielo.orizzonte, gZenit: cielo.zenit,
+  gRiflesso: { value: null }, gRiflessoM: { value: new THREE.Matrix4() }, gPiano: { value: -1e5 }, gConRiflesso: { value: 0 },
+};
+
+const DICHIARA = `
+uniform vec4 gLuci[${LUCI}];
+uniform float gNotte, gBagnato, gTempo, gDensita, gPiano, gConRiflesso;
+uniform vec3 gOrizzonte, gZenit;
+uniform sampler2D gRiflesso;
+uniform mat4 gRiflessoM;
+varying vec3 gMondo;
+float gHash(vec2 p) { p = fract(p * vec2(0.3183, 0.3678)) + dot(p, p.yx * 0.0012); return fract(sin(dot(p, vec2(12.99, 78.23))) * 437.58); }
+float gRumore(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y); }
+// rilievo ricavato da un'altezza: inclina la normale quanto cambia da un punto dello schermo all'altro
+vec3 gRilievo(vec3 n, float h, vec3 p) {
+  vec3 sx = dFdx(p), sy = dFdy(p), r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1);
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - g);
+}
+`;
+
+// la luce calda dei lampioni più vicini (dove = punto nel sistema della città, n = verso della superficie)
+const LAMPIONI = `
+  vec3 gAccese(vec3 dove, vec3 n, out float lucido, vec3 verso) {
+    float somma = 0.0;
+    lucido = 0.0;
+    for (int i = 0; i < ${LUCI}; i++) {
+      vec3 d = gLuci[i].xyz - dove;
+      float r2 = dot(d, d);
+      if (r2 > 484.0) continue;
+      vec3 l = d * inversesqrt(r2 + 0.01);
+      float a = 1.0 - r2 / 484.0;
+      a = a * a / (1.0 + r2 * 0.035) * gLuci[i].w;
+      somma += a * (0.3 + 0.7 * max(dot(n, l), 0.0));
+      // sul bagnato ogni luce lascia una striscia
+      if (gBagnato > 0.0) lucido += pow(max(dot(n, normalize(l + verso)), 0.0), 140.0) * gLuci[i].w / (1.0 + r2 * 0.004);
+    }
+    return vec3(1.0, 0.62, 0.28) * somma;
+  }
+`;
+
+// aggiunge del codice a un materiale senza perdere quello che già fa
+function aggiungi(material, nome, cambia) {
+  const prima = material.onBeforeCompile, chiave = material.customProgramCacheKey.call(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    prima.call(material, shader, renderer);
+    Object.assign(shader.uniforms, U);
+    shader.vertexShader = 'varying vec3 gMondo;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n gMondo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    cambia(shader);
+  };
+  material.customProgramCacheKey = () => `grafica-${nome}-${chiave}`;
+}
+
+const FOSCHIA = `#include <fog_fragment>
+  #ifdef USE_FOG
+  if (gDensita > 0.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-max(0.0, vFogDepth - 12.0) * gDensita));
+  #endif`;
+
+// ---- il suolo della città (dopo groundShader di world.js, che dice dov'è asfalto, porfido e lastre)
+export function terreno(material) {
+  if (!GRAFICA) return;
+  aggiungi(material, 'suolo', shader => {
+    shader.fragmentShader = DICHIARA + 'vec3 gM = vec3(0.0); float gPozza = 0.0, gDuro = 0.0;\n' + LAMPIONI + shader.fragmentShader
+      .replace('vec3 m = texture2D(tMask, vMapUv).rgb;', 'vec3 m = texture2D(tMask, vMapUv).rgb; gM = m;')
+      .replace('#include <alphamap_fragment>', `{
+        gDuro = clamp(gM.r + gM.g + gM.b, 0.0, 1.0);
+        float lontano = smoothstep(25.0, 90.0, length(vViewPosition));
+        // asfalto consumato: rappezzi, crepe, qualche tombino
+        if (gM.r > 0.3) {
+          vec2 p = vGround;
+          float toppe = gRumore(p * 0.11) * 0.65 + gRumore(p * 0.47) * 0.35;
+          diffuseColor.rgb *= mix(1.0, 0.74 + 0.52 * toppe, gM.r);
+          float crepa = abs(gRumore(p * 0.7 + gRumore(p * 2.1) * 1.3) - 0.5);
+          diffuseColor.rgb *= 1.0 - 0.35 * gM.r * (1.0 - smoothstep(0.004, 0.018, crepa)) * smoothstep(0.55, 0.75, gRumore(p * 0.09 + 31.0)) * (1.0 - lontano);
+          vec2 casella = floor(p / 13.0);
+          vec2 q = p - (casella + 0.25 + 0.5 * vec2(gHash(casella), gHash(casella + 9.0))) * 13.0;
+          float r = length(q);
+          if (r < 0.4 && gM.r > 0.8 && gHash(casella + 3.0) > 0.45) {
+            float ghisa = 0.032 + 0.018 * step(0.5, fract(q.x * 9.0)) * step(0.5, fract(q.y * 9.0)) * step(r, 0.29);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(ghisa * 1.1, ghisa, ghisa * 0.9), (1.0 - smoothstep(0.36, 0.4, r)) * (1.0 - 0.5 * lontano));
+            if (r > 0.31 && r < 0.345) diffuseColor.rgb *= 0.55;
+          }
+        }
+        if (gBagnato > 0.0) {
+          gPozza = smoothstep(0.46, 0.62, gRumore(vGround * 0.23) * 0.7 + gRumore(vGround * 0.9) * 0.3) * gDuro * gBagnato;
+          diffuseColor.rgb *= 1.0 - gBagnato * (0.25 + 0.28 * gDuro) - 0.22 * gPozza;
+        }
+      }
+      #include <alphamap_fragment>`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${con('rilievo') ? `{
+        float vicino = 1.0 - smoothstep(14.0, 45.0, length(vViewPosition));
+        if (vicino > 0.0 && gDuro > 0.0) {
+          float h = dot(diffuseColor.rgb, vec3(0.33));
+          normal = gRilievo(normal, h * vicino * (0.05 * gM.g + 0.035 * gM.b + 0.02 * gM.r) * (1.0 - gPozza), -vViewPosition);
+        }
+      }` : ''}`)
+      .replace('#include <opaque_fragment>', `{
+        vec3 nW = inverseTransformDirection(normal, viewMatrix);
+        vec3 verso = normalize(cameraPosition - gMondo);
+        float lucido = 0.0;
+        ${con('luci') ? `if (gNotte > 0.01) {
+          vec3 luce = gAccese(vec3(vGround.x, vQuota, vGround.y), nW, lucido, verso);
+          outgoingLight += (diffuseColor.rgb * 6.5 + 0.03) * luce * gNotte;
+        }` : ''}
+        if (gBagnato > 0.0 && gDuro > 0.05) {
+          // nelle pozze l'acqua è ferma (appena increspata dalle gocce), altrove segue la pietra
+          vec2 onda = vec2(gRumore(vGround * 5.0 + gTempo * 2.3), gRumore(vGround * 5.0 - gTempo * 2.9)) - 0.5;
+          vec3 n = normalize(mix(nW, vec3(onda.x * 0.08, 1.0, onda.y * 0.08), 0.35 + 0.65 * gPozza));
+          float fresnel = 0.025 + 0.975 * pow(1.0 - clamp(dot(n, verso), 0.0, 1.0), 5.0);
+          vec3 r = reflect(-verso, n);
+          vec3 riflesso = mix(gOrizzonte * 0.55, gZenit, smoothstep(0.08, 0.7, r.y));
+          if (gConRiflesso > 0.0) {
+            vec4 p = gRiflessoM * vec4(gMondo, 1.0);
+            float quanto = 1.0 - smoothstep(0.6, 2.5, abs(gMondo.y - gPiano));
+            if (p.w > 0.0 && quanto > 0.0) {
+              vec2 uv = p.xy / p.w + onda * mix(0.02, 0.004, gPozza);
+              // la pietra bagnata sfuma il riflesso all'ingiù, la pozza lo tiene nitido
+              float s = 0.012 * (1.0 - gPozza);
+              vec3 c = texture2D(gRiflesso, uv).rgb * 0.4 + texture2D(gRiflesso, uv + vec2(0.0, s)).rgb * 0.3 + texture2D(gRiflesso, uv - vec2(0.0, s)).rgb * 0.3;
+              riflesso = mix(riflesso, c, quanto);
+            }
+          }
+          float forza = gBagnato * gDuro * mix(0.45, 1.0, gPozza);
+          outgoingLight = mix(outgoingLight, riflesso, clamp(fresnel * 3.6 * forza + 0.14 * gPozza, 0.0, 0.88));
+          outgoingLight += vec3(1.0, 0.7, 0.38) * lucido * gNotte * forza * 0.9;
+        }
+      }
+      #include <opaque_fragment>`)
+      .replace('#include <fog_fragment>', FOSCHIA);
+  });
+}
+
+// ---- muri, tetti, pietre, arredi: rilievo dalla loro stessa immagine, vetri lucidi, luce dei lampioni
+export function muro(material, { rilievo = 0.04, vetri = false } = {}) {
+  if (!GRAFICA) return;
+  aggiungi(material, `muro${rilievo}${vetri ? 'v' : ''}`, shader => {
+    shader.fragmentShader = DICHIARA + 'vec3 gTex = vec3(0.5);\n' + LAMPIONI + shader.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      #ifdef USE_MAP
+        gTex = texture2D(map, vMapUv).rgb;
+      #endif`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      #ifdef USE_MAP
+      ${con('rilievo') && rilievo ? `{
+        float vicino = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition));
+        if (vicino > 0.0) normal = gRilievo(normal, dot(gTex, vec3(0.33)) * ${rilievo.toFixed(3)} * vicino, -vViewPosition);
+      }` : ''}
+      #endif`)
+      .replace('#include <opaque_fragment>', `{
+        vec3 nW = inverseTransformDirection(normal, viewMatrix);
+        float lucido;
+        // cameraPosition e gMondo sono in scena, i lampioni nel sistema della città (stessa orientazione)
+        vec3 verso = normalize(cameraPosition - gMondo);
+        ${vetri ? `// i vetri disegnati sono scuri e azzurrini: specchiano il cielo, di più guardati di sbieco
+        float vetro = step(gTex.r * 1.18, gTex.b) * (1.0 - smoothstep(0.1, 0.22, gTex.g));
+        if (vetro > 0.0) {
+          vec3 r = reflect(-verso, nW);
+          vec3 specchio = mix(gOrizzonte * 0.45, gZenit, smoothstep(0.0, 0.55, r.y)) * (0.75 + 0.5 * gRumore(r.xz * 6.0 + r.y * 3.0));
+          float fresnel = 0.1 + 0.9 * pow(1.0 - clamp(abs(dot(nW, verso)), 0.0, 1.0), 3.0);
+          outgoingLight = mix(outgoingLight, specchio, fresnel * vetro * (1.0 - gNotte * 0.6));
+        }` : ''}
+        ${con('luci') ? `if (gNotte > 0.01) outgoingLight += diffuseColor.rgb * gAccese(vPosto, nW, lucido, verso) * gNotte * 3.6;` : ''}
+        // col bagnato i muri scuriscono un poco al piede
+        outgoingLight *= 1.0 - 0.12 * gBagnato;
+      }
+      #include <opaque_fragment>`)
+      .replace('#include <fog_fragment>', FOSCHIA);
+    shader.vertexShader = 'varying vec3 vPosto;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vPosto = position;');
+    shader.fragmentShader = 'varying vec3 vPosto;\n' + shader.fragmentShader;
+  });
+}
+
+// ---- arredo ripetuto: lanterne a braccio sui muri delle vie del centro (e l'elenco di tutte le luci)
+let lanterna = null;
+function pezziLanterna() {
+  if (lanterna) return lanterna;
+  const unisci = parti => {
+    const g = new THREE.BufferGeometry();
+    const piatte = parti.map(p => p.toNonIndexed());
+    for (const nome of ['position', 'normal']) g.setAttribute(nome, new THREE.Float32BufferAttribute(piatte.flatMap(p => [...p.attributes[nome].array]), 3));
+    return g;
+  };
+  // il muro è a z = 0, la lanterna sporge verso z positivo
+  const ferro = unisci([
+    new THREE.BoxGeometry(0.16, 0.34, 0.04).translate(0, 3.95, 0.02),
+    new THREE.BoxGeometry(0.035, 0.035, 0.46).translate(0, 4.06, 0.23),
+    new THREE.ConeGeometry(0.2, 0.14, 4).rotateY(Math.PI / 4).translate(0, 3.98, 0.46),
+    new THREE.CylinderGeometry(0.07, 0.05, 0.05, 4).rotateY(Math.PI / 4).translate(0, 3.56, 0.46),
+  ]);
+  const vetro = new THREE.CylinderGeometry(0.12, 0.08, 0.32, 4, 1, true).rotateY(Math.PI / 4).translate(0, 3.75, 0.46);
+  lanterna = {
+    ferro, vetro,
+    ferroM: new THREE.MeshLambertMaterial({ color: '#23262a' }),
+    vetroM: new THREE.MeshBasicMaterial({ color: '#8f8a78', toneMapped: false }),
+  };
+  return lanterna;
+}
+
+export function arredo(world, data, group, lampioni) {
+  if (!GRAFICA) return;
+  const city = world.city, luci = lampioni.map(([x, z]) => [x, city.height(x, z) + 5.4, z, 1]);
+  group.userData.luci = luci;
+  // le vie senza lampioni nei dati (quasi tutte, in centro) restano comunque illuminate
+  const [ci, cj] = [data.i * 250, data.j * 250];
+  const strade = () => {
+    for (const r of data.roads) {
+      if (r.type < 1 || r.type > 4) continue;
+      const p = r.pts;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], len = Math.hypot(dx, dz);
+        for (let d = 3; d < len; d += 9) {
+          const x = p[i] + dx * d / len, z = p[i + 1] + dz * d / len;
+          if (x < ci || x >= ci + 250 || z < cj || z >= cj + 250 || luci.some(l => Math.hypot(l[0] - x, l[2] - z) < 15)) continue;
+          luci.push([x, city.height(x, z) + 5.5, z, 0.9]);
+        }
+      }
+    }
+  };
+  if (!con('lanterne')) return strade();
+  const posti = [];
+  for (const b of data.buildings) {
+    if (b.skip || b.landmark || b.h < 5.5) continue;
+    const ring = b.rings[0], n = ring.length / 2;
+    if (Math.hypot(ring[0], ring[1]) > 1300) continue;     // solo il centro
+    for (let i = 0; i < n; i++) {
+      let ax = ring[2 * i], az = ring[2 * i + 1], bx = ring[2 * ((i + 1) % n)], bz = ring[2 * ((i + 1) % n) + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 7) continue;
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      const via = city.nearestRoad(mx, mz, 16, r => r.type >= 1 && r.type <= 4 && r.name > 0);
+      if (!via) continue;
+      // il verso del muro che guarda la via
+      let ox = -(bz - az) / len, oz = (bx - ax) / len;
+      if ((via.x - mx) * ox + (via.z - mz) * oz < 0) { ox = -ox; oz = -oz; }
+      const x = ax + (bx - ax) * 0.22 + ox * 0.03, z = az + (bz - az) * 0.22 + oz * 0.03;
+      if (city.piani?.vicino(x, z, 2) || city.onRoad(x + ox * 0.5, z + oz * 0.5) && via.d < 1) continue;
+      if (posti.some(p => Math.hypot(p[0] - x, p[1] - z) < 13)) continue;
+      posti.push([x, z, Math.atan2(ox, oz)]);
+    }
+  }
+  if (!posti.length) return strade();
+  const L = pezziLanterna(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vector3(0, 1, 0), uno = new THREE.Vector3(1, 1, 1);
+  const ferro = new THREE.InstancedMesh(L.ferro, L.ferroM, posti.length), vetro = new THREE.InstancedMesh(L.vetro, L.vetroM, posti.length);
+  posti.forEach(([x, z, a], i) => {
+    const y = city.height(x, z);
+    m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(su, a), uno);
+    ferro.setMatrixAt(i, m);
+    vetro.setMatrixAt(i, m);
+    luci.push([x + Math.sin(a) * 0.55, y + 3.75, z + Math.cos(a) * 0.55, 0.8]);
+  });
+  for (const o of [ferro, vetro]) { o.userData.shared = true; o.layers.enable(SPECCHIO); group.add(o); }
+  // lo stesso alone dei lampioni, abbassato all'altezza della lanterna (5,6 m × 0,67)
+  world.instances(group, 'glow', posti.map(([x, z, a]) => [x + Math.sin(a) * 0.46, z + Math.cos(a) * 0.46, a, 0.67]), false);
+  strade();
+}
+
+// ciò che si vede riflesso: case e arredi (il suolo no, sta sotto il suo stesso riflesso)
+export function specchia(oggetto, tranne) {
+  if (!GRAFICA) return;
+  oggetto.traverse(o => { if (o !== tranne) o.layers.enable(SPECCHIO); });
+}
+
+// ---- scena: ombre, riflesso sul bagnato, alone e colore
+let renderer = null, scena = null, sole = null, specchio = null, occhio = null, posaTra = 0;
+let foto = null, quarti = null, quadro = null, mm = null;
+const direzione = new THREE.Vector3(), salvata = new THREE.Vector3(), centro = new THREE.Vector3(), locale = new THREE.Vector3(), scelteDa = new THREE.Vector3();
+
+export function prepara(r, s, hemi, sun, { ombre = true } = {}) {
+  if (!GRAFICA) return;
+  renderer = r;
+  window.grafica = U;                        // utile per le prove
+  scena = s;
+  sole = sun;
+  for (const l of [hemi, sun]) l.layers.enable(SPECCHIO);
+  // la carta del Friuli non ha le ombre del sole: in città si accendono qui. Sul telefono costano
+  // troppo (metà triangoli in più a ogni fotogramma): si provano con &ombre=si
+  if (ombre && con('ombre') && (!TELEFONO || query.get('ombre') === 'si')) {
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(OMBRA, OMBRA);
+    const lato = TELEFONO ? 55 : 85;
+    Object.assign(sun.shadow.camera, { left: -lato, right: lato, top: lato, bottom: -lato, near: 1, far: 500 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.6;
+    s.add(sun.target);
+    mm = { sposta: true };
+  }
+}
+
+// le luci più vicine a chi guarda (un po' in avanti)
+function scegliLuci(world, camera, gruppo) {
+  camera.getWorldPosition(centro);
+  camera.getWorldDirection(direzione);
+  centro.addScaledVector(direzione.setY(0).normalize(), 18);
+  locale.copy(centro);
+  if (gruppo) locale.sub(gruppo.position).x /= gruppo.scale.x;
+  const vicine = [];
+  for (const { group } of world.chunks.values())
+    for (const l of group.userData.luci || []) {
+      const d = (l[0] - locale.x) ** 2 + (l[2] - locale.z) ** 2 + (l[1] - locale.y) ** 2;
+      if (d < 4900) vicine.push([d, l]);
+    }
+  vicine.sort((a, b) => a[0] - b[0]);
+  // le ultime entrano in sordina, così non si accendono di colpo
+  const limite = vicine.length > LUCI ? vicine[LUCI - 1][0] : 4900;
+  U.gLuci.value.forEach((v, i) => {
+    const q = vicine[i];
+    if (q) v.set(q[1][0], q[1][1], q[1][2], q[1][3] * Math.min(1, (limite - q[0]) / (limite * 0.35) + 0.15));
+    else v.set(0, -1e5, 0, 0);
+  });
+}
+
+// il riflesso vero degli edifici: la scena ridisegnata da sotto terra, a risoluzione ridotta
+function rifletti(camera, piano) {
+  const misura = renderer.getDrawingBufferSize(new THREE.Vector2());
+  const w = Math.round(misura.x / 2), h = Math.round(misura.y / 2);
+  if (!specchio) specchio = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+  else if (specchio.width !== w || specchio.height !== h) specchio.setSize(w, h);
+  occhio ||= new THREE.PerspectiveCamera();
+  camera.updateMatrixWorld();
+  camera.getWorldPosition(centro);
+  camera.getWorldDirection(direzione);
+  const su = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+  occhio.position.set(centro.x, 2 * piano - centro.y, centro.z);
+  occhio.up.set(su.x, -su.y, su.z);
+  occhio.lookAt(centro.x + direzione.x, 2 * piano - centro.y - direzione.y, centro.z + direzione.z);
+  occhio.projectionMatrix.copy(camera.projectionMatrix);
+  occhio.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+  occhio.far = camera.far;
+  occhio.near = camera.near;
+  occhio.layers.set(SPECCHIO);
+  occhio.updateMatrixWorld();
+  U.gRiflessoM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(occhio.projectionMatrix).multiply(occhio.matrixWorldInverse);
+  U.gConRiflesso.value = 0;
+  U.gRiflesso.value = null;                    // non si può leggere il quadro mentre lo si disegna
+  const ombre = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(specchio);
+  renderer.render(scena, occhio);
+  renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate = ombre;
+  U.gRiflesso.value = specchio.texture;
+  U.gConRiflesso.value = 1;
+}
+
+/**
+ * Da chiamare a ogni fotogramma prima di disegnare.
+ * world: il mondo della città (null sulla carta); gruppo: dove sta dentro la carta;
+ * giocatore: {x, y, z} in scena; suolo: quota del terreno sotto di lui.
+ */
+export function prima(dt, { camera, world, gruppo, giocatore, suolo }) {
+  if (!GRAFICA || !renderer) return;
+  U.gTempo.value = (U.gTempo.value + dt) % 100;
+  U.gNotte.value = oggi.notte;
+  U.gBagnato.value = world ? oggi.bagnato : 0;
+  // aria: un velo di foschia vera in lontananza, di più con pioggia, nebbia e di notte
+  U.gDensita.value = world && con('foschia') ? 0.0004 + 0.0022 * oggi.bagnato + 0.006 * oggi.nebbia + 0.0008 * oggi.notte : 0;
+  if (lanterna) lanterna.vetroM.color.set('#6d6a60').lerp(new THREE.Color('#ffd58a'), oggi.notte);
+  camera.getWorldPosition(centro);
+  // ogni quarto di secondo, o subito dopo un salto
+  if (world && ((posaTra -= dt) <= 0 || centro.distanceTo(scelteDa) > 25)) { posaTra = 0.25; scelteDa.copy(centro); scegliLuci(world, camera, gruppo); }
+  camera.getWorldPosition(centro);
+  if (world && U.gBagnato.value > 0 && !TELEFONO && con('riflessi') && centro.y - suolo < 45) {
+    U.gPiano.value = suolo;
+    rifletti(camera, suolo);
+  } else U.gConRiflesso.value = 0;
+  if (mm) {
+    // il sole (la sua posizione è solo la direzione) segue il giocatore, per le ombre vicine
+    salvata.copy(sole.position);
+    sole.target.position.set(giocatore.x, giocatore.y, giocatore.z);
+    sole.position.copy(salvata).normalize().multiplyScalar(250).add(sole.target.position);
+    sole.target.updateMatrixWorld();
+  }
+}
+
+// ---- l'ultimo passaggio sull'immagine finita: alone attorno alle luci e colore
+const vertice = 'varying vec2 v; void main() { v = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const passata = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: vertice, fragmentShader, uniforms, depthTest: false, depthWrite: false });
+
+function prepQuadro(w, h) {
+  if (!quadro) {
+    const piano = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+    piano.frustumCulled = false;
+    const s = new THREE.Scene();
+    s.add(piano);
+    const chiare = passata(`varying vec2 v; uniform sampler2D t; uniform vec2 passo; uniform float soglia;
+      void main() {
+        vec3 c = vec3(0.0);
+        for (int i = 0; i < 4; i++) c += texture2D(t, v + passo * vec2(float(i - 2 * (i / 2)) - 0.5, float(i / 2) - 0.5)).rgb;
+        c *= 0.25;
+        float l = max(c.r, max(c.g, c.b));
+        gl_FragColor = vec4(c * smoothstep(soglia, soglia + 0.25, l), 1.0);
+      }`, { t: { value: null }, passo: { value: new THREE.Vector2() }, soglia: { value: 0.8 } });
+    const sfoca = passata(`varying vec2 v; uniform sampler2D t; uniform vec2 passo;
+      void main() {
+        vec3 c = texture2D(t, v).rgb * 0.227;
+        c += (texture2D(t, v + passo * 1.385).rgb + texture2D(t, v - passo * 1.385).rgb) * 0.316;
+        c += (texture2D(t, v + passo * 3.231).rgb + texture2D(t, v - passo * 3.231).rgb) * 0.070;
+        gl_FragColor = vec4(c, 1.0);
+      }`, { t: { value: null }, passo: { value: new THREE.Vector2() } });
+    const unione = passata(`varying vec2 v; uniform sampler2D t, alone; uniform float forza, notte, bagnato, colore;
+      void main() {
+        vec3 c = texture2D(t, v).rgb;
+        vec3 a = texture2D(alone, v).rgb * forza;
+        c = c + a * (1.0 - c);
+        if (colore > 0.0) {
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          // contrasto morbido, ombre un po' fredde e luci calde, angoli appena più scuri
+          c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+          c *= mix(mix(vec3(0.95, 0.99, 1.07), vec3(1.05, 1.0, 0.94), smoothstep(0.15, 0.75, l)), vec3(0.94, 1.0, 1.07), bagnato * 0.6);
+          c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.08 - 0.2 * bagnato);
+          vec2 d = v - 0.5;
+          c *= 1.0 - 0.32 * smoothstep(0.12, 0.55, dot(d, d));
+        }
+        gl_FragColor = vec4(c, 1.0);
+      }`, { t: { value: null }, alone: { value: null }, forza: { value: 0 }, notte: { value: 0 }, bagnato: { value: 0 }, colore: { value: 1 } });
+    quadro = { s, piano, chiare, sfoca, unione, occhio: new THREE.OrthographicCamera() };
+  }
+  if (!foto || foto.image.width !== w || foto.image.height !== h) {
+    foto?.dispose();
+    foto = new THREE.FramebufferTexture(w, h);
+    foto.format = THREE.RGBFormat;                 // la tela non ha trasparenza
+    foto.internalFormat = 'RGB8';
+    foto.minFilter = foto.magFilter = THREE.LinearFilter;
+    quarti?.forEach(t => t.dispose());
+    quarti = [0, 1].map(() => new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), { depthBuffer: false }));
+  }
+}
+
+function passa(materiale, dove) {
+  quadro.piano.material = materiale;
+  renderer.setRenderTarget(dove);
+  renderer.render(quadro.s, quadro.occhio);
+}
+
+/** Da chiamare subito dopo aver disegnato la scena. */
+export function dopo() {
+  if (!GRAFICA || !renderer) return;
+  if (mm) sole.position.copy(salvata);           // il meteo la tratta come direzione
+  const alone = con('alone'), colore = con('colore');
+  if (!alone && !colore) return;
+  const misura = renderer.getDrawingBufferSize(new THREE.Vector2()), w = misura.x, h = misura.y;
+  prepQuadro(w, h);
+  renderer.copyFramebufferToTexture(foto);
+  const { chiare, sfoca, unione } = quadro, notte = oggi.notte, bagnato = oggi.bagnato;
+  if (alone) {
+    const [a, b] = quarti;
+    chiare.uniforms.t.value = foto;
+    chiare.uniforms.passo.value.set(2 / w, 2 / h);
+    chiare.uniforms.soglia.value = THREE.MathUtils.lerp(0.86, 0.5, notte);      // di giorno solo il riverbero
+    passa(chiare, a);
+    for (const giro of TELEFONO ? [1] : [1, 2]) {
+      sfoca.uniforms.t.value = a.texture;
+      sfoca.uniforms.passo.value.set(giro / a.width, 0);
+      passa(sfoca, b);
+      sfoca.uniforms.t.value = b.texture;
+      sfoca.uniforms.passo.value.set(0, giro / a.height);
+      passa(sfoca, a);
+    }
+  }
+  unione.uniforms.t.value = foto;
+  unione.uniforms.alone.value = quarti[0].texture;
+  unione.uniforms.forza.value = alone ? THREE.MathUtils.lerp(0.22, 0.95, notte) + 0.25 * bagnato : 0;
+  unione.uniforms.bagnato.value = bagnato;
+  unione.uniforms.colore.value = colore ? 1 : 0;
+  passa(unione, null);
+}

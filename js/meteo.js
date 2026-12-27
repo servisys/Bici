@@ -12,6 +12,9 @@ const MET = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';      
 const SERENO_SOLE = new THREE.Vector3(0.45, 0.62, 0.64).normalize();
 const LUNA = new THREE.Vector3(-0.35, 0.7, 0.45).normalize();
 
+// Che ora e che tempo fa adesso, per chi disegna (js/grafica.js): 0..1
+export const oggi = { notte: 0, bagnato: 0, nebbia: 0 };
+
 // Materiali che di notte si accendono; li iscrive chi li crea (world.js)
 export const luci = { finestre: [], lampioni: [], aloni: [] };
 
@@ -200,6 +203,7 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
     // fino a metà cielo coperto la giornata resta di sole
     const grigio = vero ? Math.max(sfuma(0.45, 0.95, coperto), bagnato || w.nebbia ? 1 : 0) * sotto : 0;
     vento.coperto = grigio;          // per il colore del mare
+    Object.assign(oggi, { notte, bagnato: w.pioggia > 0 ? sotto : 0, nebbia });
 
     const orizzonte = misto('orizzonte', alba, notte, grigio * (1 - alba * 0.4));
     U.horizon.value.copy(orizzonte);

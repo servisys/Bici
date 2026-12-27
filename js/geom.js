@@ -9,6 +9,9 @@ function butta() { this.array = null; }
 // se il telefono perde la scheda grafica (succede tornando al gioco) non si può ricaricarla: si riapre
 globalThis.document?.addEventListener('webglcontextrestored', () => location.reload(), true);
 
+const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
+const INDICI = chiesta.get('leggera') === 'si' || chiesta.get('fps') === '1';
+
 export class Mesh {  // accumulatore di triangoli con colore per vertice
   constructor() { this.p = []; this.c = []; this.uv = []; }
   get empty() { return !this.p.length; }
@@ -50,6 +53,27 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
     }
     return [...fatte.values()];
   }
+  // Gli angoli doppi di uno stesso muro (stesso punto, colore, immagine e faccia) si mandano una
+  // volta sola: si guardano solo i sei appena scritti, che basta per i riquadri. Immagine identica
+  indicizza(g) {
+    const nomi = ['position', 'color', 'uv', 'normal'], da = nomi.map(k => g.attributes[k]);
+    const a = da.map(x => x.array), l = da.map(x => x.itemSize), idx = new Uint32Array(da[0].count);
+    let n = 0;
+    for (let i = 0; i < idx.length; i++) {
+      let v = -1;
+      for (let w = n - 1; v < 0 && w >= 0 && w >= n - 6; w--) {
+        v = w;
+        for (let j = 0; v >= 0 && j < 4; j++) for (let c = 0; c < l[j]; c++) if (a[j][i * l[j] + c] !== a[j][w * l[j] + c]) { v = -1; break; }
+      }
+      if (v < 0) {
+        v = n++;
+        for (let j = 0; j < 4; j++) for (let c = 0; c < l[j]; c++) a[j][v * l[j] + c] = a[j][i * l[j] + c];
+      }
+      idx[i] = v;
+    }
+    nomi.forEach((k, j) => g.setAttribute(k, new THREE.BufferAttribute(a[j].slice(0, n * l[j]), l[j])));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+  }
   build(material) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
@@ -60,6 +84,8 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
     // sono un paio di centinaia di MB). Il volume che li contiene si calcola prima
     g.computeBoundingSphere();
     g.computeBoundingBox();
+    // nella versione leggera (le forme che aggiungono altri dati, come le facciate, restano com'erano)
+    if (INDICI && this.constructor === Mesh && this.p.length > 900) { this.indicizza(g); g.index.onUpload(butta); }
     for (const a of Object.values(g.attributes)) a.onUpload(butta);
     const m = new THREE.Mesh(g, material);
     m.castShadow = m.receiveShadow = true;

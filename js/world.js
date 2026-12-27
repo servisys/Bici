@@ -34,9 +34,7 @@ import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 // le città fuori Udine hanno anche i ponti sull'acqua (js/ponti.js)
 const conPonti = (c, modelli) => M => { modelli(M); ponti(c, M); };
 const CHUNK = 250;
-// raggio dei tasselli visibili; &raggio= lo riduce solo col misuratore (&fps=1), per le prove
-const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
-const VIEW = chiesta.get('fps') === '1' && +chiesta.get('raggio') >= 250 ? Math.min(700, +chiesta.get('raggio')) : 700;
+const VIEW = 700;      // raggio dei tasselli visibili
 const SHARP = 170;     // entro questo raggio il suolo è ad alta risoluzione
 const HUGE = 90;       // lato oltre il quale un edificio non segue i tasselli
 const MOBILE = matchMedia('(pointer: coarse)').matches;

@@ -1008,9 +1008,6 @@ async function start() {
     attivo: (FACCIATE || TETTI || !!ombre) && matchMedia('(pointer: coarse)').matches
       && new URLSearchParams(location.search).get('fluido') !== 'no',
   });
-  // prova automatica: un livello senza disegnare il 3D, per vedere se il telefono rallenta lo stesso
-  const prova = new URLSearchParams(location.search);
-  const senzaDisegno = prova.get('fps') === '1' && prova.get('disegno') === 'no';
   const fps = creaFps({
     renderer, sun, scene, fluido,
     stato: () => ({
@@ -1157,7 +1154,7 @@ async function start() {
       world: unica?.pronta ? unica.stato.world : null, gruppo: unica?.stato.gruppo, dentro: !!unica?.dentro,
     });
     const primaDelDisegno = performance.now();
-    if (!senzaDisegno) renderer.render(scene, camera);
+    renderer.render(scene, camera);
     const disegno = performance.now() - primaDelDisegno;
     ombre?.dopo();
     grafica.dopo();

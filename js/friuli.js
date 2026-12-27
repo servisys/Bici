@@ -34,6 +34,7 @@ import * as grafica from './grafica.js';
 import { creaFilm } from './film.js';
 import { creaSuoni } from './suoni.js';
 import * as aria from './aria.js';
+import { creaOmbre } from './ombre.js';
 import { atmosfera } from './meteo.js';
 import { LUOGHI, STAZIONI, APPRODI, partenze, alfabetico } from './luogo.js';
 import { tratteggia } from './confine.js';
@@ -994,6 +995,7 @@ async function start() {
 
   // in prova: riprese da film e suoni d'ambiente
   const film = creaFilm(camera), suoni = creaSuoni();
+  const ombre = creaOmbre({ renderer, sun, prova: grafica.GRAFICA });
 
   // ---- ciclo di gioco
   const camTarget = new THREE.Vector3();
@@ -1126,7 +1128,12 @@ async function start() {
         giocatore: { x: gx, y: unica ? unica.y(ride.y) : ride.y, z: gz }, suolo: dentro ? unica.y(sotto) : sotto,
       });
     }
+    ombre?.prima({
+      punto: { x: gx, y: unica ? unica.y(ride.y) : ride.y, z: gz }, avanti: ride.heading, velocita: Math.abs(ride.speed),
+      world: unica?.pronta ? unica.stato.world : null, gruppo: unica?.stato.gruppo, dentro: !!unica?.dentro,
+    });
     renderer.render(scene, camera);
+    ombre?.dopo();
     grafica.dopo();
     if ((hudTime += dt) > 0.15) {
       hudTime = 0;

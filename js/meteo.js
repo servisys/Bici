@@ -2,6 +2,7 @@
 // Meteo di MET Norway (CC BY 4.0), chiesto tramite il nostro Worker (statistiche/worker.js) e, se non
 // risponde, direttamente. Con "giorno sereno" tutto torna com'era, senza nessuna richiesta.
 // Per le prove: ?cielo=sereno oppure ?ora=22:30 e ?tempo=nuvole|pioggia|neve|nebbia|sole
+import { cielo } from './mare.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { LUOGHI } from './luogo.js';
 import { nuvole as nuvole3d } from './nuvole.js';
@@ -219,6 +220,11 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
       dir.set(Math.sin(s.az) * Math.cos(alt), Math.sin(alt), -Math.cos(s.az) * Math.cos(alt));
     }
     U.sun.value.copy(vero && gradi < -3 ? LUNA : dir);
+    // lo stesso cielo lo riflette l'acqua
+    cielo.orizzonte.value.copy(U.horizon.value);
+    cielo.zenit.value.copy(U.zenith.value);
+    cielo.sole.value.copy(U.sun.value);
+    cielo.disco.value = U.disc.value * (notte > 0.5 ? 0.35 : 1);
 
     // il velo agisce sui colori finali: poco di giorno, di più di notte
     tinta.setRGB(1, 1, 1);

@@ -3,108 +3,55 @@
 // (stesse formule, stesso orologio). Vicino a riva, moli, ponti e nella laguna l'onda si spegne,
 // sennò coprirebbe la terra: lì resta l'acqua piatta di sempre.
 import * as THREE from '../vendor/three.module.min.js';
-import { tempo, stato, ONDE_MARE } from './mare.js';
+import { tempo, stato, uniformiMare, altezzaOnda, ampiezza, ONDE_MARE, TRENI_GLSL, ACQUA_GLSL } from './mare.js';
 
 const RAGGIO = 180;             // metri di mare in rilievo attorno alla barca
 const LATO = 112;               // vertici per lato
 const N = 128, CELLA = 4;       // il campo "quanto si è lontani da terra": 512 m a passi di 4
-// lunghezza (m), ampiezza (m), direzione rispetto a quella del vento
-const TRENI = [[24, 0.30, 0.22, -1], [13, 0.16, -0.5, -0.87], [41, 0.14, 0.6, -0.8]];
 const v = n => n.toFixed(5);
 const liscio = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const ampiezza = () => 0.5 + stato.forza.value * 1.3;
 const alza = { get value() { return ampiezza(); } };
-const FONDO = 0.62;             // il mare mosso sta tutto sopra quello piatto, sennò il cavo sparirebbe
-
-// ---- la stessa onda scritta due volte: per le barche e per la scheda video
-function altezza(x, z, t) {
-  const [c, s] = stato.rotta.value.toArray();
-  let h = 0;
-  TRENI.forEach(([lunga, a, dx0, dz0], i) => {
-    const l = Math.hypot(dx0, dz0), dx = (dx0 * c - dz0 * s) / l, dz = (dx0 * s + dz0 * c) / l;
-    const k = 6.2832 / lunga, lungo = (x * dx + z * dz) * k, largo = (z * dx - x * dz) * k;
-    const f = lungo - t * Math.sqrt(9.81 * k) * 0.75 + 1.4 * Math.sin(largo * 0.21 + i * 2.1);
-    const onda = Math.sin(f), gruppo = 0.8 + 0.3 * Math.sin(lungo * 0.13 + largo * 0.31 - t * 0.21 + i);
-    h += a * gruppo * (onda + 0.2 * (onda * onda - 0.5));
-  });
-  return h;
-}
-
-const GLSL_ONDA = `
-uniform float uOnde, uAmpiezza;
-uniform vec2 uRotta;
-float ondaAlta(vec2 p, float passo) {
-  float h = 0.0, lungo, largo, f, s;
-  vec2 d; float k;
-${TRENI.map(([lunga, a, dx0, dz0], i) => {
-    const l = Math.hypot(dx0, dz0), k = 6.2832 / lunga;
-    return `  d = vec2(${v(dx0 / l)} * uRotta.x - ${v(dz0 / l)} * uRotta.y, ${v(dx0 / l)} * uRotta.y + ${v(dz0 / l)} * uRotta.x);
-  lungo = dot(p, d) * ${v(k)}; largo = (p.y * d.x - p.x * d.y) * ${v(k)};
-  f = lungo - uOnde * ${v(Math.sqrt(9.81 * k) * 0.75)} + 1.4 * sin(largo * 0.21 + ${v(i * 2.1)});
-  s = sin(f);
-  h += ${v(a)} * (0.8 + 0.3 * sin(lungo * 0.13 + largo * 0.31 - uOnde * 0.21 + ${v(i)})) * (s + 0.2 * (s * s - 0.5)) * (1.0 - smoothstep(${v(lunga / 4)}, ${v(lunga / 2.2)}, passo));`;
-  }).join('\n')}
-  return h;
-}
-`;
+const FONDO = 0.72;             // il mare mosso sta tutto sopra quello piatto, sennò il cavo sparirebbe
 
 function materiale(uniformi) {
-  const m = new THREE.MeshPhongMaterial({ color: '#4f93b8', specular: '#0d161a', shininess: 120, transparent: true,
-    emissive: '#04121a', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  // il colore lo calcola tutto acqua() (js/mare.js): qui niente luci della scena
+  const m = new THREE.MeshBasicMaterial({ transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniformi, { uOnde: tempo, uForza: stato.forza, uCoperto: stato.coperto, uRotta: stato.rotta, uAmpiezza: alza });
+    Object.assign(shader.uniforms, uniformi, uniformiMare(), { uAmpiezza: alza });
     shader.vertexShader = `uniform sampler2D uCampo;
       uniform vec2 uCentro, uOrigine;
-      uniform float uBase;
-      varying vec3 vMare;          // x, z, altezza dell'onda
-      varying vec3 vPendio;        // pendenza x, z; quanto si vede
-      ` + GLSL_ONDA + shader.vertexShader.replace('#include <begin_vertex>', `
+      uniform float uBase, uOnde, uAmpiezza;
+      uniform vec2 uRotta;
+      varying vec3 vMondo;
+      varying vec4 vMare;          // x, z sull'acqua, quanto si alza, quanto si vede
+      varying float vFondo;
+      ` + TRENI_GLSL + shader.vertexShader.replace('#include <begin_vertex>', `
         vec2 p = position.xz + uCentro;
         vec4 campo = texture2D(uCampo, (p - uOrigine) / ${v(N * CELLA)});
         float lontano = length(position.xz) / ${v(RAGGIO)};
         float passo = ${v(RAGGIO * 2 / (LATO - 1))} * (0.22 + 2.34 * lontano * lontano);
         float quanto = campo.r * uAmpiezza * (1.0 - smoothstep(0.55, 0.92, lontano));
-        float h = ondaAlta(p, passo);
-        vPendio = vec3((ondaAlta(p + vec2(0.4, 0.0), passo) - h) / 0.4 * quanto, (ondaAlta(p + vec2(0.0, 0.4), passo) - h) / 0.4 * quanto,
-          campo.g * (1.0 - smoothstep(0.72, 1.0, lontano)));
-        vMare = vec3(p, h * quanto);
-        vec3 transformed = vec3(position.x, uBase + campo.b + quanto * (${v(FONDO)} + h) + 0.03, position.z);`);
-    shader.fragmentShader = `varying vec3 vMare;
-      varying vec3 vPendio;
-      uniform float uOnde;
-      ` + ONDE_MARE + shader.fragmentShader
-      .replace('#include <map_fragment>', `
-        vec2 p = vMare.xy;
-        float passo = max(length(dFdx(p)), length(dFdy(p)));
-        {
-          // lo stesso colore del mare tutt'intorno, più scuro nel cavo e turchese sulle creste
-          vec3 mare = ondeMare(vec3(0.078, 0.292, 0.479), p, passo);
-          float cima = clamp(vMare.z * 1.5, -1.0, 1.0);
-          mare = mix(mare, vec3(0.015, 0.12, 0.23), clamp(-cima, 0.0, 1.0) * 0.45);
-          mare = mix(mare, vec3(0.10, 0.50, 0.55), clamp(cima, 0.0, 1.0) * 0.5);
-          // la schiuma sulle creste, di più quando c'è vento
-          float bianco = smoothstep(0.62 - uForza * 0.42, 0.95 - uForza * 0.3, vMare.z)
-            * smoothstep(0.42, 0.72, granaM(p * 0.9 - uOnde * 0.7) * 0.65 + granaM(p * 3.1 + uOnde) * 0.35);
-          diffuseColor.rgb = mix(mare, vec3(0.82, 0.88, 0.9), bianco * (1.0 - smoothstep(1.0, 3.0, passo)));
-          diffuseColor.a = smoothstep(0.05, 0.6, vPendio.z);
-          if (diffuseColor.a < 0.02) discard;
-        }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {
-          // le increspature, punto per punto: due treni corti e una grana, spenti dove sarebbero sfarfallio
-          vec2 g = vPendio.xy;
-          float storto = granaM(p / 3.0 + uOnde * 0.2) * 6.0 + granaM(p.yx / 1.3 - uOnde * 0.3) * 2.5;
-          vec3 treni[3] = vec3[3](vec3(0.45, -0.89, 4.6), vec3(-0.8, -0.6, 2.1), vec3(0.94, -0.34, 0.95));
-          for (int i = 0; i < 3; i++) {
-            float k = 6.2832 / treni[i].z, peso = 1.0 - smoothstep(treni[i].z / 7.0, treni[i].z / 2.5, passo);
-            g += treni[i].xy * cos(dot(p, treni[i].xy) * k - uOnde * sqrt(9.81 * k) * 0.75 + storto * float(i + 1)) * (0.06 + 0.05 * uForza) * peso
-              * (0.35 + 1.3 * granaM(p / (treni[i].z * 2.3) - uOnde * 0.15));
-          }
-          normal = normalize((viewMatrix * vec4(-g.x, 1.0, -g.y, 0.0)).xyz);
-        }`)
+        vMare = vec4(p, quanto, campo.g * (1.0 - smoothstep(0.72, 1.0, lontano)));
+        vFondo = mix(mix(0.55, 0.75, smoothstep(0.0, 0.5, campo.r)), 0.75, smoothstep(0.35, 0.75, lontano));
+        vec3 transformed = vec3(position.x, uBase + campo.b + quanto * (${v(FONDO)} + treni(p, passo).x) + 0.03, position.z);
+        vMondo = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    shader.fragmentShader = `uniform float uOnde;
+      varying vec3 vMondo;
+      varying vec4 vMare;
+      varying float vFondo;
+      ` + ONDE_MARE + TRENI_GLSL + ACQUA_GLSL + shader.fragmentShader
       .replace('#include <opaque_fragment>', `
-        // di taglio l'acqua riflette il cielo
-        outgoingLight = mix(outgoingLight, fogColor * vec3(0.86, 0.96, 1.08), pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0) * 0.6);
+        {
+          vec2 p = vMare.xy;
+          float passo = max(length(dFdx(p)), length(dFdy(p)));
+          // la pendenza si calcola punto per punto: l'onda è liscia anche dove la maglia è rada
+          vec3 o = treni(p, passo);
+          // al largo, dove il rilievo finisce, l'onda resta nel disegno come nel mare piatto
+          float amp = mix(vMare.z, 0.2 + uForza * 1.55, smoothstep(90.0, 170.0, distance(cameraPosition.xz, vMondo.xz)));
+          outgoingLight = acqua(p, o.yz * amp, o.x / 0.55, normalize(cameraPosition - vMondo), passo, vFondo);
+          diffuseColor.a = smoothstep(0.05, 0.6, vMare.w);
+          if (diffuseColor.a < 0.02) discard;
+        }
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'onde-rilievo';
@@ -227,7 +174,7 @@ export function mareAlto(scene) {
     sopra(x, z) {
       if (!ora) return 0;
       const quanto = leggi(x, z, 0) * ampiezza();
-      return quanto > 0.001 ? quanto * (FONDO + altezza(x, z, tempo.value)) + 0.03 : 0;
+      return quanto > 0.001 ? quanto * (FONDO + altezzaOnda(x, z, tempo.value)) + 0.03 : 0;
     },
     nascondi() { mesh.visible = false; ora = nuovo = null; },
   };

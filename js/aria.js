@@ -237,6 +237,13 @@ const LUME = `
   float lume(vec3 p) { float s = 0.0; for (int i = 0; i < 6; i++) { vec3 d = lampade[i].xyz - p; s += lampade[i].w / (1.0 + dot(d, d) * 0.09); } return min(s, 1.4); }
 `;
 
+// friuli.html usa la profondità logaritmica: senza questi pezzi uno shader scritto a mano
+// si vede solo contro il cielo (la chiusa del main deve essere l'ultima graffa)
+const profondita = (codice, fase) => `#include <common>
+#include <logdepthbuf_pars_${fase}>
+` + codice.replace(/\}\s*$/, `  #include <logdepthbuf_${fase}>
+  }`);
+
 function nuvolaDi(n, vertexShader, fragmentShader, fusione = THREE.NormalBlending) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -245,7 +252,7 @@ function nuvolaDi(n, vertexShader, fragmentShader, fusione = THREE.NormalBlendin
   for (let i = 0; i < caso.length; i++) caso[i] = Math.random();
   g.setAttribute('caso', new THREE.InstancedBufferAttribute(caso, 4));
   g.instanceCount = n;
-  const o = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: P, vertexShader, fragmentShader, transparent: true, depthWrite: false, blending: fusione, side: THREE.DoubleSide }));
+  const o = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: P, vertexShader: profondita(vertexShader, 'vertex'), fragmentShader: profondita(fragmentShader, 'fragment'), transparent: true, depthWrite: false, blending: fusione, side: THREE.DoubleSide }));
   o.userData.tutte = n;
   o.frustumCulled = false;
   o.renderOrder = 1002;
@@ -319,15 +326,15 @@ function coni() {
   const g = new THREE.CylinderGeometry(0.18, 2.6, 5.4, TELEFONO ? 14 : 24, 1, true).translate(0, -2.7, 0);
   const o = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
     uniforms: { forza: { value: 0 }, t: P.t },
-    vertexShader: `varying vec3 n, mondo; varying float giu;
+    vertexShader: profondita(`varying vec3 n, mondo; varying float giu;
       void main() {
         giu = -position.y / 5.4;
         vec4 p = modelMatrix * instanceMatrix * vec4(position, 1.0);
         mondo = p.xyz;
         n = normalize(mat3(modelMatrix * instanceMatrix) * normal);
         gl_Position = projectionMatrix * viewMatrix * p;
-      }`,
-    fragmentShader: `uniform float forza, t; varying vec3 n, mondo; varying float giu;
+      }`, 'vertex'),
+    fragmentShader: profondita(`uniform float forza, t; varying vec3 n, mondo; varying float giu;
       float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -338,7 +345,7 @@ function coni() {
         float a = spessore * (1.0 - giu) * (1.0 - giu * 0.3) * (0.7 + 0.6 * noise(mondo.xz * 1.7 + vec2(mondo.y * 1.3 + t * 0.8, t * 0.3)));
         a *= smoothstep(1.0, 4.0, distance(cameraPosition, mondo));
         gl_FragColor = vec4(vec3(1.0, 0.7, 0.38) * a * forza, 1.0);
-      }`,
+      }`, 'fragment'),
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }), TELEFONO ? 6 : 14);
   o.frustumCulled = false;

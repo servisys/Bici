@@ -1008,7 +1008,7 @@ async function start() {
         : y + Math.max(-2, Math.min(2, city.ground(ride.x + fx * 12, ride.z + fz * 12) - city.ground(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.7, ride.z + fz * (12 + (ride.muso || 0)));
       // in barca si sente l'onda: l'orizzonte sale, scende e rolla
-      if (ride.barca) camera.rotateX(-ride.becco * 0.7), camera.rotateZ(-ride.rollio * 0.7);
+      if (ride.barca) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;

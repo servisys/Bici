@@ -284,6 +284,7 @@ export class World {
       streetLife(c, this.scene, this.mats.plain);
     }
     for (const a of c.areas) put(a.box, 0, 'areas', a);
+    for (const a of c.reali ?? []) put(a.box, 1, 'reali', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     this.lines = new Lines(c, CHUNK, this.textures.ground.gravel?.img);
     for (const w of c.waterways) put(w.box, 8, 'water', w);
@@ -303,7 +304,7 @@ export class World {
   cell(i, j) {
     const k = `${i},${j}`;
     let c = this.index.get(k);
-    if (!c) this.index.set(k, c = { i, j, buildings: [], areas: [], roads: [], water: [], rails: [], trees: [] });
+    if (!c) this.index.set(k, c = { i, j, buildings: [], areas: [], reali: [], roads: [], water: [], rails: [], trees: [] });
     return c;
   }
 
@@ -379,18 +380,33 @@ export class World {
     const roads = [...data.roads].sort((a, b) => a.bridge - b.bridge || b.type - a.type);
     // marciapiedi e cordoli
     for (const r of roads)
-      if (r.type >= 1 && r.type <= 2 && !porphyry(r) && centre(r) < 2600) {
+      if (r.type >= 1 && r.type <= 2 && !porphyry(r) && !r.misurata && centre(r) < 2600) {
         // in viale Volontari il marciapiede è in porfido
         const porfido = this.city.names[r.name] === 'Viale Volontari della Libertà';
         stroke(r.pts, r.w + 4.2, '#b5afa4'); stroke(r.pts, r.w + 3.9, porfido ? cobble : paving); stroke(r.pts, r.w + 0.5, '#d9d5cb');
       }
+    // dove c'è la misura vera: marciapiedi, carreggiate e piazzole con la loro forma
+    const reale = (a, style, bordo) => {
+      for (const c of [g, h]) c.beginPath();
+      for (const r of a.rings) trace(r, true);
+      g.fillStyle = style; h.fillStyle = code(style);
+      g.fill('evenodd'); h.fill('evenodd');
+      g.strokeStyle = bordo ?? style; h.strokeStyle = code(style); g.lineWidth = h.lineWidth = bordo ? 0.3 : 0.2;
+      g.stroke(); h.stroke();
+    };
+    for (const a of data.reali) if (a.tipo === 2) reale(a, paving, '#d9d5cb');
     for (const r of roads) {
-      if (porphyry(r)) { stroke(r.pts, r.w + 0.8, '#cbc4b6'); stroke(r.pts, r.w, cobble); }
+      // la misura vera la dà la sagoma, disegnata dopo: sotto resta solo un filo per i buchi
+      if (r.misurata) stroke(r.pts, r.w * 0.6, porphyry(r) ? cobble : asphalt);
+      else if (porphyry(r)) { stroke(r.pts, r.w + 0.8, '#cbc4b6'); stroke(r.pts, r.w, cobble); }
       else if (r.type <= 3) stroke(r.pts, r.w, asphalt);
       else if (r.type === 5 || r.type === 6) stroke(r.pts, r.w, paving);
       else if (r.type === 7) stroke(r.pts, r.w, '#9a5446');
       else stroke(r.pts, r.w, gravel);
     }
+    for (const a of data.reali)
+      if (a.tipo === 3) reale(a, '#9a5446');
+      else if (a.tipo !== 2) reale(a, centre(a) < 420 ? cobble : asphalt);
     // il piazzale di porfido davanti all'ospedale
     if (this.city.luogo === 'udine' && (data.i + 1) * CHUNK > -580 && data.i * CHUNK < -440 && (data.j + 1) * CHUNK > -1610 && data.j * CHUNK < -1420) {
       for (const c of [g, h]) c.beginPath();

@@ -62,7 +62,7 @@ elicottero ci si posa sulle falde vere. Da lontano restano le case semplici di p
 | senza tetto riconoscibile nel rilievo | 21 |
 | forma troppo complessa | 17 |
 | a cavallo del bordo del ritaglio | 8 |
-| file per il gioco (compressi) | circa 25 KB |
+| file per il gioco (compressi) | circa 34 KB, di cui 16 per gli edifici grandi |
 | triangoli, 6 tasselli del centro | 139.000 prima, 127.000 dopo |
 | tempo di costruzione di un tassello (PC di prova, senza scheda grafica) | 33 ms prima, 37 ms dopo |
 

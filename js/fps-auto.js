@@ -18,18 +18,29 @@ export function cronometro() {
 /** Browser e modo di apertura, per il resoconto */
 export const telefono = () => `${navigator.userAgent}${navigator.standalone || matchMedia('(display-mode: standalone)').matches ? ', aperto dalla Home' : ', aperto nel browser'}`;
 
-const PIENA = { tetti: 'si', facciate: 'si', ombre: 'auto' };
-const RIDOTTO = { nit: '1', limite: '30', raggio: '350' };
-// dal più leggero al più pesante
+// Si toglie un pezzo di città per volta (&via=, vedi nascondi): quello che, tolto, fa risalire
+// i fotogrammi è quello che pesa
 export const LIVELLI = [
-  { nome: 'controllo: scena 3D minima, senza il gioco', pagina: 'controllo.html', p: {} },
-  { nome: 'gioco caricato, 3D non disegnato', p: { disegno: 'no' } },
-  { nome: 'gioco normale ridotto', p: { ...RIDOTTO, ombre: 'no' } },
   { nome: 'gioco normale', p: {} },
-  { nome: 'grafica nuova ridotta', p: { ...PIENA, ...RIDOTTO, ombre: 'no' } },
-  { nome: 'grafica nuova, nitidezza 1,0', p: { ...PIENA, nit: '1' } },
-  { nome: 'grafica nuova completa', p: PIENA },
+  { nome: 'senza alberi, auto e lampioni', p: { via: 'arredo' } },
+  { nome: 'senza edifici', p: { via: 'edifici' } },
+  { nome: 'senza terreno e strade', p: { via: 'terreno' } },
+  { nome: 'senza tutti e tre', p: { via: 'arredo,edifici,terreno' } },
 ];
+
+/** Spegne nella scena le parti chieste: "arredo" (le copie ripetute), "terreno", "edifici" (il resto a colori) */
+export function nascondi(scene, via) {
+  const moto = window.gioco?.ride?.group;
+  const passa = o => {
+    if (o === moto) return;
+    if (o.isMesh) {
+      const tipo = o.isInstancedMesh ? 'arredo' : o.material.userData?.mask ? 'terreno' : o.geometry.attributes.color ? 'edifici' : null;
+      if (via.includes(tipo)) o.visible = false;
+    }
+    o.children.forEach(passa);
+  };
+  passa(scene);
+}
 
 export function indirizzo(n) {
   const L = LIVELLI[n];
@@ -118,7 +129,8 @@ export function livello(n, renderer) {
       serie.push([Math.round((t - ATTESA) / 1000), fps, +conto.toFixed(0)]);
       if (t < ATTESA + DURATA) return;
       fine = true;
-      fatti.push({ nome: L.nome, serie, uscite, nit: renderer.getPixelRatio() });
+      const { calls = 0, triangles = 0 } = renderer.info?.render ?? {};
+      fatti.push({ nome: L.nome, serie, uscite, nit: renderer.getPixelRatio(), calls, triangles });
       try { localStorage.setItem(CHIAVE, JSON.stringify(fatti)); } catch { /* si perde solo il riassunto finale */ }
       if (n + 1 === LIVELLI.length) return mostra();
       ferma = true;
@@ -128,13 +140,13 @@ export function livello(n, renderer) {
   };
 }
 
-// "crollo": due campioni di fila sotto il 60% dell'andatura dei primi secondi
-export function riassunto({ nome, serie, uscite, nit }, i) {
+// "crollo": due campioni di fila sotto il 75% dell'andatura dei primi secondi
+export function riassunto({ nome, serie, uscite, nit, calls, triangles }, i) {
   const media = a => a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : 0;
   const base = media(serie.slice(0, 4).map(s => s[1]));
-  const k = serie.findIndex((s, j) => s[1] < base * 0.6 && serie[j + 1]?.[1] < base * 0.6);
+  const k = serie.findIndex((s, j) => s[1] < base * 0.75 && serie[j + 1]?.[1] < base * 0.75);
   const prima = k < 0 ? serie : serie.slice(0, k), dopo = k < 0 ? [] : serie.slice(k);
   const esito = k < 0 ? `stabile: ${media(prima.map(s => s[1]))} fps, conto ${media(prima.map(s => s[2]))} ms`
     : `CROLLA a ${serie[k][0]} s: da ${media(prima.map(s => s[1]))} a ${media(dopo.map(s => s[1]))} fps, conto da ${media(prima.map(s => s[2]))} a ${media(dopo.map(s => s[2]))} ms`;
-  return `${i + 1}. ${nome} (nitidezza ${nit}${uscite ? `, uscite ${uscite}` : ''}): ${esito}\n   ${serie.map(s => `${s[1]}/${s[2]}`).join(' ')}`;
+  return `${i + 1}. ${nome} (nitidezza ${nit}, ${calls} disegni, ${(triangles / 1e6).toFixed(2)}M triangoli${uscite ? `, uscite ${uscite}` : ''}): ${esito}\n   ${serie.map(s => `${s[1]}/${s[2]}`).join(' ')}`;
 }

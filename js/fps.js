@@ -2,14 +2,14 @@
 // stava succedendo, con qualche interruttore per capire che cosa pesa nel punto in cui ci si trova.
 // "Copia" mette negli appunti un resoconto da mandare. Non manda niente da solo.
 
-import { avvia, livello, cronometro, telefono, nascondi as spegni } from './fps-auto.js';
+import { creaProva, cronometro, telefono, ultima, copiaTesto } from './fps-auto.js';
 
 const SCATTO = 80;      // un fotogramma più lungo di così è uno scatto che si sente
 
 export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const query = new URLSearchParams(location.search);
   if (query.get('fps') !== '1') return null;
-  const auto = query.has('auto') ? livello(+query.get('auto'), renderer) : null;
+  const prova = creaProva({ renderer, scene });
   const prof = query.get('prof') === '1';
   const box = document.createElement('div');
   box.id = 'fps';
@@ -39,7 +39,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
     return b;
   };
 
-  let ombre = true, semplici = false, limite = query.get('limite') === '30', conto = 0, disegni = 0, pausaFino = 0;
+  let ombre = true, semplici = false, limite = false, conto = 0, disegni = 0, pausaFino = 0;
   let traffico = true, mappa = true, scritte = true, caricati = null;
   const scambiati = new Map();
   tasto('Ombre: sì', b => {
@@ -104,8 +104,10 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   });
   copia.className = 'copia';
   box.prepend(copia);               // in cima: resta in vista qualunque sia l'altezza del pannello
-  if (!auto) tasto('Prova automatica (6 min)', avvia);
-  else box.style.display = 'none';          // durante la prova parla solo il suo riquadro
+  tasto('Prova automatica (3 min)', () => prova.avvia());
+  // se la pagina si è ricaricata a metà, quello che era stato misurato non va perso
+  const prima_prova = ultima();
+  if (prima_prova) tasto('Copia ultima prova', b => copiaTesto(b, prima_prova, box));
   document.body.append(box);
   // pagina messa da parte e ripresa: anche questo va nel resoconto
   const segna = che => righe.push(`${ora()}s ${che}`);
@@ -133,7 +135,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
 
   return {
     /** vero: questo fotogramma si salta (limite a 30) */
-    salta: ms => auto?.ferma || performance.now() < pausaFino || limite && ms < 30,
+    salta: ms => performance.now() < pausaFino || limite && ms < 30,
     get limite() { return limite; },
     /** ms: dall'ultimo fotogramma; gioco: quanto ne ha usato il codice del gioco; disegno: la parte
      *  di quello passata a mandare i disegni alla scheda grafica (se è indietro, lì si aspetta) */
@@ -161,8 +163,8 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
       const fps = Math.round(1000 * n / tempo), mediana = Math.round(ordinati[n >> 1]), peggio = Math.round(ordinati[n - 1]);
       const { calls, triangles } = renderer.info.render, dove = stato().dove;
       conto = cronometro();
-      auto?.campione(fps, conto);
-      if (query.has('via')) spegni(scene, query.get('via').split(','));
+      prova.campione(fps, conto);
+      box.style.visibility = prova.attiva ? 'hidden' : '';    // durante la prova parla solo il suo riquadro
       testo.textContent = `${fps} fps   ${mediana} ms\npeggiore ${peggio} ms\ngioco ${Math.round(cpu / n)} ms (disegno ${Math.round(disegni / n)})\nconto fisso ${conto.toFixed(1)} ms\n${calls} disegni ${(triangles / 1e6).toFixed(1)}M tri\nnitidezza ${renderer.getPixelRatio()}\nscatti ${scatti.length}`;
       righe.push(`${ora()}s ${fps}fps ${mediana}/${peggio}ms gioco ${Math.round(cpu / n)}/${Math.round(disegni / n)} conto ${conto.toFixed(1)} dita ${dita}/${ditaMax} forme ${renderer.info.memory.geometries} immagini ${renderer.info.memory.textures} ${calls}d ${(triangles / 1e6).toFixed(1)}M ${dove}; ${come()}`);
       if (righe.length > 300) righe.shift();

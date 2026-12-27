@@ -496,6 +496,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       const ax = lx + Math.sin(ride.heading) * avanti, az = lz + Math.cos(ride.heading) * avanti;
       // il suolo della carta si abbassa solo quando quello della città è tutto costruito
       const intorno = ax > x0 - 700 && ax < x1 + 700 && az > z0 - 700 && az < z1 + 700;
+      world.volo = !!ride.flies;
       const completa = world.update(ax, az, 1, veloce);
       disco.value.set(ox + ax * k, oz + az, !intorno ? 0 : completa ? 560 : disco.value.z);
       for (const [chiave, g] of lontane) {

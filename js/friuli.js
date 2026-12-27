@@ -328,7 +328,7 @@ async function start() {
       }
       if (!got) continue;
       // versione leggera in prova: dentro la città la carta sotto e attorno (strade e case) non si disegna
-      got.group.visible = !(unica?.dentro && unica.stato.world?.leggera);
+      got.group.visible = !(unica?.dentro && unica.stato.world?.alleggerita);
       if (d > 16000) {
         scene.remove(got.group);
         got.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh) o.geometry.dispose(); });

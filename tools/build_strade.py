@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
-"""Larghezze vere delle vie di Udine dal database topografico della Regione FVG (DBTfvg, IODL 2.0).
+"""Larghezze vere delle vie dal database topografico della Regione FVG (IODL 2.0).
 
-Legge data/misure/strade-udine/strade-udine.geojson.gz e scrive data/strade-udine.json:
+Legge data/misure/strade-<area>/strade-<area>.geojson.gz e scrive data/strade-<luogo>.json:
   aree      [tipo, anello, buchi...] da disegnare a terra (0 carreggiata, 1 sosta, 2 pedoni, 3 bici)
-  larghezze {indice della strada in udine.json: larghezza della carreggiata in decimetri}
+  larghezze {indice della strada nel json del luogo: larghezza della carreggiata in decimetri}
   spinte    [edificio, anello, vertice, dx, dz] vertici delle sagome che finivano sulla carreggiata vera
 
 Uso:  pip install shapely
-      python tools/build_strade.py
+      python tools/build_strade.py udine trieste ...
 """
-import gzip, json, math, os, statistics
-from shapely.geometry import LineString, Point, Polygon
+import gzip, json, math, os, statistics, sys
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import nearest_points, unary_union
 from shapely.prepared import prep
 from shapely.strtree import STRtree
 from build_udine import pack
 
 QUI = os.path.join(os.path.dirname(__file__), '..', 'data')
-citta = json.load(open(os.path.join(QUI, 'udine.json')))
-LON0, LAT0 = citta['origin']
-KX, KZ = 111320 * math.cos(math.radians(LAT0)), 111132
+# la Costiera sta a cavallo di due comuni
+MISURE = {'costiera': ['duino', 'trieste']}
 SOSTA = ('parcheggio', 'sosta laterale', 'pertinenza')
 
 
@@ -31,8 +30,9 @@ def apri(a):
     return out
 
 
-def leggi():
-    with gzip.open(os.path.join(QUI, 'misure', 'strade-udine', 'strade-udine.geojson.gz'), 'rt') as f:
+def leggi(area, lon0, lat0, riquadro):
+    kx, kz = 111320 * math.cos(math.radians(lat0)), 111132
+    with gzip.open(os.path.join(QUI, 'misure', f'strade-{area}', f'strade-{area}.geojson.gz'), 'rt') as f:
         for el in json.load(f)['features']:
             p, g = el['properties'], el['geometry']
             zona, sede = p['z'], p.get('s', '')
@@ -47,14 +47,17 @@ def leggi():
             else:
                 tipo = 3
             for poli in [g['coordinates']] if g['type'] == 'Polygon' else g['coordinates']:
-                anelli = [[((lo - LON0) * KX, (LAT0 - la) * KZ) for lo, la in r[:-1]] for r in poli]
+                anelli = [[((lo - lon0) * kx, (lat0 - la) * kz) for lo, la in r[:-1]] for r in poli]
                 poligono = Polygon(anelli[0], [r for r in anelli[1:] if len(r) > 2]).buffer(0)
-                if poligono.area > 0.5:
+                if poligono.area > 0.5 and poligono.intersects(riquadro):
                     yield tipo, poligono
 
 
-def main():
-    aree = list(leggi())
+def main(luogo):
+    citta = json.load(open(os.path.join(QUI, f'{luogo}.json')))
+    T = citta['terrain']
+    riquadro = box(T['x0'], T['z0'], T['x0'] + T['nx'] * T['cell'], T['z0'] + T['nz'] * T['cell'])
+    aree = [a for area in MISURE.get(luogo, [luogo]) for a in leggi(area, *citta['origin'], riquadro)]
     # le fessure di pochi centimetri fra un poligono e l'altro si chiudono
     carreggiata = unary_union([p.buffer(0.15, join_style=2) for t, p in aree if t == 0]).buffer(-0.15, join_style=2)
     pezzi = list(getattr(carreggiata, 'geoms', [carreggiata]))
@@ -91,7 +94,7 @@ def main():
 
     largo = carreggiata.buffer(0.4, join_style=2)
     dentro, bordo = prep(largo), largo.boundary
-    parti = list(getattr(bordo, 'geoms', [bordo]))
+    parti = [LineString(c) for g in getattr(bordo, 'geoms', [bordo]) for c in zip(g.coords, g.coords[1:])]
     bordi = STRtree(parti)
     spinte = []
     for k, (_, _, *anelli) in enumerate(citta['buildings']):
@@ -110,15 +113,12 @@ def main():
         for q in getattr(p, 'geoms', [p]):
             if q.area > 1:
                 fuori.append([tipo, *[pack(r.coords[:-1]) for r in [q.exterior, *q.interiors]]])
-    with open(os.path.join(QUI, 'strade-udine.json'), 'w') as f:
-        json.dump({'fonte': 'Regione Autonoma Friuli Venezia Giulia, DBTfvg Comune di Udine - IODL 2.0',
+    with open(os.path.join(QUI, f'strade-{luogo}.json'), 'w') as f:
+        json.dump({'fonte': 'Regione Autonoma Friuli Venezia Giulia, DBTfvg - IODL 2.0',
                    'aree': fuori, 'larghezze': larghezze, 'spinte': spinte}, f, separators=(',', ':'))
-    print(len(fuori), 'aree,', len(larghezze), 'vie misurate su', sum(r[0] <= 3 for r in citta['roads']), '-', len(spinte), 'vertici spostati')
-    for nome in ['Via Brenari', 'Viale del Ledra', 'Via Poscolle', 'Via Aquileia', 'Via Grazzano', 'Viale Venezia']:
-        k = citta['names'].index(nome)
-        w = [larghezze[i] / 10 for i, r in enumerate(citta['roads']) if r[2] == k and i in larghezze]
-        print(' ', nome, statistics.median(w) if w else None)
+    print(luogo, len(fuori), 'aree,', len(larghezze), 'vie misurate su', sum(r[0] <= 3 for r in citta['roads']), '-', len(spinte), 'vertici spostati', flush=True)
 
 
 if __name__ == '__main__':
-    main()
+    for luogo in sys.argv[1:] or ['udine']:
+        main(luogo)

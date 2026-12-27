@@ -51,7 +51,7 @@ const STRADA = {
 };
 const CLOCHE_PC = lato => [['W ↑', 'scendi'], ['S ↓', 'sali'], ['A D ← →', lato], ['E', 'accelera'], ['Q', 'rallenta'], ['Maiusc', 'velocità massima, anche da solo'], PIANO_PC];
 const CLOCHE_TOCCO = lato => [['Levetta', `cloche: avanti scendi, indietro sali, di lato ${lato}`], ['GAS', 'accelera'], ['TURBO', 'velocità massima, anche da solo'], PIANO_TOCCO];
-// salti e acrobazie, uguali per tutti i mezzi di terra
+// salti e acrobazie dei mezzi di terra (l'auto no: derapa e basta)
 const SALTI_PC = [['J', 'salta'], ['K in aria', 'acrobazia: A o D avvitamento, S indietro, W avanti, da sola table top'], ['K a terra', 'tenuto, impennata']];
 const SALTI_TOCCO = [['SALTA', 'salta'], ['ACRO in aria', 'con la levetta di lato avvitamento, indietro o avanti salto mortale, ferma table top'], ['ACRO a terra', 'tenuto, impennata']];
 const ARIA_PC = ['K', 'acrobazia: giro della morte, tenendo A o D il tonneau'];
@@ -72,7 +72,7 @@ const COMANDI = {
     tocco: [['Levetta', 'vira'], ['REMA', 'rema'], ['INDIETRO', 'voga indietro'], ['FORZA', 'remate più forti']],
   },
   bici: { pc: [...STRADA.pc('pedala'), ...SALTI_PC], tocco: [...STRADA.tocco('PEDALA', 'SCATTO'), ...SALTI_TOCCO] },
-  auto: { pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO], nota: 'ACRO tenuto in velocità la mette su due ruote.' },
+  auto: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
   babbo: { pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO] },
   corriera: {
     pc: [...STRADA.pc('accelera').filter(c => c[0] !== 'Spazio'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT').filter(c => c[0] !== 'DERAPA'), PIANO_TOCCO],

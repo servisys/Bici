@@ -47,7 +47,9 @@ function aTerra(ride, id, tipo, city) {
     root.quaternion.identity();
   };
   azzera();
-  ride.acro = ride.jumps = true;
+  // l'auto non salta a comando e non fa figure: le resta la derapata (e il volo dalle rampe)
+  const auto = tipo === 'auto';
+  ride.acro = ride.jumps = !auto;
   ride.place = (...a) => { mettiGiu(...a); azzera(); };
   ride.lascia = () => { via?.(); azzera(); };
 
@@ -92,7 +94,7 @@ function aTerra(ride, id, tipo, city) {
   };
 
   ride.update = (dt, input) => {
-    const premuto = !!input.jump, trick = !!input.trick;
+    const premuto = !auto && !!input.jump, trick = !auto && !!input.trick;
     if (s.caduta > 0) {                                     // a terra, ci si rialza
       s.caduta -= dt;
       guida(dt, { steer: 0 });
@@ -110,7 +112,7 @@ function aTerra(ride, id, tipo, city) {
     if (!s.aria) {
       const prima = s.alto ?? g, segue = (g - prima) / Math.max(dt, 1e-3), v = Math.abs(ride.speed);
       const rampa = s.q > 0.6 && quota === 0 && v > 3;                 // finita la rampa: si vola
-      const dosso = v > 9 && s.vy - segue > 3 && prima + s.vy * dt - G * dt * dt > g && !city.onRoad(ride.x, ride.z);
+      const dosso = !auto && v > 9 && s.vy - segue > 3 && prima + s.vy * dt - G * dt * dt > g && !city.onRoad(ride.x, ride.z);
       s.alto = g;
       if (premuto && !s.premuto) stacca(Math.max(0, s.vy) + SALTO[id], input);
       else if (rampa) stacca(Math.min(7.5, v * 0.3 + 2), input), s.alto = prima;

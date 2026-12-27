@@ -175,6 +175,9 @@ async function quoteBinari(city, T) {
   };
 }
 
+// i luoghi con le strade misurate (data/strade-<luogo>.json)
+const CON_STRADE = ['udine', 'trieste', 'costiera', 'gorizia', 'pordenone'];
+
 export async function loadCity(url, luogo = 'udine') {
   // le correzioni fatte a mano valgono solo per Udine: stanno in quelle coordinate
   const udine = luogo === 'udine';
@@ -269,10 +272,10 @@ export async function loadCity(url, luogo = 'udine') {
   if (udine)
     for (const u of ['facciate.json', 'mapillary.json'])
       for (const e of await fetch(new URL(u, new URL(url, location.href))).then(r => r.ok ? r.json() : []).catch(() => [])) fermi.add(e.edificio);
-  // le misure vere delle vie di Udine (tools/build_strade.py, dal database topografico della Regione)
+  // le misure vere delle vie (tools/build_strade.py, dal database topografico della Regione)
   let spinte = [];
-  if (udine) {
-    const vere = await fetch(new URL('strade-udine.json', new URL(url, location.href))).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (CON_STRADE.includes(luogo)) {
+    const vere = await fetch(new URL(`strade-${luogo}.json`, new URL(url, location.href))).then(r => r.ok ? r.json() : null).catch(() => null);
     if (vere) {
       for (const [i, w] of Object.entries(vere.larghezze)) { city.roads[i].w = w / 10; city.roads[i].misurata = true; }
       city.reali = vere.aree.map(([tipo, ...anelli]) => { const r = anelli.map(unpack); return { tipo, rings: r, box: bbox(r[0]) }; });

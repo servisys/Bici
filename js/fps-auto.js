@@ -7,17 +7,14 @@ const DURATA = 20000;           // per ogni livello
 const ASSESTA = 3000;           // i primi secondi di un livello non contano
 const CHIAVE = 'prova-auto';
 
-// Gli edifici sono quello che pesa: si cambia una cosa per volta per capire quale parte di loro.
-// "modo": nitidezza (meno punti), faccia (solo il davanti), semplici (un colore, senza immagini),
-// grandi (via i pochi blocchi che coprono tutta la città), via (via tutti gli edifici)
+// Disegnare gli edifici solo davanti ha riportato i fotogrammi in alto, ma per pochi secondi: qui
+// si tiene un minuto intero, due volte, alternato al gioco com'è, per vedere se regge.
+// "modo": faccia = gli edifici si disegnano solo dal davanti
 export const LIVELLI = [
   { nome: 'riscaldamento, gioco intero', durata: SCALDA },
-  { nome: 'gioco intero' },
-  { nome: 'nitidezza 1,0', modo: 'nitidezza' },
-  { nome: 'edifici disegnati solo davanti', modo: 'faccia' },
-  { nome: 'edifici a colore piatto, senza immagini', modo: 'semplici' },
-  { nome: 'senza i blocchi grandi di edifici', modo: 'grandi' },
-  { nome: 'senza edifici', modo: 'via' },
+  { nome: 'edifici solo davanti', modo: 'faccia', durata: 60000 },
+  { nome: 'gioco intero', durata: 30000 },
+  { nome: 'di nuovo edifici solo davanti', modo: 'faccia', durata: 60000 },
   { nome: 'di nuovo gioco intero' },
 ];
 
@@ -54,7 +51,7 @@ export function creaProva({ renderer, scene }) {
   // tutto quello che si cambia si ricorda com'era, e si rimette a ogni passo
   const rimetti = [];
   const cambia = (o, k, v) => { const prima = o[k]; rimetti.push(() => { o[k] = prima; if (k === 'side') o.needsUpdate = true; }); o[k] = v; if (k === 'side') o.needsUpdate = true; };
-  let modo = null, piatto = null, n = 0, inizio = 0, serie = [], fatti = [], uscite = 0, dove = '', entra = 0, velo = null, scritta, basta, sveglio = null;
+  let modo = null, n = 0, inizio = 0, serie = [], fatti = [], uscite = 0, dove = '', entra = 0, velo = null, scritta, basta, sveglio = null;
 
   // gli edifici: forme colorate che non sono copie ripetute né terreno
   const edifici = fai => {
@@ -68,21 +65,9 @@ export function creaProva({ renderer, scene }) {
   };
   function applica() {
     for (const f of rimetti.splice(0).reverse()) f();
-    if (modo === 'nitidezza') {
-      const prima = renderer.getPixelRatio();
-      if (prima > 1) { renderer.setPixelRatio(1); rimetti.push(() => renderer.setPixelRatio(prima)); }
-    } else if (modo === 'faccia') {
+    if (modo === 'faccia') {
       const visti = new Set();
       edifici(o => { if (!visti.has(o.material)) { visti.add(o.material); if (o.material.side === 2) cambia(o.material, 'side', 0); } });
-    } else if (modo === 'semplici') {
-      edifici(o => {
-        piatto ||= new o.material.constructor({ vertexColors: true, side: 2 });
-        cambia(o, 'material', piatto);
-      });
-    } else if (modo === 'grandi') {
-      edifici(o => { if (o.visible && o.geometry.attributes.position.count > 60000) cambia(o, 'visible', false); });
-    } else if (modo === 'via') {
-      edifici(o => { if (o.visible) cambia(o, 'visible', false); });
     }
   }
 

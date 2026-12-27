@@ -104,7 +104,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   });
   copia.className = 'copia';
   box.prepend(copia);               // in cima: resta in vista qualunque sia l'altezza del pannello
-  tasto('Prova automatica (3 min)', () => prova.avvia());
+  tasto('Prova automatica (4 min)', () => prova.avvia());
   // se la pagina si è ricaricata a metà, quello che era stato misurato non va perso
   const prima_prova = ultima();
   if (prima_prova) tasto('Copia ultima prova', b => copiaTesto(b, prima_prova, box));

@@ -7,6 +7,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { VELOCITA, FRENO_MOTORE, daManetta, daCollettivo } from './velocita.js';
 import { slide, Skid } from './derapata.js';
+import { GUIDA, Assetto, limita, scivola } from './guida.js';
 import { Mesh, rgb } from './geom.js';
 import { modelloAuto } from './auto.js';
 import { modelloAereo, modelloElicottero } from './velivoli.js';
@@ -205,6 +206,7 @@ export class Car extends Ride {
     this.model.root.add(auto.root);
     this.wheels = auto.wheels;
     this.sterza = auto.sterza;
+    if (GUIDA) this.assetto = new Assetto(auto.root, auto.wheels);
     // dall'abitacolo: cofano, plancia, strumenti e volante (coordinate dell'occhio)
     const posto = postoAuto(this);
     this.cabin = posto.root;
@@ -212,7 +214,8 @@ export class Car extends Ride {
   }
 
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, speed: 0, steer: 0, drift: 0, loose: 0 });
+    Object.assign(this, { x, z, heading, speed: 0, steer: 0, drift: 0, loose: 0, slip: 0, becco: 0, rollio: 0 });
+    this.assetto?.fermo();
     this.marks.lift();
     this.sync();
   }
@@ -240,8 +243,15 @@ export class Car extends Ride {
     this.speed = Math.max(-4, Math.min(VELOCITA.auto.vera[1], next));
     this.steer = ease(this.steer, input.steer, 8, dt);
     const s = this.speed;
-    const yaw = this.steer * Math.min(1.3, 9 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 3) * Math.sign(s);
-    const travel = slide(this, dt, input, yaw, DERAPATA);
+    let yaw = this.steer * Math.min(1.3, 9 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 3) * Math.sign(s);
+    const ax = (s - v) / dt;
+    if (this.assetto) yaw = limita(yaw, s, ax);
+    let travel = slide(this, dt, input, yaw, DERAPATA);
+    if (this.assetto) {
+      travel = scivola(this, dt, yaw, travel, ax);
+      this.assetto.muovi(dt, (this.speed - v) / dt, yaw * this.speed);
+      ({ becco: this.becco, rollio: this.rollio } = this.assetto);
+    }
     const px = this.x, pz = this.z;
     this.x += Math.sin(travel) * this.speed * dt;
     this.z += Math.cos(travel) * this.speed * dt;

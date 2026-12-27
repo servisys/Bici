@@ -34,7 +34,7 @@ export function creaSuoni() {
         s.start(0, Math.random() * 2);
         return { f, g: g.gain };
       };
-      voci = { tutto, citta: voce('lowpass', 220), vento: voce('bandpass', 450, 0.5), pioggia: voce('highpass', 1800, 0.3) };
+      voci = { tutto, buffer, citta: voce('lowpass', 220), vento: voce('bandpass', 450, 0.5), pioggia: voce('highpass', 1800, 0.3) };
     }
     if (audio.state !== 'running' && !document.hidden) audio.resume();
   }
@@ -74,6 +74,26 @@ export function creaSuoni() {
       else if (oggi.notte < 0.3) trillo(2300 + Math.random() * 1900, 2 + Math.floor(Math.random() * 4), 0.13, 0.022 * terra, 1.35 - Math.random() * 0.6);
     }
   }
+
+  // il tuono arriva dopo il lampo, tanto più tardi quanto è lontano (lo annuncia js/aria.js)
+  addEventListener('tuono', ({ detail: { ritardo, forza } }) => {
+    if (!audio || audio.state !== 'running') return;
+    const t = audio.currentTime + ritardo, s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+    s.buffer = voci.buffer;
+    s.loop = true;
+    s.playbackRate.value = 0.35;
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(500 + 900 * forza, t);
+    f.frequency.exponentialRampToValueAtTime(70, t + 2.5);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.25 + 0.55 * forza, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.08 + 0.2 * forza, t + 0.5);
+    g.gain.linearRampToValueAtTime(0.14 + 0.3 * forza, t + 0.9);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 3.5);
+    s.connect(f).connect(g).connect(voci.tutto);
+    s.start(t);
+    s.stop(t + 3.6);
+  });
 
   return { muovi };
 }

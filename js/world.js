@@ -28,6 +28,7 @@ import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
 import { ondeggia } from './mare.js';
 import * as grafica from './grafica.js';
 import { FACCIATE, VICINO, Facciate } from './facciate.js';
+import { creaTetti, forma } from './tetti.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 
 // le città fuori Udine hanno anche i ponti sull'acqua (js/ponti.js)
@@ -253,6 +254,10 @@ export class World {
     luci.lampioni.push(this.props.lamp[1]);
     luci.aloni.push(this.props.glow[1]);
     this.castle = city.fromLonLat(13.23607, 46.06441);
+    // tetti veri dal LiDAR, in prova (js/tetti.js)
+    this.tetti = creaTetti(city.luogo);
+    city.tetti = this.tetti;
+    this.conFoto = new Set(photos.map(e => e.edificio));
     this.sort();
   }
 
@@ -267,15 +272,18 @@ export class World {
     // Ogni edificio sta in un solo tassello. Quelli molto lunghi sporgerebbero
     // da un tassello rimosso mentre sono ancora in vista: restano sempre disegnati,
     // e così i monumenti.
-    const fixed = [];
+    const fixed = [], tardi = [];
     c.buildings.forEach((b, i) => {
+      b.i = i;
       if (c.landmarks.get(i) === 'Casa della Contadinanza') c.redHouse = b;
       if (b.skip || b.own) return;
       b.style = udine ? MERCATOVECCHIO[i] : undefined;
       if (b.style) b.h = altezza(b.style);
       if (udine && i === 15144) b.h = 16.5;                      // come la sua foto
       b.landmark = udine ? landmarkOf(b, c.landmarks.get(i)) : null;
-      if (b.landmark || Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) fixed.push(b);
+      const enorme = Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE;
+      if (this.tetti && !b.landmark && enorme) tardi.push(b);      // aspettano il loro file di tetti
+      else if (b.landmark || enorme) fixed.push(b);
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
     });
     // la loggia di San Giovanni si costruisce a parte, non come le altre foto
@@ -284,6 +292,7 @@ export class World {
     if (udine) planPortici(c, this.photos, b => !!b.landmark || b.own);
     else c.porticos = [];
     this.addBuildings(fixed, this.scene, !udine ? conPonti(c, c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); stadio(c, this.scene); if (c.luogo === 'udine') spazio35(c, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    if (tardi.length) this.tetti.grandi.then(() => this.addBuildings(tardi, this.scene));
     if (c.girevoleModello) this.scene.add(c.girevoleModello);
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
@@ -522,8 +531,10 @@ export class World {
     const church = b.kind === 1, industrial = b.kind === 2 && dist > 900, shed = b.kind === 3;
     const area = Math.abs(THREE.ShapeUtils.area(rings[0]));
     const pitched = !industrial && b.h <= 22 && (church || area < 2500);
-    const eaves = pitched ? Math.max(2.6, b.h - 1.6) : Math.max(2.6, b.h);
+    let eaves = pitched ? Math.max(2.6, b.h - 1.6) : Math.max(2.6, b.h);
     const style = b.style;
+    const vero = this.tettoVero(b, rings, hi, eaves);
+    if (vero) eaves = vero.gronda;
     const color = style ? rgb(style.color) : b.tinta ? rgb(b.tinta) : city.redHouse === b ? rgb('#b86a50') : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
     const low = color.clone().multiplyScalar(0.78);     // ombra al piede del muro
     const top = hi + eaves;
@@ -532,6 +543,7 @@ export class World {
     const floors = Math.max(1, Math.round((eaves - 3.6) / 3.1)), ground = house ? hi + eaves - floors * ((eaves - 3.6) / floors) : hi;
 
     let passage = false;
+    const gronda = top;
     // muro da quota y0 a "y1", lasciando libero il varco dove passa una strada
     const pierced = (mesh, p, q, y0p, y0q, y1, tint, lowTint, u0, u1, v1) => {
       const at = t => [p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t];
@@ -562,6 +574,11 @@ export class World {
       for (let i = 0; i < ring.length; i++) {
         const p = ring[i], q = ring[(i + 1) % ring.length];
         const len = p.distanceTo(q), bays = Math.max(1, Math.round(len / (industrial ? 6 : 3.2)));
+        // col tetto vero ogni lato ha la sua gronda, e sopra il muro segue le falde
+        const lato = vero?.lati[k][i];
+        const top = lato ? hi + lato.top : gronda;
+        const eaves = top - hi, casa = house && eaves >= 5;
+        const floors = Math.max(1, Math.round((eaves - 3.6) / 3.1));
         // dietro una foto con il portico aperto: sopra gli archi il muro resta,
         // sotto si tiene solo quello che sta fuori dal portico
         const photo = this.openPhotos.find(e => covered([e], p, q));
@@ -577,11 +594,15 @@ export class World {
           continue;
         }
         if (nuova) {
-          this.facciate.lato(M, b, nuova, { k, i, p, q, ground, top, floors, hi, floorAt, dist, portico: k === 0 && b.portici?.get(i), foro: pierced });
+          // col tetto vero un lato basso non ha il piano terra distinto; "falda" è il muro sopra la gronda
+          this.facciate.lato(M, b, nuova, { k, i, p, q, ground: casa ? ground : hi, top, floors, hi, floorAt, dist, portico: k === 0 && casa && b.portici?.get(i), foro: pierced, falda: lato, tratto: [0, 1] });
           continue;
         }
         if (church) { pierced(M.brick, p, q, floorAt(p), floorAt(q), top, color, low, 0, len / 4, (top - lo) / 4); continue; }
-        if (!house) { pierced(upper, p, q, floorAt(p), floorAt(q), top, color, low, 0, bays, industrial ? Math.max(1, Math.round(eaves / 4)) : 1); continue; }
+        // il timpano di una casa continua con le sue finestre, anche sopra un lato basso
+        if (lato) timpano(church ? M.brick : upper, p, q, hi, lato, color,
+          church ? [0, len / 4] : [0, bays], church ? y => (y - lo) / 4 : casa ? y => (y - ground) / ((top - ground) / floors) : y => (y - ground) / 3.1);
+        if (!casa) { pierced(house ? M.plaster : upper, p, q, floorAt(p), floorAt(q), top, color, low, 0, bays, industrial ? Math.max(1, Math.round(eaves / 4)) : 1); continue; }
         // piano terra: portico, negozio o portone, secondo la via
         let street = 'door';
         if (len > 3.2 && k === 0) {
@@ -638,7 +659,11 @@ export class World {
     }
 
     const holes = rings.slice(1);
-    if (pitched && !shed) {
+    if (vero) {
+      // abbaini e corpi più alti: con le facciate nuove hanno le finestre di quella casa
+      const finestre = nuova ? this.facciate.finestre(M, nuova) : house ? upper : null;
+      tettoVeroSopra(M, vero, rings, hi, ROOF_COLORS[seed % ROOF_COLORS.length], nuova ? rgb(nuova.muro) : color, finestre, house ? ground : hi);
+    } else if (pitched && !shed) {
       const tint = ROOF_COLORS[seed % ROOF_COLORS.length];
       roof(M.tiles, M.plain, rings[0], holes, top, tint, { depth: church ? 7 : 3.8, slope: church ? 0.55 : 0.4, ...(style?.gronda && { eave: style.gronda }) });
       // comignoli
@@ -653,6 +678,31 @@ export class World {
     } else {
       roof(M.flat, M.plain, rings[0], holes, top, shed ? ROOF_COLORS[seed % ROOF_COLORS.length] : FLAT, { depth: 0, eave: 0 });
     }
+  }
+
+  // Il tetto del rilievo per questo edificio, se c'è: per ogni lato la gronda e il profilo
+  tettoVero(b, rings, hi, gronda) {
+    const voce = this.tetti?.di(b);
+    if (!voce) return null;
+    const f = forma(voce);
+    const anelli = rings.map(r => r.map(p => [p.x - f.x, p.y - f.z]));
+    const lati = anelli.map(r => r.map((p, i) => {
+      const q = r[(i + 1) % r.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      const tratti = f.profilo(p, q, (q[1] - p[1]) / len, (p[0] - q[0]) / len);
+      return { tratti, top: Math.min(...tratti.map(t => Math.min(t[2], t[3]))) };
+    }));
+    const quote = lati[0].map(l => l.top).sort((a, c) => a - c);
+    let su = 0;
+    // le foto vere e i fronti dipinti hanno la loro altezza: il tetto si appoggia lì
+    if (b.style || this.conFoto.has(b.i)) {
+      su = gronda - quote[quote.length >> 1];
+      if (Math.abs(su) > 1.5) return null;
+      for (const l of lati.flat()) {
+        l.top += su;
+        for (const t of l.tratti) { t[2] += su; t[3] += su; }
+      }
+    }
+    return { f, anelli, lati, su, gronda: quote[quote.length >> 1] + su };
   }
 
   addBuildings(list, parent, extra) {
@@ -851,9 +901,11 @@ export class World {
         if (d < VIEW && !out) wanted.push({ k: `${i},${j}`, i, j, d });
       }
     wanted.sort((a, b) => a.d - b.d);
+    this.tetti?.libera(ci, cj);
     for (const w of wanted) {
       if (budget <= 0) break;
       let chunk = this.chunks.get(w.k);
+      if (!chunk && this.tetti && !this.tetti.pronto(w.i, w.j)) continue;
       if (!chunk) {
         this.chunks.set(w.k, chunk = this.create(this.cell(w.i, w.j)));
         budget--;
@@ -901,5 +953,42 @@ function dress(M, style, p, q, len, ground, top) {
       const x = r.clone().addScaledVector(new THREE.Vector2(Math.cos(turn), Math.sin(turn)), -w / 2 + k * 0.22);
       box(M.plain, x.x, ground + 0.28, x.y, 0.05, 0.9, 0.05, color, turn);
     }
+  }
+}
+
+// Il muro sopra la gronda, fino alle falde (timpani e corpi più alti)
+function timpano(mesh, p, q, hi, lato, color, [u0, u1], v) {
+  for (const [t0, t1, h0, h1] of lato.tratti) {
+    const y = hi + lato.top, y0 = hi + h0, y1 = hi + h1;
+    if (Math.max(y0, y1) - y < 0.03) continue;
+    const ax = p.x + (q.x - p.x) * t0, az = p.y + (q.y - p.y) * t0, bx = p.x + (q.x - p.x) * t1, bz = p.y + (q.y - p.y) * t1;
+    const ua = u0 + (u1 - u0) * t0, ub = u0 + (u1 - u0) * t1;
+    mesh.tri([ax, y, az], [bx, y, bz], [bx, y1, bz], color, [ua, v(y), ub, v(y), ub, v(y1)]);
+    mesh.tri([ax, y, az], [bx, y1, bz], [ax, y0, az], color, [ua, v(y), ub, v(y1), ua, v(y0)]);
+  }
+}
+
+// Le falde del rilievo sulla pianta, e le pareti dove la quota salta
+function tettoVeroSopra(M, vero, rings, hi, coppi, colore, finestre, piano) {
+  const muro = colore.clone().lerp(FLAT, 0.55);      // abbaini e salti bassi: intonaco spento
+  const { f, anelli, su } = vero, base = hi + su;
+  const all = [].concat(...rings);
+  for (const t of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1)))
+    f.falde(t.map(i => [all[i].x - f.x, all[i].y - f.z]), (punti, pendenza) => {
+      const piatto = pendenza < 0.12, mesh = piatto ? M.flat : M.tiles, tinta = piatto ? FLAT : coppi;
+      const P = ([u, h, v]) => [f.x + u, base + h, f.z + v];
+      const uv = ([u, , v]) => [(f.x + u) / 2.4, (f.z + v) / 2.4];
+      for (let i = 1; i + 1 < punti.length; i++)
+        mesh.top(P(punti[0]), P(punti[i]), P(punti[i + 1]), tinta, [...uv(punti[0]), ...uv(punti[i]), ...uv(punti[i + 1])]);
+    });
+  for (const [p, q, a0, b0, a1, b1] of f.gradini(anelli)) {
+    const A = [f.x + p[0], base + a0, f.z + p[1]], B = [f.x + q[0], base + b0, f.z + q[1]];
+    const C = [f.x + q[0], base + b1, f.z + q[1]], D = [f.x + p[0], base + a1, f.z + p[1]];
+    // un salto alto quanto un piano è la facciata di un corpo più alto: ha le sue finestre
+    if (finestre && Math.max(a1 - a0, b1 - b0) > 2.4 && Math.hypot(q[0] - p[0], q[1] - p[1]) > 2) {
+      const n = Math.hypot(q[0] - p[0], q[1] - p[1]) / 3.2, v = y => (y - piano) / 3.1;
+      finestre.tri(A, B, C, colore, [0, v(A[1]), n, v(B[1]), n, v(C[1])]);
+      finestre.tri(A, C, D, colore, [0, v(A[1]), n, v(C[1]), 0, v(D[1])]);
+    } else M.plain.quad(A, B, C, D, muro);
   }
 }

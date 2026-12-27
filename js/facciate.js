@@ -322,6 +322,12 @@ export class Facciate {
 
   nuove() { return new Forme(); }
 
+  // le finestre di questa casa, per le pareti che le disegna js/world.js (tetti veri)
+  finestre(M, r) {
+    M.facciata.casa(r, r.seme);
+    return M.facciata.usa(r.piani, r.cieche);
+  }
+
   // La ricetta della casa, o null se deve restare com'è
   di(b) {
     let r = this.fatte.get(b);
@@ -376,14 +382,14 @@ export class Facciate {
    * Un lato di muro, da p a q (THREE.Vector2). Il tetto e tutto ciò che sta sopra "top" li fa world.js.
    * foro: il muro con i varchi delle strade, di world.js
    */
-  lato(M, b, r, { k, i, p, q, ground, top, floors, hi, foro, floorAt, dist, portico }) {
+  lato(M, b, r, { k, i, p, q, ground, top, floors, hi, foro, floorAt, dist, portico, falda, tratto }) {
     const city = this.city, muri = M.facciata, D = M.dettaglio;
     const len = p.distanceTo(q);
     if (len < 0.05) return;
     const parti = !r.intero && !portico && k === 0 && this.case_(r, i, len);
     if (parti) {
       for (const { da, a, r: casa } of parti)
-        this.lato(M, b, casa, { k, i, p: da ? p.clone().lerp(q, da) : p, q: a < 1 ? p.clone().lerp(q, a) : q, ground, top, floors, hi, foro, floorAt, dist });
+        this.lato(M, b, casa, { k, i, p: da ? p.clone().lerp(q, da) : p, q: a < 1 ? p.clone().lerp(q, a) : q, ground, top, floors, hi, foro, floorAt, dist, falda, tratto: [da, a] });
       return;
     }
     const muro = rgb(r.muro), basso = muro.clone().multiplyScalar(0.78 - 0.14 * r.eta);
@@ -470,6 +476,29 @@ export class Facciate {
       }
     }
 
+    // ---- il muro sopra la gronda, fino alle falde del tetto vero (timpani e salti)
+    let timpano = false;
+    if (falda) {
+      const [da, a] = tratto, base = hi + falda.top;
+      const alt = casa || portico ? (top - ground) / floors : 3.1, piede = casa || portico ? ground : hi;
+      const bay = len / Math.max(1, campate), v = y => (y - piede) / alt;
+      muri.usa(campate ? r.piani : G.cieca, cieche);
+      for (const [t0, t1, h0, h1] of falda.tratti) {
+        const s0 = Math.max(t0, da), s1 = Math.min(t1, a);
+        if (s1 - s0 < 1e-4) continue;
+        const quota = t => hi + h0 + (h1 - h0) * (t - t0) / (t1 - t0 || 1);
+        const y0 = quota(s0), y1 = quota(s1);
+        if (Math.max(y0, y1) - base < 0.03) continue;
+        if (Math.max(y0, y1) - base > 0.5) timpano = true;
+        const x0 = (s0 - da) / (a - da), x1 = (s1 - da) / (a - da);
+        const A = p.clone().lerp(q, x0), B = p.clone().lerp(q, x1);
+        const u0 = x0 * len / bay, u1 = x1 * len / bay;
+        muri.tri([A.x, base, A.y], [B.x, base, B.y], [B.x, y1, B.y], muro, [u0, v(base), u1, v(base), u1, v(y1)]);
+        muri.tri([A.x, base, A.y], [B.x, y1, B.y], [A.x, y0, A.y], muro, [u0, v(base), u1, v(y1), u0, v(y0)]);
+      }
+      muri.usa(G.pieno, 0, GRANE.intonaco);
+    }
+
     if (dist > 1600) return;
     const fascia = (mesh, y0, y1, sporge, colore, sotto = true) => {
       const a = punto(0, sporge), c = punto(len, sporge), ombra = colore.clone().multiplyScalar(0.55);
@@ -482,10 +511,12 @@ export class Facciate {
     D.usa(G.pieno, 0, GRANE.intonaco);
     if (len > 2) {
       if (casa && r.marcapiano) fascia(muri, ground - 0.1, ground + 0.12, 0.09, pietra);
-      if (r.cornicione === 2) { fascia(muri, top - 0.42, top - 0.22, 0.09, pietra); fascia(muri, top - 0.22, top, 0.2, pietra); }
+      // sotto un timpano non ci sono né cornicione né grondaia
+      if (timpano) { /* niente */ }
+      else if (r.cornicione === 2) { fascia(muri, top - 0.42, top - 0.22, 0.09, pietra); fascia(muri, top - 0.22, top, 0.2, pietra); }
       else if (r.cornicione === 1) fascia(muri, top - 0.24, top, 0.11, pietra);
       // la grondaia: sul filo dello sporto del tetto
-      if (r.pluviali && k === 0) fascia(muri, top - 0.07, top + 0.04, 0.3, rgb(r.gronda));
+      if (r.pluviali && k === 0 && !timpano) fascia(muri, top - 0.07, top + 0.04, 0.3, rgb(r.gronda));
     }
     if (k !== 0 || !campate) return;
     if (dist < 450) contact(M.shade, city, p, q, rgb('#ffffff'));

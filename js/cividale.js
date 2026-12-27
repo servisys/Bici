@@ -1,6 +1,6 @@
 // Cividale: la forra del Natisone col Ponte del Diavolo, il Duomo col
-// campanile, Palazzo Pretorio e Municipio coi portici. Modelli fatti a occhio
-// su fotografie, non rilievi. Gli indici degli edifici valgono per il
+// campanile, Palazzo Pretorio e Municipio coi portici. Modelli fatti su fotografie;
+// quote di forra e ponte e altezze dal LiDAR (data/misure/cividale.json). Gli indici degli edifici valgono per il
 // data/cividale.json attuale: se si rigenera, vanno ricontrollati.
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, lathe, box, rgb, hash } from './geom.js';
@@ -14,7 +14,7 @@ const A = [50.6, 143.3], B = [65.6, 188.8];
 const LEN = Math.hypot(B[0] - A[0], B[1] - A[1]);
 const U = [(B[0] - A[0]) / LEN, (B[1] - A[1]) / LEN], N = [-U[1], U[0]];   // lungo il ponte e di lato
 const HALF = 3.4;                              // mezza larghezza fra i parapetti
-const DECK_N = -6.6, DECK_S = -8.4, WATER = -26;
+const DECK_N = -7.1, DECK_S = -6.7, WATER = -25.8;   // rive 131,3 e 131,7 m s.l.m., acqua 112,6
 const BOX = { x0: -230, z0: -30, x1: 360, z1: 420 }, STEP = 2;
 
 const inRing = (r, x, z) => {
@@ -442,7 +442,7 @@ function duomo(city, M) {
   }
   box(M.stone, cx, y0 + 32, cz, S, 6, S, STONE, turn);
   box(M.stone, cx, y0 + 37.8, cz, S + 1, 0.6, S + 1, LIGHT, turn);
-  lathe(M.tiles, cx, cz, y0 + 38.4, [[S * 0.76, 0], [0.1, 3]], rgb('#a5533a'), 4, turn + Math.PI / 4);
+  lathe(M.tiles, cx, cz, y0 + 38.4, [[S * 0.76, 0], [0.1, 5]], rgb('#a5533a'), 4, turn + Math.PI / 4);
   const cr = oriented(c, false);
   cr.forEach((a, k) => wallSeg(city, a.x, a.y, cr[(k + 1) % cr.length].x, cr[(k + 1) % cr.length].y));
 }
@@ -474,11 +474,11 @@ export function cividale(city, M, scene) {
   bridge(city, M);
   duomo(city, M);
   // Palazzo Pretorio (museo archeologico): portico sulla piazza
-  palazzo(city, M, 1922, { color: '#ece5d2', h: 15, arco: 7, passo: 3.6, portico: facing(city, 1922, [40, 5], 20, 60), falda: 6 });
+  palazzo(city, M, 1922, { color: '#ece5d2', h: 19, arco: 7, passo: 3.6, portico: facing(city, 1922, [40, 5], 20, 60), falda: 6 });
   // Municipio: mattoni, bifore e archi acuti verso il Duomo
-  palazzo(city, M, 1903, { color: '#e8c8b0', mesh: 'brick', h: 11.5, arco: 5.6, passo: 4.6, acuto: true, bifore: true, piano: 1.4,
+  palazzo(city, M, 1903, { color: '#e8c8b0', mesh: 'brick', h: 12.3, arco: 5.6, passo: 4.6, acuto: true, bifore: true, piano: 1.4,
     portico: facing(city, 1903, [30, 45], 8, 40) });
   // la casa in pietra all'imbocco del ponte
-  palazzo(city, M, 1909, { color: '#c9c0ae', mesh: 'stone', h: 11, scuri: '#46604e', passo: 3, falda: 3 });
+  palazzo(city, M, 1909, { color: '#c9c0ae', mesh: 'stone', h: 11.6, scuri: '#46604e', passo: 3, falda: 3 });
   statue(city, M, 14, 41);
 }

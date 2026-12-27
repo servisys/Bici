@@ -25,16 +25,22 @@ import { LUOGHI } from './luogo.js';
 import { SUOLI } from './aree.js';
 import { luci } from './meteo.js';
 
-// Si può mettere in gioco? Il segno si scrive quando si comincia a costruire la città e si
-// toglie se la pagina se ne va per bene o se la città regge per un po': se al riavvio c'è
-// ancora, lì il telefono è caduto
-const SEGNO = 'unica-caduta';
+// Si può mettere in gioco? Il segno si scrive quando si comincia a costruire la città e si toglie
+// se la città regge per un po', o se la pagina se ne va o passa in secondo piano (lì il telefono la
+// chiude quando vuole, e non è una caduta). Se al riavvio c'è ancora, lì è caduto. Una volta può
+// capitare: si spegne la mappa unica solo alla seconda in dieci minuti
+const SEGNO = 'unica-caduta', CADUTE = 'unica-cadute';
 export function unicaPermessa() {
   const chiesto = new URLSearchParams(location.search).get('unica');
   if (chiesto === 'no') return false;
   try {
+    const recente = t => Date.now() - t < 600000;
+    const cadute = JSON.parse(localStorage.getItem(CADUTE) || '[]').filter(recente);
     const t = +localStorage.getItem(SEGNO);
-    return chiesto !== null || !(Date.now() - t < 600000);
+    if (recente(t)) cadute.push(t);
+    localStorage.removeItem(SEGNO);
+    localStorage.setItem(CADUTE, JSON.stringify(cadute));
+    return chiesto !== null || cadute.length < 2;
   } catch { return true; }
 }
 const segna = su => { try { su ? localStorage.setItem(SEGNO, Date.now()) : localStorage.removeItem(SEGNO); } catch { /* niente */ } };
@@ -179,6 +185,10 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
   let conTraffico = new URLSearchParams(location.search).get('traffico') !== 'no';
   try { if (localStorage.getItem('traffico') === '0') conTraffico = false; } catch { /* navigazione privata */ }
   addEventListener('pagehide', () => segna(false));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) segna(false);
+    else if (iniziata && regge >= 0) { segna(true); regge = 0; }      // si ricomincia a contare
+  });
 
   // bianco dove il suolo è quello della carta; ai mezzi toni la sfumatura
   function fuoriCitta(c, T) {

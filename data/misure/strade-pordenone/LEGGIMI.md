@@ -18,6 +18,7 @@ Strati AREACIRCOLAZVEICOLARE_SA, AREACIRCOLAZPEDONALE_SA, AREACIRCOLAZCICLABILE_
 Poligoni: 4315 veicolari, 1308 pedonali, 151 ciclabili.
 
 Riquadro di `data/pordenone.json`: lon 12.6392-12.6818, lat 45.9441-45.9704. Sono tenuti interi i poligoni che lo toccano.
+Il dataset copre circa il 96% del riquadro; un altro 5% circa ricade nel lotto di Porcia (con sovrapposizione), non incluso.
 Fuori dal territorio coperto dal dataset non ci sono poligoni, anche dentro il riquadro.
 
 ## Proprietà

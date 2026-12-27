@@ -18,6 +18,7 @@ Strati AREACIRCOLAZVEICOLARE_SA, AREACIRCOLAZPEDONALE_SA, AREACIRCOLAZCICLABILE_
 Poligoni: 2039 veicolari, 1889 pedonali, 19 ciclabili.
 
 Riquadro di `data/trieste.json`: lon 13.7528-13.7826, lat 45.6390-45.6633. Sono tenuti interi i poligoni che lo toccano.
+Questo file copre solo il riquadro della città (per la Costiera vedi `strade-duino`); il dataset ne copre circa il 74%.
 Fuori dal territorio coperto dal dataset non ci sono poligoni, anche dentro il riquadro.
 
 ## Proprietà

@@ -18,6 +18,7 @@ Strati AREACIRCOLAZVEICOLARE_SA, AREACIRCOLAZPEDONALE_SA, AREACIRCOLAZCICLABILE_
 Poligoni: 4177 veicolari, 978 pedonali, 18 ciclabili.
 
 Riquadro di `data/costiera.json`: lon 13.5893-13.7688, lat 45.6702-45.7849. Sono tenuti interi i poligoni che lo toccano.
+Questo file copre tutto il riquadro della Costiera (compresa la parte che ricade nel Comune di Trieste); il dataset ne copre circa il 40%.
 Fuori dal territorio coperto dal dataset non ci sono poligoni, anche dentro il riquadro.
 
 ## Proprietà

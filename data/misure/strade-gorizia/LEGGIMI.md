@@ -18,6 +18,7 @@ Strati AREACIRCOLAZVEICOLARE_SA, AREACIRCOLAZPEDONALE_SA, AREACIRCOLAZCICLABILE_
 Poligoni: 2093 veicolari, 566 pedonali, 19 ciclabili.
 
 Riquadro di `data/gorizia.json`: lon 13.6043-13.6469, lat 45.9330-45.9640. Sono tenuti interi i poligoni che lo toccano.
+Il dataset copre circa il 73% del riquadro.
 Fuori dal territorio coperto dal dataset non ci sono poligoni, anche dentro il riquadro.
 
 ## Proprietà

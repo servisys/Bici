@@ -27,6 +27,7 @@ import { addChiosco } from './chiosco.js';
 import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
 import { ondeggia } from './mare.js';
 import * as grafica from './grafica.js';
+import { FACCIATE, VICINO, Facciate } from './facciate.js';
 import { creaTetti, forma } from './tetti.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 
@@ -228,6 +229,13 @@ export class World {
       rilievo: { brick: 0.05, stone: 0.05, tiles: 0.09, piazza: 0.04, plaster: 0.02 }[k] ?? 0.03,
     });
     this.mats.shade = contactMaterial();
+    // facciate nuove in prova (js/facciate.js): un solo materiale per tutte le case
+    if (FACCIATE && city.luogo === 'udine') {
+      this.facciate = new Facciate(city, textures, photos);
+      this.mats.facciata = this.facciate.materiale;
+      luci.finestre.push(this.mats.facciata);
+      grafica.muro(this.mats.facciata, { rilievo: 0 });
+    }
     this.mats.flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // tetti piani
     if (textures.orto) textures.orto.mare = !!city.mare;
     if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto);
@@ -560,6 +568,7 @@ export class World {
       piece(from, 1, base(from), base(1), lowTint);
     };
     const floorAt = p => city.height(p.x, p.y) - 0.3;
+    const nuova = this.facciate?.di(b);
 
     rings.forEach((ring, k) => {
       for (let i = 0; i < ring.length; i++) {
@@ -582,6 +591,11 @@ export class World {
             if (t0 - from > 0.01) M.plain.wall(p.clone().lerp(q, from), p.clone().lerp(q, t0), base, reach, color);
             from = t1;
           }
+          continue;
+        }
+        if (nuova) {
+          // col tetto vero un lato basso non ha il piano terra distinto; "falda" è il muro sopra la gronda
+          this.facciate.lato(M, b, nuova, { k, i, p, q, ground: casa ? ground : hi, top, floors, hi, floorAt, dist, portico: k === 0 && casa && b.portici?.get(i), foro: pierced, falda: lato, tratto: [0, 1] });
           continue;
         }
         if (church) { pierced(M.brick, p, q, floorAt(p), floorAt(q), top, color, low, 0, len / 4, (top - lo) / 4); continue; }
@@ -646,7 +660,9 @@ export class World {
 
     const holes = rings.slice(1);
     if (vero) {
-      tettoVeroSopra(M, vero, rings, hi, ROOF_COLORS[seed % ROOF_COLORS.length], color, house ? upper : null, house ? ground : hi);
+      // abbaini e corpi più alti: con le facciate nuove hanno le finestre di quella casa
+      const finestre = nuova ? this.facciate.finestre(M, nuova) : house ? upper : null;
+      tettoVeroSopra(M, vero, rings, hi, ROOF_COLORS[seed % ROOF_COLORS.length], nuova ? rgb(nuova.muro) : color, finestre, house ? ground : hi);
     } else if (pitched && !shed) {
       const tint = ROOF_COLORS[seed % ROOF_COLORS.length];
       roof(M.tiles, M.plain, rings[0], holes, top, tint, { depth: church ? 7 : 3.8, slope: church ? 0.55 : 0.4, ...(style?.gronda && { eave: style.gronda }) });
@@ -691,9 +707,16 @@ export class World {
 
   addBuildings(list, parent, extra) {
     const M = Object.fromEntries(Object.keys(this.mats).map(k => [k, new Mesh()]));
+    if (this.facciate) { M.facciata = this.facciate.nuove(); M.dettaglio = this.facciate.nuove(); }
     for (const b of list) this.building(b, M);
     extra?.(M);
-    for (const [k, m] of Object.entries(M)) if (!m.empty) parent.add(m.build(this.mats[k]));
+    for (const [k, m] of Object.entries(M)) {
+      if (m.empty) continue;
+      // balconi, davanzali e pluviali stanno a parte: da lontano si spengono
+      const mesh = m.build(this.mats[k === 'dettaglio' ? 'facciata' : k]);
+      if (k === 'dettaglio') { mesh.userData.dettaglio = true; mesh.castShadow = false; }
+      parent.add(mesh);
+    }
   }
 
   // ---- arredo: alberi, auto parcheggiate, lampioni
@@ -791,7 +814,7 @@ export class World {
       const ring = oriented(b.rings[0], false), seed = hash(b.rings[0][0], b.rings[0][1]);
       let lo = Infinity, hi = -Infinity;
       for (const p of ring) { lo = Math.min(lo, this.city.ground(p.x, p.y)); hi = Math.max(hi, this.city.roofBase(p.x, p.y)); }
-      const top = hi + Math.max(2.6, b.h - 1), color = WALL_COLORS[seed % WALL_COLORS.length];
+      const top = hi + Math.max(2.6, b.h - 1), nuova = this.facciate?.di(b), color = nuova ? rgb(nuova.muro) : WALL_COLORS[seed % WALL_COLORS.length];
       ring.forEach((p, i) => M.plain.wall(p, ring[(i + 1) % ring.length], lo - 0.3, top, color));
       for (const t of THREE.ShapeUtils.triangulateShape(ring, []))
         M.flat.top(...t.map(k => [ring[k].x, top, ring[k].y]), ROOF_COLORS[seed % ROOF_COLORS.length]);
@@ -889,6 +912,7 @@ export class World {
       }
       const sharp = !veloce && w.d < SHARP + 40;
       if (chunk.detail) chunk.detail.visible = w.d < 380;
+      if (this.facciate) for (const o of chunk.group.children) if (o.userData.dettaglio) o.visible = w.d < VICINO;
       // isteresi: si torna in bassa risoluzione solo un po' più lontano
       if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && w.d > SHARP + 160)) {
         const m = chunk.ground.material;

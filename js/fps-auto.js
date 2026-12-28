@@ -163,7 +163,7 @@ export function creaProva({ renderer, mondo }) {
           dove = `in gioco: ${dov}, x ${Math.round(g.ride.x)}, z ${Math.round(g.ride.z)}`;
           livelli = g.ride.flies ? IN_VOLO : LIVELLI;
           volo = g.ride.flies ? { y: g.ride.y, t: performance.now() } : null;
-          if (volo) dove += ', in volo in tondo sul centro a 220 km/h';
+          if (volo) dove += ', in volo in tondo sul centro a 220 km/h\nogni 2 s: fps/conto:disegni:milioni di triangoli:rotta in gradi';
           livello(0);
         } else scritta.textContent = 'Aspetto che la città sia caricata…';
         attesa++;
@@ -191,7 +191,12 @@ export function creaProva({ renderer, mondo }) {
       const L = livelli[n], durata = L.durata ?? DURATA, t = performance.now() - inizio;
       const resta = livelli.slice(n + 1).reduce((s, x) => s + (x.durata ?? DURATA), Math.max(0, durata - t));
       scritta.textContent = `${n + 1} di ${livelli.length}: ${L.nome}. Non toccare, mancano ${Math.round(resta / 1000)} s.`;
-      if (n === 0 || t > ASSESTA) serie.push([Math.round(t / 1000), fps, +conto.toFixed(0)]);
+      if (n === 0 || t > ASSESTA) {
+        const { calls, triangles } = renderer.info.render;
+        // in volo anche cosa si disegnava e dove puntava il muso (0 = nord, 90 = est)
+        const rotta = volo ? `:${calls}:${(triangles / 1e6).toFixed(1)}:${Math.round((540 - window.gioco.ride.heading * 180 / Math.PI) % 360 + 360) % 360}` : '';
+        serie.push([Math.round(t / 1000), fps, +conto.toFixed(0), rotta]);
+      }
       if (t < durata) return;
       const { calls, triangles } = renderer.info.render;
       const l = mondo()?.lavoro;
@@ -206,5 +211,5 @@ export function creaProva({ renderer, mondo }) {
 
 export function riassunto({ nome, serie, calls, triangles, nit, carico }, i) {
   const media = k => serie.length ? Math.round(serie.reduce((s, x) => s + x[k], 0) / serie.length) : 0;
-  return `${i + 1}. ${nome}: ${media(1)} fps, conto ${media(2)} ms (${calls} disegni, ${(triangles / 1e6).toFixed(2)}M triangoli, nitidezza ${nit})${carico ? '\n   ' + carico : ''}\n   ${serie.map(s => `${s[1]}/${s[2]}`).join(' ')}`;
+  return `${i + 1}. ${nome}: ${media(1)} fps, conto ${media(2)} ms (${calls} disegni, ${(triangles / 1e6).toFixed(2)}M triangoli, nitidezza ${nit})${carico ? '\n   ' + carico : ''}\n   ${serie.map(s => `${s[1]}/${s[2]}${s[3] || ''}`).join(' ')}`;
 }

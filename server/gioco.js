@@ -23,7 +23,7 @@ export async function abilitato(env, chi) {
 }
 
 // il personaggio: quante scelte ha ogni voce della scheda (gioco-personaggio.js, fuori dal repo)
-const SCHEDA = { corpo: 2, statura: 3, fisico: 3, pelle: 5, taglio: 2, capelli: 7, abito: 2, giacca: 12, calzoni: 6, scarpe: 4, berretto: 4, zaino: 2 };
+const SCHEDA = { figura: 8, statura: 3, fisico: 3 };
 const NOME = /^\p{L}[\p{L} '’-]{1,15}$/u;
 
 const leggiDati = env => env.RISERVATI.get('gioco-dati.json', 'json');

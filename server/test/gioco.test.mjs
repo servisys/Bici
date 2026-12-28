@@ -92,9 +92,9 @@ test('soldi da terra: li decide il server, e non a raffica', async () => {
 });
 
 test('il personaggio: nome e scelte nei limiti, niente altro', async () => {
-  const buono = { nome: '  Toni  ', corpo: 1, statura: 2, fisico: 0, pelle: 4, taglio: 1, capelli: 6, abito: 1, giacca: 11, calzoni: 5, scarpe: 3, berretto: 3, zaino: 1 };
+  const buono = { nome: '  Toni  ', figura: 7, statura: 2, fisico: 0 };
   assert.equal((await leggi(await io.chiama('/api/gioco'))).personaggio, null);
-  for (const male of [{ ...buono, nome: '<b>x</b>' }, { ...buono, nome: 'a' }, { ...buono, giacca: 12 }, { ...buono, pelle: -1 }, { ...buono, corpo: '1' }])
+  for (const male of [{ ...buono, nome: '<b>x</b>' }, { ...buono, nome: 'a' }, { ...buono, figura: 8 }, { ...buono, statura: -1 }, { ...buono, fisico: '1' }])
     assert.equal((await manda(io, '/api/gioco/personaggio', male)).status, 400);
   const r = await leggi(await manda(io, '/api/gioco/personaggio', { ...buono, soldi: 99999 }));
   assert.deepEqual(r.personaggio, { ...buono, nome: 'Toni' });

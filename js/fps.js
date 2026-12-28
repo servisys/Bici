@@ -10,6 +10,9 @@ const SCATTO = 80;      // un fotogramma più lungo di così è uno scatto che s
 export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const query = new URLSearchParams(location.search);
   if (query.get('fps') !== '1') return null;
+  // il numero di versione sta in main.js, che qui non si carica: si legge dal file, per distinguere le prove
+  let versione = '';
+  fetch('js/main.js').then(r => r.text()).then(t => { versione = ` v${t.match(/const VERSION = (\d+)/)[1]}`; }).catch(() => {});
   const prova = creaProva({ renderer, mondo: () => stato().world });
   const prof = query.get('prof') === '1';
   const box = document.createElement('div');
@@ -129,7 +132,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   const come = () => `ombre ${ombre && sun.castShadow ? 'sì' : 'no'}, facciate ${semplici ? 'spente' : 'piene'}, nitidezza ${renderer.getPixelRatio()}${limite || (stato().world?.leggera ?? LEGGERA) ? ', limite 30' : ''}${traffico ? '' : ', senza traffico'}${mappa ? '' : ', mappa ferma'}${scritte ? '' : ', senza scritte'}${prof ? ', profondità semplice' : ''}`;
 
   function resoconto() {
-    return [`Xplore fps, ${new Date().toLocaleString('it-IT')}`, location.search, `${screen.width}x${screen.height} @${devicePixelRatio}`, telefono(),
+    return [`Xplore fps${versione}, ${new Date().toLocaleString('it-IT')}`, location.search, `${screen.width}x${screen.height} @${devicePixelRatio}`, telefono(),
       '-- scatti (secondo, ms, dove, che cosa è arrivato)', ...scatti.slice(-25),
       '-- ogni 2 secondi (secondo, fps, ms mediana/peggiore, ms del gioco di cui disegno, conto fisso, dita adesso/massimo, forme e immagini in memoria, disegni, triangoli, dove, condizioni)', ...righe.slice(-150)].join('\n');
   }

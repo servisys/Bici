@@ -16,6 +16,8 @@ const TELEFONO = matchMedia('(pointer: coarse)').matches;
 const BASE = new URL('../assets/persone/', import.meta.url);
 const VICINE = TELEFONO ? 8 : 20, ENTRO = 24;      // quante figure dettagliate, ed entro quanti metri
 const LATO = TELEFONO ? 768 : 1024;                // lato dell'immagine di ciascuna
+const LATO_PRIMA = TELEFONO ? 1536 : 2048;         // e di chi gioca, che si vede sempre da vicino
+const OMBRE_ENTRO = 45;
 
 let elencoLetto = null;
 const dati = new Map();
@@ -27,20 +29,21 @@ const leggi = nome => {
   return dati.get(nome);
 };
 
-async function immagine(nome) {
+async function immagine(nome, lato, colore = true) {
   const r = await fetch(new URL(`${nome}.webp`, BASE));
   if (!r.ok) throw new Error(`${nome}: ${r.status}`);
   let img = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  if (img.width > LATO) {
+  if (img.width > lato) {
     const tela = document.createElement('canvas');
-    tela.width = tela.height = LATO;
-    tela.getContext('2d').drawImage(img, 0, 0, LATO, LATO);
+    tela.width = tela.height = lato;
+    tela.getContext('2d').drawImage(img, 0, 0, lato, lato);
     img.close();
     img = tela;
   }
   const t = new THREE.Texture(img);
   t.flipY = false;
-  t.colorSpace = THREE.SRGBColorSpace;
+  if (colore) t.colorSpace = THREE.SRGBColorSpace;
+  t.premultiplyAlpha = false;
   t.anisotropy = 4;
   t.needsUpdate = true;
   // una volta sulla scheda grafica, la copia in memoria non serve più (su iPhone la memoria è poca)
@@ -71,16 +74,69 @@ mat4 pelle() {
   return m;
 }
 `;
-function innesta(materiale, tPose) {
+function innesta(materiale, tPose, altro = null, chiave = 'folla') {
   materiale.onBeforeCompile = s => {
     s.uniforms.tPose = { value: tPose };
     s.vertexShader = PELLE + s.vertexShader
       .replace('void main() {', 'void main() {\n  mat4 Mp = pelle();')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = mat3(Mp) * objectNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = (Mp * vec4(transformed, 1.0)).xyz;');
+    altro?.(s);
   };
-  materiale.customProgramCacheKey = () => 'folla';
+  materiale.customProgramCacheKey = () => chiave;
   return materiale;
+}
+
+// la scena del gioco ha un cielo e un sole: qui si aggiunge quello che dà volume a una figura
+// piccola: un riempimento dalla parte di chi guarda e un filo di controluce, forti quanto il giorno
+const luci = luce => s => {
+  Object.assign(s.uniforms, luce);
+  s.fragmentShader = 'uniform vec3 uRiempi;\nuniform vec3 uBordo;\n' + s.fragmentShader
+    .replace('#include <specularmap_fragment>', 'float specularStrength = clamp((texture2D(normalMap, vNormalMapUv).a - 0.5) * 2.0, 0.0, 1.0);')
+    .replace('#include <opaque_fragment>', `{
+      float fronte = saturate(dot(normal, normalize(vViewPosition)));
+      outgoingLight += diffuseColor.rgb * uRiempi * (0.25 + 0.75 * fronte);
+      outgoingLight += uBordo * pow(1.0 - fronte, 3.0) * (0.04 + diffuseColor.rgb);
+    }
+    #include <opaque_fragment>`);
+};
+
+// l'ombra del sole: la figura schiacciata a terra lungo i raggi. Il segno "già scurito" (stencil)
+// evita che braccia e gambe sovrapposte facciano macchie più nere
+function ombraSole(tPose, ombra) {
+  const m = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide,
+    stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp });
+  innesta(m, tPose, s => {
+    s.uniforms.uSole = ombra;
+    s.vertexShader = 'uniform vec3 uSole;\n' + s.vertexShader.replace('#include <project_vertex>', `
+      vec4 qui = instanceMatrix * vec4(transformed, 1.0);
+      float terra = instanceMatrix[3].y;
+      float alto = max(qui.y - terra, 0.0);
+      qui.xz -= uSole.xz / uSole.y * alto;
+      qui.y = terra + 0.025;
+      vec4 mvPosition = modelViewMatrix * qui;
+      gl_Position = projectionMatrix * mvPosition;`);
+  }, 'folla-ombra');
+  return m;
+}
+
+// e l'ombra di contatto, una macchia morbida sotto i piedi
+function macchia(n) {
+  const L = 64, px = new Uint8Array(L * L * 4);
+  for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
+    const d = Math.hypot(x - 31.5, y - 31.5) / 31.5;
+    px[(y * L + x) * 4 + 3] = Math.round(255 * Math.max(0, 1 - d) ** 1.6);
+  }
+  const mappa = new THREE.DataTexture(px, L, L);
+  mappa.magFilter = mappa.minFilter = THREE.LinearFilter;
+  mappa.needsUpdate = true;
+  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#000000', map: mappa, transparent: true, opacity: 0.75, depthWrite: false }), n);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.frustumCulled = false;
+  m.renderOrder = 1;
+  m.count = 0;
+  return m;
 }
 
 function geometria(buffer, info, lod) {
@@ -99,18 +155,24 @@ const MANO_DESTRA = 17;              // posto dell'osso della mano destra nella 
 
 export class Folla {
   // n persone; le ultime "ciclisti" vanno in bici; "figure": quali avatar caricare (posti nell'elenco)
-  constructor(root, n, ciclisti = 0, { figure = null } = {}) {
+  // "dettaglio": immagini grandi, per chi gioca (di base quando la figura è una sola)
+  constructor(root, n, ciclisti = 0, { figure = null, dettaglio = n === 1 } = {}) {
     this.root = new THREE.Group();
     root.add(this.root);
     this.n = n;
     this.ciclisti = ciclisti;
     this.inclina = 0;
+    this.dettaglio = dettaglio;
     this.figure = [];
+    this.luce = { uRiempi: { value: new THREE.Color(0, 0, 0) }, uBordo: { value: new THREE.Color(0, 0, 0) } };
+    this.sole = { value: new THREE.Vector3(0.4, 0.8, 0.45).normalize() };
+    this.macchie = macchia(n);
+    this.root.add(this.macchie);
     const da = Math.floor(Math.random() * 40);
     this.gente = Array.from({ length: n }, (_, i) => ({
       si: false, x: 0, y: 0, z: 0, h: 0, incl: 0, a: 'fermo', ta: 0, b: null, tb: 0, w: 0,
       figura: da + i, statura: i >= n - ciclisti ? 1 : 0.96 + Math.random() * 0.06, fisico: i >= n - ciclisti ? 1 : 0.96 + Math.random() * 0.08,
-      t0: Math.random() * 10, px: 0, pz: 0, quando: 0, vel: 0,
+      t0: Math.random() * 10, px: 0, pz: 0, quando: 0, vel: 0, peso: 0, corsa: 0, attesa: Math.floor(Math.random() * 4),
     }));
     this.M = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler();
     this.p = new THREE.Vector3(); this.s = new THREE.Vector3();
@@ -122,24 +184,28 @@ export class Folla {
     let lista = await elenco();
     if (figure) lista = figure.map(k => lista[k % lista.length]);
     const lette = await Promise.all(lista.map(async info => {
-      const [buffer, mappa] = await Promise.all([leggi(info.nome), immagine(info.nome)]);
-      return { info, buffer, mappa };
+      const coda = this.dettaglio ? '-p' : '', lato = this.dettaglio ? LATO_PRIMA : LATO;
+      const [buffer, mappa, rilievo] = await Promise.all([leggi(info.nome),
+        immagine(info.nome + coda, lato), immagine(`${info.nome}${coda}-r`, lato / 2, false)]);
+      return { info, buffer, mappa, rilievo };
     }));
-    this.figure = lette.map(({ info, buffer, mappa }) => {
+    this.figure = lette.map(({ info, buffer, mappa, rilievo }) => {
       const [da, n] = info.parti.pose, pose = new Uint16Array(buffer, da, n).slice();
       const tPose = new THREE.DataTexture(pose, info.ossa * 3, info.righe, THREE.RGBAFormat, THREE.HalfFloatType);
       tPose.needsUpdate = true;
-      const materiale = innesta(new THREE.MeshLambertMaterial({ map: mappa, alphaTest: 0.4, side: THREE.DoubleSide }), tPose);
+      const materiale = innesta(new THREE.MeshPhongMaterial({ map: mappa, normalMap: rilievo, normalScale: new THREE.Vector2(1, -1),
+        specular: '#3a3a3a', shininess: 16, alphaTest: 0.4 }), tPose, luci(this.luce), 'folla-luci');
       materiale.addEventListener('dispose', () => tPose.dispose());
       const ombra = innesta(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), tPose);
-      const lod = ['v', 'l'].map(l => {
+      const lod = ['v', 'l', 'l'].map((l, quale) => {
         const g = geometria(buffer, info, l), posa = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3), 3);
         posa.setUsage(THREE.DynamicDrawUsage);
         g.setAttribute('posa', posa);
-        const m = new THREE.InstancedMesh(g, materiale, this.n);
+        const m = new THREE.InstancedMesh(g, quale === 2 ? ombraSole(tPose, this.sole) : materiale, this.n);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        m.customDepthMaterial = ombra;
-        m.castShadow = l === 'v';
+        if (quale < 2) m.customDepthMaterial = ombra;
+        else m.renderOrder = 1;
+        m.castShadow = quale === 0;
         m.frustumCulled = false;
         m.count = 0;
         m.visible = false;
@@ -173,14 +239,19 @@ export class Folla {
     if (dt > 0.01) {
       const v = dt < 0.3 ? Math.hypot(x - g.px, z - g.pz) / dt : 0;
       g.vel += (Math.min(v, 8) - g.vel) * Math.min(1, dt * 6);
+      // fra fermo, passo e corsa si passa piano
+      const k = dt < 0.3 ? Math.min(1, dt * 7) : 1;
+      g.peso += (Math.min(1, Math.max(0, quanto / 0.7)) - g.peso) * k;
+      g.corsa += ((g.vel > 2.3 && quanto > 0.5 ? 1 : 0) - g.corsa) * k;
       g.px = x; g.pz = z; g.quando = ora;
     }
-    const fermo = (ora + g.t0) / 4;
     if (su) return this.metti(i, x, y, z, h, 'su', 0);
-    const corre = g.vel > 2.3 && quanto > 0.5, m = fase / 4.3 / g.statura;
-    const f = this.figure.length ? this.di(i).info.passo : [1.3, 2.4];
-    const peso = Math.min(1, Math.max(0, quanto / 0.7));
-    this.metti(i, x, y, z, h, corre ? 'corsa' : 'passo', m / f[corre ? 1 : 0], 'fermo', fermo, 1 - peso);
+    const attesa = g.attesa ? `fermo${g.attesa}` : 'fermo', fermo = (ora + g.t0) / 6, m = fase / 4.3 / g.statura;
+    const [passo, corsa] = this.figure.length ? this.di(i).info.passo : [1.3, 2.4];
+    if (g.peso < 0.03) return this.metti(i, x, y, z, h, attesa, fermo);
+    if (g.corsa > 0.97) return this.metti(i, x, y, z, h, 'corsa', m / corsa);
+    if (g.corsa > 0.03) return this.metti(i, x, y, z, h, 'passo', m / passo, 'corsa', m / corsa, g.corsa);
+    this.metti(i, x, y, z, h, 'passo', m / passo, attesa, fermo, 1 - g.peso);
   }
 
   pedala(i, x, y, z, h, giro) { this.metti(i, x, y, z, h, 'bici', giro / (Math.PI * 2)); }
@@ -207,10 +278,40 @@ export class Folla {
     return true;
   }
 
+  // le luci della scena, se ci sono: il sole per la direzione delle ombre, il cielo per il resto
+  illumina() {
+    if (this.cielo === undefined || this.cielo === null && !this.cercato) {
+      let s = this.root;
+      while (s.parent) s = s.parent;
+      this.cielo = this.astro = null;
+      for (const o of s.children) {
+        if (o.isHemisphereLight) this.cielo = o;
+        if (o.isDirectionalLight && !this.astro) this.astro = o;
+      }
+      this.cercato = !!s.isScene;
+    }
+    const giorno = this.cielo ? Math.min(1.2, this.cielo.intensity / 1.9) : 1;
+    if (this.cielo) {
+      this.luce.uRiempi.value.copy(this.cielo.color).multiplyScalar(0.3 * giorno);
+      this.luce.uBordo.value.copy(this.cielo.color).multiplyScalar(0.22 * giorno);
+    }
+    this.forzaSole = 0;
+    if (this.astro) {
+      const d = this.sole.value.subVectors(this.astro.position, this.astro.target.position).normalize();
+      d.y = Math.max(d.y, 0.4);                          // ombre lunghe sì, ma non senza fine
+      // le ombre si calcolano dentro il gruppo, che per chi va a piedi gira con lui
+      d.applyQuaternion(this.root.getWorldQuaternion(this.q).invert());
+      this.forzaSole = Math.min(1, this.astro.intensity / 2.5);
+      for (const f of this.figure) f.lod[2].material.opacity = 0.42 * this.forzaSole;
+    }
+  }
+
   // dà a ciascuna figura i suoi posti; con la camera sceglie chi è vicino e salta chi è alle spalle
   finito(camera) {
     this.ultima = camera;
     if (!this.figure.length) return;
+    this.illumina();
+    const forza = this.forzaSole;
     let vicini = null;
     if (camera) {
       camera.getWorldPosition(this.occhio);
@@ -224,12 +325,26 @@ export class Folla {
       vicini = new Set(d.slice(0, VICINE));
     }
     for (const f of this.figure) for (const m of f.lod) m.count = 0;
+    this.macchie.count = 0;
+    const metti = (f, quale, g, matrice) => {
+      const m = f.lod[quale], k = m.count++;
+      m.setMatrixAt(k, matrice);
+      m.geometry.attributes.posa.setXYZ(k, this.riga(f, g.a, g.ta), g.b ? this.riga(f, g.b, g.tb) : 0, g.b ? g.w : 0);
+    };
     for (const g of this.gente) {
       if (!g.si || camera && g.dietro) continue;
-      const f = this.figure[g.figura % this.figure.length], m = f.lod[!vicini || vicini.has(g) ? 0 : 1], k = m.count++;
-      m.setMatrixAt(k, this.matrice(g));
-      m.geometry.attributes.posa.setXYZ(k, this.riga(f, g.a, g.ta), g.b ? this.riga(f, g.b, g.tb) : 0, g.b ? g.w : 0);
+      const f = this.figure[g.figura % this.figure.length], matrice = this.matrice(g);
+      metti(f, !vicini || vicini.has(g) ? 0 : 1, g, matrice);
+      if (camera && g.lontano > OMBRE_ENTRO) continue;
+      if (forza > 0.02) metti(f, 2, g, matrice);
+      // la macchia sotto i piedi: più lunga per chi è disteso o in bici
+      const lungo = g.incl < -0.6 ? 1.7 : g.a === 'bici' ? 1.5 : 0.75, indietro = g.incl < -0.6 ? 0.8 : 0;
+      this.q.setFromEuler(this.e.set(0, g.h, 0));
+      this.p.set(g.x - Math.sin(g.h) * indietro, g.y + 0.03, g.z - Math.cos(g.h) * indietro);
+      this.macchie.setMatrixAt(this.macchie.count++, this.M.compose(this.p, this.q, this.s.set(0.75, 1, lungo)));
     }
+    this.macchie.visible = this.macchie.count > 0;
+    this.macchie.instanceMatrix.needsUpdate = true;
     for (const f of this.figure) for (const m of f.lod) {
       m.visible = m.count > 0;
       if (!m.count) continue;
@@ -242,10 +357,15 @@ export class Folla {
     this.root.removeFromParent();
     for (const f of this.figure) {
       for (const m of f.lod) { m.geometry.dispose(); m.dispose(); }
+      f.lod[2].material.dispose();
       f.lod[0].material.map.dispose();
+      f.lod[0].material.normalMap.dispose();
       f.lod[0].material.dispose();
       f.lod[0].customDepthMaterial.dispose();
     }
     this.figure = [];
+    this.macchie.material.map.dispose();
+    this.macchie.material.dispose();
+    this.macchie.geometry.dispose();
   }
 }

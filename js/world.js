@@ -213,6 +213,7 @@ export class World {
     this.chunks = new Map();
     this.leggera = LEGGERA;
     this.fissi = [];                                      // i pezzi dei blocchi fissi, se spezzati
+    this.interi = [];                                     // e gli stessi blocchi in un pezzo solo
     this.index = new Map();
     // a due facce: da dentro un passaggio i muri restano chiusi
     const mat = (map, extra) => new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, ...extra });
@@ -270,7 +271,7 @@ export class World {
     this.sort();
     // versione leggera: anche gli altri pezzi fermi e piccoli (quelli lontani si possono spegnere)
     if (SPEZZA) for (const o of this.scene.children) {
-      if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.position || o.position.lengthSq() || this.fissi.includes(o)) continue;
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.position || o.position.lengthSq() || this.fissi.includes(o) || this.interi.includes(o)) continue;
       o.geometry.boundingSphere || o.geometry.computeBoundingSphere();
       if (o.geometry.boundingSphere.radius < 250) this.fissi.push(o);
     }
@@ -731,13 +732,42 @@ export class World {
       // balconi, davanzali e pluviali stanno a parte: da lontano si spengono
       const davanzali = k === 'davanzali';
       const spezza = SPEZZA && parent === this.scene && m.constructor === Mesh && (davanzali || m.p.length > 9 * 5000);
-      for (const pezzo of spezza ? m.zone(davanzali ? CHUNK / 2 : CHUNK) : [m]) {
-        const mesh = pezzo.build(this.mats[k === 'dettaglio' ? 'facciata' : davanzali ? 'plain' : k]);
+      const materiale = this.mats[k === 'dettaglio' ? 'facciata' : davanzali ? 'plain' : k];
+      // I blocchi fissi grandi: interi (un disegno ciascuno) e, per la versione leggera a terra, anche
+      // a zone che si possono spegnere. Le zone usano gli stessi dati dell'intero: niente memoria in più
+      if (spezza && !davanzali) { this.aZone(m, materiale, parent); continue; }
+      for (const pezzo of spezza ? m.zone(CHUNK / 2) : [m]) {
+        const mesh = pezzo.build(materiale);
         if (k === 'dettaglio') { mesh.userData.dettaglio = true; mesh.castShadow = false; }
         if (davanzali) mesh.userData.davanzali = true;
         parent.add(mesh);
         if (spezza) this.fissi.push(mesh);
       }
+    }
+  }
+
+  aZone(m, materiale, parent) {
+    const pezzi = m.zone(CHUNK), tutto = new Mesh();
+    for (const z of pezzi) for (const k of ['p', 'c', 'uv']) for (let i = 0; i < z[k].length; i++) tutto[k].push(z[k][i]);
+    const intero = tutto.build(materiale);
+    parent.add(intero);
+    this.interi.push(intero);
+    let inizio = 0;
+    for (const z of pezzi) {
+      const g = new THREE.BufferGeometry(), v = new THREE.Vector3(), n = z.p.length / 3;
+      for (const [nome, a] of Object.entries(intero.geometry.attributes)) g.setAttribute(nome, a);
+      g.setIndex(intero.geometry.index);
+      g.setDrawRange(inizio, n);
+      inizio += n;
+      g.boundingBox = new THREE.Box3();
+      for (let i = 0; i < z.p.length; i += 3) g.boundingBox.expandByPoint(v.set(z.p[i], z.p[i + 1], z.p[i + 2]));
+      g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(g, materiale);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.visible = false;
+      mesh.userData.zona = true;
+      parent.add(mesh);
+      this.fissi.push(mesh);
     }
   }
 
@@ -839,11 +869,14 @@ export class World {
   alleggerisci(x, z) {
     const leggera = this.leggera, vicini = this.volo ? VICINI_VOLO : VICINI;
     // i blocchi fissi oltre i 350 m si spengono, meno quelli del Castello che si vede da lontano
+    const terra = this.alleggerita;                       // a terra le zone, sennò il blocco intero
+    for (const mesh of this.interi) mesh.visible = !terra;
     for (const mesh of this.fissi) {
       const s = mesh.geometry.boundingSphere;
       const d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius;
       const lontano = leggera && (mesh.userData.davanzali ? d > 80
         : !this.volo && d > 350 && Math.hypot(s.center.x - this.castle[0], s.center.z - this.castle[1]) > 250);
+      if (mesh.userData.zona) { mesh.visible = terra && !lontano; continue; }
       // si riaccende solo quello che è stato spento qui
       if (lontano && mesh.visible) { mesh.visible = false; mesh.userData.spento = true; }
       else if (!lontano && mesh.userData.spento) { mesh.visible = true; mesh.userData.spento = false; }

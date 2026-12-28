@@ -18,7 +18,7 @@ const UDINE = [
   ['Salita al Castello', 13.23583, 46.06382],
   ['Piazza San Giacomo', 13.23370, 46.06300],
   ['Via Vittorio Veneto', 13.23630, 46.06275],
-  ['Chiosco in Piazza I Maggio', 13.23806, 46.06632],
+  ['Chiosco in Piazza I Maggio', 13.23814, 46.06636, Math.atan2(11.7, -11)],   // dal prato, di fronte
   ['Piazzale del Castello', 13.23547, 46.06486, -Math.PI / 2],   // affaccio: posizione e direzione esatte
   ['Ospedale', 13.228136, 46.076110, Math.atan2(0.42, -0.9075)],   // ai piedi della rampa
   ['Istituto Bearzi', 13.249381, 46.078460, Math.atan2(-30, -52)],   // nel cortile

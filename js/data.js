@@ -101,7 +101,7 @@ function correzioniUdine(city) {
   // niente alberi davanti all'affaccio del Castello
   city.trees = city.trees.filter((v, i, a) => !nearBelvedere(a[i - i % 2], a[i - i % 2 + 1]));
   // niente alberi sopra il chiosco di Piazza I Maggio
-  city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 214, a[i - i % 2 + 1] + 374) > 10);
+  city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 219, a[i - i % 2 + 1] + 374) > 13);
 }
 
 // i luoghi fuori Udine che hanno un data/piani-<luogo>.json

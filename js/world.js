@@ -881,6 +881,9 @@ export class World {
       if (lontano && mesh.visible) { mesh.visible = false; mesh.userData.spento = true; }
       else if (!lontano && mesh.userData.spento) { mesh.visible = true; mesh.userData.spento = false; }
     }
+    // volando alti non si vedono le auto parcheggiate e i pali, che da soli valgono centinaia di
+    // migliaia di triangoli
+    const minuti = this.leggera && this.alto;
     let daFare = 1;                                       // una città semplice per fotogramma
     for (const chunk of this.chunks.values()) {
       const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);
@@ -892,11 +895,15 @@ export class World {
       // i davanzali dei tasselli: solo in quello dove si è e in quelli che lo toccano da vicino
       const senza = lontano || leggera && d > 150;
       for (const o of chunk.case_) if (o.userData.davanzali) o.visible = !senza;
-      if (lontano === chunk.lontano) continue;
-      chunk.lontano = lontano;
-      for (const o of chunk.case_) o.visible = o.userData.davanzali ? !senza : !lontano;
-      for (const o of chunk.arredo) o.visible = !lontano;
-      if (chunk.semplici) chunk.semplici.visible = lontano;
+      if (lontano !== chunk.lontano) {
+        chunk.lontano = lontano;
+        for (const o of chunk.case_) o.visible = o.userData.davanzali ? !senza : !lontano;
+        if (chunk.semplici) chunk.semplici.visible = lontano;
+      }
+      for (const o of chunk.arredo) {
+        const g = o.geometry, piccolo = g === this.props.car[0] || g === this.props.pole[0] || g === this.props.lamp[0];
+        o.visible = !lontano && !(minuti && piccolo);
+      }
     }
   }
 

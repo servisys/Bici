@@ -302,6 +302,29 @@ async function start() {
       roofs.setColorAt(k, ROOFS[h % ROOFS.length]);
     });
     group.add(walls, roofs);
+    group.userData.case = list;
+  }
+
+  // Le case della carta che cadono dentro il riquadro di una città non si vedono (le scarta il
+  // materiale), ma la scheda grafica le calcola lo stesso: nella versione leggera si mettono in coda
+  // e non si disegnano
+  function togliCoperte(fine, r) {
+    const list = fine.userData.case, chiave = r && r.x < r.z ? `${r.x},${r.y},${r.z},${r.w}` : '';
+    if (!list || (fine.userData.senza ?? '') === chiave) return;
+    fine.userData.senza = chiave;
+    const coperta = ([x, z]) => chiave !== '' && x > r.x && x < r.z && z > r.y && z < r.w;
+    const ordine = list.map((_, k) => k).sort((a, b) => coperta(list[a]) - coperta(list[b]));
+    const restano = list.reduce((n, c) => n + !coperta(c), 0);
+    for (const mesh of fine.children) {
+      mesh.userData.tutte ||= [mesh.instanceMatrix.array.slice(), mesh.instanceColor.array.slice()];
+      if (!mesh.boundingSphere) { mesh.count = list.length; mesh.computeBoundingSphere(); }
+      [mesh.instanceMatrix, mesh.instanceColor].forEach((a, i) => {
+        const da = mesh.userData.tutte[i], n = a.itemSize;
+        ordine.forEach((k, j) => a.array.set(da.subarray(k * n, (k + 1) * n), j * n));
+        a.needsUpdate = true;
+      });
+      mesh.count = restano;
+    }
   }
 
   const detail = new Map();          // riquadri con strade (e case) disegnate
@@ -334,7 +357,10 @@ async function start() {
         scene.remove(got.group);
         got.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh) o.geometry.dispose(); });
         detail.delete(k);
-      } else got.fine.visible = d < 4000;
+      } else {
+        got.fine.visible = d < 4000;
+        if (LEGGERA) togliCoperte(got.fine, unica?.stato.rettangolo);
+      }
     }
   }
 

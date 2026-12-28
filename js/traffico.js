@@ -1,6 +1,7 @@
 // Il traffico: auto, furgoni, corriere e ciclisti sulle strade vere, pedoni su marciapiedi e
 // vie pedonali, e gli urti con il mezzo che si guida. Esiste solo attorno a chi gioca.
 // Nei dati non ci sono i sensi unici: le strade sono tutte a doppio senso, si tiene la destra.
+import { LEGGERA } from './leggera.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
@@ -242,7 +243,7 @@ export class Traffico {
     if (!this.acceso) return null;
     const city = this.city, x = ride.x, z = ride.z;
     const quota = ride.y - city.height(x, z);
-    this.root.visible = !(ride.flies && quota > 150);
+    this.root.visible = !(ride.flies && quota > (LEGGERA ? 40 : 150));      // versione leggera: dall'alto prima
     if (!this.root.visible) { this.centro = null; return null; }
     const nuovo = !this.centro || Math.hypot(x - this.centro[0], z - this.centro[1]) > 90;
     if (nuovo) for (const o of [...this.mezzi, ...this.pedoni]) o.vivo = false;

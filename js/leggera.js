@@ -11,6 +11,14 @@ function scelta() {
 
 export const LEGGERA = chiesta === 'si' || chiesta !== 'no' && IPHONE && scelta() !== '0';
 
+// I due profili della versione leggera, scelti da soli in base al mezzo.
+// vicini: entro quanti metri il tassello resta intero, più in là case semplici con le finestre.
+// suolo: lato dell'immagine del terreno ad alta risoluzione quando si è alti (null = quello solito)
+export const PROFILI = {
+  terra: { vicini: 200, suolo: null },            // a terra il dettaglio sta tutto vicino
+  volo: { vicini: 350, suolo: 512 },              // in volo si vede più in là, il suolo è più leggero
+};
+
 /** dal menu: ricorda la scelta e ricarica, perché gli edifici si costruiscono in modo diverso */
 export function cambiaLeggera() {
   try { localStorage.setItem('leggera', LEGGERA ? '0' : '1'); } catch { return; }

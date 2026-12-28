@@ -94,6 +94,33 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
   }
 }
 
+// I pezzi fermi dentro "radice" diventano un disegno per materiale invece di uno a pezzo (ogni disegno
+// costa, anche se è un bullone). Restano solo quelli visibili; chi si muove va tenuto fuori
+export function compatta(radice) {
+  radice.updateMatrixWorld(true);
+  const inversa = radice.matrixWorld.clone().invert(), gruppi = new Map();
+  radice.traverseVisible(m => {
+    if (!m.isMesh) return;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(inversa.clone().multiply(m.matrixWorld));
+    if (!gruppi.has(m.material)) gruppi.set(m.material, []);
+    gruppi.get(m.material).push(g);
+  });
+  radice.clear();
+  for (const [material, pezzi] of gruppi) {
+    const g = new THREE.BufferGeometry();
+    for (const [nome, lato] of [['position', 3], ['normal', 3], ['uv', 2]]) {
+      const dati = new Float32Array(pezzi.reduce((s, p) => s + p.attributes.position.count * lato, 0));
+      let da = 0;
+      for (const p of pezzi) { if (p.attributes[nome]) dati.set(p.attributes[nome].array, da); da += p.attributes.position.count * lato; }
+      g.setAttribute(nome, new THREE.BufferAttribute(dati, lato));
+    }
+    const mesh = new THREE.Mesh(g, material);
+    mesh.castShadow = true;
+    radice.add(mesh);
+  }
+}
+
 // Orienta l'anello in modo che le facce dei muri guardino all'esterno (per il
 // contorno) o verso il cortile (per i buchi)
 export function oriented(ring, hole) {

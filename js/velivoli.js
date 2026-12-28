@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Pezzi, guscio, tra, curva, cassa, palla, anello, disco, giunto, targa, pneumatico, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
 import { omino } from './omino.js';
+import { compatta } from './geom.js';
 
 // un profilo alare: sezioni [x lungo l’apertura, mezza corda, y sotto, y sopra, z del centro]
 function ala(sezioni, n = 2.2) {
@@ -32,6 +33,7 @@ function pilota(root, x, y, z, colori) {
       return { mano, gomito: giunto([x + s * 0.19, y + 0.47, z - 0.02], mano, 0.29, 0.27, [s, -1, 0]), piede, ginocchio: giunto([x + s * 0.09, y, z], piede, 0.44, 0.43, [0, 1, 0.3]) };
     }),
   });
+  compatta(o.root);                 // seduto non si muove più
 }
 
 export function modelloAereo(root) {

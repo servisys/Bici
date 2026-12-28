@@ -230,21 +230,31 @@ export function ospedale(city, M, scene) {
   let seed = 3;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const heading = Math.atan2(NX[0], NX[1]);
+  const posti = cars.map(() => []), auto = new THREE.Object3D();
   for (const n of [30, 41, 47, 58, 64]) {
     for (let a = 2; a <= 84; a += 2.6) {
       if (Math.abs(a - 40) < 4) continue;                    // il corsello centrale
       stripe(a - 1.3, n - 2.5, a - 1.3, n + 2.5);
       stripe(a - 1.3, n - 2.5, a + 1.3, n - 2.5);
       if (rnd() < 0.7) {
-        const [x, z] = P(a, n), mesh = new THREE.Mesh(cars[Math.floor(rnd() * 5)], paint);
-        mesh.position.set(x, g0(x, z) + 0.02, z);
-        mesh.rotation.y = heading + (n === 47 || n === 64 ? Math.PI : 0);
-        mesh.castShadow = true;
-        scene.add(mesh);
+        const [x, z] = P(a, n), colore = Math.floor(rnd() * 5);
+        auto.position.set(x, g0(x, z) + 0.02, z);
+        auto.rotation.y = heading + (n === 47 || n === 64 ? Math.PI : 0);
+        auto.updateMatrix();
+        posti[colore].push(auto.matrix.clone());
         solid(P(a, n - 1.8), P(a, n + 1.8));
       }
     }
   }
+  // un disegno per colore, non uno per auto; volando alti si spengono come le altre auto ferme
+  posti.forEach((dove, c) => {
+    if (!dove.length) return;
+    const mesh = new THREE.InstancedMesh(cars[c], paint, dove.length);
+    dove.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.castShadow = true;
+    mesh.userData.minuto = true;
+    scene.add(mesh);
+  });
   // alberelli e cartelli di settore
   const label = (text, bg, fg, w, h, size) => new THREE.MeshBasicMaterial({ map: canvasTexture(w, h, (g) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h);

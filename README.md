@@ -60,7 +60,7 @@ funziona: il browser blocca il caricamento dei dati.)
 | `js/main.js` | telecamera, comandi, mappe, giro a tempo |
 | `data/udine.json` | la città (generata, circa 1 MB compresso) |
 | `tools/build_udine.py` | rigenera `data/udine.json` |
-| `vendor/` | three.js 0.180 (licenza MIT) |
+| `vendor/` | three.js 0.180 (licenza MIT); licenza MIT di Slop New York, da cui viene il metodo di `js/guida.js` |
 
 ## Cosa è reale e cosa no
 
@@ -79,8 +79,9 @@ mano, in modo semplificato. Sui ponti la strada segue il terreno.
 Dati mappa © contributori di [OpenStreetMap](https://www.openstreetmap.org/copyright)
 e [Overture Maps Foundation](https://overturemaps.org), licenza ODbL.
 Altimetria: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
+Tetti in prova (`data/tetti/`): elaborati dal rilievo LiDAR della Regione FVG (IODL 2.0), vedi [tools/TETTI.md](tools/TETTI.md).
 
-Altezze degli edifici e terreno di Udine, Gorizia, Trieste, Lauzacco, Gemona e Lignano, con la Costiera da Barcola a Grignano: rilievo LiDAR (DTM e DBM) da [Eagle FVG](https://eaglefvg.regione.fvg.it), Regione Autonoma Friuli Venezia Giulia, [IODL 2.0](https://www.dati.gov.it/content/italian-open-data-license-v20) (elaborate con `tools/lidar_udine.py` e `tools/lidar_luogo.py`).
+Altezze degli edifici e terreno di Udine, Gorizia, Trieste, Lauzacco, Gemona, Lignano, Grado, Aquileia e Cividale, con la Costiera da Barcola a Grignano: rilievo LiDAR (DTM e DBM) da [Eagle FVG](https://eaglefvg.regione.fvg.it), Regione Autonoma Friuli Venezia Giulia, [IODL 2.0](https://www.dati.gov.it/content/italian-open-data-license-v20) (elaborate con `tools/lidar_udine.py` e `tools/lidar_luogo.py`).
 
 Foto aeree del centro: True ortofoto FVG 2017-2020, Regione Autonoma Friuli Venezia Giulia, IODL 2.0 (elaborate; vedi `assets/orto/`). Il gioco non è ufficiale né approvato dalla Regione.
 

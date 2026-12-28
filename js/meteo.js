@@ -13,7 +13,10 @@ const SERENO_SOLE = new THREE.Vector3(0.45, 0.62, 0.64).normalize();
 const LUNA = new THREE.Vector3(-0.35, 0.7, 0.45).normalize();
 
 // Che ora e che tempo fa adesso, per chi disegna (js/grafica.js): 0..1
-export const oggi = { notte: 0, bagnato: 0, nebbia: 0 };
+export const oggi = { notte: 0, bagnato: 0, nebbia: 0, neve: 0, pioggia: 0, lampo: 0, alba: 0, sole: 40, grigio: 0 };
+
+// Per la grafica nuova (js/aria.js): sentirsi chiamare a ogni ricalcolo e fare da sé pioggia e neve
+export const gancio = { applica: null, rifai: null, precipitazioni: true };
 
 // Materiali che di notte si accendono; li iscrive chi li crea (world.js)
 export const luci = { finestre: [], lampioni: [], aloni: [] };
@@ -59,7 +62,7 @@ function adesso() {
 // coperto = nuvole basse e medie, quelle che tolgono il sole; alte = veli e cirri
 const PROVE = {
   sole: { nuvole: 0.12 }, cumuli: { nuvole: 0.45 }, cirri: { nuvole: 0.8, coperto: 0, alte: 0.8 }, nuvole: { nuvole: 0.95 },
-  pioggia: { nuvole: 1, pioggia: 0.8 }, neve: { nuvole: 1, neve: 0.8 }, nebbia: { nuvole: 0.6, nebbia: 1 },
+  pioggia: { nuvole: 1, pioggia: 0.8 }, temporale: { nuvole: 1, pioggia: 1, temporale: 1 }, neve: { nuvole: 1, neve: 0.8 }, nebbia: { nuvole: 0.6, nebbia: 1 },
 };
 export function leggi(json, quando = Date.now()) {
   const serie = json?.properties?.timeseries;
@@ -79,6 +82,7 @@ export function leggi(json, quando = Date.now()) {
     pioggia: /rain/.test(s) ? forza : /sleet/.test(s) ? forza / 2 : 0,
     neve: /snow/.test(s) ? forza : /sleet/.test(s) ? forza / 2 : 0,
     nebbia: /fog/.test(s) ? 1 : 0,
+    temporale: /thunder/.test(s) ? 1 : 0,
     vento: ora.wind_speed || 0, da: ora.wind_from_direction || 0, gradi: ora.air_temperature,
     raffiche: ora.wind_speed_of_gust ?? (ora.wind_speed || 0) * (/thunder/.test(s) ? 2.2 : 1.5),
   };
@@ -132,7 +136,9 @@ function precipita(neve) {
   g.setAttribute('capo', new THREE.BufferAttribute(capo, 1));
   const m = new THREE.ShaderMaterial({
     uniforms: { t: { value: 0 }, vel: { value: new THREE.Vector3() }, chiaro: { value: 1 } },
-    vertexShader: `uniform float t; uniform vec3 vel; attribute float capo;
+    vertexShader: `#include <common>
+      #include <logdepthbuf_pars_vertex>
+      uniform float t; uniform vec3 vel; attribute float capo;
       void main() {
         vec3 box = vec3(36.0, 22.0, 36.0);
         vec3 p = position * box + vel * t;
@@ -142,9 +148,12 @@ function precipita(neve) {
         vec4 mv = viewMatrix * vec4(p, 1.0);
         ${neve ? 'gl_PointSize = clamp(90.0 / -mv.z, 1.5, 9.0);' : ''}
         gl_Position = projectionMatrix * mv;
+        #include <logdepthbuf_vertex>
       }`,
-    fragmentShader: `uniform float chiaro;
+    fragmentShader: `#include <logdepthbuf_pars_fragment>
+      uniform float chiaro;
       void main() {
+        #include <logdepthbuf_fragment>
         ${neve ? 'if (length(gl_PointCoord - 0.5) > 0.5) discard;' : ''}
         gl_FragColor = vec4(vec3(${neve ? '0.97, 0.98, 1.0' : '0.74, 0.8, 0.9'}) * chiaro, ${neve ? '0.9' : '0.45'});
       }`,
@@ -203,7 +212,7 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
     // fino a metà cielo coperto la giornata resta di sole
     const grigio = vero ? Math.max(sfuma(0.45, 0.95, coperto), bagnato || w.nebbia ? 1 : 0) * sotto : 0;
     vento.coperto = grigio;          // per il colore del mare
-    Object.assign(oggi, { notte, bagnato: w.pioggia > 0 ? sotto : 0, nebbia });
+    Object.assign(oggi, { notte, bagnato: w.pioggia > 0 ? sotto : 0, nebbia, neve: neveW, pioggia: pioggiaW, alba: alba * (1 - grigio), sole: vero ? gradi : 40, grigio });
 
     const orizzonte = misto('orizzonte', alba, notte, grigio * (1 - alba * 0.4));
     U.horizon.value.copy(orizzonte);
@@ -257,7 +266,7 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
     soffia(vero && tempo || null);
     const soffio = (w.vento || 0), verso = ((w.da || 0) + 180) * Math.PI / 180;
     for (const [o, quanto, caduta] of [[pioggia, pioggiaW, 14], [neve, neveW, 1.6]]) {
-      o.visible = quanto > 0;
+      o.visible = quanto > 0 && gancio.precipitazioni;
       o.geometry.setDrawRange(0, Math.round(o.geometry.attributes.position.count * quanto / 2) * 2);
       o.material.uniforms.vel.value.set(Math.sin(verso) * soffio * 0.5, -caduta, -Math.cos(verso) * soffio * 0.5);
       o.material.uniforms.chiaro.value = 1 - notte * 0.55;
@@ -280,6 +289,8 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
       k: nebbia ? 0.24 : neveW ? 0.55 : pioggiaW ? 0.75 : 1,      // quanto lontano si vede
       vicino: nebbia ? 0.04 : neveW || pioggiaW ? 0.4 : 1,
     };
+    gancio.rifai = applica;
+    gancio.applica?.({ vero, w, notte, alba, grigio, gradi, sopra, dir, orizzonte, tinta, nebbiaColore, scene: scene_ });
     scrivi(w, notte, alba, grigio);
   }
   const tmp = new THREE.Color();
@@ -290,7 +301,7 @@ export function atmosfera({ scene, sky, hemi, sun, dir, luogo, faro = false, chi
     let testo = '☀️ Giorno sereno';
     if (vero) {
       const [icona, parole] = !tempo ? [notte > 0.5 ? '🌙' : '🌤️', notte > 0.5 ? 'notte' : 'ora vera']
-        : w.neve ? ['🌨️', 'neve'] : w.pioggia ? ['🌧️', 'pioggia'] : w.nebbia ? ['🌫️', 'nebbia']
+        : w.neve ? ['🌨️', 'neve'] : w.temporale ? ['⛈️', 'temporale'] : w.pioggia ? ['🌧️', 'pioggia'] : w.nebbia ? ['🌫️', 'nebbia']
           : w.coperto > 0.8 ? ['☁️', 'coperto'] : w.coperto > 0.4 ? [notte > 0.5 ? '☁️' : '⛅', 'nuvoloso']
             : w.alte > 0.4 ? [notte > 0.5 ? '🌙' : '🌤️', 'velato'] : [notte > 0.5 ? '🌙' : '☀️', 'sereno'];
       testo = `${icona} ${w.gradi === undefined ? '' : `${Math.round(w.gradi)}° `}${parole}`;

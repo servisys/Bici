@@ -1,0 +1,150 @@
+{
+ "note": "Quote in metri sul livello del mare (y del gioco = quota - 138.4). Altezze in metri da terra. Coordinate del gioco (x est, z sud). Da DTM/DBM regionali 0,5 m, quote ortometriche, IODL 2.0.",
+ "base_slm": 138.4,
+ "Ponte del Diavolo": {
+  "nota": "l'impalcato non è nel rilievo (né DTM né DBM): le quote sono del terreno alle due rive, sull'asse A-B di js/cividale.js (s = metri da A verso sud)",
+  "riva_nord_slm": {
+   "s": -9,
+   "quota": 131.3
+  },
+  "riva_sud_slm": {
+   "s": 69,
+   "quota": 131.7,
+   "piu_indietro_s75": 132.0
+  },
+  "acqua_slm": 112.6,
+  "fondo_minimo_slm": 112.3,
+  "ciglio_a_ciglio_sull_asse_s": [
+   -6,
+   63
+  ],
+  "acqua_sull_asse_s": [
+   9,
+   45
+  ],
+  "gioco_con_questa_base": {
+   "impalcato_nord_slm": 131.8,
+   "impalcato_sud_slm": 130.0,
+   "acqua_slm": 112.4
+  }
+ },
+ "monumenti": {
+  "Duomo": {
+   "edificio": 1920,
+   "altezza_p50_p75_p95_max": [
+    19.0,
+    24.3,
+    29.1,
+    31.6
+   ]
+  },
+  "Campanile del Duomo": {
+   "edificio": 1919,
+   "altezza_p50_p75_p95_max": [
+    42.1,
+    42.4,
+    42.9,
+    43.4
+   ]
+  },
+  "Palazzo Pretorio": {
+   "edificio": 1922,
+   "altezza_p50_p75_p95_max": [
+    19.6,
+    20.9,
+    22.6,
+    23.4
+   ]
+  },
+  "Municipio": {
+   "edificio": 1903,
+   "altezza_p50_p75_p95_max": [
+    12.2,
+    13.4,
+    15.7,
+    17.5
+   ]
+  },
+  "Casa all'imbocco del ponte": {
+   "edificio": 1909,
+   "altezza_p50_p75_p95_max": [
+    12.0,
+    12.9,
+    14.1,
+    21.2
+   ]
+  }
+ },
+ "Duomo, tetti": {
+  "nota": "assi di js/cividale.js: u lungo la facciata da [25,29] verso [36,56], v dalla facciata verso il fondo; terra = 136,0 m s.l.m. attorno alla chiesa",
+  "terra_slm_p10_p50_p90": [
+   135.2,
+   136.0,
+   136.5
+  ],
+  "navata_centrale": {
+   "u_da_a": [
+    7.7,
+    21.5
+   ],
+   "v_da_a": [
+    1,
+    49
+   ],
+   "gronda": {
+    "slm": 159.1,
+    "da_terra": 23.1
+   },
+   "colmo": {
+    "slm": 161.9,
+    "da_terra": 25.9
+   },
+   "colmo_u": 14.5
+  },
+  "navate_laterali": {
+   "u_da_a": [
+    [
+     1,
+     7.7
+    ],
+    [
+     21.5,
+     28.5
+    ]
+   ],
+   "gronda": {
+    "slm": 152.3,
+    "da_terra": 16.3
+   },
+   "attacco_alla_navata": {
+    "slm": 155.1,
+    "da_terra": 19.1
+   }
+  },
+  "corpo_rialzato_in_fondo": {
+   "v_da_a": [
+    50,
+    61
+   ],
+   "gronda": {
+    "slm": 164.2,
+    "da_terra": 28.2
+   },
+   "colmo": {
+    "slm": 167.1,
+    "da_terra": 31.1
+   }
+  },
+  "coronamento_facciata": {
+   "slm": 167.4,
+   "da_terra": 31.4
+  },
+  "campanile": {
+   "terra_slm": 135.7,
+   "cima_slm": 178.1,
+   "punto_piu_alto_slm": 178.8,
+   "altezza": 42.4,
+   "altezza_massima": 43.4
+  }
+ }
+}

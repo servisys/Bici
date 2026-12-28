@@ -1,5 +1,6 @@
 import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
 import { streetLife } from './vita.js';
+import { LATO, DIVISE, chiave } from './maglia.js';
 import { roggia } from './roggia.js';
 import { bearzi } from './bearzi.js';
 import { Lines } from './linee.js';
@@ -27,13 +28,22 @@ import { addChiosco } from './chiosco.js';
 import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
 import { ondeggia } from './mare.js';
 import * as grafica from './grafica.js';
+import { FACCIATE, VICINO, Facciate } from './facciate.js';
+import { creaTetti, forma } from './tetti.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
+import { LEGGERA, PROFILI } from './leggera.js';
 
 // le città fuori Udine hanno anche i ponti sull'acqua (js/ponti.js)
 const conPonti = (c, modelli) => M => { modelli(M); ponti(c, M); };
 const CHUNK = 250;
 const VIEW = 700;      // raggio dei tasselli visibili
 const SHARP = 170;     // entro questo raggio il suolo è ad alta risoluzione
+// Versione leggera per il telefono, in prova (&leggera=si): solo vicino le case sono intere e ci
+// sono alberi, auto e lampioni; più in là case semplici (muri e tetto, come viste dall'alto)
+const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
+// col misuratore si spezza comunque, perché la prova automatica la accende e la spegne al volo
+const SPEZZA = LEGGERA || chiesta.get('fps') === '1';
+const MINUTO = 0.02;         // metri quadri: un triangolo più piccolo a distanza non si vede
 const HUGE = 90;       // lato oltre il quale un edificio non segue i tasselli
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 
@@ -95,12 +105,13 @@ function groundShader(material, detail, mask, orto) {
     if (orto) Object.assign(shader.uniforms, ortoUniforms(orto));
     const at = name => `texture2D(t${name}, vGround / ${detail[name.toLowerCase()].userData.metres.toFixed(2)}).rgb`;
     shader.vertexShader = 'varying vec2 vGround;\nvarying float vQuota;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = position.xz;\n vQuota = position.y;');
-    shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\nvarying float vQuota;\n'
+    shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\nvarying float vQuota;\nfloat pavimento = 0.0;\n'
       + (orto ? ortoGLSL(orto) : '')
       + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       {
         vec3 m = texture2D(tMask, vMapUv).rgb;
         vec3 base = diffuseColor.rgb;
+        pavimento = clamp(m.r + m.g + m.b, 0.0, 1.0);      // asfalto e selciati: al bordo non sfumano (js/unica.js)
         // prati: verde dominante; il resto riceve solo la grana della terra
         float green = step(base.r * 1.12, base.g) * step(base.b * 1.3, base.g);
         float grain = clamp(dot(${at('Earth')}, vec3(0.33)) / 0.09, 0.6, 1.5);
@@ -202,6 +213,11 @@ export class World {
     this.scene = scene;
     this.textures = textures;
     this.chunks = new Map();
+    this.leggera = LEGGERA;
+    this.fissi = [];                                      // i pezzi dei blocchi fissi, se spezzati
+    // quanto si è caricato, per il resoconto della prova: tasselli nuovi, suoli ridipinti, tempo speso
+    this.lavoro = { creati: 0, dipinti: 0, ms: 0 };
+    this.interi = [];                                     // e gli stessi blocchi in un pezzo solo
     this.index = new Map();
     // a due facce: da dentro un passaggio i muri restano chiusi
     const mat = (map, extra) => new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, ...extra });
@@ -227,6 +243,13 @@ export class World {
       rilievo: { brick: 0.05, stone: 0.05, tiles: 0.09, piazza: 0.04, plaster: 0.02 }[k] ?? 0.03,
     });
     this.mats.shade = contactMaterial();
+    // facciate nuove in prova (js/facciate.js): un solo materiale per tutte le case
+    if (FACCIATE && city.luogo === 'udine') {
+      this.facciate = new Facciate(city, textures, photos);
+      this.mats.facciata = this.facciate.materiale;
+      luci.finestre.push(this.mats.facciata);
+      grafica.muro(this.mats.facciata, { rilievo: 0 });
+    }
     this.mats.flat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // tetti piani
     if (textures.orto) textures.orto.mare = !!city.mare;
     if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto);
@@ -245,7 +268,17 @@ export class World {
     luci.lampioni.push(this.props.lamp[1]);
     luci.aloni.push(this.props.glow[1]);
     this.castle = city.fromLonLat(13.23607, 46.06441);
+    // tetti veri dal LiDAR, in prova (js/tetti.js)
+    this.tetti = creaTetti(city.luogo);
+    city.tetti = this.tetti;
+    this.conFoto = new Set(photos.map(e => e.edificio));
     this.sort();
+    // versione leggera: anche gli altri pezzi fermi e piccoli (quelli lontani si possono spegnere)
+    if (SPEZZA) for (const o of this.scene.children) {
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.position || o.position.lengthSq() || this.fissi.includes(o) || this.interi.includes(o)) continue;
+      o.geometry.boundingSphere || o.geometry.computeBoundingSphere();
+      if (o.geometry.boundingSphere.radius < 250) this.fissi.push(o);
+    }
   }
 
   // Assegna ogni elemento ai tasselli che tocca
@@ -259,15 +292,18 @@ export class World {
     // Ogni edificio sta in un solo tassello. Quelli molto lunghi sporgerebbero
     // da un tassello rimosso mentre sono ancora in vista: restano sempre disegnati,
     // e così i monumenti.
-    const fixed = [];
+    const fixed = [], tardi = [];
     c.buildings.forEach((b, i) => {
+      b.i = i;
       if (c.landmarks.get(i) === 'Casa della Contadinanza') c.redHouse = b;
       if (b.skip || b.own) return;
       b.style = udine ? MERCATOVECCHIO[i] : undefined;
       if (b.style) b.h = altezza(b.style);
       if (udine && i === 15144) b.h = 16.5;                      // come la sua foto
       b.landmark = udine ? landmarkOf(b, c.landmarks.get(i)) : null;
-      if (b.landmark || Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE) fixed.push(b);
+      const enorme = Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) > HUGE;
+      if (this.tetti && !b.landmark && enorme) tardi.push(b);      // aspettano il loro file di tetti
+      else if (b.landmark || enorme) fixed.push(b);
       else this.cell(Math.floor(b.rings[0][0] / CHUNK), Math.floor(b.rings[0][1] / CHUNK)).buildings.push(b);
     });
     // la loggia di San Giovanni si costruisce a parte, non come le altre foto
@@ -276,6 +312,7 @@ export class World {
     if (udine) planPortici(c, this.photos, b => !!b.landmark || b.own);
     else c.porticos = [];
     this.addBuildings(fixed, this.scene, !udine ? conPonti(c, c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); stadio(c, this.scene); if (c.luogo === 'udine') spazio35(c, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
+    if (tardi.length) this.tetti.grandi.then(() => this.addBuildings(tardi, this.scene));
     if (c.girevoleModello) this.scene.add(c.girevoleModello);
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
@@ -284,6 +321,7 @@ export class World {
       streetLife(c, this.scene, this.mats.plain);
     }
     for (const a of c.areas) put(a.box, 0, 'areas', a);
+    for (const a of c.reali ?? []) put(a.box, 1, 'reali', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     this.lines = new Lines(c, CHUNK, this.textures.ground.gravel?.img);
     for (const w of c.waterways) put(w.box, 8, 'water', w);
@@ -303,7 +341,7 @@ export class World {
   cell(i, j) {
     const k = `${i},${j}`;
     let c = this.index.get(k);
-    if (!c) this.index.set(k, c = { i, j, buildings: [], areas: [], roads: [], water: [], rails: [], trees: [] });
+    if (!c) this.index.set(k, c = { i, j, buildings: [], areas: [], reali: [], roads: [], water: [], rails: [], trees: [] });
     return c;
   }
 
@@ -379,18 +417,33 @@ export class World {
     const roads = [...data.roads].sort((a, b) => a.bridge - b.bridge || b.type - a.type);
     // marciapiedi e cordoli
     for (const r of roads)
-      if (r.type >= 1 && r.type <= 2 && !porphyry(r) && centre(r) < 2600) {
+      if (r.type >= 1 && r.type <= 2 && !porphyry(r) && !r.misurata && centre(r) < 2600) {
         // in viale Volontari il marciapiede è in porfido
         const porfido = this.city.names[r.name] === 'Viale Volontari della Libertà';
         stroke(r.pts, r.w + 4.2, '#b5afa4'); stroke(r.pts, r.w + 3.9, porfido ? cobble : paving); stroke(r.pts, r.w + 0.5, '#d9d5cb');
       }
+    // dove c'è la misura vera: marciapiedi, carreggiate e piazzole con la loro forma
+    const reale = (a, style, bordo) => {
+      for (const c of [g, h]) c.beginPath();
+      for (const r of a.rings) trace(r, true);
+      g.fillStyle = style; h.fillStyle = code(style);
+      g.fill('evenodd'); h.fill('evenodd');
+      g.strokeStyle = bordo ?? style; h.strokeStyle = code(style); g.lineWidth = h.lineWidth = bordo ? 0.3 : 0.2;
+      g.stroke(); h.stroke();
+    };
+    for (const a of data.reali) if (a.tipo === 2) reale(a, paving, '#d9d5cb');
     for (const r of roads) {
-      if (porphyry(r)) { stroke(r.pts, r.w + 0.8, '#cbc4b6'); stroke(r.pts, r.w, cobble); }
+      // la misura vera la dà la sagoma, disegnata dopo: sotto resta solo un filo per i buchi
+      if (r.misurata) stroke(r.pts, r.w * 0.6, porphyry(r) ? cobble : asphalt);
+      else if (porphyry(r)) { stroke(r.pts, r.w + 0.8, '#cbc4b6'); stroke(r.pts, r.w, cobble); }
       else if (r.type <= 3) stroke(r.pts, r.w, asphalt);
       else if (r.type === 5 || r.type === 6) stroke(r.pts, r.w, paving);
       else if (r.type === 7) stroke(r.pts, r.w, '#9a5446');
       else stroke(r.pts, r.w, gravel);
     }
+    for (const a of data.reali)
+      if (a.tipo === 3) reale(a, '#9a5446');
+      else if (a.tipo !== 2) reale(a, a.tipo !== 4 && centre(a) < 420 ? cobble : asphalt);
     // il piazzale di porfido davanti all'ospedale
     if (this.city.luogo === 'udine' && (data.i + 1) * CHUNK > -580 && data.i * CHUNK < -440 && (data.j + 1) * CHUNK > -1610 && data.j * CHUNK < -1420) {
       for (const c of [g, h]) c.beginPath();
@@ -455,6 +508,10 @@ export class World {
     const opere = this.city.piani?.nel(data.i * CHUNK, data.j * CHUNK, (data.i + 1) * CHUNK, (data.j + 1) * CHUNK).some(o => o.sotto);
     let n = stadio ? 100 : this.city.luogo === 'udine' && (data.i === 0 || data.i === -1) && data.j === -1 ? 200 : deep ? (this.city.gorge ? 125 : 50) : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10;
     if (opere) n = Math.max(n, 125);                 // lo scavo dei sottopassi vuole la maglia fitta
+    if (n === 10 && this.city.divise) {
+      const misto = this.suoloMisto(data);
+      if (misto) return this.suoloMesh(misto);
+    }
     const step = CHUNK / n, pos = [], uv = [], idx = [];
     for (let j = 0; j <= n; j++)
       for (let i = 0; i <= n; i++) {
@@ -472,6 +529,62 @@ export class World {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
+    // versione leggera: dove la maglia è fitta, da alti se ne usa una di circa 5 metri. Sta in coda
+    // agli stessi indici; non dove c'è lo scavo di un sottopasso
+    if (LEGGERA && n > 50 && !opere) {
+      const salto = n / 50, coda = [];
+      for (let j = 0; j < n; j += salto)
+        for (let i = 0; i < n; i += salto) {
+          const a = j * (n + 1) + i, b = a + salto, c = a + salto * (n + 1), d = c + salto;
+          coda.push(a, c, b, b, c, d);
+        }
+      g.setIndex(idx.concat(coda));
+      g.userData = { fitta: idx.length, rada: coda.length };
+      g.setDrawRange(0, idx.length);
+    }
+    return this.suoloMesh(g);
+  }
+
+  // Tasselli coi versanti: celle di 25 m, divise in 5×5 solo dove passa una strada in pendenza
+  suoloMisto(data) {
+    const celle = CHUNK / LATO, i0 = data.i * celle, j0 = data.j * celle, lato = celle * DIVISE;
+    const divisa = (i, j) => this.city.divise.has(chiave(i0 + i, j0 + j));
+    let qualcuna = false;
+    for (let j = 0; j < celle && !qualcuna; j++) for (let i = 0; i < celle; i++) qualcuna ||= divisa(i, j);
+    if (!qualcuna) return null;
+    const pos = [], uv = [], idx = [], rada = [], nodi = new Map();
+    const nodo = (a, b) => {
+      const k = b * (lato + 1) + a;
+      let v = nodi.get(k);
+      if (v === undefined) {
+        const x = data.i * CHUNK + a * CHUNK / lato, z = data.j * CHUNK + b * CHUNK / lato;
+        nodi.set(k, v = pos.length / 3);
+        pos.push(x, this.city.ground(x, z), z);
+        uv.push(a / lato, b / lato);
+      }
+      return v;
+    };
+    const quadro = (out, a, b, m) => {
+      const p = nodo(a, b), q = nodo(a + m, b), r = nodo(a, b + m), t = nodo(a + m, b + m);
+      out.push(p, r, q, q, r, t);
+    };
+    for (let j = 0; j < celle; j++)
+      for (let i = 0; i < celle; i++) {
+        if (!divisa(i, j)) quadro(idx, i * DIVISE, j * DIVISE, DIVISE);
+        else for (let b = 0; b < DIVISE; b++) for (let a = 0; a < DIVISE; a++) quadro(idx, i * DIVISE + a, j * DIVISE + b, 1);
+        if (LEGGERA) quadro(rada, i * DIVISE, j * DIVISE, DIVISE);      // da alti basta questa
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx.concat(rada));
+    g.computeVertexNormals();
+    if (LEGGERA) { g.userData = { fitta: idx.length, rada: rada.length }; g.setDrawRange(0, idx.length); }
+    else g.setIndex(idx);
+    return g;
+  }
+
+  suoloMesh(g) {
     const material = new THREE.MeshLambertMaterial();
     material.userData.mask = { value: null };
     if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);
@@ -498,9 +611,11 @@ export class World {
     const church = b.kind === 1, industrial = b.kind === 2 && dist > 900, shed = b.kind === 3;
     const area = Math.abs(THREE.ShapeUtils.area(rings[0]));
     const pitched = !industrial && b.h <= 22 && (church || area < 2500);
-    const eaves = pitched ? Math.max(2.6, b.h - 1.6) : Math.max(2.6, b.h);
+    let eaves = pitched ? Math.max(2.6, b.h - 1.6) : Math.max(2.6, b.h);
     const style = b.style;
-    const color = style ? rgb(style.color) : b.tinta ? rgb(b.tinta) : city.redHouse === b ? rgb('#b86a50') : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
+    const vero = this.tettoVero(b, rings, hi, eaves);
+    if (vero) eaves = vero.gronda;
+    const color = style ? rgb(style.color) : b.tinta ? rgb(b.tinta) : city.redHouse === b ? rgb('#b86a50') : b.colore ? rgb(b.colore) : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
     const low = color.clone().multiplyScalar(0.78);     // ombra al piede del muro
     const top = hi + eaves;
     const house = !!style || ((b.kind === 0 || (b.kind === 2 && !industrial)) && eaves >= 5.5);
@@ -508,6 +623,7 @@ export class World {
     const floors = Math.max(1, Math.round((eaves - 3.6) / 3.1)), ground = house ? hi + eaves - floors * ((eaves - 3.6) / floors) : hi;
 
     let passage = false;
+    const gronda = top;
     // muro da quota y0 a "y1", lasciando libero il varco dove passa una strada
     const pierced = (mesh, p, q, y0p, y0q, y1, tint, lowTint, u0, u1, v1) => {
       const at = t => [p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t];
@@ -532,11 +648,17 @@ export class World {
       piece(from, 1, base(from), base(1), lowTint);
     };
     const floorAt = p => city.height(p.x, p.y) - 0.3;
+    const nuova = this.facciate?.di(b);
 
     rings.forEach((ring, k) => {
       for (let i = 0; i < ring.length; i++) {
         const p = ring[i], q = ring[(i + 1) % ring.length];
         const len = p.distanceTo(q), bays = Math.max(1, Math.round(len / (industrial ? 6 : 3.2)));
+        // col tetto vero ogni lato ha la sua gronda, e sopra il muro segue le falde
+        const lato = vero?.lati[k][i];
+        const top = lato ? hi + lato.top : gronda;
+        const eaves = top - hi, casa = house && eaves >= 5;
+        const floors = Math.max(1, Math.round((eaves - 3.6) / 3.1));
         // dietro una foto con il portico aperto: sopra gli archi il muro resta,
         // sotto si tiene solo quello che sta fuori dal portico
         const photo = this.openPhotos.find(e => covered([e], p, q));
@@ -551,8 +673,16 @@ export class World {
           }
           continue;
         }
+        if (nuova) {
+          // col tetto vero un lato basso non ha il piano terra distinto; "falda" è il muro sopra la gronda
+          this.facciate.lato(M, b, nuova, { k, i, p, q, ground: casa ? ground : hi, top, floors, hi, floorAt, dist, portico: k === 0 && casa && b.portici?.get(i), foro: pierced, falda: lato, tratto: [0, 1] });
+          continue;
+        }
         if (church) { pierced(M.brick, p, q, floorAt(p), floorAt(q), top, color, low, 0, len / 4, (top - lo) / 4); continue; }
-        if (!house) { pierced(upper, p, q, floorAt(p), floorAt(q), top, color, low, 0, bays, industrial ? Math.max(1, Math.round(eaves / 4)) : 1); continue; }
+        // il timpano di una casa continua con le sue finestre, anche sopra un lato basso
+        if (lato) timpano(church ? M.brick : upper, p, q, hi, lato, color,
+          church ? [0, len / 4] : [0, bays], church ? y => (y - lo) / 4 : casa ? y => (y - ground) / ((top - ground) / floors) : y => (y - ground) / 3.1);
+        if (!casa) { pierced(house ? M.plaster : upper, p, q, floorAt(p), floorAt(q), top, color, low, 0, bays, industrial ? Math.max(1, Math.round(eaves / 4)) : 1); continue; }
         // piano terra: portico, negozio o portone, secondo la via
         let street = 'door';
         if (len > 3.2 && k === 0) {
@@ -590,7 +720,7 @@ export class World {
           contact(M.shade, city, p, q, WHITE);
           const mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2, windows = style ? style.scuri !== 4 && style.scuri < 9 : seed % 4 >= 0;
           const near = len > 3.2 && windows && !covered(this.photos, p, q) && city.nearestRoad(mx, mz, 14, r => r.type <= 4);
-          if (near && (near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x) > 0) sills(M.plain, p, q, ground, top, bays, floors, CORNICE);
+          if (near && (near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x) > 0) sills(M.davanzali || M.plain, p, q, ground, top, bays, floors, CORNICE);
         }
         // marcapiano e cornicione
         if (len > 2 && dist < 1200) {
@@ -609,7 +739,11 @@ export class World {
     }
 
     const holes = rings.slice(1);
-    if (pitched && !shed) {
+    if (vero) {
+      // abbaini e corpi più alti: con le facciate nuove hanno le finestre di quella casa
+      const finestre = nuova ? this.facciate.finestre(M, nuova) : house ? upper : null;
+      tettoVeroSopra(M, vero, rings, hi, ROOF_COLORS[seed % ROOF_COLORS.length], nuova ? rgb(nuova.muro) : color, finestre, house ? ground : hi);
+    } else if (pitched && !shed) {
       const tint = ROOF_COLORS[seed % ROOF_COLORS.length];
       roof(M.tiles, M.plain, rings[0], holes, top, tint, { depth: church ? 7 : 3.8, slope: church ? 0.55 : 0.4, ...(style?.gronda && { eave: style.gronda }) });
       // comignoli
@@ -626,11 +760,82 @@ export class World {
     }
   }
 
+  // Il tetto del rilievo per questo edificio, se c'è: per ogni lato la gronda e il profilo
+  tettoVero(b, rings, hi, gronda) {
+    const voce = this.tetti?.di(b);
+    if (!voce) return null;
+    const f = forma(voce);
+    const anelli = rings.map(r => r.map(p => [p.x - f.x, p.y - f.z]));
+    const lati = anelli.map(r => r.map((p, i) => {
+      const q = r[(i + 1) % r.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      const tratti = f.profilo(p, q, (q[1] - p[1]) / len, (p[0] - q[0]) / len);
+      return { tratti, top: Math.min(...tratti.map(t => Math.min(t[2], t[3]))) };
+    }));
+    const quote = lati[0].map(l => l.top).sort((a, c) => a - c);
+    let su = 0;
+    // le foto vere e i fronti dipinti hanno la loro altezza: il tetto si appoggia lì
+    if (b.style || this.conFoto.has(b.i)) {
+      su = gronda - quote[quote.length >> 1];
+      if (Math.abs(su) > 1.5) return null;
+      for (const l of lati.flat()) {
+        l.top += su;
+        for (const t of l.tratti) { t[2] += su; t[3] += su; }
+      }
+    }
+    return { f, anelli, lati, su, gronda: quote[quote.length >> 1] + su };
+  }
+
   addBuildings(list, parent, extra) {
     const M = Object.fromEntries(Object.keys(this.mats).map(k => [k, new Mesh()]));
+    if (this.facciate) { M.facciata = this.facciate.nuove(); M.dettaglio = this.facciate.nuove(); }
+    if (SPEZZA) M.davanzali = new Mesh();      // a parte: nella versione leggera solo da vicino
     for (const b of list) this.building(b, M);
     extra?.(M);
-    for (const [k, m] of Object.entries(M)) if (!m.empty) parent.add(m.build(this.mats[k]));
+    // regola per tutte le città: nei blocchi fissi i triangoli minuscoli (ringhiere, fregi, bulloni) stanno
+    // con i davanzali, che nella versione leggera si disegnano solo da vicino. A Udine sono 230 mila su 330
+    if (SPEZZA && parent === this.scene && M.plain.p.length > 9 * 5000) M.plain = M.plain.senzaMinuti(MINUTO, M.davanzali);
+    for (const [k, m] of Object.entries(M)) {
+      if (m.empty) continue;
+      // balconi, davanzali e pluviali stanno a parte: da lontano si spengono
+      const davanzali = k === 'davanzali';
+      const spezza = SPEZZA && parent === this.scene && m.constructor === Mesh && (davanzali || m.p.length > 9 * 5000);
+      const materiale = this.mats[k === 'dettaglio' ? 'facciata' : davanzali ? 'plain' : k];
+      // I blocchi fissi grandi: interi (un disegno ciascuno) e, per la versione leggera a terra, anche
+      // a zone che si possono spegnere. Le zone usano gli stessi dati dell'intero: niente memoria in più
+      if (spezza && !davanzali) { this.aZone(m, materiale, parent); continue; }
+      for (const pezzo of spezza ? m.zone(CHUNK / 2) : [m]) {
+        const mesh = pezzo.build(materiale);
+        if (k === 'dettaglio') { mesh.userData.dettaglio = true; mesh.castShadow = false; }
+        if (davanzali) mesh.userData.davanzali = true;
+        parent.add(mesh);
+        if (spezza) this.fissi.push(mesh);
+      }
+    }
+  }
+
+  aZone(m, materiale, parent) {
+    const pezzi = m.zone(CHUNK), tutto = new Mesh();
+    for (const z of pezzi) for (const k of ['p', 'c', 'uv']) for (let i = 0; i < z[k].length; i++) tutto[k].push(z[k][i]);
+    const intero = tutto.build(materiale);
+    parent.add(intero);
+    this.interi.push(intero);
+    let inizio = 0;
+    for (const z of pezzi) {
+      const g = new THREE.BufferGeometry(), v = new THREE.Vector3(), n = z.p.length / 3;
+      for (const [nome, a] of Object.entries(intero.geometry.attributes)) g.setAttribute(nome, a);
+      g.setIndex(intero.geometry.index);
+      g.setDrawRange(inizio, n);
+      inizio += n;
+      g.boundingBox = new THREE.Box3();
+      for (let i = 0; i < z.p.length; i += 3) g.boundingBox.expandByPoint(v.set(z.p[i], z.p[i + 1], z.p[i + 2]));
+      g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(g, materiale);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.visible = false;
+      mesh.userData.zona = true;
+      parent.add(mesh);
+      this.fissi.push(mesh);
+    }
   }
 
   // ---- arredo: alberi, auto parcheggiate, lampioni
@@ -699,13 +904,15 @@ export class World {
     const ground = this.ground(data);
     group.add(ground);
     this.addBuildings(data.buildings, group);
+    const case_ = group.children.slice(1);                 // il primo è il suolo
     this.furniture(data, group);
+    const arredo = group.children.filter(o => o.isInstancedMesh);
     const lines = this.lines.build(`${data.i},${data.j}`);
     if (lines) group.add(lines.group);
     grafica.specchia(group, ground);
     this.scene.add(group);
     this.city.quota = quota;
-    return { group, ground, data, detail: lines?.detail, sharp: null };
+    return { group, ground, data, case_, arredo, semplici: null, lontano: false, detail: lines?.detail, sharp: null };
   }
 
   remove(chunk) {
@@ -719,22 +926,83 @@ export class World {
     });
   }
 
+  // versione leggera: nei tasselli lontani le case semplici al posto di quelle intere, senza arredo.
+  // Con un margine, perché al confine non si cambi avanti e indietro
+  // In volo le case intere restano più in là (le case semplici hanno le finestre, ma non le foto né
+  // i tetti a falde) e i blocchi fissi, monumenti compresi, restano tutti. "alleggerita" è la
+  // versione di terra, che spegne anche quelli e la carta del Friuli sotto la città
+  get alleggerita() { return this.leggera && !this.volo; }
+  get profilo() { return this.volo ? PROFILI.volo : PROFILI.terra; }
+
+  alleggerisci(x, z) {
+    const leggera = this.leggera, { vicini } = this.profilo;
+    // i blocchi fissi oltre i 350 m si spengono, meno quelli del Castello che si vede da lontano
+    const terra = this.alleggerita;                       // a terra le zone, sennò il blocco intero
+    for (const mesh of this.interi) mesh.visible = !terra;
+    for (const mesh of this.fissi) {
+      const s = mesh.geometry.boundingSphere;
+      const d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius;
+      const lontano = leggera && (mesh.userData.davanzali ? d > 80
+        : !this.volo && d > 350 && Math.hypot(s.center.x - this.castle[0], s.center.z - this.castle[1]) > 250);
+      if (mesh.userData.zona) { mesh.visible = terra && !lontano; continue; }
+      // si riaccende solo quello che è stato spento qui
+      if (lontano && mesh.visible) { mesh.visible = false; mesh.userData.spento = true; }
+      else if (!lontano && mesh.userData.spento) { mesh.visible = true; mesh.userData.spento = false; }
+    }
+    // volando alti non si vedono le auto parcheggiate e i pali, che da soli valgono centinaia di
+    // migliaia di triangoli
+    const minuti = this.leggera && this.alto;
+    this.minute ||= this.scene.children.filter(o => o.userData.minuto);
+    for (const o of this.minute) o.visible = !minuti;
+    let daFare = 1;                                       // una città semplice per fotogramma
+    for (const chunk of this.chunks.values()) {
+      const g = chunk.ground.geometry, { fitta, rada } = g.userData;
+      if (rada) g.setDrawRange(this.alto ? fitta : 0, this.alto ? rada : fitta);
+      const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);
+      let lontano = leggera && d > (chunk.lontano ? vicini - 30 : vicini + 30);
+      if (lontano && !chunk.semplici) {
+        if (daFare-- > 0) chunk.group.add(chunk.semplici = this.farCell(chunk.data));
+        else lontano = false;
+      }
+      // i davanzali dei tasselli: solo in quello dove si è e in quelli che lo toccano da vicino
+      const senza = lontano || leggera && d > 150;
+      for (const o of chunk.case_) if (o.userData.davanzali) o.visible = !senza;
+      if (lontano !== chunk.lontano) {
+        chunk.lontano = lontano;
+        for (const o of chunk.case_) o.visible = o.userData.davanzali ? !senza : !lontano;
+        if (chunk.semplici) chunk.semplici.visible = lontano;
+      }
+      for (const o of chunk.arredo) {
+        const g = o.geometry, piccolo = g === this.props.car[0] || g === this.props.pole[0] || g === this.props.lamp[0];
+        o.visible = !lontano && !(minuti && piccolo);
+      }
+    }
+  }
+
   // Crea/elimina i tasselli attorno a (x, z). "budget" limita il lavoro per fotogramma.
-  // ---- lontano, visto dall'alto: case semplici (muri e tetto) e un suolo unico
+  // ---- lontano, visto dall'alto: case semplici (muri con le finestre e tetto) e un suolo unico
   farCell(cell) {
-    const M = { plain: new Mesh(), flat: new Mesh() };
+    // un solo tipo di facciata per tassello: i disegni restano due, come coi muri lisci
+    const M = { muri: new Mesh(), flat: new Mesh() };
+    // lo stesso per i quattro tasselli che da lontano si disegnano insieme: avvicinandosi non cambia
+    const tipo = `f${hash(cell.i >> 1, cell.j >> 1) % 4}`;
     for (const b of cell.buildings) {
       if (b.skip) continue;
       const ring = oriented(b.rings[0], false), seed = hash(b.rings[0][0], b.rings[0][1]);
       let lo = Infinity, hi = -Infinity;
       for (const p of ring) { lo = Math.min(lo, this.city.ground(p.x, p.y)); hi = Math.max(hi, this.city.roofBase(p.x, p.y)); }
-      const top = hi + Math.max(2.6, b.h - 1), color = WALL_COLORS[seed % WALL_COLORS.length];
-      ring.forEach((p, i) => M.plain.wall(p, ring[(i + 1) % ring.length], lo - 0.3, top, color));
+      const top = hi + Math.max(2.6, b.h - 1), nuova = this.facciate?.di(b), proprio = nuova?.muro ?? b.style?.color ?? b.tinta ?? (this.city.redHouse === b ? '#b86a50' : b.colore),
+        color = proprio ? rgb(proprio) : WALL_COLORS[seed % WALL_COLORS.length];
+      const piani = Math.max(1, Math.round((top - lo) / 3.1));
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length];
+        M.muri.wall(p, q, lo - 0.3, top, color, 0, Math.max(1, Math.round(p.distanceTo(q) / 3.2)), 0, piani);
+      });
       for (const t of THREE.ShapeUtils.triangulateShape(ring, []))
         M.flat.top(...t.map(k => [ring[k].x, top, ring[k].y]), ROOF_COLORS[seed % ROOF_COLORS.length]);
     }
     const group = new THREE.Group();
-    for (const [k, m] of Object.entries(M)) if (!m.empty) group.add(m.build(this.mats[k]));
+    for (const [k, m] of Object.entries(M)) if (!m.empty) group.add(m.build(this.mats[k === 'muri' ? tipo : k]));
     group.traverse(o => { o.castShadow = o.receiveShadow = false; });
     grafica.specchia(group);
     return group;
@@ -815,32 +1083,44 @@ export class World {
         if (d < VIEW && !out) wanted.push({ k: `${i},${j}`, i, j, d });
       }
     wanted.sort((a, b) => a.d - b.d);
+    this.tetti?.libera(ci, cj);
     for (const w of wanted) {
       if (budget <= 0) break;
       let chunk = this.chunks.get(w.k);
+      if (!chunk && this.tetti && !this.tetti.pronto(w.i, w.j)) continue;
       if (!chunk) {
+        if (this.prova?.fermo) continue;                  // prova in volo: niente tasselli nuovi
+        const da = performance.now();
         this.chunks.set(w.k, chunk = this.create(this.cell(w.i, w.j)));
+        this.lavoro.creati++; this.lavoro.ms += performance.now() - da;
         budget--;
       }
-      const sharp = !veloce && w.d < SHARP + 40;
+      const sharp = !veloce && !this.prova?.liscio && w.d < SHARP + 40;
       if (chunk.detail) chunk.detail.visible = w.d < 380;
+      if (this.facciate) for (const o of chunk.group.children) if (o.userData.dettaglio) o.visible = w.d < VICINO;
       // isteresi: si torna in bassa risoluzione solo un po' più lontano
-      if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && w.d > SHARP + 160)) {
+      // da alti il suolo vicino si dipinge più piccolo; scendendo si rifà intero
+      const lato = !sharp ? 256 : this.leggera && this.alto && this.profilo.suolo || (MOBILE ? 1024 : 2048);
+      if (chunk.sharp === null || (sharp && chunk.lato !== lato) || (chunk.sharp && (w.d > SHARP + 160 || this.prova?.liscio))) {
+        const da = performance.now();
         const m = chunk.ground.material;
         butta(m.map);
         butta(m.userData.mask.value);
-        const painted = this.paint(chunk.data, sharp ? (MOBILE ? 1024 : 2048) : 256);
+        const painted = this.paint(chunk.data, lato);
         m.map = painted.map;
         m.userData.mask.value = painted.mask;
         m.needsUpdate = true;
         chunk.sharp = sharp;
+        chunk.lato = lato;
+        this.lavoro.dipinti++; this.lavoro.ms += performance.now() - da;
         budget -= 0.5;
       }
     }
     for (const [k, chunk] of this.chunks) {
       const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);
-      if (d > VIEW + CHUNK) { this.remove(chunk); this.chunks.delete(k); }
+      if (d > VIEW + CHUNK && !this.prova?.fermo) { this.remove(chunk); this.chunks.delete(k); }
     }
+    this.alleggerisci(x, z);
     return wanted.every(w => this.chunks.has(w.k));
   }
 }
@@ -864,5 +1144,42 @@ function dress(M, style, p, q, len, ground, top) {
       const x = r.clone().addScaledVector(new THREE.Vector2(Math.cos(turn), Math.sin(turn)), -w / 2 + k * 0.22);
       box(M.plain, x.x, ground + 0.28, x.y, 0.05, 0.9, 0.05, color, turn);
     }
+  }
+}
+
+// Il muro sopra la gronda, fino alle falde (timpani e corpi più alti)
+function timpano(mesh, p, q, hi, lato, color, [u0, u1], v) {
+  for (const [t0, t1, h0, h1] of lato.tratti) {
+    const y = hi + lato.top, y0 = hi + h0, y1 = hi + h1;
+    if (Math.max(y0, y1) - y < 0.03) continue;
+    const ax = p.x + (q.x - p.x) * t0, az = p.y + (q.y - p.y) * t0, bx = p.x + (q.x - p.x) * t1, bz = p.y + (q.y - p.y) * t1;
+    const ua = u0 + (u1 - u0) * t0, ub = u0 + (u1 - u0) * t1;
+    mesh.tri([ax, y, az], [bx, y, bz], [bx, y1, bz], color, [ua, v(y), ub, v(y), ub, v(y1)]);
+    mesh.tri([ax, y, az], [bx, y1, bz], [ax, y0, az], color, [ua, v(y), ub, v(y1), ua, v(y0)]);
+  }
+}
+
+// Le falde del rilievo sulla pianta, e le pareti dove la quota salta
+function tettoVeroSopra(M, vero, rings, hi, coppi, colore, finestre, piano) {
+  const muro = colore.clone().lerp(FLAT, 0.55);      // abbaini e salti bassi: intonaco spento
+  const { f, anelli, su } = vero, base = hi + su;
+  const all = [].concat(...rings);
+  for (const t of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1)))
+    f.falde(t.map(i => [all[i].x - f.x, all[i].y - f.z]), (punti, pendenza) => {
+      const piatto = pendenza < 0.12, mesh = piatto ? M.flat : M.tiles, tinta = piatto ? FLAT : coppi;
+      const P = ([u, h, v]) => [f.x + u, base + h, f.z + v];
+      const uv = ([u, , v]) => [(f.x + u) / 2.4, (f.z + v) / 2.4];
+      for (let i = 1; i + 1 < punti.length; i++)
+        mesh.top(P(punti[0]), P(punti[i]), P(punti[i + 1]), tinta, [...uv(punti[0]), ...uv(punti[i]), ...uv(punti[i + 1])]);
+    });
+  for (const [p, q, a0, b0, a1, b1] of f.gradini(anelli)) {
+    const A = [f.x + p[0], base + a0, f.z + p[1]], B = [f.x + q[0], base + b0, f.z + q[1]];
+    const C = [f.x + q[0], base + b1, f.z + q[1]], D = [f.x + p[0], base + a1, f.z + p[1]];
+    // un salto alto quanto un piano è la facciata di un corpo più alto: ha le sue finestre
+    if (finestre && Math.max(a1 - a0, b1 - b0) > 2.4 && Math.hypot(q[0] - p[0], q[1] - p[1]) > 2) {
+      const n = Math.hypot(q[0] - p[0], q[1] - p[1]) / 3.2, v = y => (y - piano) / 3.1;
+      finestre.tri(A, B, C, colore, [0, v(A[1]), n, v(B[1]), n, v(C[1])]);
+      finestre.tri(A, C, D, colore, [0, v(A[1]), n, v(C[1]), 0, v(D[1])]);
+    } else M.plain.quad(A, B, C, D, muro);
   }
 }

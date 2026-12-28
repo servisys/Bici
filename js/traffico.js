@@ -1,6 +1,7 @@
 // Il traffico: auto, furgoni, corriere e ciclisti sulle strade vere, pedoni su marciapiedi e
 // vie pedonali, e gli urti con il mezzo che si guida. Esiste solo attorno a chi gioca.
 // Nei dati non ci sono i sensi unici: le strade sono tutte a doppio senso, si tiene la destra.
+import { LEGGERA } from './leggera.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
@@ -242,7 +243,7 @@ export class Traffico {
     if (!this.acceso) return null;
     const city = this.city, x = ride.x, z = ride.z;
     const quota = ride.y - city.height(x, z);
-    this.root.visible = !(ride.flies && quota > 150);
+    this.root.visible = !(ride.flies && quota > (LEGGERA ? 40 : 150));      // versione leggera: dall'alto prima
     if (!this.root.visible) { this.centro = null; return null; }
     const nuovo = !this.centro || Math.hypot(x - this.centro[0], z - this.centro[1]) > 90;
     if (nuovo) for (const o of [...this.mezzi, ...this.pedoni]) o.vivo = false;
@@ -299,6 +300,7 @@ export class Traffico {
       const g = this.city.girevole;
       if (g && Math.hypot(c.x - g.x, c.z - g.z) < 60) {
         const sopra = [-muso, 0, muso].some(k => g.dentro(c.x + fx * k, c.z + fz * k));
+        if (sopra && g.aperto > 0.05) { c.vivo = false; c.obj.visible = false; continue; }
         if (sopra) g.occupato = performance.now();
         else if (g.vietato())
           for (let d = muso; d < 45; d++) {
@@ -396,6 +398,7 @@ export class Traffico {
       const alVarco = !!g && Math.hypot(o.x - g.x, o.z - g.z) < 30;
       if (alVarco) {
         if (g.dentro(o.x, o.z)) {
+          if (g.aperto > 0.05) { o.vivo = false; return this.nascondi(i); }
           g.occupato = performance.now();
           if (g.vietato()) andatura = 3.5;
         } else if (g.vietato()) {

@@ -25,16 +25,22 @@ import { LUOGHI } from './luogo.js';
 import { SUOLI } from './aree.js';
 import { luci } from './meteo.js';
 
-// Si può mettere in gioco? Il segno si scrive quando si comincia a costruire la città e si
-// toglie se la pagina se ne va per bene o se la città regge per un po': se al riavvio c'è
-// ancora, lì il telefono è caduto
-const SEGNO = 'unica-caduta';
+// Si può mettere in gioco? Il segno si scrive quando si comincia a costruire la città e si toglie
+// se la città regge per un po', o se la pagina se ne va o passa in secondo piano (lì il telefono la
+// chiude quando vuole, e non è una caduta). Se al riavvio c'è ancora, lì è caduto. Una volta può
+// capitare: si spegne la mappa unica solo alla seconda in dieci minuti
+const SEGNO = 'unica-caduta', CADUTE = 'unica-cadute';
 export function unicaPermessa() {
   const chiesto = new URLSearchParams(location.search).get('unica');
   if (chiesto === 'no') return false;
   try {
+    const recente = t => Date.now() - t < 600000;
+    const cadute = JSON.parse(localStorage.getItem(CADUTE) || '[]').filter(recente);
     const t = +localStorage.getItem(SEGNO);
-    return chiesto !== null || !(Date.now() - t < 600000);
+    if (recente(t)) cadute.push(t);
+    localStorage.removeItem(SEGNO);
+    localStorage.setItem(CADUTE, JSON.stringify(cadute));
+    return chiesto !== null || cadute.length < 2;
   } catch { return true; }
 }
 const segna = su => { try { su ? localStorage.setItem(SEGNO, Date.now()) : localStorage.removeItem(SEGNO); } catch { /* niente */ } };
@@ -55,7 +61,10 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
   // va buttata quella in memoria? perché si è lontani, o perché ora serve un'altra
   const daCambiare = (x, z, v) => {
     const qui = dentroDi(id, x, z);
-    return v.id !== id && v.d > -CARICA && v.d > qui + CAMBIO || !dentro && qui < -SCARICA;
+    // dove due città si toccano (Trieste e la Costiera) si passa all'altra appena questa sta
+    // finendo, finché si è ancora su strade disegnate
+    const finisce = qui < 400 && v.d > 0 && v.d > qui + 150;
+    return v.id !== id && v.d > -CARICA && (v.d > qui + CAMBIO || finisce) || !dentro && qui < -SCARICA;
   };
   let scelta = null, scelteDa = 0;
   let id = null, gruppo = null, luciSue = [], fondo = null;
@@ -82,6 +91,8 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
       Object.assign(shader.uniforms, { uCarta: carta.uCarta, uOrigine: carta.uOrigine, uLato: carta.uLato, uConfini: carta.confini, uFuori: carta.fuori, uQuadrato: carta.quadrato });
       shader.vertexShader = 'varying vec2 vCarta;\n' + shader.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n vCarta = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      // le strade dipinte della città (la maschera le conosce) restano fino in fondo ai suoi dati
+      const strade = shader.fragmentShader.includes('float pavimento') ? 'm *= 1.0 - pavimento;' : '';
       shader.fragmentShader = `uniform sampler2D uCarta, uFuori;
         uniform vec2 uOrigine, uLato;
         uniform vec4 uConfini, uQuadrato;
@@ -98,6 +109,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
           vec3 c = diffuseColor.rgb;
           float tinta = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
           if (max(c.r, max(c.g, c.b)) < 0.16) m *= smoothstep(0.015, 0.05, tinta);
+          ${strade}
           if (m > 0.0) {
             vec2 q = vCarta - uOrigine;
             float g = granaC(q / 37.0) * 0.5 + granaC(q / 9.0) * 0.3 + granaC(q / 2.3) * 0.2;
@@ -129,33 +141,19 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
     material.customProgramCacheKey = () => `unica-${chiave}`;
   }
 
-  // Le strade della città, dove il suolo sfuma (al bordo dei dati e al confine comunale), disegnate come quelle della carta:
-  // sennò fra la fine di queste e l'asfalto della città restava un buco
+  // Ai bordi: le strade della carta dove la città non ha le sue (i suoi dati finiscono un po'
+  // prima o un po' dopo il confine), sennò lì la strada si interrompeva
   function raccordo(c, sfumato) {
-    const M = new Mesh(), grigio = rgb('#616369'), bianco = rgb('#f2f2f2');
+    const M = new Mesh(), grigio = rgb('#616369');
     const orlo = (x, z) => Math.min(x - dati.x0, dati.x1 - x, z - dati.z0, dati.z1 - z);
-    for (const strada of c.roads) {
-      if (strada.type > 4) continue;               // non le scale né i vialetti
-      const p = strada.pts, largo = strada.type < 2 ? 9 : 6;
-      for (let i = 0; i + 3 < p.length; i += 2) {
-        const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, lungo = Math.hypot(dx, dz);
-        const n = Math.ceil(lungo / 20);
-        for (let j = 0; j < n; j++) {
-          const x = ax + dx * j / n, z = az + dz * j / n, X = ax + dx * (j + 1) / n, Z = az + dz * (j + 1) / n;
-          const dentroDi = orlo((x + X) / 2, (z + Z) / 2);
-          if (dentroDi < -20 || dentroDi > SFUMA && !sfumato((x + X) / 2, (z + Z) / 2)) continue;
-          const striscia = (w, su, colore) => {
-            const sx = -dz / lungo * w / 2, sz = dx / lungo * w / 2;
-            const P = (x, z) => [x, c.height(x, z) + su, z];
-            M.quad(P(x - sx, z - sz), P(X - sx, Z - sz), P(X + sx, Z + sz), P(x + sx, z + sz), colore);
-          };
-          striscia(largo, 0.25, grigio);
-          if (strada.type < 2) striscia(0.3, 0.33, bianco);
-        }
-      }
-    }
-    // le strade della carta dove la città non ha le sue (i suoi dati finiscono un po' prima o un
-    // po' dopo il confine): sennò lì la strada si interrompeva
+    // la città ha già quella strada se ne ha una principale di fianco (la carta le disegna un po'
+    // spostate: senza questo comparivano strade doppie, anche in mare). Non vale oltre la sua fine
+    const sua = (x, z, dx, dz, lungo) => {
+      if (c.nearestRoad(x, z, 12)) return true;
+      const q = c.nearestRoad(x, z, 150, r => r.type <= 2);
+      return !!q && Math.abs(Math.sin(q.heading) * dx + Math.cos(q.heading) * dz) > 0.8 * lungo
+        && Math.abs(Math.sin(q.heading) * (x - q.x) + Math.cos(q.heading) * (z - q.z)) < 8;
+    };
     for (const [, , a] of R.roads)
       for (let i = 2, x = a[0], z = a[1]; i < a.length; i += 2) {
         const ax = (x / 10 - ox) / k, az = z / 10 - oz;
@@ -165,7 +163,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
         const n = Math.ceil(lungo / 20);
         for (let j = 0; j < n; j++) {
           const px = ax + dx * (j + 0.5) / n, pz = az + dz * (j + 0.5) / n;
-          if (orlo(px, pz) < -20 || !sfumato(px, pz) || c.nearestRoad(px, pz, 12)) continue;
+          if (orlo(px, pz) < -20 || !sfumato(px, pz) || sua(px, pz, dx, dz, lungo)) continue;
           const sx = -dz / lungo * 3, sz = dx / lungo * 3;
           const P = (x, z) => [x, c.height(x, z) + 0.22, z];
           const da = [ax + dx * j / n, az + dz * j / n], fino = [ax + dx * (j + 1) / n, az + dz * (j + 1) / n];
@@ -179,6 +177,10 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
   let conTraffico = new URLSearchParams(location.search).get('traffico') !== 'no';
   try { if (localStorage.getItem('traffico') === '0') conTraffico = false; } catch { /* navigazione privata */ }
   addEventListener('pagehide', () => segna(false));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) segna(false);
+    else if (iniziata && regge >= 0) { segna(true); regge = 0; }      // si ricomincia a contare
+  });
 
   // bianco dove il suolo è quello della carta; ai mezzi toni la sfumatura
   function fuoriCitta(c, T) {
@@ -351,7 +353,20 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
       return { x, z };
     }), (x, z) => world.lines.busy(x, z)));
     if (LUOGHI[id].confine) confineCitta(c, gruppo, LUOGHI[id]).catch(e => console.warn(e));
-    coda.push(...[...world.index].filter(([, cella]) => cella.buildings.length));
+    // le case lontane di tutta la città: a gruppi di due tasselli per due
+    for (const [chiave, cella] of world.index) {
+      if (!cella.buildings.length) continue;
+      const k = `${cella.i >> 1},${cella.j >> 1}`;
+      let L = lontane.get(k);
+      if (!L) lontane.set(k, L = { u: ((cella.i >> 1) * 2 + 1) * 250, v: ((cella.j >> 1) * 2 + 1) * 250, celle: [], insieme: null, singole: null });
+      L.celle.push([chiave, cella]);
+    }
+    for (const L of lontane.values()) coda.push(() => {
+      L.insieme = world.farCell({ i: L.celle[0][1].i, j: L.celle[0][1].j, buildings: L.celle.flatMap(([, c]) => c.buildings) });
+      L.insieme.visible = false;
+      gruppo.add(L.insieme);
+      return L.celle.length;
+    });
     citta = c;
   }
 
@@ -485,22 +500,28 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
       if (sopra && !dentro) { entra(ride); tettiGiusti(ride); spostato = inCitta; }
       else if (!sopra && dentro) { spostato = inCarta; esci(ride); }
       // case semplici di tutta la città, poche per volta: è quello che si vede da lontano
-      for (let n = 0; n < 2 && coda.length; n++) {
-        const [chiave, cella] = coda.shift(), g = world.farCell(cella);
-        const [i, j] = chiave.split(',').map(Number);
-        g.userData.centro = [(i + 0.5) * 250, (j + 0.5) * 250];
-        lontane.set(chiave, g);
-        gruppo.add(g);
-      }
+      for (let n = 0; n < 2 && coda.length;) n += coda.shift()();
       const veloce = ride.flies && ride.speed > 90, avanti = veloce ? ride.speed * 1.5 : 0;
       const ax = lx + Math.sin(ride.heading) * avanti, az = lz + Math.cos(ride.heading) * avanti;
       // il suolo della carta si abbassa solo quando quello della città è tutto costruito
       const intorno = ax > x0 - 700 && ax < x1 + 700 && az > z0 - 700 && az < z1 + 700;
+      world.volo = !!ride.flies;
+      // con un margine: volando sul confine non si cambia avanti e indietro
+      world.alto = !!ride.flies && ride.y - citta.height(ride.x, ride.z) > (world.alto ? 30 : 45);
       const completa = world.update(ax, az, 1, veloce);
-      disco.value.set(ox + ax * k, oz + az, !intorno ? 0 : completa ? 560 : disco.value.z);
-      for (const [chiave, g] of lontane) {
-        const [u, v] = g.userData.centro;
-        g.visible = !world.chunks.has(chiave) && Math.hypot(u - ax, v - az) < 3500;
+      disco.value.set(ox + ax * k, oz + az, !intorno || world.prova?.fermo ? 0 : completa ? 560 : disco.value.z);
+      // a quattro tasselli per volta (un quarto dei disegni); dove qualcuno dei quattro è già intero,
+      // quel gruppo passa ai tasselli uno per uno
+      for (const L of lontane.values()) {
+        const vicino = Math.hypot(L.u - ax, L.v - az) < 3500, caricato = L.celle.some(([chiave]) => world.chunks.has(chiave));
+        if (caricato && !L.singole) {
+          L.singole = new Map();
+          for (const [chiave, cella] of L.celle)
+            coda.unshift(() => { const g = world.farCell(cella); g.visible = false; L.singole.set(chiave, g); gruppo.add(g); return 1; });
+        }
+        const pronte = L.singole?.size === L.celle.length;
+        if (L.insieme) L.insieme.visible = vicino && !(caricato && pronte);
+        if (L.singole) for (const [chiave, g] of L.singole) g.visible = vicino && pronte && caricato && !world.chunks.has(chiave);
       }
       for (const { ground } of world.chunks.values())
         if (!sfumati.has(ground.material)) { sfuma(ground.material); ground.material.needsUpdate = true; sfumati.add(ground.material); }

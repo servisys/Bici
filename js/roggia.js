@@ -2,7 +2,7 @@
 // accanto alla strada, tra muri in pietra, con prato, grandi alberi e il
 // mulino con le ruote di ferro. Si sale a piedi dai gradini.
 import * as THREE from '../vendor/three.module.min.js';
-import { box, rgb } from './geom.js';
+import { box, rgb, compatta } from './geom.js';
 import { segmentDistance } from './data.js';
 
 // l'asse del canale, da sud a nord (dai dati della mappa)
@@ -235,6 +235,7 @@ function mulino(M, scene, s, P) {
   wheel(0, 3.3, 1.55, 1.3, paddles);
   wheel(6, 3.3, 1.55, 1.3, paddles);
   wheel(0, -2.75, 1.05, 0.2, gear);
+  for (const w of spin) compatta(w);
   const clock = mesh => { mesh.onBeforeRender = () => { for (const w of spin) w.rotation.z = performance.now() / 1400; }; };
   const [x0, , z0] = P(s, -2.75, 0), [x1, , z1] = P(s, 3.3, 0);
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 6.4, 10), dark);

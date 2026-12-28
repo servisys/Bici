@@ -1,4 +1,5 @@
 import { sceltaMezzo } from './scelta.js';
+import { LEGGERA, IPHONE, cambiaLeggera } from './leggera.js';
 import { joypad } from './joypad.js';
 import { VELOCITA } from './velocita.js';
 import { creaGiro, TAPPE } from './giro.js';
@@ -15,7 +16,7 @@ import { creaNavigatore } from './navigatore.js';
 import { cittaUnica, unicaPermessa } from './unica.js';
 import { modalita } from './modalita.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
+import { loadRegione, tileGeometry, groundMaterial, tagli } from './regione.js';
 import { segmentDistance } from './data.js';
 import { spegniSanGiacomo } from './sangiacomo.js';
 import { riflessi, luceRiflessi } from './officina.js';
@@ -32,6 +33,14 @@ import { acrobazie } from './salti.js';
 import { Cockpit } from './cockpit.js';
 import { makeSky, HORIZON } from './sky.js';
 import * as grafica from './grafica.js';
+import { creaFilm } from './film.js';
+import { creaSuoni } from './suoni.js';
+import * as aria from './aria.js';
+import { creaOmbre } from './ombre.js';
+import { creaFluido } from './fluido.js';
+import { creaFps } from './fps.js';
+import { FACCIATE } from './facciate.js';
+import { TETTI } from './tetti.js';
 import { atmosfera } from './meteo.js';
 import { LUOGHI, STAZIONI, APPRODI, partenze, alfabetico } from './luogo.js';
 import { tratteggia } from './confine.js';
@@ -140,7 +149,10 @@ async function start() {
   const city = UNICA ? { ...regione } : regione;
 
   // ---- scena
-  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, logarithmicDepthBuffer: true });
+  // &prof=1 (dal misuratore, &fps=1): profondità senza logaritmo, per vedere quanto costa. La
+  // scheda del telefono torna a scartare le superfici coperte prima di colorarle
+  const profSemplice = new URLSearchParams(location.search).get('prof') === '1';
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, logarithmicDepthBuffer: !profSemplice });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.NeutralToneMapping;
   riflessi(renderer);
@@ -154,7 +166,8 @@ async function start() {
   scene.add(sun);
   grafica.prepara(renderer, scene, hemi, sun);
   grafica.specchia(sky);
-  const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 90000);
+  aria.prepara(renderer, scene, sky);
+  const camera = new THREE.PerspectiveCamera(68, 1, profSemplice ? 0.25 : 0.1, 90000);
   const quadro = UNICA ? new THREE.Group() : scene;      // mezzi e telecamera
   if (UNICA) scene.add(quadro);
   quadro.add(camera);
@@ -206,9 +219,13 @@ async function start() {
     if (len < 0.5) return;
     const n = Math.ceil(len / 40), sx = -(bz - az) / len * width / 2, sz = (bx - ax) / len * width / 2;
     const ux = (bx - ax) / len * width * 0.25, uz = (bz - az) / len * width * 0.25;      // copre le giunture
-    for (let k = 0; k < n; k++) {
-      const x0 = ax + (bx - ax) * k / n - (k ? 0 : ux), z0 = az + (bz - az) * k / n - (k ? 0 : uz);
-      const x1 = ax + (bx - ax) * (k + 1) / n + (k < n - 1 ? 0 : ux), z1 = az + (bz - az) * (k + 1) / n + (k < n - 1 ? 0 : uz);
+    // a pezzi di 40 m al massimo, spezzati anche dove il terreno cambia pendenza
+    const t = [...Array.from({ length: n - 1 }, (_, k) => (k + 1) / n), ...tagli(R, ax, az, bx, bz)].sort((a, b) => a - b);
+    for (let k = 0; k + 1 < t.length; k++) {
+      const primo = !k, ultimo = k === t.length - 2;
+      if (t[k + 1] - t[k] < 1e-4 && !primo && !ultimo) continue;
+      const x0 = ax + (bx - ax) * t[k] - (primo ? ux : 0), z0 = az + (bz - az) * t[k] - (primo ? uz : 0);
+      const x1 = ax + (bx - ax) * t[k + 1] + (ultimo ? ux : 0), z1 = az + (bz - az) * t[k + 1] + (ultimo ? uz : 0);
       const P = (x, z) => [x - ox, ground(x, z) + lift, z - oz];
       M.quad(P(x0 - sx, z0 - sz), P(x1 - sx, z1 - sz), P(x1 + sx, z1 + sz), P(x0 + sx, z0 + sz), color);
     }
@@ -262,7 +279,10 @@ async function start() {
   };
   // case: un corpo e un tetto, ripetuti
   const body = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const top = new THREE.ConeGeometry(0.75, 0.5, 4).rotateY(Math.PI / 4).translate(0, 1.25, 0);
+  const top = new THREE.ConeGeometry(0.75, 0.5, 4, 1, true).rotateY(Math.PI / 4).translate(0, 1.25, 0);
+  // il fondo delle case (e quello del tetto, sopra) non si vede mai: sono migliaia, un terzo di triangoli in meno
+  body.setIndex([...body.index.array].filter((_, i) => i < body.groups[3].start || i >= body.groups[3].start + body.groups[3].count));
+  body.clearGroups();
   const lambert = o => new THREE.MeshLambertMaterial(o);
   const bodyMat = lambert({ emissive: '#2a241c' }), roofMat = lambert({ flatShading: true });
   const WALLS = ['#f0d3a4', '#eab08a', '#f7e7c4', '#de9274', '#f1e6d8', '#dcbb98', '#fbf1dd'].map(rgb);
@@ -290,6 +310,29 @@ async function start() {
       roofs.setColorAt(k, ROOFS[h % ROOFS.length]);
     });
     group.add(walls, roofs);
+    group.userData.case = list;
+  }
+
+  // Le case della carta che cadono dentro il riquadro di una città non si vedono (le scarta il
+  // materiale), ma la scheda grafica le calcola lo stesso: nella versione leggera si mettono in coda
+  // e non si disegnano
+  function togliCoperte(fine, r) {
+    const list = fine.userData.case, chiave = r && r.x < r.z ? `${r.x},${r.y},${r.z},${r.w}` : '';
+    if (!list || (fine.userData.senza ?? '') === chiave) return;
+    fine.userData.senza = chiave;
+    const coperta = ([x, z]) => chiave !== '' && x > r.x && x < r.z && z > r.y && z < r.w;
+    const ordine = list.map((_, k) => k).sort((a, b) => coperta(list[a]) - coperta(list[b]));
+    const restano = list.reduce((n, c) => n + !coperta(c), 0);
+    for (const mesh of fine.children) {
+      mesh.userData.tutte ||= [mesh.instanceMatrix.array.slice(), mesh.instanceColor.array.slice()];
+      if (!mesh.boundingSphere) { mesh.count = list.length; mesh.computeBoundingSphere(); }
+      [mesh.instanceMatrix, mesh.instanceColor].forEach((a, i) => {
+        const da = mesh.userData.tutte[i], n = a.itemSize;
+        ordine.forEach((k, j) => a.array.set(da.subarray(k * n, (k + 1) * n), j * n));
+        a.needsUpdate = true;
+      });
+      mesh.count = restano;
+    }
   }
 
   const detail = new Map();          // riquadri con strade (e case) disegnate
@@ -308,7 +351,8 @@ async function start() {
           for (const s of t.rails) ribbon(M, s, 4, 0.5, rgb('#7d7468'), ox, oz);
           for (const s of t.rails) ribbon(M, s, 1.5, 0.6, rgb('#3f3a36'), ox, oz);
         }
-        if (!M.empty) group.add(M.build(flat));
+        // versione leggera: strade a pezzi, così quelle fuori dall'inquadratura non si disegnano
+        if (!M.empty) for (const m of LEGGERA ? M.zone(3000) : [M]) group.add(m.build(flat));
         houses(t, ox, oz, fine);
         group.add(fine);
         group.position.set(ox, 0, oz);
@@ -316,11 +360,16 @@ async function start() {
         detail.set(k, got = { group, fine });
       }
       if (!got) continue;
+      // versione leggera in prova: dentro la città la carta sotto e attorno (strade e case) non si disegna
+      got.group.visible = !(unica?.dentro && unica.stato.world?.alleggerita);
       if (d > 16000) {
         scene.remove(got.group);
         got.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh) o.geometry.dispose(); });
         detail.delete(k);
-      } else got.fine.visible = d < 4000;
+      } else {
+        got.fine.visible = d < 4000;
+        if (LEGGERA) togliCoperte(got.fine, unica?.stato.rettangolo);
+      }
     }
   }
 
@@ -769,6 +818,12 @@ async function start() {
     scritta(unica.conTraffico);
     $('share').before(bottone);
   }
+  if (IPHONE) {                                    // di base su iPhone: qui si torna al gioco intero
+    const bottone = $('leggera-btn');
+    bottone.textContent = LEGGERA ? '📱 Versione leggera (30 fps): sì' : '📱 Versione leggera (30 fps): no';
+    bottone.onclick = cambiaLeggera;
+    bottone.hidden = false;
+  }
   $('btn-menu').onclick = () => { $('menu').hidden = false; playing = false; riempiLuoghi(); };
 
   // ---- mappa: la carta con le strade principali, disegnata una volta
@@ -995,6 +1050,22 @@ async function start() {
   $('view').after(galleria);
   galleria.setAttribute('aria-live', 'polite');
 
+  // in prova: riprese da film e suoni d'ambiente
+  const film = creaFilm(camera), suoni = creaSuoni();
+  const ombre = creaOmbre({ renderer, sun, prova: grafica.GRAFICA });
+  // solo con la grafica nuova in prova e sul telefono: la risoluzione segue i tempi di fotogramma
+  const fluido = creaFluido(renderer, {
+    attivo: (FACCIATE || TETTI || !!ombre) && matchMedia('(pointer: coarse)').matches
+      && new URLSearchParams(location.search).get('fluido') !== 'no',
+  });
+  const fps = creaFps({
+    renderer, sun, scene, fluido,
+    stato: () => ({
+      unica, world: unica?.pronta ? unica.stato.world : null,
+      dove: `${$('street')?.textContent || '?'} (${Math.round(wx(ride.x))},${Math.round(wz(ride.z))}) ${mezzo} ${Math.round(Math.abs(ride.speed) * 3.6)}km/h${ride.flies && ride.city ? ` quota ${Math.round(ride.y - ride.city.height(ride.x, ride.z))}m rotta ${((540 - Math.round(ride.heading * 180 / Math.PI)) % 360 + 360) % 360}°` : ''}`,
+    }),
+  });
+
   // ---- ciclo di gioco
   const camTarget = new THREE.Vector3();
   let prima = null;
@@ -1017,8 +1088,8 @@ async function start() {
       const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6
         : y + Math.max(-2, Math.min(2, city.ground(ride.x + fx * 12, ride.z + fz * 12) - city.ground(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.7, ride.z + fz * (12 + (ride.muso || 0)));
-      // in barca si sente l'onda: l'orizzonte sale, scende e rolla
-      if (ride.barca) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
+      // in barca (e in auto con l'assetto) l'orizzonte sale, scende e rolla
+      if (ride.barca || ride.assetto) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;
@@ -1050,7 +1121,13 @@ async function start() {
   let last = performance.now(), hudTime = 1, there = null, controllo = 0;
   function frame(now) {
     requestAnimationFrame(frame);       // per primo: un errore in un fotogramma non deve bloccare il gioco
+    if (fps?.salta(now - last)) return;  // limite a 30 e pause del misuratore
+    // versione leggera: 30 fps fissi dall'inizio, a terra e in volo, così il telefono non arriva a
+    // rallentare da solo (in volo il disegno resta pieno). La prova automatica la spegne dal mondo
+    const trenta = unica?.stato.world?.leggera ?? LEGGERA;
+    if (trenta && now - last < 30) return;
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));      // il primo fotogramma può avere un orario precedente
+    const passo = now - last, inizio = performance.now();
     last = now;
     if (playing && $('bigmap').hidden && !navi?.aperto && !gioco.pausa && !inPartenza()) {
       const steer = Math.max(-1, Math.min(1, (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
@@ -1100,6 +1177,11 @@ async function start() {
     placeCamera(dt);
     if (viewMode === 0 && ride.yoke) camera.rotateX(-Cabina.chino(innerWidth, innerHeight));
     occhi.applica(dt, ride, viewMode === 0, null, city.ground);
+    if (film || suoni) {
+      const qui = unica?.dentro ? unica.id : '', guida = playing && $('menu').hidden;
+      film?.muovi(dt, { ride, guida, fuori: viewMode > 0 && !ride.yoke, citta: qui, muri: qui && !ride.flies ? city.walls : null, suolo: city.ground });
+      suoni?.muovi(dt, { guida, citta: qui, velocita: ride.speed, alto: ride.flies ? ride.y - city.ground(ride.x, ride.z) : 0 });
+    }
     if (ride.yoke && ride.cabin.visible) {
       const suolo = ride.y - city.ground(ride.x, ride.z);
       ride.cabin.aggiorna(dt, camera, innerWidth, innerHeight, letture(ride, city.altitude(ride.x, ride.z) + suolo, suolo));
@@ -1122,8 +1204,17 @@ async function start() {
         giocatore: { x: gx, y: unica ? unica.y(ride.y) : ride.y, z: gz }, suolo: dentro ? unica.y(sotto) : sotto,
       });
     }
+    ombre?.prima({
+      punto: { x: gx, y: unica ? unica.y(ride.y) : ride.y, z: gz }, avanti: ride.heading, velocita: Math.abs(ride.speed),
+      world: unica?.pronta ? unica.stato.world : null, gruppo: unica?.stato.gruppo, dentro: !!unica?.dentro,
+    });
+    const primaDelDisegno = performance.now();
     renderer.render(scene, camera);
+    const disegno = performance.now() - primaDelDisegno;
+    ombre?.dopo();
     grafica.dopo();
+    if (!fps?.limite && !trenta) fluido?.fotogramma(passo);   // a 30 voluti la nitidezza non si tocca
+    fps?.fotogramma(passo, performance.now() - inizio, disegno);
     if ((hudTime += dt) > 0.15) {
       hudTime = 0;
       $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);

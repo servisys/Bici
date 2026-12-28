@@ -1,0 +1,24 @@
+name: Controllo strade
+
+# Gira sulle modifiche che toccano strade, terreno o dati: fallisce se una città peggiora
+# rispetto a tools/strade-attese.json (soglie ed eccezioni in tools/strade-soglie.json).
+on:
+  pull_request:
+    paths: ['js/**', 'data/**', 'vendor/**', 'friuli.html', 'tools/controlla_strade.mjs', 'tools/strade-*.json', '.github/workflows/strade.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  strade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/controlla_strade.mjs

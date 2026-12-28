@@ -115,7 +115,8 @@ const distanza = (r, x, z) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.side),
 // cambiando il loro contenuto il suolo e i tetti si aggiornano da soli.
 export function loadOrto(luogo) {
   const elenco = RIQUADRI[luogo];
-  if (!elenco) return null;
+  // &orto=no: senza foto aeree, per misurare sul telefono quanto pesano
+  if (!elenco || new URLSearchParams(globalThis.location?.search ?? '').get('orto') === 'no') return null;
   const vuota = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   vuota.needsUpdate = true;
   const NESSUNO = () => new THREE.Vector4(-1e7, -1e7, 1, 1);

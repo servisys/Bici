@@ -78,24 +78,29 @@ export function addPhotos(photos, city, scene) {
       map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 8;
       // la luce è già nella foto
-      const plane = (off, height, material) => {
-        const [a, b] = ends(e, photos, off), v = Math.min(1, height / e.h);
+      const plane = (offs, height, material) => {
+        const v = Math.min(1, height / e.h), pos = [], uv = [], index = [];
+        for (const off of offs) {
+          const [a, b] = ends(e, photos, off), n = pos.length / 3;
+          pos.push(a[0], yp, a[1], b[0], yq, b[1], b[0], yq + (top - yq) * v, b[1], a[0], yp + (top - yp) * v, a[1]);
+          uv.push(0, 0, 1, 0, 1, v, 0, v);
+          index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+        }
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute([
-          a[0], yp, a[1], b[0], yq, b[1], b[0], yq + (top - yq) * v, b[1], a[0], yp + (top - yp) * v, a[1]], 3));
-        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, v, 0, v], 2));
-        g.setIndex([0, 1, 2, 0, 2, 3]);
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        g.setIndex(index);
         const m = new THREE.Mesh(g, material);
         m.onBeforeRender = () => riduci(map);
         scene.add(m);
       };
       // davanti al muro e alla gronda, che sporge di 45 cm
-      plane(0.6, e.h, new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: 0.5 }));
+      plane([0.6], e.h, new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: 0.5 }));
       // dietro gli archi qualche copia in ombra: muro e colonne hanno spessore
       const deep = arches(e);
       if (!deep) return;
       const shade = new THREE.MeshBasicMaterial({ map, color: '#b4aa9a', toneMapped: false, alphaTest: 0.5, side: THREE.DoubleSide });
-      for (let k = 1; k <= 4; k++) plane(0.6 - k * 0.09, deep, shade);
+      plane([1, 2, 3, 4].map(k => 0.6 - k * 0.09), deep, shade);       // quattro copie, un disegno
     });
   }
 }

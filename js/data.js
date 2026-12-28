@@ -7,7 +7,7 @@ import { cividaleTerrain, cividaleDeck } from './cividale.js';
 import { gemonaTerrain } from './gemona.js';
 import { triestePrima } from './trieste.js';
 import { gradoPrima } from './grado.js';
-import { pontiPrima } from './ponti.js';
+import { pontiPrima, acquaSottoPonte } from './ponti.js';
 import { monumentiPrima, terrenoFine } from './monumenti.js';
 import colleUdine from './colle-udine.js';
 import stadioUdine from './terreno-stadio.js';
@@ -15,6 +15,8 @@ import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 import { creaPiani } from './piani.js';
 import { allargaVie } from './carreggiate.js';
+import { unisciCapi, liberaDagliAlberi, taglia } from './rifiniture.js';
+import { infittisci } from './maglia.js';
 
 // parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
 export const PARAPET = [[7, -140], [-1, -148], [-9, -155], [-15, -163], [-19, -171], [-18, -186], [-16, -195], [-20, -202], [-15, -211], [-11, -219], [-7, -228], [4, -234], [14, -242], [21, -244]];      // ciglio del piazzale nel rilievo
@@ -175,6 +177,25 @@ async function quoteBinari(city, T) {
   };
 }
 
+// i luoghi con le strade misurate (data/strade-<luogo>.json)
+// i luoghi col profilo LiDAR di tutte le strade (data/profili/, tools/misure_strade.py)
+const CON_PROFILI = ['udine', 'tarvisio', 'lauzacco', 'trieste', 'costiera', 'gorizia', 'gemona', 'cividale', 'grado', 'aquileia', 'lignano'];
+
+// Le quote misurate delle vie, senza quelle sopra sottopassi e cavalcavia: lì il terreno lo dà già data/piani
+async function profiliStrade(url, luogo, T, raw, piani) {
+  const misurati = CON_PROFILI.includes(luogo)
+    ? await fetch(new URL(`profili/${luogo}.json`, new URL(url, location.href))).then(r => r.ok ? r.json() : null).catch(() => null) : null;
+  const opere = (piani?.opere ?? []).filter(o => !o.b).map(o => ({ p: unpack(o.p), mezza: o.w / 20 + 6 }));
+  const libero = ([x, z]) => opere.every(({ p, mezza }) => {
+    for (let i = 0; i + 3 < p.length; i += 2) if (segmentDistance(x / 10, z / 10, p[i], p[i + 1], p[i + 2], p[i + 3]).d < mezza) return false;
+    return true;
+  });
+  const scarto = misurati ? Math.round((misurati.base - T.base) * 10) : 0;
+  return [...(raw.profili ?? []), ...(misurati?.punti ?? []).filter(libero).map(([x, z, y]) => [x, z, y + scarto])];
+}
+
+const CON_STRADE = ['udine', 'trieste', 'costiera', 'gorizia', 'pordenone', 'aquileia', 'cividale'];
+
 export async function loadCity(url, luogo = 'udine') {
   // le correzioni fatte a mano valgono solo per Udine: stanno in quelle coordinate
   const udine = luogo === 'udine';
@@ -220,7 +241,12 @@ export async function loadCity(url, luogo = 'udine') {
     terrain: T,
   };
   if (udine) correzioniUdine(city);
-  T.h = livella(T, city.roads, city.rails, await quoteBinari(city, T));
+  // a est di Grado il riquadro finisce a 13,42 e di là c'è il mare: niente vie che ci entrano
+  if (luogo === 'grado') taglia(city.roads, (13.4199 - city.origin[0]) * 111320 * Math.cos(city.origin[1] * Math.PI / 180));
+  const piatta = T.h;
+  const profili = await profiliStrade(url, luogo, T, raw, piani);
+  T.h = livella(T, city.roads, city.rails, await quoteBinari(city, T), profili);
+  if (luogo === 'grado') acquaSottoPonte(T, piatta);
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {
       const r = rings.map(unpack);
@@ -264,12 +290,31 @@ export async function loadCity(url, luogo = 'udine') {
     pontiPrima(city);                         // le strade sull'acqua salgono su ponti e argini
     city.slope0 = city.ground;
   }
+  // il colore vero dei muri dove lo si è potuto ricavare dalle foto, e per le altre case del centro
+  // quello di una vicina misurata (tools/colori/). ?colori=no rimette i colori di prima
+  if (udine && new URLSearchParams(globalThis.location?.search ?? '').get('colori') !== 'no') {
+    const c = await fetch(new URL('colori-udine.json', new URL(url, location.href))).then(r => r.ok ? r.json() : null).catch(() => null);
+    for (const [i, v] of Object.entries(c?.vicini ?? {})) city.buildings[i].colore = v;
+    for (const [i, v] of Object.entries(c?.misurati ?? {})) Object.assign(city.buildings[i], { colore: v, misurato: true });
+  }
   // le case che invadono le vie si tirano indietro; quelle con una foto vera sul muro restano dove sono
   const fermi = new Set();
   if (udine)
     for (const u of ['facciate.json', 'mapillary.json'])
       for (const e of await fetch(new URL(u, new URL(url, location.href))).then(r => r.ok ? r.json() : []).catch(() => [])) fermi.add(e.edificio);
-  allargaVie(city, fermi);
+  // le misure vere delle vie (tools/build_strade.py, dal database topografico della Regione)
+  let spinte = [];
+  if (CON_STRADE.includes(luogo)) {
+    const vere = await fetch(new URL(`strade-${luogo}.json`, new URL(url, location.href))).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (vere) {
+      for (const [i, w] of Object.entries(vere.larghezze)) { city.roads[i].w = w / 10; city.roads[i].misurata = true; }
+      city.reali = vere.aree.map(([tipo, ...anelli]) => { const r = anelli.map(unpack); return { tipo, rings: r, box: bbox(r[0]) }; });
+      spinte = vere.spinte;
+    }
+  }
+  allargaVie(city, fermi, spinte);
+  unisciCapi(city.roads);
+  liberaDagliAlberi(city);
   city.altitude = (x, z) => city.height(x, z) + T.base;
   city.roofBase = (x, z) => {                 // quota del terreno senza terrapieni
     const y = city.height(x, z);
@@ -281,6 +326,7 @@ export async function loadCity(url, luogo = 'udine') {
   if (udine) city.height = (x, z) => level(x, z) + ospedaleRise(x, z, city.upper);
   if (luogo === 'cividale') cividaleDeck(city);
   if (piani) city.piani = creaPiani(city, piani);
+  infittisci(city, profili);                    // maglia fitta sotto le strade dei versanti
   city.track = udine ? ride => { ospedaleTrack(city, ride); city.quota = ride.y; } : piani ? ride => { city.quota = ride.y; } : () => {};
 
   const walls = new Grid(20);

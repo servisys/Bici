@@ -1,6 +1,6 @@
 // Cividale: la forra del Natisone col Ponte del Diavolo, il Duomo col
-// campanile, Palazzo Pretorio e Municipio coi portici. Modelli fatti a occhio
-// su fotografie, non rilievi. Gli indici degli edifici valgono per il
+// campanile, Palazzo Pretorio e Municipio coi portici. Modelli fatti su fotografie;
+// quote di forra e ponte e altezze dal LiDAR (data/misure/cividale.json). Gli indici degli edifici valgono per il
 // data/cividale.json attuale: se si rigenera, vanno ricontrollati.
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, lathe, box, rgb, hash } from './geom.js';
@@ -14,7 +14,7 @@ const A = [50.6, 143.3], B = [65.6, 188.8];
 const LEN = Math.hypot(B[0] - A[0], B[1] - A[1]);
 const U = [(B[0] - A[0]) / LEN, (B[1] - A[1]) / LEN], N = [-U[1], U[0]];   // lungo il ponte e di lato
 const HALF = 3.4;                              // mezza larghezza fra i parapetti
-const DECK_N = -6.6, DECK_S = -8.4, WATER = -26;
+const DECK_N = -7.1, DECK_S = -6.7, WATER = -25.8;   // rive 131,3 e 131,7 m s.l.m., acqua 112,6
 const BOX = { x0: -230, z0: -30, x1: 360, z1: 420 }, STEP = 2;
 
 const inRing = (r, x, z) => {
@@ -320,21 +320,24 @@ function duomo(city, M) {
   const d = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], n = [-d[1], d[0]];       // n: fuori dalla facciata
   if (n[0] > 0) { n[0] = -n[0]; n[1] = -n[1]; }
   const y0 = Math.min(city.height(...p), city.height(...q));
-  const at = (u, y, off = 0) => [p[0] + d[0] * u + n[0] * off, y0 + y, p[1] + d[1] * u + n[1] * off];
+  // facciata, navate e campanile sulle quote del LiDAR (data/misure/cividale.json, "Duomo, tetti"):
+  // il disegno della facciata, alto 25,6, va in scala fino al coronamento a 31,4
+  const K = 31.4 / 25.6;
+  const at = (u, y, off = 0) => [p[0] + d[0] * u + n[0] * off, y0 + y * K, p[1] + d[1] * u + n[1] * off];
   const WHITE = rgb('#eae6da'), TRIM = rgb('#d3cdbd'), CREAM = rgb('#e6c9a8'), DARK = rgb('#2c2a2a'), WOOD = rgb('#57432f'), ROSA = rgb('#d9b39c');
   const rect = (mesh, u0, u1, a, b, off, c) => mesh.quad(at(u0, a, off), at(u1, a, off), at(u1, b, off), at(u0, b, off), c,
     [u0 / 3, a / 3, u1 / 3, a / 3, u1 / 3, b / 3, u0 / 3, b / 3]);
   const disc = (u, y, r, off, c) => {
     for (let k = 0; k < 20; k++) {
       const a = k / 20 * Math.PI * 2, b = (k + 1) / 20 * Math.PI * 2;
-      M.plain.tri(at(u, y, off), at(u + Math.cos(a) * r, y + Math.sin(a) * r, off), at(u + Math.cos(b) * r, y + Math.sin(b) * r, off), c);
+      M.plain.tri(at(u, y, off), at(u + Math.cos(a) * r, y + Math.sin(a) * r / K, off), at(u + Math.cos(b) * r, y + Math.sin(b) * r / K, off), c);
     }
   };
   // facciata bassa, cornice, parte alta col timpano e le due volute
   rect(M.stone, 0, L, -0.6, 13, 0, WHITE);
   rect(M.stone, -0.3, L + 0.3, 12.8, 13.5, 0.3, TRIM);
   rect(M.stone, -0.1, L + 0.1, -0.2, 0.9, 0.12, TRIM);
-  const c0 = L * 0.29, c1 = L * 0.71, mid = L / 2;
+  const c0 = 7.7, c1 = 21.5, mid = L / 2;                // la navata centrale, larga 14 m
   rect(M.stone, c0, c1, 13.4, 21.8, 0, WHITE);
   for (const u of [c0, c1 - 0.6]) rect(M.stone, u, u + 0.6, 13.4, 21.8, 0.18, TRIM);
   rect(M.stone, c0 - 0.4, c1 + 0.4, 21.6, 22.3, 0.35, TRIM);
@@ -389,28 +392,34 @@ function duomo(city, M) {
     const b = ring[(k + 1) % ring.length];
     wallSeg(city, a.x, a.y, b.x, b.y);
     if (segmentDistance((a.x + b.x) / 2, (a.y + b.y) / 2, ...p, ...q).d < 1.5) return;      // lì c'è la facciata
-    M.plain.wall(a, b, base, y0 + 13, CREAM);
+    M.plain.wall(a, b, base, y0 + 16.3, CREAM);
     const len = a.distanceTo(b);
     if (len < 8) return;
     const e = b.clone().sub(a).divideScalar(len), o = P2(e.y, -e.x).multiplyScalar(area > 0 ? 1 : -1);
     const W = (t, y, off) => [a.x + e.x * t + o.x * off, y0 + y, a.y + e.y * t + o.y * off];
-    M.stone.quad(W(0, 12.4, 0.25), W(len, 12.4, 0.25), W(len, 13.1, 0.25), W(0, 13.1, 0.25), TRIM);
+    M.stone.quad(W(0, 15.6, 0.25), W(len, 15.6, 0.25), W(len, 16.3, 0.25), W(0, 16.3, 0.25), TRIM);
     for (let t = 6; t < len - 3; t += 11) {               // finestre alte e strette
-      M.plain.quad(W(t - 0.65, 4, 0.06), W(t + 0.65, 4, 0.06), W(t + 0.65, 10, 0.06), W(t - 0.65, 10, 0.06), DARK);
+      M.plain.quad(W(t - 0.65, 5, 0.06), W(t + 0.65, 5, 0.06), W(t + 0.65, 12.5, 0.06), W(t - 0.65, 12.5, 0.06), DARK);
       for (let s = 0; s < 8; s++) {
         const u0 = s / 8 * Math.PI, u1 = (s + 1) / 8 * Math.PI;
-        M.plain.tri(W(t, 10, 0.06), W(t + Math.cos(u0) * 0.65, 10 + Math.sin(u0) * 0.65, 0.06), W(t + Math.cos(u1) * 0.65, 10 + Math.sin(u1) * 0.65, 0.06), DARK);
+        M.plain.tri(W(t, 12.5, 0.06), W(t + Math.cos(u0) * 0.65, 12.5 + Math.sin(u0) * 0.65, 0.06), W(t + Math.cos(u1) * 0.65, 12.5 + Math.sin(u1) * 0.65, 0.06), DARK);
       }
     }
   });
-  roof(M.tiles, M.plain, ring, [], y0 + 13, rgb('#a5533a'), { depth: 3, slope: 0.3, eave: 0.4 });
-  const back = [-n[0], -n[1]], D = 52;
+  roof(M.tiles, M.plain, ring, [], y0 + 16.3, rgb('#a5533a'), { depth: 7, slope: 0.4, eave: 0.4 });
+  const back = [-n[0], -n[1]];
   const V = (u, v) => P2(p[0] + d[0] * u + back[0] * v, p[1] + d[1] * u + back[1] * v);
-  const nave = [V(c0, 0.3), V(c1, 0.3), V(c1, D), V(c0, D)];
-  for (let k = 0; k < 4; k++) if (k) M.brick.wall(nave[k], nave[(k + 1) % 4], y0 + 13, y0 + 19, rgb('#f2ddc8'));
   const R = (v, y, u) => { const w = V(u, v); return [w.x, y0 + y, w.y]; };
-  for (const u of [c0 - 0.4, c1 + 0.4]) M.tiles.quad(R(0.3, 19, u), R(D, 19, u), R(D, 21.8, mid), R(0.3, 21.8, mid), rgb('#a5533a'), [0, 0, 20, 0, 20, 3, 0, 3]);
-  M.brick.tri(R(D, 19, c0), R(D, 19, c1), R(D, 21.8, mid), rgb('#f2ddc8'));
+  // un corpo alto sulla navata, col tetto a due falde: la navata e, in fondo, la parte che sale di più
+  const alto = (v0, v1, sotto, gronda, colmo, davanti) => {
+    const giro = [V(c0, v0), V(c1, v0), V(c1, v1), V(c0, v1)];
+    for (let k = davanti ? 0 : 1; k < 4; k++) M.brick.wall(giro[k], giro[(k + 1) % 4], y0 + sotto, y0 + gronda, rgb('#f2ddc8'));
+    for (const u of [c0 - 0.4, c1 + 0.4])
+      M.tiles.quad(R(v0, gronda, u), R(v1, gronda, u), R(v1, colmo, mid), R(v0, colmo, mid), rgb('#a5533a'), [0, 0, 20, 0, 20, 3, 0, 3]);
+    for (const v of davanti ? [v0, v1] : [v1]) M.brick.tri(R(v, gronda, c0), R(v, gronda, c1), R(v, colmo, mid), rgb('#f2ddc8'));
+  };
+  alto(0.3, 50, 16.3, 23.1, 25.9, false);
+  alto(50, 61, 16.3, 28.2, 31.1, true);
 
   // campanile: pietra a corsi, riquadro bianco con l'orologio, bifore in cima
   const c = city.buildings[1919].rings[0];
@@ -442,7 +451,8 @@ function duomo(city, M) {
   }
   box(M.stone, cx, y0 + 32, cz, S, 6, S, STONE, turn);
   box(M.stone, cx, y0 + 37.8, cz, S + 1, 0.6, S + 1, LIGHT, turn);
-  lathe(M.tiles, cx, cz, y0 + 38.4, [[S * 0.76, 0], [0.1, 3]], rgb('#a5533a'), 4, turn + Math.PI / 4);
+  lathe(M.tiles, cx, cz, y0 + 38.4, [[S * 0.76, 0], [0.1, 40.4 - y0 - 38.4]],      // cima a 178,8 m s.l.m.
+    rgb('#a5533a'), 4, turn + Math.PI / 4);
   const cr = oriented(c, false);
   cr.forEach((a, k) => wallSeg(city, a.x, a.y, cr[(k + 1) % cr.length].x, cr[(k + 1) % cr.length].y));
 }
@@ -474,11 +484,11 @@ export function cividale(city, M, scene) {
   bridge(city, M);
   duomo(city, M);
   // Palazzo Pretorio (museo archeologico): portico sulla piazza
-  palazzo(city, M, 1922, { color: '#ece5d2', h: 15, arco: 7, passo: 3.6, portico: facing(city, 1922, [40, 5], 20, 60), falda: 6 });
+  palazzo(city, M, 1922, { color: '#ece5d2', h: 19, arco: 7, passo: 3.6, portico: facing(city, 1922, [40, 5], 20, 60), falda: 6 });
   // Municipio: mattoni, bifore e archi acuti verso il Duomo
-  palazzo(city, M, 1903, { color: '#e8c8b0', mesh: 'brick', h: 11.5, arco: 5.6, passo: 4.6, acuto: true, bifore: true, piano: 1.4,
+  palazzo(city, M, 1903, { color: '#e8c8b0', mesh: 'brick', h: 12.3, arco: 5.6, passo: 4.6, acuto: true, bifore: true, piano: 1.4,
     portico: facing(city, 1903, [30, 45], 8, 40) });
   // la casa in pietra all'imbocco del ponte
-  palazzo(city, M, 1909, { color: '#c9c0ae', mesh: 'stone', h: 11, scuri: '#46604e', passo: 3, falda: 3 });
+  palazzo(city, M, 1909, { color: '#c9c0ae', mesh: 'stone', h: 11.6, scuri: '#46604e', passo: 3, falda: 3 });
   statue(city, M, 14, 41);
 }

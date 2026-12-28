@@ -1,5 +1,6 @@
 // Utilità per costruire le forme: triangoli, prismi, solidi di rotazione.
 import * as THREE from '../vendor/three.module.min.js';
+import { LEGGERA } from './leggera.js';
 
 export const hash = (x, z) => Math.abs(Math.floor(x * 7.31 + z * 13.77));
 export const rgb = c => new THREE.Color(c);
@@ -8,6 +9,9 @@ export const rgb = c => new THREE.Color(c);
 function butta() { this.array = null; }
 // se il telefono perde la scheda grafica (succede tornando al gioco) non si può ricaricarla: si riapre
 globalThis.document?.addEventListener('webglcontextrestored', () => location.reload(), true);
+
+const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
+const INDICI = LEGGERA || chiesta.get('fps') === '1';
 
 export class Mesh {  // accumulatore di triangoli con colore per vertice
   constructor() { this.p = []; this.c = []; this.uv = []; }
@@ -37,6 +41,51 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
     this.tri(a, b, c, color, [uv[0], uv[1], uv[2], uv[3], uv[4], uv[5]]);
     this.tri(a, c, d, color, [uv[0], uv[1], uv[4], uv[5], uv[6], uv[7]]);
   }
+  // Lo stesso mucchio spezzato a quadrati di "lato" metri (versione leggera: si possono spegnere
+  // quelli lontani e la scheda grafica salta quelli fuori dall'inquadratura)
+  zone(lato) {
+    const fatte = new Map(), { p, c, uv } = this;
+    for (let t = 0, n = p.length / 9; t < n; t++) {
+      const k = `${Math.floor((p[t * 9] + p[t * 9 + 3] + p[t * 9 + 6]) / 3 / lato)},${Math.floor((p[t * 9 + 2] + p[t * 9 + 5] + p[t * 9 + 8]) / 3 / lato)}`;
+      let m = fatte.get(k);
+      if (!m) fatte.set(k, m = new Mesh());
+      for (let i = t * 9; i < t * 9 + 9; i++) { m.p.push(p[i]); m.c.push(c[i]); }
+      for (let i = t * 6; i < t * 6 + 6; i++) m.uv.push(uv[i]);
+    }
+    return [...fatte.values()];
+  }
+  // I triangoli più piccoli di "area" passano in "minuti"; torna quello che resta
+  senzaMinuti(area, minuti) {
+    const resto = new Mesh(), { p, c, uv } = this;
+    for (let t = 0, n = p.length / 9; t < n; t++) {
+      const i = t * 9, ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
+      const m = Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / 2 < area ? minuti : resto;
+      for (let k = i; k < i + 9; k++) { m.p.push(p[k]); m.c.push(c[k]); }
+      for (let k = t * 6; k < t * 6 + 6; k++) m.uv.push(uv[k]);
+    }
+    return resto;
+  }
+  // Gli angoli doppi di uno stesso muro (stesso punto, colore, immagine e faccia) si mandano una
+  // volta sola: si guardano solo i sei appena scritti, che basta per i riquadri. Immagine identica
+  indicizza(g) {
+    const nomi = ['position', 'color', 'uv', 'normal'], da = nomi.map(k => g.attributes[k]);
+    const a = da.map(x => x.array), l = da.map(x => x.itemSize), idx = new Uint32Array(da[0].count);
+    let n = 0;
+    for (let i = 0; i < idx.length; i++) {
+      let v = -1;
+      for (let w = n - 1; v < 0 && w >= 0 && w >= n - 6; w--) {
+        v = w;
+        for (let j = 0; v >= 0 && j < 4; j++) for (let c = 0; c < l[j]; c++) if (a[j][i * l[j] + c] !== a[j][w * l[j] + c]) { v = -1; break; }
+      }
+      if (v < 0) {
+        v = n++;
+        for (let j = 0; j < 4; j++) for (let c = 0; c < l[j]; c++) a[j][v * l[j] + c] = a[j][i * l[j] + c];
+      }
+      idx[i] = v;
+    }
+    nomi.forEach((k, j) => g.setAttribute(k, new THREE.BufferAttribute(a[j].slice(0, n * l[j]), l[j])));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+  }
   build(material) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
@@ -47,10 +96,39 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
     // sono un paio di centinaia di MB). Il volume che li contiene si calcola prima
     g.computeBoundingSphere();
     g.computeBoundingBox();
+    // nella versione leggera (le forme che aggiungono altri dati, come le facciate, restano com'erano)
+    if (INDICI && this.constructor === Mesh && this.p.length > 900) { this.indicizza(g); g.index.onUpload(butta); }
     for (const a of Object.values(g.attributes)) a.onUpload(butta);
     const m = new THREE.Mesh(g, material);
     m.castShadow = m.receiveShadow = true;
     return m;
+  }
+}
+
+// I pezzi fermi dentro "radice" diventano un disegno per materiale invece di uno a pezzo (ogni disegno
+// costa, anche se è un bullone). Restano solo quelli visibili; chi si muove va tenuto fuori
+export function compatta(radice) {
+  radice.updateMatrixWorld(true);
+  const inversa = radice.matrixWorld.clone().invert(), gruppi = new Map();
+  radice.traverseVisible(m => {
+    if (!m.isMesh) return;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(inversa.clone().multiply(m.matrixWorld));
+    if (!gruppi.has(m.material)) gruppi.set(m.material, []);
+    gruppi.get(m.material).push(g);
+  });
+  radice.clear();
+  for (const [material, pezzi] of gruppi) {
+    const g = new THREE.BufferGeometry();
+    for (const [nome, lato] of [['position', 3], ['normal', 3], ['uv', 2]]) {
+      const dati = new Float32Array(pezzi.reduce((s, p) => s + p.attributes.position.count * lato, 0));
+      let da = 0;
+      for (const p of pezzi) { if (p.attributes[nome]) dati.set(p.attributes[nome].array, da); da += p.attributes.position.count * lato; }
+      g.setAttribute(nome, new THREE.BufferAttribute(dati, lato));
+    }
+    const mesh = new THREE.Mesh(g, material);
+    mesh.castShadow = true;
+    radice.add(mesh);
   }
 }
 

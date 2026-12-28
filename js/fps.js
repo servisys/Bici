@@ -13,7 +13,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   // il numero di versione sta in main.js, che qui non si carica: si legge dal file, per distinguere le prove
   let versione = '';
   fetch('js/main.js').then(r => r.text()).then(t => { versione = ` v${t.match(/const VERSION = (\d+)/)[1]}`; }).catch(() => {});
-  const prova = creaProva({ renderer, mondo: () => stato().world });
+  const prova = creaProva({ renderer, scene, mondo: () => stato().world });
   const prof = query.get('prof') === '1';
   const box = document.createElement('div');
   box.id = 'fps';
@@ -108,7 +108,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   });
   copia.className = 'copia';
   box.prepend(copia);               // in cima: resta in vista qualunque sia l'altezza del pannello
-  tasto('Prova automatica (4 min)', () => prova.avvia());
+  tasto('Prova automatica', () => prova.avvia());
   // se la pagina si è ricaricata a metà, quello che era stato misurato non va perso
   const prima_prova = ultima();
   if (prima_prova) tasto('Copia ultima prova', b => copiaTesto(b, prima_prova, box));
@@ -144,6 +144,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
     /** ms: dall'ultimo fotogramma; gioco: quanto ne ha usato il codice del gioco; disegno: la parte
      *  di quello passata a mandare i disegni alla scheda grafica (se è indietro, lì si aspetta) */
     fotogramma(ms, gioco, disegno) {
+      prova.guida();
       if (semplici && stato().world?.mats.facciata) {      // anche le case dei tasselli appena arrivati
         const { world } = stato();
         scene.traverse(o => { if (o.material === world.mats.facciata) { scambiati.set(o, o.material); o.material = world.mats.plain; o.visible = !o.userData.dettaglio; } });

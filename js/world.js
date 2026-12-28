@@ -1,5 +1,6 @@
 import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
 import { streetLife } from './vita.js';
+import { LATO, DIVISE, chiave } from './maglia.js';
 import { roggia } from './roggia.js';
 import { bearzi } from './bearzi.js';
 import { Lines } from './linee.js';
@@ -507,6 +508,10 @@ export class World {
     const opere = this.city.piani?.nel(data.i * CHUNK, data.j * CHUNK, (data.i + 1) * CHUNK, (data.j + 1) * CHUNK).some(o => o.sotto);
     let n = stadio ? 100 : this.city.luogo === 'udine' && (data.i === 0 || data.i === -1) && data.j === -1 ? 200 : deep ? (this.city.gorge ? 125 : 50) : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10;
     if (opere) n = Math.max(n, 125);                 // lo scavo dei sottopassi vuole la maglia fitta
+    if (n === 10 && this.city.divise) {
+      const misto = this.suoloMisto(data);
+      if (misto) return this.suoloMesh(misto);
+    }
     const step = CHUNK / n, pos = [], uv = [], idx = [];
     for (let j = 0; j <= n; j++)
       for (let i = 0; i <= n; i++) {
@@ -537,6 +542,49 @@ export class World {
       g.userData = { fitta: idx.length, rada: coda.length };
       g.setDrawRange(0, idx.length);
     }
+    return this.suoloMesh(g);
+  }
+
+  // Tasselli coi versanti: celle di 25 m, divise in 5×5 solo dove passa una strada in pendenza
+  suoloMisto(data) {
+    const celle = CHUNK / LATO, i0 = data.i * celle, j0 = data.j * celle, lato = celle * DIVISE;
+    const divisa = (i, j) => this.city.divise.has(chiave(i0 + i, j0 + j));
+    let qualcuna = false;
+    for (let j = 0; j < celle && !qualcuna; j++) for (let i = 0; i < celle; i++) qualcuna ||= divisa(i, j);
+    if (!qualcuna) return null;
+    const pos = [], uv = [], idx = [], rada = [], nodi = new Map();
+    const nodo = (a, b) => {
+      const k = b * (lato + 1) + a;
+      let v = nodi.get(k);
+      if (v === undefined) {
+        const x = data.i * CHUNK + a * CHUNK / lato, z = data.j * CHUNK + b * CHUNK / lato;
+        nodi.set(k, v = pos.length / 3);
+        pos.push(x, this.city.ground(x, z), z);
+        uv.push(a / lato, b / lato);
+      }
+      return v;
+    };
+    const quadro = (out, a, b, m) => {
+      const p = nodo(a, b), q = nodo(a + m, b), r = nodo(a, b + m), t = nodo(a + m, b + m);
+      out.push(p, r, q, q, r, t);
+    };
+    for (let j = 0; j < celle; j++)
+      for (let i = 0; i < celle; i++) {
+        if (!divisa(i, j)) quadro(idx, i * DIVISE, j * DIVISE, DIVISE);
+        else for (let b = 0; b < DIVISE; b++) for (let a = 0; a < DIVISE; a++) quadro(idx, i * DIVISE + a, j * DIVISE + b, 1);
+        if (LEGGERA) quadro(rada, i * DIVISE, j * DIVISE, DIVISE);      // da alti basta questa
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx.concat(rada));
+    g.computeVertexNormals();
+    if (LEGGERA) { g.userData = { fitta: idx.length, rada: rada.length }; g.setDrawRange(0, idx.length); }
+    else g.setIndex(idx);
+    return g;
+  }
+
+  suoloMesh(g) {
     const material = new THREE.MeshLambertMaterial();
     material.userData.mask = { value: null };
     if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);

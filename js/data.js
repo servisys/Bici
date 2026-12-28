@@ -15,7 +15,8 @@ import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
 import { ospedaleRise, ospedaleTrack } from './ospedale.js';
 import { creaPiani } from './piani.js';
 import { allargaVie } from './carreggiate.js';
-import { unisciCapi, liberaDagliAlberi } from './rifiniture.js';
+import { unisciCapi, liberaDagliAlberi, taglia } from './rifiniture.js';
+import { infittisci } from './maglia.js';
 
 // parapetto del piazzale del Castello, sul lato che guarda la città a ovest e nord
 export const PARAPET = [[7, -140], [-1, -148], [-9, -155], [-15, -163], [-19, -171], [-18, -186], [-16, -195], [-20, -202], [-15, -211], [-11, -219], [-7, -228], [4, -234], [14, -242], [21, -244]];      // ciglio del piazzale nel rilievo
@@ -240,8 +241,11 @@ export async function loadCity(url, luogo = 'udine') {
     terrain: T,
   };
   if (udine) correzioniUdine(city);
+  // a est di Grado il riquadro finisce a 13,42 e di là c'è il mare: niente vie che ci entrano
+  if (luogo === 'grado') taglia(city.roads, (13.4199 - city.origin[0]) * 111320 * Math.cos(city.origin[1] * Math.PI / 180));
   const piatta = T.h;
-  T.h = livella(T, city.roads, city.rails, await quoteBinari(city, T), await profiliStrade(url, luogo, T, raw, piani));
+  const profili = await profiliStrade(url, luogo, T, raw, piani);
+  T.h = livella(T, city.roads, city.rails, await quoteBinari(city, T), profili);
   if (luogo === 'grado') acquaSottoPonte(T, piatta);
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {
@@ -322,6 +326,7 @@ export async function loadCity(url, luogo = 'udine') {
   if (udine) city.height = (x, z) => level(x, z) + ospedaleRise(x, z, city.upper);
   if (luogo === 'cividale') cividaleDeck(city);
   if (piani) city.piani = creaPiani(city, piani);
+  infittisci(city, profili);                    // maglia fitta sotto le strade dei versanti
   city.track = udine ? ride => { ospedaleTrack(city, ride); city.quota = ride.y; } : piani ? ride => { city.quota = ride.y; } : () => {};
 
   const walls = new Grid(20);

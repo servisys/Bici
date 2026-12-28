@@ -1,8 +1,8 @@
 {
  "udine": {
-  "traverso": 42,
-  "salita": 9,
-  "lidar": 164,
+  "traverso": 40,
+  "salita": 10,
+  "lidar": 29,
   "casa": 10,
   "albero": 0,
   "acqua": 0,
@@ -12,7 +12,7 @@
  "lauzacco": {
   "traverso": 0,
   "salita": 0,
-  "lidar": 1,
+  "lidar": 0,
   "casa": 0,
   "albero": 0,
   "acqua": 0,
@@ -27,12 +27,12 @@
   "albero": 0,
   "acqua": 0,
   "buco": 0,
-  "bordo": 2
+  "bordo": 0
  },
  "gemona": {
-  "traverso": 143,
-  "salita": 34,
-  "lidar": 75,
+  "traverso": 34,
+  "salita": 16,
+  "lidar": 11,
   "casa": 1,
   "albero": 0,
   "acqua": 0,
@@ -41,18 +41,18 @@
  },
  "grado": {
   "traverso": 1,
-  "salita": 1,
-  "lidar": 9,
+  "salita": 0,
+  "lidar": 1,
   "casa": 0,
   "albero": 0,
-  "acqua": 9,
+  "acqua": 2,
   "buco": 0,
   "bordo": 0
  },
  "aquileia": {
   "traverso": 0,
   "salita": 0,
-  "lidar": 1,
+  "lidar": 0,
   "casa": 0,
   "albero": 0,
   "acqua": 0,
@@ -70,9 +70,9 @@
   "bordo": 0
  },
  "lignano": {
-  "traverso": 0,
-  "salita": 0,
-  "lidar": 16,
+  "traverso": 4,
+  "salita": 3,
+  "lidar": 2,
   "casa": 0,
   "albero": 0,
   "acqua": 2,
@@ -90,19 +90,19 @@
   "bordo": 0
  },
  "trieste": {
-  "traverso": 170,
-  "salita": 88,
-  "lidar": 124,
+  "traverso": 53,
+  "salita": 38,
+  "lidar": 21,
   "casa": 0,
   "albero": 0,
   "acqua": 1,
   "buco": 0,
-  "bordo": 1
+  "bordo": 0
  },
  "costiera": {
-  "traverso": 578,
-  "salita": 359,
-  "lidar": 336,
+  "traverso": 133,
+  "salita": 171,
+  "lidar": 39,
   "casa": 3,
   "albero": 0,
   "acqua": 2,
@@ -110,14 +110,14 @@
   "bordo": 0
  },
  "gorizia": {
-  "traverso": 86,
-  "salita": 28,
-  "lidar": 21,
+  "traverso": 12,
+  "salita": 17,
+  "lidar": 6,
   "casa": 5,
   "albero": 0,
   "acqua": 0,
   "buco": 0,
-  "bordo": 2
+  "bordo": 0
  },
  "pordenone": {
   "traverso": 0,
@@ -127,11 +127,11 @@
   "albero": 0,
   "acqua": 0,
   "buco": 0,
-  "bordo": 25
+  "bordo": 3
  },
  "tolmezzo": {
-  "traverso": 9,
-  "salita": 4,
+  "traverso": 0,
+  "salita": 0,
   "lidar": 0,
   "casa": 0,
   "albero": 0,
@@ -140,8 +140,8 @@
   "bordo": 0
  },
  "tarvisio": {
-  "traverso": 318,
-  "salita": 100,
+  "traverso": 18,
+  "salita": 45,
   "lidar": 0,
   "casa": 0,
   "albero": 0,

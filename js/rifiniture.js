@@ -61,3 +61,22 @@ export function liberaDagliAlberi(city) {
   }
   city.trees = tengo;
 }
+
+// Le vie che proseguono oltre il riquadro dei dati, dove di là il gioco disegna il mare: si fermano
+// al bordo (l'ordine delle strade non cambia)
+export function taglia(roads, xMax) {
+  for (const r of roads) {
+    if (r.box[2] <= xMax) continue;
+    const p = r.pts, fuori = [];
+    for (let i = 0; i < p.length; i += 2) {
+      const dentro = p[i] <= xMax;
+      if (i && dentro !== p[i - 2] <= xMax) {
+        const t = (xMax - p[i - 2]) / (p[i] - p[i - 2]);
+        fuori.push(xMax, p[i - 1] + (p[i + 1] - p[i - 1]) * t);
+      }
+      if (dentro) fuori.push(p[i], p[i + 1]);
+    }
+    r.pts = fuori.length >= 4 ? fuori : [];
+    r.box = fuori.length >= 4 ? r.box.map((v, k) => k === 2 ? xMax : v) : [0, 0, 0, 0];
+  }
+}

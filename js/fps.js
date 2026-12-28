@@ -13,7 +13,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
   // il numero di versione sta in main.js, che qui non si carica: si legge dal file, per distinguere le prove
   let versione = '';
   fetch('js/main.js').then(r => r.text()).then(t => { versione = ` v${t.match(/const VERSION = (\d+)/)[1]}`; }).catch(() => {});
-  const prova = creaProva({ renderer, scene, mondo: () => stato().world });
+  const prova = creaProva({ renderer, mondo: () => stato().world });
   const prof = query.get('prof') === '1';
   const box = document.createElement('div');
   box.id = 'fps';
@@ -169,7 +169,7 @@ export function creaFps({ renderer, sun, scene, fluido, stato }) {
       const { calls, triangles } = renderer.info.render, dove = stato().dove;
       conto = cronometro();
       prova.campione(fps, conto);
-      box.style.visibility = prova.attiva ? 'hidden' : '';    // durante la prova parla solo il suo riquadro
+      box.style.visibility = prova.attiva && !prova.riquadro ? 'hidden' : '';    // durante la prova parla solo il suo riquadro
       testo.textContent = `${fps} fps   ${mediana} ms\npeggiore ${peggio} ms\ngioco ${Math.round(cpu / n)} ms (disegno ${Math.round(disegni / n)})\nconto fisso ${conto.toFixed(1)} ms\n${calls} disegni ${(triangles / 1e6).toFixed(1)}M tri\nnitidezza ${renderer.getPixelRatio()}\nscatti ${scatti.length}`;
       righe.push(`${ora()}s ${fps}fps ${mediana}/${peggio}ms gioco ${Math.round(cpu / n)}/${Math.round(disegni / n)} conto ${conto.toFixed(1)} dita ${dita}/${ditaMax} forme ${renderer.info.memory.geometries} immagini ${renderer.info.memory.textures} ${calls}d ${(triangles / 1e6).toFixed(1)}M ${dove}; ${come()}`);
       if (righe.length > 300) righe.shift();

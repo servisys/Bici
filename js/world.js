@@ -213,6 +213,8 @@ export class World {
     this.chunks = new Map();
     this.leggera = LEGGERA;
     this.fissi = [];                                      // i pezzi dei blocchi fissi, se spezzati
+    // quanto si è caricato, per il resoconto della prova: tasselli nuovi, suoli ridipinti, tempo speso
+    this.lavoro = { creati: 0, dipinti: 0, ms: 0 };
     this.interi = [];                                     // e gli stessi blocchi in un pezzo solo
     this.index = new Map();
     // a due facce: da dentro un passaggio i muri restano chiusi
@@ -1015,14 +1017,18 @@ export class World {
       let chunk = this.chunks.get(w.k);
       if (!chunk && this.tetti && !this.tetti.pronto(w.i, w.j)) continue;
       if (!chunk) {
+        if (this.prova?.fermo) continue;                  // prova in volo: niente tasselli nuovi
+        const da = performance.now();
         this.chunks.set(w.k, chunk = this.create(this.cell(w.i, w.j)));
+        this.lavoro.creati++; this.lavoro.ms += performance.now() - da;
         budget--;
       }
-      const sharp = !veloce && w.d < SHARP + 40;
+      const sharp = !veloce && !this.prova?.liscio && w.d < SHARP + 40;
       if (chunk.detail) chunk.detail.visible = w.d < 380;
       if (this.facciate) for (const o of chunk.group.children) if (o.userData.dettaglio) o.visible = w.d < VICINO;
       // isteresi: si torna in bassa risoluzione solo un po' più lontano
-      if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && w.d > SHARP + 160)) {
+      if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && (w.d > SHARP + 160 || this.prova?.liscio))) {
+        const da = performance.now();
         const m = chunk.ground.material;
         butta(m.map);
         butta(m.userData.mask.value);
@@ -1031,12 +1037,13 @@ export class World {
         m.userData.mask.value = painted.mask;
         m.needsUpdate = true;
         chunk.sharp = sharp;
+        this.lavoro.dipinti++; this.lavoro.ms += performance.now() - da;
         budget -= 0.5;
       }
     }
     for (const [k, chunk] of this.chunks) {
       const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);
-      if (d > VIEW + CHUNK) { this.remove(chunk); this.chunks.delete(k); }
+      if (d > VIEW + CHUNK && !this.prova?.fermo) { this.remove(chunk); this.chunks.delete(k); }
     }
     this.alleggerisci(x, z);
     return wanted.every(w => this.chunks.has(w.k));

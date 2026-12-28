@@ -189,6 +189,30 @@ export function roggia(city, M, scene) {
   mulino(M, scene, millAt, P);
 }
 
+// I pezzi fermi di una ruota (girano tutti insieme) diventano un disegno per colore, non uno a pezzo
+function unisci(w) {
+  const gruppi = new Map();
+  for (const mesh of w.children) {
+    mesh.updateMatrix();
+    const g = mesh.geometry.toNonIndexed().applyMatrix4(mesh.matrix);
+    if (!gruppi.has(mesh.material)) gruppi.set(mesh.material, []);
+    gruppi.get(mesh.material).push(g);
+  }
+  w.clear();
+  for (const [material, pezzi] of gruppi) {
+    const g = new THREE.BufferGeometry();
+    for (const nome of ['position', 'normal', 'uv']) {
+      const dati = new Float32Array(pezzi.reduce((s, p) => s + p.attributes[nome].array.length, 0));
+      let da = 0;
+      for (const p of pezzi) { dati.set(p.attributes[nome].array, da); da += p.attributes[nome].array.length; }
+      g.setAttribute(nome, new THREE.BufferAttribute(dati, nome === 'uv' ? 2 : 3));
+    }
+    const mesh = new THREE.Mesh(g, material);
+    mesh.castShadow = true;
+    w.add(mesh);
+  }
+}
+
 // Due ruote a pale nel canale di destra, la grande ruota dentata dall'altra
 // parte, l'albero che le unisce e il ponticello dietro.
 function mulino(M, scene, s, P) {
@@ -235,6 +259,7 @@ function mulino(M, scene, s, P) {
   wheel(0, 3.3, 1.55, 1.3, paddles);
   wheel(6, 3.3, 1.55, 1.3, paddles);
   wheel(0, -2.75, 1.05, 0.2, gear);
+  for (const w of spin) unisci(w);
   const clock = mesh => { mesh.onBeforeRender = () => { for (const w of spin) w.rotation.z = performance.now() / 1400; }; };
   const [x0, , z0] = P(s, -2.75, 0), [x1, , z1] = P(s, 3.3, 0);
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 6.4, 10), dark);

@@ -886,6 +886,8 @@ export class World {
     // volando alti non si vedono le auto parcheggiate e i pali, che da soli valgono centinaia di
     // migliaia di triangoli
     const minuti = this.leggera && this.alto;
+    this.minute ||= this.scene.children.filter(o => o.userData.minuto);
+    for (const o of this.minute) o.visible = !minuti;
     let daFare = 1;                                       // una città semplice per fotogramma
     for (const chunk of this.chunks.values()) {
       const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);

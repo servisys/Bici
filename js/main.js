@@ -37,7 +37,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 264;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 265;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -65,7 +65,7 @@ async function start() {
   const photos = [...local, ...street].filter(e => !/bearzi-/.test(e.file));
   showCredits(photos, $('photo-credits'));
 
-  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;

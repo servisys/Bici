@@ -152,7 +152,7 @@ async function start() {
   // &prof=1 (dal misuratore, &fps=1): profondità senza logaritmo, per vedere quanto costa. La
   // scheda del telefono torna a scartare le superfici coperte prima di colorarle
   const profSemplice = new URLSearchParams(location.search).get('prof') === '1';
-  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, logarithmicDepthBuffer: !profSemplice });
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, stencil: true, logarithmicDepthBuffer: !profSemplice });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.NeutralToneMapping;
   riflessi(renderer);

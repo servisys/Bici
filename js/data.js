@@ -269,6 +269,13 @@ export async function loadCity(url, luogo = 'udine') {
     pontiPrima(city);                         // le strade sull'acqua salgono su ponti e argini
     city.slope0 = city.ground;
   }
+  // il colore vero dei muri dove lo si è potuto ricavare dalle foto, e per le altre case del centro
+  // quello di una vicina misurata (tools/colori/). ?colori=no rimette i colori di prima
+  if (udine && new URLSearchParams(globalThis.location?.search ?? '').get('colori') !== 'no') {
+    const c = await fetch(new URL('colori-udine.json', new URL(url, location.href))).then(r => r.ok ? r.json() : null).catch(() => null);
+    for (const [i, v] of Object.entries(c?.vicini ?? {})) city.buildings[i].colore = v;
+    for (const [i, v] of Object.entries(c?.misurati ?? {})) Object.assign(city.buildings[i], { colore: v, misurato: true });
+  }
   // le case che invadono le vie si tirano indietro; quelle con una foto vera sul muro restano dove sono
   const fermi = new Set();
   if (udine)

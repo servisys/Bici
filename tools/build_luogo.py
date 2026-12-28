@@ -25,7 +25,7 @@ LUOGHI = {
     # Lauzacco, frazione di Pavia di Udine, e a est il borgo di Selvuzzis con Villa Deciani
     'lauzacco':  ((13.28130, 45.97780), (13.2640, 45.9680, 13.3110, 45.9900)),
     # la costa di Trieste da Barcola a Miramare e, per la Strada Costiera, a Sistiana
-    'costiera':  ((13.71250, 45.70300), (13.5920, 45.6720, 13.7660, 45.7830)),
+    'costiera':  ((13.71250, 45.70300), (13.5920, 45.6570, 13.7760, 45.7830)),
     # tutto il Comune di Talmassons, con Flambro, Flumignano e Sant'Andrat del Cormor
     'talmassons': ((13.11600, 45.92940), (13.0590, 45.8680, 13.1680, 45.9520)),
     # Palmanova: la fortezza a stella coi rivellini e la stazione
@@ -53,10 +53,12 @@ COMUNI = {'talmassons': [(13.1171, 45.9498), (13.099, 45.9452), (13.098, 45.9463
 
 # luoghi lunghi e stretti: si tengono solo edifici e strade entro FASCIA metri
 # da questa linea, che segue la costa (il riquadro intero peserebbe troppo)
-FASCIE = {'costiera': [(13.7600, 45.6750), (13.7500, 45.6800), (13.7430, 45.6880), (13.7300, 45.6980), (13.7150, 45.7030),
+# la linea della Costiera com'era all'inizio (tools/allunga_costiera.py l'ha poi prolungata verso Trieste)
+FASCIE_VECCHIE = [(13.7600, 45.6750), (13.7500, 45.6800), (13.7430, 45.6880), (13.7300, 45.6980), (13.7150, 45.7030),
                        (13.7130, 45.7100), (13.7050, 45.7200), (13.6900, 45.7350), (13.6750, 45.7450), (13.6600, 45.7520),
                        (13.6450, 45.7600), (13.6370, 45.7680), (13.6280, 45.7720),
-                       (13.6180, 45.7740), (13.6080, 45.7730), (13.6020, 45.7720)]}
+                       (13.6180, 45.7740), (13.6080, 45.7730), (13.6020, 45.7720)]
+FASCIE = {'costiera': [(13.7712, 45.6590), (13.7650, 45.6655), (13.7590, 45.6720)] + FASCIE_VECCHIE}
 FASCIA = 450
 
 # nei capoluoghi i palazzi alti sono veri

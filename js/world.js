@@ -104,12 +104,13 @@ function groundShader(material, detail, mask, orto) {
     if (orto) Object.assign(shader.uniforms, ortoUniforms(orto));
     const at = name => `texture2D(t${name}, vGround / ${detail[name.toLowerCase()].userData.metres.toFixed(2)}).rgb`;
     shader.vertexShader = 'varying vec2 vGround;\nvarying float vQuota;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = position.xz;\n vQuota = position.y;');
-    shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\nvarying float vQuota;\n'
+    shader.fragmentShader = 'uniform sampler2D tMask, tAsphalt, tCobble, tPaving, tGrass, tEarth;\nvarying vec2 vGround;\nvarying float vQuota;\nfloat pavimento = 0.0;\n'
       + (orto ? ortoGLSL(orto) : '')
       + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       {
         vec3 m = texture2D(tMask, vMapUv).rgb;
         vec3 base = diffuseColor.rgb;
+        pavimento = clamp(m.r + m.g + m.b, 0.0, 1.0);      // asfalto e selciati: al bordo non sfumano (js/unica.js)
         // prati: verde dominante; il resto riceve solo la grana della terra
         float green = step(base.r * 1.12, base.g) * step(base.b * 1.3, base.g);
         float grain = clamp(dot(${at('Earth')}, vec3(0.33)) / 0.09, 0.6, 1.5);

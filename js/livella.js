@@ -2,6 +2,7 @@
 // le carreggiate finché il loro profilo sale e scende in modo continuo. Serve
 // soprattutto a ponti, sottopassi e scarpate, che nel rilievo diventano buche e dossi.
 const PASSO = 5;
+const TRAVERSO = 1;       // quanto conta stare in piano di traverso
 
 // Il profilo dei binari: il terreno della carta (maglia di 200 m) farebbe le montagne russe. Si
 // addolcisce lungo la linea e si limita la pendenza, metà riempiendo e metà scavando.
@@ -93,6 +94,24 @@ export function livella(T, roads, rails, nota = () => undefined) {
     if (s.length > 2) linee.push({ s, mezza, ponte, profilo });
   };
   for (const r of roads) if (r.type <= 3) aggiungi(r.pts, 8, r.bridge);
+  // di traverso le vie stanno in piano: i due cigli si portano alla quota della mezzeria
+  const cigli = [];
+  for (const r of roads) {
+    if (r.type > 2 || r.bridge) continue;
+    const p = r.pts, mezza = (r.w || 7) / 2 + 1;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
+      if (!d) continue;
+      const sx = -dz / d * mezza, sz = dx / d * mezza;
+      for (let t = 0; t < d; t += PASSO) {
+        const x = p[i] + dx * t / d, z = p[i + 1] + dz * t / d;
+        const c = [sotto(x, z), sotto(x + sx, z + sz), sotto(x - sx, z - sz)];
+        // solo dove il terreno è di traverso (più di 20 cm): in pianura non c'è niente da fare
+        const [m, a, b] = c.map(([a, u, b, v, k, w]) => h[a] * u + h[b] * v + h[k] * w);
+        if (Math.abs(a - m) > 2 || Math.abs(b - m) > 2) cigli.push(c);
+      }
+    }
+  }
   const elettrici = rails.filter(r => r.flags & 2 && r.pts.length > 3);
   for (const r of rails) if (!elettrici.includes(r)) aggiungi(r.pts, 16, false);
   // per i binari col profilo: un campione ogni 5 m con la quota voluta (in decimetri, come il terreno)
@@ -126,6 +145,14 @@ export function livella(T, roads, rails, nota = () => undefined) {
         const d = meta - q[i], t = s[i];
         const w = profilo ? 6 : 1;
         for (let k = 0; k < 6; k += 2) { somma[t[k]] += w * t[k + 1] * d; peso[t[k]] += w * t[k + 1]; }
+      }
+    }
+    const alto = ([a, u, b, v, c, w]) => h[a] * u + h[b] * v + h[c] * w;
+    for (const [mezzo, ...lati] of cigli) {
+      const y = alto(mezzo);
+      for (const t of lati) {
+        const d = y - alto(t);
+        for (let k = 0; k < 6; k += 2) { somma[t[k]] += TRAVERSO * t[k + 1] * d; peso[t[k]] += TRAVERSO * t[k + 1]; }
       }
     }
     for (let k = 0; k < h.length; k++)

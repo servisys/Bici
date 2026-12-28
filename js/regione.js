@@ -51,6 +51,15 @@ export async function loadRegione({ tratto = 1, alfa = 1 } = {}) {
   return { ...data, map, ground, at, scava, linee };
 }
 
+// Le frazioni di un segmento in cui passa da un triangolo del terreno all'altro: fra una e la
+// successiva il suolo è piano, e una striscia appoggiata lì non resta sepolta
+export function tagli(R, ax, az, bx, bz) {
+  const out = [0, 1], u0 = (ax - R.x0) / R.cell, u1 = (bx - R.x0) / R.cell, v0 = (az - R.z0) / R.cell, v1 = (bz - R.z0) / R.cell;
+  for (const [a, b] of [[u0, u1], [v0, v1], [u0 + v0, u1 + v1]])
+    for (let k = Math.floor(Math.min(a, b)) + 1; k < Math.max(a, b); k++) out.push((k - a) / (b - a));
+  return out.sort((p, q) => p - q);
+}
+
 // Un riquadro di terreno di n×n celle a partire dal nodo (i0, j0), una quota
 // ogni "step". Le coordinate sono relative al suo angolo, per non perdere
 // precisione a decine di chilometri dall'origine. Il bordo scende un po'

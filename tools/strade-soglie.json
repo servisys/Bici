@@ -1,0 +1,15 @@
+{
+  "note": "Soglie ed eccezioni di tools/controlla_strade.mjs. Un'eccezione toglie i difetti di un tipo entro 'raggio' metri da un punto (lat, lon) di un luogo, con il motivo.",
+  "soglie": {
+    "traverso_principali": 0.12,
+    "traverso_secondarie": 0.18,
+    "salita": 0.20,
+    "scarto_lidar_m": 1.5,
+    "buco_max_m": 2.5,
+    "carta_sepolta_m": 0.05,
+    "margine_punti": 0
+  },
+  "eccezioni": [
+    { "luogo": "cividale", "tipo": "lidar", "lat": 46.09211, "lon": 13.43156, "raggio": 70, "motivo": "Ponte del Diavolo: il rilievo sotto è il Natisone, l'impalcato lo mette js/cividale.js" }
+  ]
+}

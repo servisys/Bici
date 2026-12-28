@@ -101,7 +101,7 @@ function correzioniUdine(city) {
   // niente alberi davanti all'affaccio del Castello
   city.trees = city.trees.filter((v, i, a) => !nearBelvedere(a[i - i % 2], a[i - i % 2 + 1]));
   // niente alberi sopra il chiosco di Piazza I Maggio
-  city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 214, a[i - i % 2 + 1] + 374) > 10);
+  city.trees = city.trees.filter((v, i, a) => Math.hypot(a[i - i % 2] - 219, a[i - i % 2 + 1] + 374) > 13);
 }
 
 // i luoghi fuori Udine che hanno un data/piani-<luogo>.json
@@ -247,11 +247,16 @@ export async function loadCity(url, luogo = 'udine') {
   const profili = await profiliStrade(url, luogo, T, raw, piani);
   T.h = livella(T, city.roads, city.rails, await quoteBinari(city, T), profili);
   if (luogo === 'grado') acquaSottoPonte(T, piatta);
+  // i laghi in piano, poco sotto le vie che li costeggiano (data.laghi: quota in dm e nodi del terreno)
+  for (const l of raw.laghi ?? []) for (const k of l.n) T.h[k] = l.q - 8;     // il fondo sta sotto il pelo dell'acqua
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {
       const r = rings.map(unpack);
       city.areas.push({ kind, rings: r, box: bbox(r[0]) });
     }
+  // il pelo dell'acqua dei laghi è piano: js/linee.js non lo appoggia al terreno
+  const acque = city.areas.filter(a => a.kind === 'water');
+  for (const l of raw.laghi ?? []) acque[l.a].livello = l.q / 10;
   // il prato del piazzale del Castello: attorno ha il vialetto in ghiaia e il bordo in mattoni
   if (udine) city.prato_castello = city.areas.find(a => a.kind === 'green' && Math.abs(a.box[0] + 13) < 2 && Math.abs(a.box[1] + 224) < 2)?.rings[0];
   city.ground = (x, z) => {

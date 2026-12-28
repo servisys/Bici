@@ -18,7 +18,7 @@ const UDINE = [
   ['Salita al Castello', 13.23583, 46.06382],
   ['Piazza San Giacomo', 13.23370, 46.06300],
   ['Via Vittorio Veneto', 13.23630, 46.06275],
-  ['Chiosco in Piazza I Maggio', 13.23806, 46.06632],
+  ['Chiosco in Piazza I Maggio', 13.23814, 46.06636, Math.atan2(11.7, -11)],   // dal prato, di fronte
   ['Piazzale del Castello', 13.23547, 46.06486, -Math.PI / 2],   // affaccio: posizione e direzione esatte
   ['Ospedale', 13.228136, 46.076110, Math.atan2(0.42, -0.9075)],   // ai piedi della rampa
   ['Istituto Bearzi', 13.249381, 46.078460, Math.atan2(-30, -52)],   // nel cortile
@@ -172,13 +172,16 @@ export const LUOGHI = {
   },
   tarvisio: {
     nome: 'Tarvisio', confine: 'at', titolo: 'Tarvisio', lon: 13.58200, lat: 46.50500,
-    testo: 'Tarvisio, fra le Alpi Giulie: a est la strada porta al valico di Coccau e in Austria. È una prima versione: i dettagli arrivano un po’ alla volta.',
+    testo: 'Tarvisio, fra le Alpi Giulie, da Camporosso ai laghi di Fusine: a est la strada porta al valico di Coccau e in Austria. È una prima versione: i dettagli arrivano un po’ alla volta.',
     luoghi: [
       ['Via Roma', 13.57391, 46.50541],
       ['Piazza Unità', 13.57802, 46.50539],
       ['Santi Pietro e Paolo', 13.57805, 46.50509, 1.4],
       ['Via Romana', 13.59071, 46.50642],
       ['Valico di Coccau', 13.63910, 46.53427, 2.81],
+      ['Camporosso', 13.53280, 46.50905],
+      ['Fusine in Valromana', 13.65455, 46.49686],
+      ['Laghi di Fusine', 13.67188, 46.47725],
     ],
   },
 };

@@ -405,7 +405,7 @@ export class Traffico {
       const alVarco = !!g && Math.hypot(o.x - g.x, o.z - g.z) < 30;
       if (alVarco) {
         if (g.dentro(o.x, o.z)) {
-          if (g.aperto > 0.05) { o.vivo = false; return this.nascondi(i); }
+          if (g.aperto > 0.05) { o.vivo = false; return this.persone.nascondi(i); }
           g.occupato = performance.now();
           if (g.vietato()) andatura = 3.5;
         } else if (g.vietato()) {

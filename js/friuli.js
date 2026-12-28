@@ -1048,7 +1048,7 @@ async function start() {
     renderer, sun, scene, fluido,
     stato: () => ({
       unica, world: unica?.pronta ? unica.stato.world : null,
-      dove: `${$('street')?.textContent || '?'} (${Math.round(wx(ride.x))},${Math.round(wz(ride.z))}) ${mezzo} ${Math.round(Math.abs(ride.speed) * 3.6)}km/h`,
+      dove: `${$('street')?.textContent || '?'} (${Math.round(wx(ride.x))},${Math.round(wz(ride.z))}) ${mezzo} ${Math.round(Math.abs(ride.speed) * 3.6)}km/h${ride.flies && ride.city ? ` quota ${Math.round(ride.y - ride.city.height(ride.x, ride.z))}m rotta ${((540 - Math.round(ride.heading * 180 / Math.PI)) % 360 + 360) % 360}°` : ''}`,
     }),
   });
 

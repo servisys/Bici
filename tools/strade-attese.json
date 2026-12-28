@@ -1,0 +1,156 @@
+{
+ "udine": {
+  "traverso": 42,
+  "salita": 9,
+  "lidar": 164,
+  "casa": 10,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 1
+ },
+ "lauzacco": {
+  "traverso": 0,
+  "salita": 0,
+  "lidar": 1,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 0
+ },
+ "cividale": {
+  "traverso": 8,
+  "salita": 3,
+  "lidar": 31,
+  "casa": 1,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 2
+ },
+ "gemona": {
+  "traverso": 143,
+  "salita": 34,
+  "lidar": 75,
+  "casa": 1,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 0
+ },
+ "grado": {
+  "traverso": 1,
+  "salita": 1,
+  "lidar": 9,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 9,
+  "buco": 0,
+  "bordo": 0
+ },
+ "aquileia": {
+  "traverso": 0,
+  "salita": 0,
+  "lidar": 1,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 0
+ },
+ "palmanova": {
+  "traverso": 0,
+  "salita": 0,
+  "lidar": 0,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 0
+ },
+ "lignano": {
+  "traverso": 0,
+  "salita": 0,
+  "lidar": 16,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 2,
+  "buco": 0,
+  "bordo": 0
+ },
+ "talmassons": {
+  "traverso": 0,
+  "salita": 0,
+  "lidar": 0,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 0
+ },
+ "trieste": {
+  "traverso": 170,
+  "salita": 88,
+  "lidar": 124,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 1,
+  "buco": 0,
+  "bordo": 1
+ },
+ "costiera": {
+  "traverso": 578,
+  "salita": 359,
+  "lidar": 336,
+  "casa": 3,
+  "albero": 0,
+  "acqua": 2,
+  "buco": 0,
+  "bordo": 0
+ },
+ "gorizia": {
+  "traverso": 86,
+  "salita": 28,
+  "lidar": 21,
+  "casa": 5,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 2
+ },
+ "pordenone": {
+  "traverso": 0,
+  "salita": 0,
+  "lidar": 0,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 25
+ },
+ "tolmezzo": {
+  "traverso": 9,
+  "salita": 4,
+  "lidar": 0,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 0,
+  "buco": 0,
+  "bordo": 0
+ },
+ "tarvisio": {
+  "traverso": 318,
+  "salita": 100,
+  "lidar": 0,
+  "casa": 0,
+  "albero": 0,
+  "acqua": 1,
+  "buco": 0,
+  "bordo": 0
+ },
+ "carta": {
+  "salita": 2502,
+  "sepolta": 0
+ }
+}

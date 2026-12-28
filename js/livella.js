@@ -86,7 +86,8 @@ const TIPO = 2;                      // fino alle vie di quartiere; vialetti e s
 
 // profili: le quote misurate di una via ([x, z, y] in decimetri, dal LiDAR): dove ci sono, valgono quelle
 function stendi(T, h, roads, binario, partenza, profili = []) {
-  const vie = roads.filter(r => r.type <= TIPO && !r.bridge && r.pts.length > 3);
+  // dove c'è il rilievo entrano nel conto anche le vie di servizio, ma comandano meno delle strade
+  const vie = roads.filter(r => r.type <= (profili.length ? 3 : TIPO) && !r.bridge && r.pts.length > 3);
   const { nodi, linee } = rete(vie, 10);
   const quota = (x, z) => {
     const gx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell)), gz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));
@@ -146,11 +147,11 @@ function stendi(T, h, roads, binario, partenza, profili = []) {
           const x = T.x0 + i * T.cell - A.x, z = T.z0 + j * T.cell - A.z;
           const t = Math.max(0, Math.min(1, (x * dx + z * dz) / d2)), d = Math.hypot(x - dx * t, z - dz * t);
           if (d >= R) continue;
-          const k = j * T.nx + i, w = (A.misurata && B.misurata ? 600 : vie[via].type < 2 ? 60 : 1) / (d + 3) ** 4;
+          const k = j * T.nx + i, w = (A.misurata && B.misurata ? (vie[via].type > TIPO ? 60 : 600) : vie[via].type < 2 ? 60 : 1) / (d + 3) ** 4;
           somma[k] += w * (A.y + (B.y - A.y) * t) * 10;
           peso[k] += w;
           if (vie[via].type < 2) { arteria[k] += w * (A.y + (B.y - A.y) * t) * 10; pesoArteria[k] += w; }
-          if (A.misurata && B.misurata) { misura[k] += w * (A.y + (B.y - A.y) * t) * 10; pesoMisura[k] += w; daMisura[k] = Math.min(daMisura[k], d - mezza); }
+          if (A.misurata && B.misurata && vie[via].type <= TIPO) { misura[k] += w * (A.y + (B.y - A.y) * t) * 10; pesoMisura[k] += w; daMisura[k] = Math.min(daMisura[k], d - mezza); }
           dist[k] = Math.min(dist[k], d - mezza);
         }
     }

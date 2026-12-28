@@ -15,7 +15,7 @@ import { condivisione, sigla } from './condividi.js';
 import { creaNavigatore } from './navigatore.js';
 import { cittaUnica, unicaPermessa } from './unica.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { loadRegione, tileGeometry, groundMaterial } from './regione.js';
+import { loadRegione, tileGeometry, groundMaterial, tagli } from './regione.js';
 import { segmentDistance } from './data.js';
 import { spegniSanGiacomo } from './sangiacomo.js';
 import { riflessi, luceRiflessi } from './officina.js';
@@ -218,9 +218,13 @@ async function start() {
     if (len < 0.5) return;
     const n = Math.ceil(len / 40), sx = -(bz - az) / len * width / 2, sz = (bx - ax) / len * width / 2;
     const ux = (bx - ax) / len * width * 0.25, uz = (bz - az) / len * width * 0.25;      // copre le giunture
-    for (let k = 0; k < n; k++) {
-      const x0 = ax + (bx - ax) * k / n - (k ? 0 : ux), z0 = az + (bz - az) * k / n - (k ? 0 : uz);
-      const x1 = ax + (bx - ax) * (k + 1) / n + (k < n - 1 ? 0 : ux), z1 = az + (bz - az) * (k + 1) / n + (k < n - 1 ? 0 : uz);
+    // a pezzi di 40 m al massimo, spezzati anche dove il terreno cambia pendenza
+    const t = [...Array.from({ length: n - 1 }, (_, k) => (k + 1) / n), ...tagli(R, ax, az, bx, bz)].sort((a, b) => a - b);
+    for (let k = 0; k + 1 < t.length; k++) {
+      const primo = !k, ultimo = k === t.length - 2;
+      if (t[k + 1] - t[k] < 1e-4 && !primo && !ultimo) continue;
+      const x0 = ax + (bx - ax) * t[k] - (primo ? ux : 0), z0 = az + (bz - az) * t[k] - (primo ? uz : 0);
+      const x1 = ax + (bx - ax) * t[k + 1] + (ultimo ? ux : 0), z1 = az + (bz - az) * t[k + 1] + (ultimo ? uz : 0);
       const P = (x, z) => [x - ox, ground(x, z) + lift, z - oz];
       M.quad(P(x0 - sx, z0 - sz), P(x1 - sx, z1 - sz), P(x1 + sx, z1 + sz), P(x0 + sx, z0 + sz), color);
     }

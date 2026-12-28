@@ -42,6 +42,7 @@ const SHARP = 170;     // entro questo raggio il suolo è ad alta risoluzione
 const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
 // col misuratore si spezza comunque, perché la prova automatica la accende e la spegne al volo
 const SPEZZA = LEGGERA || chiesta.get('fps') === '1';
+const MINUTO = 0.02;         // metri quadri: un triangolo più piccolo a distanza non si vede
 const HUGE = 90;       // lato oltre il quale un edificio non segue i tasselli
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 
@@ -741,6 +742,9 @@ export class World {
     if (SPEZZA) M.davanzali = new Mesh();      // a parte: nella versione leggera solo da vicino
     for (const b of list) this.building(b, M);
     extra?.(M);
+    // regola per tutte le città: nei blocchi fissi i triangoli minuscoli (ringhiere, fregi, bulloni) stanno
+    // con i davanzali, che nella versione leggera si disegnano solo da vicino. A Udine sono 230 mila su 330
+    if (SPEZZA && parent === this.scene && M.plain.p.length > 9 * 5000) M.plain = M.plain.senzaMinuti(MINUTO, M.davanzali);
     for (const [k, m] of Object.entries(M)) {
       if (m.empty) continue;
       // balconi, davanzali e pluviali stanno a parte: da lontano si spengono

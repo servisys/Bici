@@ -61,7 +61,10 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
   // va buttata quella in memoria? perché si è lontani, o perché ora serve un'altra
   const daCambiare = (x, z, v) => {
     const qui = dentroDi(id, x, z);
-    return v.id !== id && v.d > -CARICA && v.d > qui + CAMBIO || !dentro && qui < -SCARICA;
+    // dove due città si toccano (Trieste e la Costiera) si passa all'altra appena questa sta
+    // finendo, finché si è ancora su strade disegnate
+    const finisce = qui < 400 && v.d > 0 && v.d > qui + 150;
+    return v.id !== id && v.d > -CARICA && (v.d > qui + CAMBIO || finisce) || !dentro && qui < -SCARICA;
   };
   let scelta = null, scelteDa = 0;
   let id = null, gruppo = null, luciSue = [], fondo = null;
@@ -88,6 +91,8 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       Object.assign(shader.uniforms, { uCarta: carta.uCarta, uOrigine: carta.uOrigine, uLato: carta.uLato, uConfini: carta.confini, uFuori: carta.fuori, uQuadrato: carta.quadrato });
       shader.vertexShader = 'varying vec2 vCarta;\n' + shader.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n vCarta = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      // le strade dipinte della città (la maschera le conosce) restano fino in fondo ai suoi dati
+      const strade = shader.fragmentShader.includes('float pavimento') ? 'm *= 1.0 - pavimento;' : '';
       shader.fragmentShader = `uniform sampler2D uCarta, uFuori;
         uniform vec2 uOrigine, uLato;
         uniform vec4 uConfini, uQuadrato;
@@ -104,6 +109,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
           vec3 c = diffuseColor.rgb;
           float tinta = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
           if (max(c.r, max(c.g, c.b)) < 0.16) m *= smoothstep(0.015, 0.05, tinta);
+          ${strade}
           if (m > 0.0) {
             vec2 q = vCarta - uOrigine;
             float g = granaC(q / 37.0) * 0.5 + granaC(q / 9.0) * 0.3 + granaC(q / 2.3) * 0.2;
@@ -135,33 +141,19 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     material.customProgramCacheKey = () => `unica-${chiave}`;
   }
 
-  // Le strade della città, dove il suolo sfuma (al bordo dei dati e al confine comunale), disegnate come quelle della carta:
-  // sennò fra la fine di queste e l'asfalto della città restava un buco
+  // Ai bordi: le strade della carta dove la città non ha le sue (i suoi dati finiscono un po'
+  // prima o un po' dopo il confine), sennò lì la strada si interrompeva
   function raccordo(c, sfumato) {
-    const M = new Mesh(), grigio = rgb('#616369'), bianco = rgb('#f2f2f2');
+    const M = new Mesh(), grigio = rgb('#616369');
     const orlo = (x, z) => Math.min(x - dati.x0, dati.x1 - x, z - dati.z0, dati.z1 - z);
-    for (const strada of c.roads) {
-      if (strada.type > 4) continue;               // non le scale né i vialetti
-      const p = strada.pts, largo = strada.type < 2 ? 9 : 6;
-      for (let i = 0; i + 3 < p.length; i += 2) {
-        const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, lungo = Math.hypot(dx, dz);
-        const n = Math.ceil(lungo / 20);
-        for (let j = 0; j < n; j++) {
-          const x = ax + dx * j / n, z = az + dz * j / n, X = ax + dx * (j + 1) / n, Z = az + dz * (j + 1) / n;
-          const dentroDi = orlo((x + X) / 2, (z + Z) / 2);
-          if (dentroDi < -20 || dentroDi > SFUMA && !sfumato((x + X) / 2, (z + Z) / 2)) continue;
-          const striscia = (w, su, colore) => {
-            const sx = -dz / lungo * w / 2, sz = dx / lungo * w / 2;
-            const P = (x, z) => [x, c.height(x, z) + su, z];
-            M.quad(P(x - sx, z - sz), P(X - sx, Z - sz), P(X + sx, Z + sz), P(x + sx, z + sz), colore);
-          };
-          striscia(largo, 0.25, grigio);
-          if (strada.type < 2) striscia(0.3, 0.33, bianco);
-        }
-      }
-    }
-    // le strade della carta dove la città non ha le sue (i suoi dati finiscono un po' prima o un
-    // po' dopo il confine): sennò lì la strada si interrompeva
+    // la città ha già quella strada se ne ha una principale di fianco (la carta le disegna un po'
+    // spostate: senza questo comparivano strade doppie, anche in mare). Non vale oltre la sua fine
+    const sua = (x, z, dx, dz, lungo) => {
+      if (c.nearestRoad(x, z, 12)) return true;
+      const q = c.nearestRoad(x, z, 150, r => r.type <= 2);
+      return !!q && Math.abs(Math.sin(q.heading) * dx + Math.cos(q.heading) * dz) > 0.8 * lungo
+        && Math.abs(Math.sin(q.heading) * (x - q.x) + Math.cos(q.heading) * (z - q.z)) < 8;
+    };
     for (const [, , a] of R.roads)
       for (let i = 2, x = a[0], z = a[1]; i < a.length; i += 2) {
         const ax = (x / 10 - ox) / k, az = z / 10 - oz;
@@ -171,7 +163,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
         const n = Math.ceil(lungo / 20);
         for (let j = 0; j < n; j++) {
           const px = ax + dx * (j + 0.5) / n, pz = az + dz * (j + 0.5) / n;
-          if (orlo(px, pz) < -20 || !sfumato(px, pz) || c.nearestRoad(px, pz, 12)) continue;
+          if (orlo(px, pz) < -20 || !sfumato(px, pz) || sua(px, pz, dx, dz, lungo)) continue;
           const sx = -dz / lungo * 3, sz = dx / lungo * 3;
           const P = (x, z) => [x, c.height(x, z) + 0.22, z];
           const da = [ax + dx * j / n, az + dz * j / n], fino = [ax + dx * (j + 1) / n, az + dz * (j + 1) / n];

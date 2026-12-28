@@ -23,6 +23,8 @@ LARGHI = {'lignano': 400}
 EXTRA = {'lignano': [[(1356, -2000), (1513, -2046)]]}
 # a Grado la laguna fino all'isola di Barbana la disegna la città: righe fitte su tutto il riquadro
 EXTRA['grado'] = [[(-600, z), (2400, z)] for z in range(-2900, -500, 120)]
+# attorno ai laghi di Fusine il suolo resta quello della città (la carta, grossolana, spanderebbe l'acqua sulle rive)
+EXTRA['tarvisio'] = [[(5823, z), (7892, z)] for z in range(1889, 3890, 100)]
 
 PASSO = 20        # metri per casella del reticolo di calcolo
 

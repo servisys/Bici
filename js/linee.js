@@ -112,7 +112,7 @@ export function prepare(city, chunk) {
       if (depth < 7 && Math.max(p.distanceTo(q), q.distanceTo(o), o.distanceTo(p)) > 14) {
         const pq = p.clone().lerp(q, 0.5), qo = q.clone().lerp(o, 0.5), op = o.clone().lerp(p, 0.5);
         for (const t of [[p, pq, op], [pq, q, qo], [op, qo, o], [pq, qo, op]]) lay(...t, depth + 1);
-      } else tile((p.x + q.x + o.x) / 3, (p.y + q.y + o.y) / 3).pond.push([p, q, o]);
+      } else tile((p.x + q.x + o.x) / 3, (p.y + q.y + o.y) / 3).pond.push([p, q, o, a.livello]);
     };
     for (const t of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1))) lay(...t.map(i => all[i]), 0);
     for (const r of a.rings) {
@@ -449,8 +449,10 @@ export class Lines {
       for (const [p, on] of [[a, s.head], [b, s.tail]])       // testata dove l'acqua passa sotto
         if (on) solid.quad(P(p, -e - 0.36, 0), P(p, e + 0.36, 0), P(p, e + 0.36, top), P(p, -e - 0.36, top), STONE);
     }
-    for (const tri of t.pond)
-      water.tri(...tri.map(p => [p.x, h(p.x, p.y) + 0.1, p.y]), WHITE, tri.flatMap(p => [p.x / 6, p.y / 6]));
+    for (const [p, q, o, livello] of t.pond) {
+      const tri = [p, q, o];
+      water.tri(...tri.map(p => [p.x, (livello ?? h(p.x, p.y)) + 0.1, p.y]), WHITE, tri.flatMap(p => [p.x / 6, p.y / 6]));
+    }
     let risacca;
     if (t.riva.length) {                       // la risacca, tre metri e mezzo dalla riva
       const schiuma = new Mesh(), pos = (x, z) => [x, h(x, z) + 0.15, z];

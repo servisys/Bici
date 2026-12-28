@@ -54,6 +54,17 @@ export class Mesh {  // accumulatore di triangoli con colore per vertice
     }
     return [...fatte.values()];
   }
+  // I triangoli più piccoli di "area" passano in "minuti"; torna quello che resta
+  senzaMinuti(area, minuti) {
+    const resto = new Mesh(), { p, c, uv } = this;
+    for (let t = 0, n = p.length / 9; t < n; t++) {
+      const i = t * 9, ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
+      const m = Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / 2 < area ? minuti : resto;
+      for (let k = i; k < i + 9; k++) { m.p.push(p[k]); m.c.push(c[k]); }
+      for (let k = t * 6; k < t * 6 + 6; k++) m.uv.push(uv[k]);
+    }
+    return resto;
+  }
   // Gli angoli doppi di uno stesso muro (stesso punto, colore, immagine e faccia) si mandano una
   // volta sola: si guardano solo i sei appena scritti, che basta per i riquadri. Immagine identica
   indicizza(g) {

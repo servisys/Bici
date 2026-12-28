@@ -5,7 +5,7 @@
 # calcolate di fermo, passo, corsa, braccia in alto e pedalata).
 import sys, os, json, math, glob, struct
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageEnhance
 import bpy
 from mathutils import Vector, Matrix
 
@@ -76,7 +76,7 @@ def ciclo(fot, n):
     deriva = [inizio + v * (k / n) for k in range(n)]
     return out, deriva, math.hypot(v.x, v.y)
 
-def fermo(fot, n, secondi=4.0):
+def fermo(fot, n, secondi=6.0):
     lungo = min(len(fot) - 1, int(secondi * 30))
     out = [a_tempo(fot, lungo * k / n) for k in range(n)]
     for k in range(n - n // 5, n):                       # la fine torna all'inizio
@@ -98,17 +98,75 @@ def quadro(mat):   # dove sta ogni materiale nell'immagine unica: (u0, v0 dall'a
     if 'head' in n: return (0.5, 0.0, 0.5, 0.5)
     return (0.0, 0.0, 0.5, 1.0)
 
+# la pelle degli originali sotto il sole caldo del gioco diventa arancione: meno colore, un filo più fredda
+def correggi(im, colore, rosso=1.0, chiaro=1.0):
+    a = im.getchannel('A')
+    rgb = ImageEnhance.Color(im.convert('RGB')).enhance(colore)
+    x = np.asarray(rgb, dtype=np.float32) / 255
+    x = np.clip(np.power(x, chiaro) * np.array([rosso, 1.0, 2 - rosso], np.float32), 0, 1)
+    out = Image.fromarray(np.round(x * 255).astype(np.uint8)).convert('RGBA')
+    out.putalpha(a)
+    return out
+
 def immagine(nome):
     d = f'{RB}/Assets/Avatars/Adults/{nome}/Textures'
-    prendi = lambda k: Image.open(glob.glob(f'{d}/*_{k}_color.tga')[0]).convert('RGBA')
-    S = 1024
-    out = Image.new('RGBA', (S, S), (0, 0, 0, 255))
-    corpo = prendi('body').resize((S // 2, S), Image.LANCZOS); corpo.putalpha(255)
-    testa = prendi('head').resize((S // 2, S // 2), Image.LANCZOS); testa.putalpha(255)
-    out.paste(corpo, (0, 0)); out.paste(testa, (S // 2, 0))
-    if glob.glob(f'{d}/*_opacity_color.tga'):                                     # chi è calvo non ce l'ha
-        out.paste(prendi('opacity').resize((S // 2, S // 2), Image.LANCZOS), (S // 2, S // 2))
-    out.save(f'{FUORI}/{nome.lower()}.webp', quality=86, method=4, exact=True)
+    trova = lambda k: glob.glob(f'{d}/*_{k}.tga')
+    prendi = lambda k: Image.open(trova(k)[0]).convert('RGBA')
+    corpo = correggi(prendi('body_color'), 0.86, 0.985, 0.94)
+    testa = correggi(prendi('head_color'), 0.78, 0.975, 0.93)
+    capelli = prendi('opacity_color') if trova('opacity_color') else None      # chi è calvo non ce l'ha
+    if capelli:
+        # il colore dei punti trasparenti (spesso chiaro) sbava sui bordi: si usa quello dei capelli
+        x = np.array(capelli)
+        pieni = x[..., 3] > 128
+        x[x[..., 3] < 40, :3] = x[pieni, :3].mean(axis=0).astype(np.uint8)
+        capelli = Image.fromarray(x)
+    def unisci(S, corpo, testa, capelli, sfondo):
+        out = Image.new('RGBA', (S, S), sfondo)
+        out.paste(corpo.resize((S // 2, S), Image.LANCZOS), (0, 0))
+        out.paste(testa.resize((S // 2, S // 2), Image.LANCZOS), (S // 2, 0))
+        if capelli:
+            # colore e trasparenza ridotti a parte: insieme, i punti trasparenti diventano neri
+            c = capelli.convert('RGB').resize((S // 2, S // 2), Image.LANCZOS)
+            c.putalpha(capelli.getchannel('A').resize((S // 2, S // 2), Image.LANCZOS))
+            out.paste(c, (S // 2, S // 2))
+        return out
+    opaco = lambda im: (im.putalpha(255), im)[1]
+    opaco(corpo); opaco(testa)
+    # rilievo nei tre colori, lucentezza nella trasparenza (mai sotto metà, così il rilievo non si perde)
+    def rilievo(k):
+        n = Image.open(trova(f'{k}_normal')[0]).convert('RGB')
+        sp = Image.open(trova(f'{k}_specular')[0]).convert('L').resize(n.size, Image.LANCZOS)
+        n.putalpha(sp.point(lambda v: 128 + v // 2))
+        return n
+    nc, nt, piatto = rilievo('body'), rilievo('head'), Image.new('RGBA', (8, 8), (128, 128, 255, 128))
+    for coda, S in (('', 1024), ('-p', 2048)):          # -p: il personaggio di chi gioca, visto da vicino
+        unisci(S, corpo, testa, capelli, (0, 0, 0, 255)).save(f'{FUORI}/{nome.lower()}{coda}.webp', quality=86, method=4, exact=True)
+        M = S // 2
+        r = unisci(M, nc, nt, None, (128, 128, 255, 150))
+        r.paste(piatto.resize((M // 2, M // 2)), (M // 2, M // 2))
+        r.save(f'{FUORI}/{nome.lower()}{coda}-r.webp', quality=82, alpha_quality=80, method=4, exact=True)
+
+# le dita degli originali sono tese: a riposo si chiudono un poco, poi la mano resta un pezzo solo
+def mani_morbide(arm, maglia):
+    ordine = sorted((pb for pb in arm.pose.bones if 'Finger' in pb.name), key=lambda pb: len(pb.parent_recursive))
+    for pb in ordine:
+        W = arm.matrix_world @ pb.matrix
+        capo = W.translation.copy()
+        punta_ = arm.matrix_world @ pb.tail
+        figli = [c for c in pb.children]
+        verso = ((arm.matrix_world @ figli[0].matrix).translation - capo) if figli else \
+            (capo - (arm.matrix_world @ pb.parent.matrix).translation)
+        asse = verso.normalized().cross(Vector((0, 0, -1)))       # nella posa a T il palmo guarda in basso
+        if asse.length < 0.2:
+            continue
+        pollice = pb.name.split('Finger')[1].startswith('0')
+        G = Matrix.Translation(capo) @ Matrix.Rotation(math.radians(7 if pollice else 19), 4, asse.normalized()) @ Matrix.Translation(-capo)
+        pb.matrix = arm.matrix_world.inverted() @ G @ W
+        bpy.context.view_layer.update()
+    bpy.context.view_layer.objects.active = maglia
+    mod = next(m for m in maglia.modifiers if m.type == 'ARMATURE')
+    bpy.ops.object.modifier_apply(modifier=mod.name)
 
 def pesi_ridotti(arm, maglia):
     padre = {b.name: (b.parent.name if b.parent else None) for b in arm.data.bones}
@@ -179,11 +237,16 @@ def cammino(R, pelvi, RR, PR):
         P[n] = P[u] + R[u] @ (RR[u].inverted() @ (PR[n] - PR[u]))
     return P
 
-def adatta(clip, deriva, RR, PR, rapporto, giro):
+def adatta(clip, deriva, RR, PR, rapporto, giro, stretto=7.0):
     G = Matrix.Rotation(giro, 3, 'Z')
     pose = []
     for (R, P), d in zip(clip, deriva):
         Rn = {n: G @ R[n] for n in OSSA}
+        for q in 'LR':                                  # i filmati tengono le braccia larghe
+            lato = 1 if PR[f'{q} UpperArm'].x > 0 else -1
+            D = Matrix.Rotation(math.radians(stretto * lato), 3, 'Y')
+            for n in ('UpperArm', 'Forearm', 'Hand'):
+                Rn[f'{q} {n}'] = D @ Rn[f'{q} {n}']
         o = G @ ((P['Pelvis'] - Vector((d.x, d.y, 0))) * rapporto)
         pose.append((Rn, cammino(Rn, o, RR, PR)))
     # i piedi a terra: il punto più basso del passo coincide con quello a riposo
@@ -319,7 +382,8 @@ ANIM = {}
 for g in 'mf':
     A = f'{RB}/Assets/Animations/all_animations_max_motextr'
     ANIM[g] = (leggi_anim(f'{A}_static/{g}_idle_neutral_01.max.fbx'), leggi_anim(f'{A}_xy/{g}_walk_neutral_01.max.fbx'),
-               leggi_anim(f'{A}_xy/{g}_run_neutral.max.fbx'))
+               leggi_anim(f'{A}_xy/{g}_run_neutral.max.fbx'),
+               [leggi_anim(f'{A}_static/{g}_{k}.max.fbx') for k in ('idle_look_around_01', 'idle_breathe_02', 'idle_neutral_05')])
 
 elenco = []
 for nome in PERSONE:
@@ -328,23 +392,25 @@ for nome in PERSONE:
     RR, PR = scheletro_riposo(arm)
     assert len(RR) == len(OSSA), sorted(set(OSSA) - set(RR))
     immagine(nome)
+    mani_morbide(arm, maglia)
     vicina = esporta_maglia(maglia, pesi_ridotti(arm, maglia))
     semplifica(maglia, 1400)
     lontana = esporta_maglia(maglia, pesi_ridotti(arm, maglia))
 
-    idle, walk, run = ANIM[g]
+    idle, walk, run, altri = ANIM[g]
     clip, passi = {}, []
-    for tipo, (c, d), fonte in (('fermo', fermo(idle, 48), idle), ('passo', ciclo(walk, 32)[:2], walk), ('corsa', ciclo(run, 24)[:2], run)):
+    for tipo, (c, d), fonte in (('fermo', fermo(idle, 90), idle), ('passo', ciclo(walk, 32)[:2], walk), ('corsa', ciclo(run, 24)[:2], run),
+                              *((f'fermo{k + 1}', fermo(a, 90), a) for k, a in enumerate(altri))):
         # lo scheletro dell'animazione: altezza del bacino e verso in cui guarda
         P0 = idle[0][1]
         rapporto = (PR['Pelvis'].z - min(PR['L Foot'].z, PR['R Foot'].z)) / (P0['Pelvis'].z - min(P0['L Foot'].z, P0['R Foot'].z))
         media = sum(math.sin(davanti(P) - davanti(PR)) for _, P in c), sum(math.cos(davanti(P) - davanti(PR)) for _, P in c)
         giro = -math.atan2(*media)
-        if tipo == 'fermo':
+        if tipo.startswith('fermo'):
             centro = sum((P['Pelvis'] for _, P in c), Vector()) / len(c)
             d = [Vector((centro.x, centro.y, 0)) - Vector((PR['Pelvis'].x, PR['Pelvis'].y, 0)) / rapporto] * len(c)
         clip[tipo] = adatta(c, d, RR, PR, rapporto, giro)
-        if tipo != 'fermo':                             # quanti metri copre un ciclo
+        if not tipo.startswith('fermo'):                             # quanti metri copre un ciclo
             v = a_tempo(fonte, len(fonte) - 1)[1]['Pelvis'] - fonte[0][1]['Pelvis']
             passi.append(math.hypot(v.x, v.y) * rapporto)
     clip['su'] = braccia_su(clip['fermo'][0], RR, PR)

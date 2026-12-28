@@ -361,7 +361,20 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       return { x, z };
     }), (x, z) => world.lines.busy(x, z)));
     if (LUOGHI[id].confine) confineCitta(c, gruppo, LUOGHI[id]).catch(e => console.warn(e));
-    coda.push(...[...world.index].filter(([, cella]) => cella.buildings.length));
+    // le case lontane di tutta la città: a gruppi di due tasselli per due
+    for (const [chiave, cella] of world.index) {
+      if (!cella.buildings.length) continue;
+      const k = `${cella.i >> 1},${cella.j >> 1}`;
+      let L = lontane.get(k);
+      if (!L) lontane.set(k, L = { u: ((cella.i >> 1) * 2 + 1) * 250, v: ((cella.j >> 1) * 2 + 1) * 250, celle: [], insieme: null, singole: null });
+      L.celle.push([chiave, cella]);
+    }
+    for (const L of lontane.values()) coda.push(() => {
+      L.insieme = world.farCell({ i: L.celle[0][1].i, j: L.celle[0][1].j, buildings: L.celle.flatMap(([, c]) => c.buildings) });
+      L.insieme.visible = false;
+      gruppo.add(L.insieme);
+      return L.celle.length;
+    });
     citta = c;
   }
 
@@ -495,13 +508,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       if (sopra && !dentro) { entra(ride); tettiGiusti(ride); spostato = inCitta; }
       else if (!sopra && dentro) { spostato = inCarta; esci(ride); }
       // case semplici di tutta la città, poche per volta: è quello che si vede da lontano
-      for (let n = 0; n < 2 && coda.length; n++) {
-        const [chiave, cella] = coda.shift(), g = world.farCell(cella);
-        const [i, j] = chiave.split(',').map(Number);
-        g.userData.centro = [(i + 0.5) * 250, (j + 0.5) * 250];
-        lontane.set(chiave, g);
-        gruppo.add(g);
-      }
+      for (let n = 0; n < 2 && coda.length;) n += coda.shift()();
       const veloce = ride.flies && ride.speed > 90, avanti = veloce ? ride.speed * 1.5 : 0;
       const ax = lx + Math.sin(ride.heading) * avanti, az = lz + Math.cos(ride.heading) * avanti;
       // il suolo della carta si abbassa solo quando quello della città è tutto costruito
@@ -511,9 +518,18 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       world.alto = !!ride.flies && ride.y - citta.height(ride.x, ride.z) > (world.alto ? 30 : 45);
       const completa = world.update(ax, az, 1, veloce);
       disco.value.set(ox + ax * k, oz + az, !intorno || world.prova?.fermo ? 0 : completa ? 560 : disco.value.z);
-      for (const [chiave, g] of lontane) {
-        const [u, v] = g.userData.centro;
-        g.visible = !world.chunks.has(chiave) && Math.hypot(u - ax, v - az) < 3500;
+      // a quattro tasselli per volta (un quarto dei disegni); dove qualcuno dei quattro è già intero,
+      // quel gruppo passa ai tasselli uno per uno
+      for (const L of lontane.values()) {
+        const vicino = Math.hypot(L.u - ax, L.v - az) < 3500, caricato = L.celle.some(([chiave]) => world.chunks.has(chiave));
+        if (caricato && !L.singole) {
+          L.singole = new Map();
+          for (const [chiave, cella] of L.celle)
+            coda.unshift(() => { const g = world.farCell(cella); g.visible = false; L.singole.set(chiave, g); gruppo.add(g); return 1; });
+        }
+        const pronte = L.singole?.size === L.celle.length;
+        if (L.insieme) L.insieme.visible = vicino && !(caricato && pronte);
+        if (L.singole) for (const [chiave, g] of L.singole) g.visible = vicino && pronte && caricato && !world.chunks.has(chiave);
       }
       for (const { ground } of world.chunks.values())
         if (!sfumati.has(ground.material)) { sfuma(ground.material); ground.material.needsUpdate = true; sfumati.add(ground.material); }

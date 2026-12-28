@@ -522,6 +522,19 @@ export class World {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
+    // versione leggera: dove la maglia è fitta, da alti se ne usa una di circa 5 metri. Sta in coda
+    // agli stessi indici; non dove c'è lo scavo di un sottopasso
+    if (LEGGERA && n > 50 && !opere) {
+      const salto = n / 50, coda = [];
+      for (let j = 0; j < n; j += salto)
+        for (let i = 0; i < n; i += salto) {
+          const a = j * (n + 1) + i, b = a + salto, c = a + salto * (n + 1), d = c + salto;
+          coda.push(a, c, b, b, c, d);
+        }
+      g.setIndex(idx.concat(coda));
+      g.userData = { fitta: idx.length, rada: coda.length };
+      g.setDrawRange(0, idx.length);
+    }
     const material = new THREE.MeshLambertMaterial();
     material.userData.mask = { value: null };
     if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);
@@ -890,6 +903,8 @@ export class World {
     for (const o of this.minute) o.visible = !minuti;
     let daFare = 1;                                       // una città semplice per fotogramma
     for (const chunk of this.chunks.values()) {
+      const g = chunk.ground.geometry, { fitta, rada } = g.userData;
+      if (rada) g.setDrawRange(this.alto ? fitta : 0, this.alto ? rada : fitta);
       const d = Math.hypot((chunk.data.i + 0.5) * CHUNK - x, (chunk.data.j + 0.5) * CHUNK - z);
       let lontano = leggera && d > (chunk.lontano ? vicini - 30 : vicini + 30);
       if (lontano && !chunk.semplici) {
@@ -915,8 +930,9 @@ export class World {
   // ---- lontano, visto dall'alto: case semplici (muri con le finestre e tetto) e un suolo unico
   farCell(cell) {
     // un solo tipo di facciata per tassello: i disegni restano due, come coi muri lisci
-    const M = { muri: new Mesh(), flat: new Mesh() }, b0 = cell.buildings[0];
-    const tipo = `f${b0 ? hash(b0.rings[0][0], b0.rings[0][1]) % 4 : 0}`;
+    const M = { muri: new Mesh(), flat: new Mesh() };
+    // lo stesso per i quattro tasselli che da lontano si disegnano insieme: avvicinandosi non cambia
+    const tipo = `f${hash(cell.i >> 1, cell.j >> 1) % 4}`;
     for (const b of cell.buildings) {
       if (b.skip) continue;
       const ring = oriented(b.rings[0], false), seed = hash(b.rings[0][0], b.rings[0][1]);

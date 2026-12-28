@@ -274,7 +274,10 @@ async function start() {
   };
   // case: un corpo e un tetto, ripetuti
   const body = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const top = new THREE.ConeGeometry(0.75, 0.5, 4).rotateY(Math.PI / 4).translate(0, 1.25, 0);
+  const top = new THREE.ConeGeometry(0.75, 0.5, 4, 1, true).rotateY(Math.PI / 4).translate(0, 1.25, 0);
+  // il fondo delle case (e quello del tetto, sopra) non si vede mai: sono migliaia, un terzo di triangoli in meno
+  body.setIndex([...body.index.array].filter((_, i) => i < body.groups[3].start || i >= body.groups[3].start + body.groups[3].count));
+  body.clearGroups();
   const lambert = o => new THREE.MeshLambertMaterial(o);
   const bodyMat = lambert({ emissive: '#2a241c' }), roofMat = lambert({ flatShading: true });
   const WALLS = ['#f0d3a4', '#eab08a', '#f7e7c4', '#de9274', '#f1e6d8', '#dcbb98', '#fbf1dd'].map(rgb);

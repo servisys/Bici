@@ -2,7 +2,7 @@
 // tutto quello che non è scritto qui come aperto risponde 401 a chi non è entrato.
 // Le prove leggono questo elenco.
 import { chiHaEntrato, config, entra, esci, nuovoNonce, riservato } from './accesso.js';
-import { avvia, compra, fine, incasso, leggi, multa } from './gioco.js';
+import { avvia, compra, fine, incasso, leggi, multa, personaggio } from './gioco.js';
 
 export const ROTTE = [
   { metodo: 'GET', percorso: '/auth/config', aperta: true, fa: config },
@@ -17,6 +17,7 @@ export const ROTTE = [
   { metodo: 'POST', percorso: '/api/gioco/multa', fa: multa },
   { metodo: 'POST', percorso: '/api/gioco/incasso', fa: incasso },
   { metodo: 'POST', percorso: '/api/gioco/compra', fa: compra },
+  { metodo: 'POST', percorso: '/api/gioco/personaggio', fa: personaggio },
   // contenuti riservati, fuori dal repo pubblico (spazio KV): /riservato/<nome>
   { metodo: 'GET', percorso: '/riservato/*', fa: riservato },
 ];

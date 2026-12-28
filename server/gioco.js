@@ -22,6 +22,10 @@ export async function abilitato(env, chi) {
   return !!await env.DB.prepare('SELECT 1 FROM abilitati WHERE utente = ?1').bind(chi.utente).first();
 }
 
+// il personaggio: quante scelte ha ogni voce della scheda (gioco-personaggio.js, fuori dal repo)
+const SCHEDA = { corpo: 2, statura: 3, fisico: 3, pelle: 5, taglio: 2, capelli: 7, abito: 2, giacca: 12, calzoni: 6, scarpe: 4, berretto: 4, zaino: 2 };
+const NOME = /^\p{L}[\p{L} '’-]{1,15}$/u;
+
 const leggiDati = env => env.RISERVATI.get('gioco-dati.json', 'json');
 
 async function stato(env, utente) {
@@ -32,6 +36,7 @@ const pubblico = (s, dati) => ({
   soldi: s.soldi,
   garage: [...new Set([...Object.keys(dati.mezzi).filter(m => dati.mezzi[m] === 0), ...JSON.parse(s.garage)])],
   fatte: JSON.parse(s.fatte),
+  personaggio: s.personaggio ? JSON.parse(s.personaggio) : null,
 });
 
 // controlli comuni: abilitato, dati presenti, freno, corpo piccolo
@@ -110,6 +115,21 @@ export const incasso = gioco(async ({ env, dati, utente }) => {
   const r = await env.DB.prepare('UPDATE gioco SET soldi = soldi + ?2, incasso = ?3 WHERE utente = ?1 AND incasso <= ?4 RETURNING *')
     .bind(utente, quanto, ora, ora - PAUSA_INCASSO).first();
   return json(200, { ...pubblico(r || s, dati), paga: r ? r.soldi - s.soldi : 0 });
+});
+
+// il personaggio creato dal giocatore: si salvano solo il nome e i numeri delle scelte previste
+export const personaggio = gioco(async ({ env, dati, corpo, utente }) => {
+  const nome = typeof corpo.nome === 'string' ? corpo.nome.trim().replace(/\s+/g, ' ') : '';
+  if (!NOME.test(nome)) return errore(400, 'nome');
+  const scelto = { nome };
+  for (const [voce, quante] of Object.entries(SCHEDA)) {
+    if (!Number.isInteger(corpo[voce]) || corpo[voce] < 0 || corpo[voce] >= quante) return errore(400, 'richiesta');
+    scelto[voce] = corpo[voce];
+  }
+  await stato(env, utente);
+  const r = await env.DB.prepare('UPDATE gioco SET personaggio = ?2 WHERE utente = ?1 RETURNING *')
+    .bind(utente, JSON.stringify(scelto)).first();
+  return json(200, pubblico(r, dati));
 });
 
 export const compra = gioco(async ({ env, dati, corpo, utente }) => {

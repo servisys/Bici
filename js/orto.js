@@ -71,6 +71,9 @@ export const RIQUADRI = {
     { url: 'assets/orto/tarvisio-via-roma.jpg', x: -973.3, z: -539.8, side: 1024 },
     { url: 'assets/orto/tarvisio-via-romana.jpg', x: 411.4, z: -413.8, side: 512 },
     { url: 'assets/orto/tarvisio-valico-di-coccau.jpg', x: 4119.0, z: -3508.8, side: 512, vuoti: true },
+    { url: 'assets/orto/tarvisio-camporosso.jpg', x: -4025.7, z: -706.1, side: 512 },
+    { url: 'assets/orto/tarvisio-fusine-in-valromana.jpg', x: 5302.8, z: 648.6, side: 512 },
+    { url: 'assets/orto/tarvisio-laghi-di-fusine.jpg', x: 6207.6, z: 2410.8, side: 1024 },
   ],
   lignano: [
     { url: 'assets/orto/lignano-terrazza-a-mare.jpg', x: 344.3, z: -1575.5, side: 1024 },

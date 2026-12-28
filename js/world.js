@@ -30,7 +30,7 @@ import * as grafica from './grafica.js';
 import { FACCIATE, VICINO, Facciate } from './facciate.js';
 import { creaTetti, forma } from './tetti.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
-import { LEGGERA } from './leggera.js';
+import { LEGGERA, PROFILI } from './leggera.js';
 
 // le città fuori Udine hanno anche i ponti sull'acqua (js/ponti.js)
 const conPonti = (c, modelli) => M => { modelli(M); ponti(c, M); };
@@ -42,7 +42,6 @@ const SHARP = 170;     // entro questo raggio il suolo è ad alta risoluzione
 const chiesta = new URLSearchParams(globalThis.location?.search ?? '');
 // col misuratore si spezza comunque, perché la prova automatica la accende e la spegne al volo
 const SPEZZA = LEGGERA || chiesta.get('fps') === '1';
-const VICINI = 200, VICINI_VOLO = 350;    // distanza del centro del tassello entro cui resta tutto intero
 const HUGE = 90;       // lato oltre il quale un edificio non segue i tasselli
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 
@@ -867,9 +866,10 @@ export class World {
   // i tetti a falde) e i blocchi fissi, monumenti compresi, restano tutti. "alleggerita" è la
   // versione di terra, che spegne anche quelli e la carta del Friuli sotto la città
   get alleggerita() { return this.leggera && !this.volo; }
+  get profilo() { return this.volo ? PROFILI.volo : PROFILI.terra; }
 
   alleggerisci(x, z) {
-    const leggera = this.leggera, vicini = this.volo ? VICINI_VOLO : VICINI;
+    const leggera = this.leggera, { vicini } = this.profilo;
     // i blocchi fissi oltre i 350 m si spengono, meno quelli del Castello che si vede da lontano
     const terra = this.alleggerita;                       // a terra le zone, sennò il blocco intero
     for (const mesh of this.interi) mesh.visible = !terra;
@@ -1027,16 +1027,19 @@ export class World {
       if (chunk.detail) chunk.detail.visible = w.d < 380;
       if (this.facciate) for (const o of chunk.group.children) if (o.userData.dettaglio) o.visible = w.d < VICINO;
       // isteresi: si torna in bassa risoluzione solo un po' più lontano
-      if (chunk.sharp === null || (sharp && !chunk.sharp) || (chunk.sharp && (w.d > SHARP + 160 || this.prova?.liscio))) {
+      // da alti il suolo vicino si dipinge più piccolo; scendendo si rifà intero
+      const lato = !sharp ? 256 : this.leggera && this.alto && this.profilo.suolo || (MOBILE ? 1024 : 2048);
+      if (chunk.sharp === null || (sharp && chunk.lato !== lato) || (chunk.sharp && (w.d > SHARP + 160 || this.prova?.liscio))) {
         const da = performance.now();
         const m = chunk.ground.material;
         butta(m.map);
         butta(m.userData.mask.value);
-        const painted = this.paint(chunk.data, sharp ? (MOBILE ? 1024 : 2048) : 256);
+        const painted = this.paint(chunk.data, lato);
         m.map = painted.map;
         m.userData.mask.value = painted.mask;
         m.needsUpdate = true;
         chunk.sharp = sharp;
+        chunk.lato = lato;
         this.lavoro.dipinti++; this.lavoro.ms += performance.now() - da;
         budget -= 0.5;
       }

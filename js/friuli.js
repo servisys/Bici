@@ -343,7 +343,8 @@ async function start() {
           for (const s of t.rails) ribbon(M, s, 4, 0.5, rgb('#7d7468'), ox, oz);
           for (const s of t.rails) ribbon(M, s, 1.5, 0.6, rgb('#3f3a36'), ox, oz);
         }
-        if (!M.empty) group.add(M.build(flat));
+        // versione leggera: strade a pezzi, così quelle fuori dall'inquadratura non si disegnano
+        if (!M.empty) for (const m of LEGGERA ? M.zone(3000) : [M]) group.add(m.build(flat));
         houses(t, ox, oz, fine);
         group.add(fine);
         group.position.set(ox, 0, oz);

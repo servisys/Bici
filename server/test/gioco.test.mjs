@@ -82,3 +82,11 @@ test('garage: si compra solo coi soldi, una volta; multa del server e non a raff
   assert.equal((await leggi(await manda(io, '/api/gioco/multa', {}))).soldi, 0);
   assert.equal((await leggi(await manda(io, '/api/gioco/multa', {}))).paga, 0);
 });
+
+test('soldi da terra: li decide il server, e non a raffica', async () => {
+  // la prova prima ha lasciato il conto a zero
+  const uno = await leggi(await manda(io, '/api/gioco/incasso', { paga: 99999 }));
+  assert.ok(uno.paga >= 5 && uno.paga <= 30, `paga ${uno.paga}`);
+  assert.equal(uno.soldi, uno.paga);
+  assert.equal((await leggi(await manda(io, '/api/gioco/incasso', {}))).paga, 0);
+});

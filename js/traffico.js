@@ -182,7 +182,8 @@ export class Traffico {
 
   attiva(si) {
     this.acceso = si;
-    if (!si) { this.root.visible = false; this.centro = null; }
+    // in modalità gioco cambiare mezzo non deve rimescolare la gente attorno
+    if (!si) { this.root.visible = false; if (!this.fisica) this.centro = null; }
   }
 
   suolo(x, z) { return this.city.raised?.(x, z) ?? this.city.height(x, z) + giacomoRise(x, z); }

@@ -5,6 +5,7 @@ import { errore, json } from './accesso.js';
 
 const MAX_AL_MINUTO = 60;            // chiamate di gioco per utente
 const PAUSA_MULTA = 20000;           // ms fra due multe
+const PAUSA_INCASSO = 4000;          // ms fra due mazzette raccolte da terra
 let finestra = 0;
 const visti = new Map();
 function troppe(utente) {
@@ -99,6 +100,15 @@ export const multa = gioco(async ({ env, dati, utente }) => {
   const s = await stato(env, utente), ora = Date.now();
   const r = await env.DB.prepare('UPDATE gioco SET soldi = MAX(0, soldi - ?2), multa = ?3 WHERE utente = ?1 AND multa <= ?4 RETURNING *')
     .bind(utente, dati.multa, ora, ora - PAUSA_MULTA).first();
+  return json(200, { ...pubblico(r || s, dati), paga: r ? r.soldi - s.soldi : 0 });
+});
+
+// soldi raccolti da terra: quanti sono lo decide il server, e non più di una volta ogni tanto
+export const incasso = gioco(async ({ env, dati, utente }) => {
+  const s = await stato(env, utente), ora = Date.now();
+  const quanto = 5 + crypto.getRandomValues(new Uint32Array(1))[0] % 26;
+  const r = await env.DB.prepare('UPDATE gioco SET soldi = soldi + ?2, incasso = ?3 WHERE utente = ?1 AND incasso <= ?4 RETURNING *')
+    .bind(utente, quanto, ora, ora - PAUSA_INCASSO).first();
   return json(200, { ...pubblico(r || s, dati), paga: r ? r.soldi - s.soldi : 0 });
 });
 

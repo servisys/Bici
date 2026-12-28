@@ -224,7 +224,7 @@ export async function loadCity(url, luogo = 'udine') {
   };
   if (udine) correzioniUdine(city);
   const piatta = T.h;
-  T.h = livella(T, city.roads, city.rails, await quoteBinari(city, T));
+  T.h = livella(T, city.roads, city.rails, await quoteBinari(city, T), raw.profili);
   if (luogo === 'grado') acquaSottoPonte(T, piatta);
   for (const [kind, list] of Object.entries(raw.areas))
     for (const rings of list) {

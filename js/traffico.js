@@ -5,7 +5,7 @@ import { LEGGERA } from './leggera.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
-import { Persone } from './traffico-persone.js';
+import { Folla } from './folla.js';
 import { giacomoRise } from './sangiacomo.js';
 
 const MOBILE = matchMedia('(pointer: coarse)').matches;
@@ -165,7 +165,7 @@ export class Traffico {
     };
     this.sagome = Object.values(disegni).flat();
     // i ciclisti stanno in fondo all'elenco delle persone, dopo i pedoni
-    this.persone = new Persone(this.root, QUANTI.pedoni + QUANTI.bici, QUANTI.bici);
+    this.persone = new Folla(this.root, QUANTI.pedoni + QUANTI.bici, QUANTI.bici);
     this.mezzi = [];
     this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const tipo of Object.keys(TIPI))
@@ -256,7 +256,7 @@ export class Traffico {
     const cerchi = aTerra ? capi.map(k => [x + Math.sin(ride.heading) * k, z + Math.cos(ride.heading) * k]) : [];
     const va = ride.speed || 0, avviso = this.muoviMezzi(dt, ride, tipo, cerchi, raggio, va, nuovo);
     this.muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera);
-    this.persone.finito();
+    this.persone.finito(camera);
     return avviso;
   }
 

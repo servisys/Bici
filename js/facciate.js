@@ -347,7 +347,9 @@ export class Facciate {
     const classe = CLASSI?.nomi[CLASSI.edifici[i]];
     const { tipo, certo } = classifica(b, { classe, alta, dist, ...this.vicini(b) }, rnd);
     if (tipo === 'chiesa') return null;
-    return { ...ricetta(tipo, rnd, { alta, centro: dist < 650 }), seme: s, certo, indice: i, alta, centro: dist < 650 };
+    const r = ricetta(tipo, rnd, { alta, centro: dist < 650 });
+    if (b.colore) r.muro = b.colore;                 // il colore ricavato dalle foto vince sulla tavolozza
+    return { ...r, vero: b.misurato && b.colore, seme: s, certo, indice: i, alta, centro: dist < 650 };
   }
 
   // Nei dati un isolato intero è spesso un edificio solo, mentre davvero sono più case affiancate:
@@ -363,7 +365,7 @@ export class Facciate {
       fin += peso / somma;
       const s = (rnd() * 4294967296) >>> 0, d = dado(s), p = d();
       const tipo = r.tipo === 'borgo' ? (p < 0.75 ? 'borgo' : 'storico') : r.tipo === 'storico' ? (p < 0.65 ? 'storico' : p < 0.85 ? 'borgo' : 'palazzo') : (p < 0.55 ? 'palazzo' : 'storico');
-      return { da, a: n === pesi.length - 1 ? 1 : fin, r: { ...ricetta(tipo, d, r), seme: s, intero: true } };
+      return { da, a: n === pesi.length - 1 ? 1 : fin, r: { ...ricetta(tipo, d, r), ...(r.vero && { muro: r.vero }), seme: s, intero: true } };
     });
   }
 

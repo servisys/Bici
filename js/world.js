@@ -552,7 +552,7 @@ export class World {
     const style = b.style;
     const vero = this.tettoVero(b, rings, hi, eaves);
     if (vero) eaves = vero.gronda;
-    const color = style ? rgb(style.color) : b.tinta ? rgb(b.tinta) : city.redHouse === b ? rgb('#b86a50') : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
+    const color = style ? rgb(style.color) : b.tinta ? rgb(b.tinta) : city.redHouse === b ? rgb('#b86a50') : b.colore ? rgb(b.colore) : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
     const low = color.clone().multiplyScalar(0.78);     // ombra al piede del muro
     const top = hi + eaves;
     const house = !!style || ((b.kind === 0 || (b.kind === 2 && !industrial)) && eaves >= 5.5);
@@ -922,7 +922,8 @@ export class World {
       const ring = oriented(b.rings[0], false), seed = hash(b.rings[0][0], b.rings[0][1]);
       let lo = Infinity, hi = -Infinity;
       for (const p of ring) { lo = Math.min(lo, this.city.ground(p.x, p.y)); hi = Math.max(hi, this.city.roofBase(p.x, p.y)); }
-      const top = hi + Math.max(2.6, b.h - 1), nuova = this.facciate?.di(b), color = nuova ? rgb(nuova.muro) : WALL_COLORS[seed % WALL_COLORS.length];
+      const top = hi + Math.max(2.6, b.h - 1), nuova = this.facciate?.di(b), proprio = nuova?.muro ?? b.style?.color ?? b.tinta ?? (this.city.redHouse === b ? '#b86a50' : b.colore),
+        color = proprio ? rgb(proprio) : WALL_COLORS[seed % WALL_COLORS.length];
       const piani = Math.max(1, Math.round((top - lo) / 3.1));
       ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length];

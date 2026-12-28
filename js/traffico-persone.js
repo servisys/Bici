@@ -132,7 +132,7 @@ export class Persone {
 
   componi(i, x, y, z, h, bacino, piega, gambe, braccia) {
     const t = this.tipi[i];
-    this.base.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, h, 0)), this.s.setScalar(t.alto));
+    this.base.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(this.inclina || 0, h, 0, 'YXZ')), this.s.setScalar(t.alto));
     const busto = this.q.setFromEuler(this.e.set(piega, 0, 0)).clone();
     const dritto = this.q.identity().clone();
     this.metti('busto', i, bacino, busto, t.largo);

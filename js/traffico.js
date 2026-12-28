@@ -145,6 +145,7 @@ export class Traffico {
     this.root.visible = false;
     scene.add(this.root);
     this.acceso = true;
+    this.fisica = null;              // la mette la modalità gioco: urti veri, danni, cadute
     this.centro = null;
     this.tempo = 0;
 
@@ -196,7 +197,7 @@ export class Traffico {
       const lato = c.tipo === 'bici' ? e.road.w / 2 - 0.7 : Math.min(2.2, e.road.w / 4);
       const p = posto(this.strade, m, lato), d = Math.hypot(p.x - x, p.z - z);
       if (d < vicino || d > VICINO || this.varco(p.x, p.z, 8) || this.mezzi.some(o => o.vivo && Math.hypot(o.x - p.x, o.z - p.z) < 14)) continue;
-      Object.assign(c, { vivo: true, m, x: p.x, z: p.z, h: p.h, vel: 0, crociera: caso(...c.v), lato, scarto: 0, attesa: 0, passa: 0, sx: 0, sz: 0, giro: 0 });
+      Object.assign(c, { vivo: true, m, x: p.x, z: p.z, h: p.h, vel: 0, crociera: caso(...c.v), lato, scarto: 0, attesa: 0, passa: 0, sx: 0, sz: 0, giro: 0, fis: null, danno: 0 });
       return;
     }
   }
@@ -210,7 +211,7 @@ export class Traffico {
       const p = this.postoPedone(m, lato), d = Math.hypot(p.x - x, p.z - z);
       if (d < vicino || d > 150 || this.dentro(p.x, p.z) || this.varco(p.x, p.z)) continue;
       Object.assign(o, { vivo: true, m, x: p.x, z: p.z, h: p.h, lato, meta: lato, passo: caso(0.9, 1.5), fase: caso(0, 6),
-        salto: 0, spinta: 0, vx: 0, vz: 0, dx: 0, dz: 0 });
+        salto: 0, spinta: 0, vx: 0, vz: 0, dx: 0, dz: 0, fis: null });
       return;
     }
   }
@@ -256,8 +257,9 @@ export class Traffico {
     const cerchi = aTerra ? capi.map(k => [x + Math.sin(ride.heading) * k, z + Math.cos(ride.heading) * k]) : [];
     const va = ride.speed || 0, avviso = this.muoviMezzi(dt, ride, tipo, cerchi, raggio, va, nuovo);
     this.muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera);
+    const detto = this.fisica?.passo(dt, ride, tipo, cerchi, raggio);
     this.persone.finito();
-    return avviso;
+    return detto || avviso;
   }
 
   muoviMezzi(dt, ride, tipo, cerchi, raggio, va, nuovo) {
@@ -269,6 +271,7 @@ export class Traffico {
         this.nasceMezzo(c, x, z, nuovo ? 18 : 90);
         if (!c.vivo) continue;
       }
+      if (this.fisica?.guida(c, dt, ride, tipo, cerchi, raggio)) continue;
       const fx = Math.sin(c.h), fz = Math.cos(c.h), muso = c.meta + c.r;
       // quanto spazio c'è davanti
       let libero = 60, chi = null;
@@ -334,7 +337,9 @@ export class Traffico {
         const d = Math.hypot(px - qx, pz - qz), dentro = raggio + c.r - d;
         if (dentro > 0 && d > 1e-3 && (!peggio || dentro > peggio.dentro)) peggio = { dentro, nx: (px - qx) / d, nz: (pz - qz) / d };
       }
-      if (peggio && !urtato && Math.abs((c.y ?? ride.y) - ride.y) < 2.5) {      // non tra un piano e l'altro
+      if (this.fisica) {
+        if (peggio && Math.abs((c.y ?? ride.y) - ride.y) < 2.5) this.fisica.urto(c, ride, tipo, cerchi, raggio);
+      } else if (peggio && !urtato && Math.abs((c.y ?? ride.y) - ride.y) < 2.5) {      // non tra un piano e l'altro
         urtato = true;
         const { dentro, nx, nz } = peggio;
         // l'auto cede un po' (molto davanti a una corriera), il resto lo fa chi gioca
@@ -392,6 +397,7 @@ export class Traffico {
         this.nascePedone(o, x, z, nuovo ? 6 : 60);
       }
       if (!o.vivo) return this.persone.nascondi(i);
+      if (this.fisica?.pedone(o, i, dt, ride, cerchi, raggio, va)) return;
       // sul ponte girevole: chi è sopra si sbriga, chi arriva si ferma prima del varco
       const g = this.city.girevole;
       let andatura = o.passo;
@@ -420,7 +426,7 @@ export class Traffico {
         const davanti = (dx * fx + dz * fz) * s;
         return d < raggio + 0.45 || Math.abs(va) > 1.8 && davanti > 0 && davanti < raggio + 1 + Math.abs(va) * 0.55 && Math.abs(dz * fx - dx * fz) < raggio + 0.8;
       });
-      if (vicino && o.salto <= 0) {
+      if (vicino && o.salto <= 0 && !(this.fisica && o.distratto)) {
         const lato = Math.sign((o.z - vicino[1]) * fx - (o.x - vicino[0]) * fz) || 1;
         const forza = Math.min(7, 2 + Math.abs(va) * 0.35);
         o.vx = -fz * lato * forza; o.vz = fx * lato * forza;

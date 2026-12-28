@@ -432,6 +432,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
     y: y => dentro ? y + oy : y,
     z: z => dentro ? z + oz : z,
     esci,
+    get traffico() { return dentro ? traffico : null; },      // per la modalità gioco
     get conTraffico() { return conTraffico; },
     set conTraffico(su) { conTraffico = su; if (dentro) traffico.attiva(su); },
     // il treno senza rete regionale sta solo sui binari della città: si entra e si posa in un colpo (punto della carta)

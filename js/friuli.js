@@ -1324,6 +1324,7 @@ async function start() {
     get ride() { return ride; },
     get mezzo() { return mezzo; },
     cambia: id => choose(id),
+    get traffico() { return unica.traffico; },
     // in centro a Udine, col mezzo chiesto
     async parti(id) {
       gioco.esci?.();

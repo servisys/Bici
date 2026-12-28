@@ -140,9 +140,9 @@
   "bordo": 0
  },
  "tarvisio": {
-  "traverso": 18,
-  "salita": 45,
-  "lidar": 0,
+  "traverso": 25,
+  "salita": 26,
+  "lidar": 19,
   "casa": 0,
   "albero": 0,
   "acqua": 1,

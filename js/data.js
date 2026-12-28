@@ -179,7 +179,7 @@ async function quoteBinari(city, T) {
 
 // i luoghi con le strade misurate (data/strade-<luogo>.json)
 // i luoghi col profilo LiDAR di tutte le strade (data/profili/, tools/misure_strade.py)
-const CON_PROFILI = ['udine', 'lauzacco', 'trieste', 'costiera', 'gorizia', 'gemona', 'cividale', 'grado', 'aquileia', 'lignano'];
+const CON_PROFILI = ['udine', 'tarvisio', 'lauzacco', 'trieste', 'costiera', 'gorizia', 'gemona', 'cividale', 'grado', 'aquileia', 'lignano'];
 
 // Le quote misurate delle vie, senza quelle sopra sottopassi e cavalcavia: lì il terreno lo dà già data/piani
 async function profiliStrade(url, luogo, T, raw, piani) {

@@ -101,3 +101,11 @@ test('il personaggio: nome e scelte nei limiti, niente altro', async () => {
   assert.deepEqual((await leggi(await io.chiama('/api/gioco'))).personaggio, r.personaggio);
   assert.equal((await manda(altro, '/api/gioco/personaggio', buono)).status, 403);
 });
+
+test('carrozzeria e vestiti: prezzo del server, niente credito', async () => {
+  const prima = (await leggi(await io.chiama('/api/gioco'))).soldi;
+  assert.equal((await manda(io, '/api/gioco/servizio', { quale: 'niente', prezzo: -500 })).status, 404);
+  const r = await leggi(await manda(io, '/api/gioco/servizio', { quale: 'vestiti', prezzo: 0 }));
+  if (prima >= 60) { assert.equal(r.stato, 200); assert.equal(r.soldi, prima - 60); } else assert.equal(r.stato, 422);
+  assert.equal((await manda(altro, '/api/gioco/servizio', { quale: 'vestiti' })).status, 403);
+});

@@ -132,6 +132,17 @@ export const personaggio = gioco(async ({ env, dati, corpo, utente }) => {
   return json(200, pubblico(r, dati));
 });
 
+// carrozzeria e vestiti: il prezzo sta qui, e senza soldi non si fa
+const SERVIZI = { carrozzeria: 100, vestiti: 60 };
+export const servizio = gioco(async ({ env, dati, corpo, utente }) => {
+  const prezzo = Object.hasOwn(SERVIZI, corpo.quale) ? SERVIZI[corpo.quale] : null;
+  if (prezzo === null) return errore(404, 'servizio');
+  await stato(env, utente);
+  const r = await env.DB.prepare('UPDATE gioco SET soldi = soldi - ?2 WHERE utente = ?1 AND soldi >= ?2 RETURNING *').bind(utente, prezzo).first();
+  if (!r) return errore(422, 'soldi');
+  return json(200, pubblico(r, dati));
+});
+
 export const compra = gioco(async ({ env, dati, corpo, utente }) => {
   const mezzo = corpo.mezzo, prezzo = Object.hasOwn(dati.mezzi, mezzo) ? dati.mezzi[mezzo] : null;
   if (prezzo === null) return errore(404, 'mezzo');

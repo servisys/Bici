@@ -109,3 +109,22 @@ test('carrozzeria e vestiti: prezzo del server, niente credito', async () => {
   if (prima >= 60) { assert.equal(r.stato, 200); assert.equal(r.soldi, prima - 60); } else assert.equal(r.stato, 422);
   assert.equal((await manda(altro, '/api/gioco/servizio', { quale: 'vestiti' })).status, 403);
 });
+
+test('carriera: livello e soldi per comprare, l’osteria rende col tempo, rapina non a raffica', async () => {
+  assert.equal((await manda(altro, '/api/gioco/rapina', {})).status, 403);
+  assert.equal((await manda(io, '/api/gioco/affare', { quale: 'castello' })).status, 404);
+  worker.sql("UPDATE gioco SET soldi = 10000, fatte = '{}'");
+  assert.equal((await manda(io, '/api/gioco/affare', { quale: 'casa' })).status, 409);
+  worker.sql(`UPDATE gioco SET fatte = '{"uno":5}'`);
+  const casa = await leggi(await manda(io, '/api/gioco/affare', { quale: 'casa', prezzo: 1 }));
+  assert.equal(casa.soldi, 8500);
+  assert.equal(casa.livello, 3);
+  assert.equal((await manda(io, '/api/gioco/affare', { quale: 'casa' })).status, 422);
+  assert.equal((await leggi(await manda(io, '/api/gioco/affare', { quale: 'osteria' }))).soldi, 5500);
+  assert.equal((await leggi(await manda(io, '/api/gioco/riscuoti', {}))).paga, 0);
+  worker.sql(`UPDATE gioco SET osteria = ${Date.now() - 100 * 3600000}`);
+  assert.equal((await leggi(await manda(io, '/api/gioco/riscuoti', {}))).paga, 960);
+  const colpo = await leggi(await manda(io, '/api/gioco/rapina', { paga: 1e9 }));
+  assert.ok(colpo.paga >= 80 && colpo.paga <= 250, `paga ${colpo.paga}`);
+  assert.equal((await leggi(await manda(io, '/api/gioco/rapina', {}))).paga, 0);
+});

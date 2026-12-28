@@ -26,6 +26,14 @@ export async function abilitato(env, chi) {
 const SCHEDA = { figura: 8, statura: 3, fisico: 3 };
 const NOME = /^\p{L}[\p{L} '’-]{1,15}$/u;
 
+// la carriera: la reputazione sono i lavori finiti; certe cose si comprano solo da un certo livello
+const LIVELLI = [0, 2, 5, 9];
+const livello = fatte => LIVELLI.filter(n => Object.values(fatte).reduce((a, b) => a + b, 0) >= n).length;
+const AFFARI = { casa: { prezzo: 1500, livello: 2 }, osteria: { prezzo: 3000, livello: 3 } };
+const RESA_ORA = 40, ORE_MASSIME = 24;          // quanto rende l'osteria, e per quanto si accumula
+const PAUSA_RAPINA = 180000;
+const cassa = s => s.osteria ? Math.floor(Math.min(ORE_MASSIME, (Date.now() - s.osteria) / 3600000) * RESA_ORA) : 0;
+
 const leggiDati = env => env.RISERVATI.get('gioco-dati.json', 'json');
 
 async function stato(env, utente) {
@@ -37,6 +45,10 @@ const pubblico = (s, dati) => ({
   garage: [...new Set([...Object.keys(dati.mezzi).filter(m => dati.mezzi[m] === 0), ...JSON.parse(s.garage)])],
   fatte: JSON.parse(s.fatte),
   personaggio: s.personaggio ? JSON.parse(s.personaggio) : null,
+  livello: livello(JSON.parse(s.fatte)),
+  casa: !!s.casa,
+  osteria: !!s.osteria,
+  cassa: cassa(s),
 });
 
 // controlli comuni: abilitato, dati presenti, freno, corpo piccolo
@@ -133,7 +145,7 @@ export const personaggio = gioco(async ({ env, dati, corpo, utente }) => {
 });
 
 // carrozzeria e vestiti: il prezzo sta qui, e senza soldi non si fa
-const SERVIZI = { carrozzeria: 100, vestiti: 60 };
+const SERVIZI = { carrozzeria: 100, vestiti: 60, cartucce: 40 };
 export const servizio = gioco(async ({ env, dati, corpo, utente }) => {
   const prezzo = Object.hasOwn(SERVIZI, corpo.quale) ? SERVIZI[corpo.quale] : null;
   if (prezzo === null) return errore(404, 'servizio');
@@ -141,6 +153,37 @@ export const servizio = gioco(async ({ env, dati, corpo, utente }) => {
   const r = await env.DB.prepare('UPDATE gioco SET soldi = soldi - ?2 WHERE utente = ?1 AND soldi >= ?2 RETURNING *').bind(utente, prezzo).first();
   if (!r) return errore(422, 'soldi');
   return json(200, pubblico(r, dati));
+});
+
+// casa e osteria: una volta sola, con i soldi e il livello che servono
+export const affare = gioco(async ({ env, dati, corpo, utente }) => {
+  const a = Object.hasOwn(AFFARI, corpo.quale) ? AFFARI[corpo.quale] : null;
+  if (!a) return errore(404, 'affare');
+  const s = await stato(env, utente);
+  if (livello(JSON.parse(s.fatte)) < a.livello) return errore(409, 'livello');
+  const colonna = corpo.quale === 'casa' ? 'casa' : 'osteria';
+  const r = await env.DB.prepare(`UPDATE gioco SET soldi = soldi - ?2, ${colonna} = ?3 WHERE utente = ?1 AND soldi >= ?2 AND ${colonna} = 0 RETURNING *`)
+    .bind(utente, a.prezzo, corpo.quale === 'casa' ? 1 : Date.now()).first();
+  if (!r) return errore(422, s[colonna] ? 'gia_tuo' : 'soldi');
+  return json(200, pubblico(r, dati));
+});
+
+// l'incasso dell'osteria: lo calcola il server dal tempo passato
+export const riscuoti = gioco(async ({ env, dati, utente }) => {
+  const s = await stato(env, utente), quanto = cassa(s);
+  if (!quanto) return json(200, { ...pubblico(s, dati), paga: 0 });
+  const r = await env.DB.prepare('UPDATE gioco SET soldi = soldi + ?2, osteria = ?3 WHERE utente = ?1 AND osteria = ?4 RETURNING *')
+    .bind(utente, quanto, Date.now(), s.osteria).first();
+  return json(200, { ...pubblico(r || s, dati), paga: r ? quanto : 0 });
+});
+
+// rapina a una bottega: quanto c'era in cassa lo decide il server, e non a raffica
+export const rapina = gioco(async ({ env, dati, utente }) => {
+  const s = await stato(env, utente), ora = Date.now();
+  const quanto = 80 + crypto.getRandomValues(new Uint32Array(1))[0] % 171;
+  const r = await env.DB.prepare('UPDATE gioco SET soldi = soldi + ?2, rapina = ?3 WHERE utente = ?1 AND rapina <= ?4 RETURNING *')
+    .bind(utente, quanto, ora, ora - PAUSA_RAPINA).first();
+  return json(200, { ...pubblico(r || s, dati), paga: r ? r.soldi - s.soldi : 0 });
 });
 
 export const compra = gioco(async ({ env, dati, corpo, utente }) => {

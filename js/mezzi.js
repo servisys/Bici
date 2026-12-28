@@ -10,6 +10,7 @@ import { slide, Skid } from './derapata.js';
 import { GUIDA, Assetto, limita, scivola } from './guida.js';
 import { Mesh, rgb } from './geom.js';
 import { modelloAuto } from './auto.js';
+import { Folla } from './folla.js';
 import { modelloAereo, modelloElicottero } from './velivoli.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 
@@ -41,19 +42,17 @@ export class Walker extends Ride {
   constructor(city, scene) {
     super(city, scene);
     Object.assign(this, { eye: 1.66, chase: { dist: 3.6, height: 2.3 }, walks: true, step: 0 });
-    const shirt = mat('#1f5fae'), skin = mat('#d9a47f'), trousers = mat('#2b2f38');
-    const root = this.model.root;
-    part(root, new THREE.CapsuleGeometry(0.19, 0.42, 4, 10), shirt, 0, 1.22, 0);
-    part(root, new THREE.SphereGeometry(0.13, 14, 10), skin, 0, 1.68, 0);
-    const limb = (x, y, len, r, material) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(x, y, 0);
-      root.add(pivot);
-      part(pivot, new THREE.CapsuleGeometry(r, len, 3, 8), material, 0, -len / 2, 0);
-      return pivot;
-    };
-    this.legs = [limb(-0.1, 0.9, 0.78, 0.075, trousers), limb(0.1, 0.9, 0.78, 0.075, trousers)];
-    this.arms = [limb(-0.27, 1.45, 0.55, 0.05, shirt), limb(0.27, 1.45, 0.55, 0.05, shirt)];
+    this.tela = new THREE.Group();          // la persona vera si carica la prima volta che si va a piedi
+    this.model.root.add(this.tela);
+    this.figura = null;
+  }
+
+  disegna() {
+    this.figura ||= new Folla(this.tela, 1, 0, { figure: [0] });
+    const v = Math.abs(this.speed);
+    this.figura.cammina(0, 0, 0, 0, 0, this.distance * 4.3, Math.min(1, v * 0.7));
+    if (v > 2.3) this.figura.metti(0, 0, 0, 0, 0, 'corsa', this.distance / 2.37);
+    this.figura.finito();
   }
 
   // quota dei piedi: terreno, gradinate di Piazza Libertà, ripiano di San Giacomo
@@ -77,6 +76,7 @@ export class Walker extends Ride {
     Object.assign(this, { x, z, heading, speed: 0, steer: 0 });
     this.object.position.set(x, this.floor(x, z), z);
     this.object.rotation.y = heading;
+    this.disegna();
   }
 
   update(dt, input) {
@@ -92,9 +92,7 @@ export class Walker extends Ride {
     const moved = Math.hypot(this.x - px, this.z - pz);
     this.distance += moved;
     this.step += moved * 2.1;
-    const swing = Math.sin(this.step) * Math.min(0.75, Math.abs(this.speed) * 0.3);
-    this.legs.forEach((leg, i) => { leg.rotation.x = i ? -swing : swing; });
-    this.arms.forEach((arm, i) => { arm.rotation.x = (i ? swing : -swing) * 0.7; });
+    this.disegna();
     const y = this.floor(this.x, this.z);
     this.object.position.set(this.x, ease(this.y, y, 12, dt), this.z);
     this.object.rotation.y = this.heading;

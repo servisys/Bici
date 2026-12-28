@@ -1,0 +1,376 @@
+# Persone realistiche per traffico e pedoni, dagli avatar Microsoft Rocketbox (licenza MIT).
+#   python3 build.py <cartella del repo microsoft/Microsoft-Rocketbox> <repo del gioco>
+# Serve: pip install bpy pillow numpy. Per ogni persona scrive assets/persone/<nome>.webp (una sola
+# immagine: corpo, testa, capelli) e <nome>.bin (maglia vicina e lontana, ossa ridotte, pose già
+# calcolate di fermo, passo, corsa, braccia in alto e pedalata).
+import sys, os, json, math, glob, struct
+import numpy as np
+from PIL import Image
+import bpy
+from mathutils import Vector, Matrix
+
+RB, GIOCO = sys.argv[1], sys.argv[2]
+FUORI = os.path.join(GIOCO, 'assets/persone')
+PERSONE = ['Male_Adult_02', 'Female_Adult_04', 'Male_Adult_07', 'Female_Adult_07', 'Male_Adult_04', 'Female_Adult_09',
+           'Male_Adult_12', 'Female_Adult_14', 'Male_Adult_03', 'Male_Adult_05']
+OSSA = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [f'{s} {n}' for s in 'LR' for n in
+        ('Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot', 'Toe0')]
+PADRE = {'Spine': 'Pelvis', 'Spine1': 'Spine', 'Spine2': 'Spine1', 'Neck': 'Spine2', 'Head': 'Neck'}
+for s in 'LR':
+    PADRE.update({f'{s} Clavicle': 'Neck', f'{s} UpperArm': f'{s} Clavicle', f'{s} Forearm': f'{s} UpperArm', f'{s} Hand': f'{s} Forearm',
+                  f'{s} Thigh': 'Pelvis', f'{s} Calf': f'{s} Thigh', f'{s} Foot': f'{s} Calf', f'{s} Toe0': f'{s} Foot'})
+ORDINE = ['Pelvis']
+while len(ORDINE) < len(OSSA):
+    ORDINE += [o for o in OSSA if o not in ORDINE and PADRE[o] in ORDINE]
+nome_osso = lambda n: n.split(' ', 1)[1] if n.startswith('Bip01 ') else n
+
+def rigida(m):
+    loc, rot, _ = m.decompose()
+    return rot.to_matrix(), loc
+
+def scheletro_riposo(arm):
+    R, P = {}, {}
+    for b in arm.data.bones:
+        n = nome_osso(b.name)
+        if n in OSSA:
+            R[n], P[n] = rigida(arm.matrix_world @ b.matrix_local)
+    return R, P
+
+# la direzione in cui guarda uno scheletro (dal piede alla punta)
+def davanti(P):
+    v = (P['L Toe0'] - P['L Foot']) + (P['R Toe0'] - P['R Foot'])
+    return math.atan2(v.y, v.x)
+
+# ---- le animazioni: per ogni fotogramma, rotazione nel mondo di ogni osso e posizione del bacino
+def leggi_anim(percorso):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=percorso)
+    arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+    a0, a1 = (int(round(v)) for v in arm.animation_data.action.frame_range)
+    fot = []
+    for f in range(a0, a1 + 1):
+        bpy.context.scene.frame_set(f)
+        R, P = {}, {}
+        for pb in arm.pose.bones:
+            n = nome_osso(pb.name)
+            if n in OSSA:
+                R[n], P[n] = rigida(arm.matrix_world @ pb.matrix)
+        fot.append((R, P))
+    return fot
+
+def mescola(a, b, t):
+    (Ra, Pa), (Rb, Pb) = a, b
+    return ({n: Ra[n].to_quaternion().slerp(Rb[n].to_quaternion(), t).to_matrix() for n in OSSA},
+            {n: Pa[n].lerp(Pb[n], t) for n in OSSA})
+
+def a_tempo(fot, x):
+    i = max(0, min(len(fot) - 2, int(x)))
+    return mescola(fot[i], fot[i + 1], x - i)
+
+def ciclo(fot, n):
+    a, b = 0, len(fot) - 1                              # i filmati di passo e corsa sono cicli esatti
+    out = [a_tempo(fot, a + (b - a) * k / n) for k in range(n)]
+    # via l'avanzamento: il bacino resta sopra l'origine
+    v = a_tempo(fot, b)[1]['Pelvis'] - a_tempo(fot, a)[1]['Pelvis']
+    inizio = a_tempo(fot, a)[1]['Pelvis']
+    deriva = [inizio + v * (k / n) for k in range(n)]
+    return out, deriva, math.hypot(v.x, v.y)
+
+def fermo(fot, n, secondi=4.0):
+    lungo = min(len(fot) - 1, int(secondi * 30))
+    out = [a_tempo(fot, lungo * k / n) for k in range(n)]
+    for k in range(n - n // 5, n):                       # la fine torna all'inizio
+        t = (k - (n - n // 5) + 1) / (n // 5 + 1)
+        out[k] = mescola(out[k], out[0], t)
+    return out, [out[k][1]['Pelvis'] * 1 for k in range(n)]
+
+# ---- la maglia
+def carica_persona(nome):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=f'{RB}/Assets/Avatars/Adults/{nome}/Export/{nome}.fbx')
+    arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+    maglia = next(o for o in bpy.data.objects if o.type == 'MESH')
+    return arm, maglia
+
+def quadro(mat):   # dove sta ogni materiale nell'immagine unica: (u0, v0 dall'alto, larghezza, altezza)
+    n = mat.name.lower()
+    if 'opacity' in n: return (0.5, 0.5, 0.5, 0.5)
+    if 'head' in n: return (0.5, 0.0, 0.5, 0.5)
+    return (0.0, 0.0, 0.5, 1.0)
+
+def immagine(nome):
+    d = f'{RB}/Assets/Avatars/Adults/{nome}/Textures'
+    prendi = lambda k: Image.open(glob.glob(f'{d}/*_{k}_color.tga')[0]).convert('RGBA')
+    S = 1024
+    out = Image.new('RGBA', (S, S), (0, 0, 0, 255))
+    corpo = prendi('body').resize((S // 2, S), Image.LANCZOS); corpo.putalpha(255)
+    testa = prendi('head').resize((S // 2, S // 2), Image.LANCZOS); testa.putalpha(255)
+    out.paste(corpo, (0, 0)); out.paste(testa, (S // 2, 0))
+    if glob.glob(f'{d}/*_opacity_color.tga'):                                     # chi è calvo non ce l'ha
+        out.paste(prendi('opacity').resize((S // 2, S // 2), Image.LANCZOS), (S // 2, S // 2))
+    out.save(f'{FUORI}/{nome.lower()}.webp', quality=86, method=4, exact=True)
+
+def pesi_ridotti(arm, maglia):
+    padre = {b.name: (b.parent.name if b.parent else None) for b in arm.data.bones}
+    def ridotto(n):
+        while n and nome_osso(n) not in OSSA:
+            n = padre.get(n)
+        return OSSA.index(nome_osso(n)) if n else 0
+    gruppi = [ridotto(g.name) for g in maglia.vertex_groups]
+    out = []
+    for v in maglia.data.vertices:
+        p = {}
+        for g in v.groups:
+            p[gruppi[g.group]] = p.get(gruppi[g.group], 0) + g.weight
+        m = sorted(p.items(), key=lambda kv: -kv[1])[:4] or [(0, 1.0)]
+        t = sum(w for _, w in m)
+        q = [int(round(255 * w / t)) for _, w in m]
+        q[0] += 255 - sum(q)
+        out.append(([i for i, _ in m] + [0] * (4 - len(m)), q + [0] * (4 - len(q))))
+    return out
+
+# in coordinate del gioco: x, y in alto, z davanti
+def gioco(v):
+    return (v.x, v.z, -v.y)
+
+def esporta_maglia(maglia, pesi):
+    me = maglia.data
+    me.calc_loop_triangles()
+    normali = me.corner_normals
+    M = maglia.matrix_world
+    N = M.to_3x3().inverted().transposed()
+    uv = me.uv_layers.active.data
+    visti, pos, nor, tex, osso, peso, idx = {}, [], [], [], [], [], []
+    for t in me.loop_triangles:
+        q = quadro(maglia.material_slots[t.material_index].material)
+        # le coordinate fuori dal quadrato si riportano dentro, a triangolo intero
+        uu = [uv[l].uv.copy() for l in t.loops]
+        cu, cv = math.floor(sum(u.x for u in uu) / 3), math.floor(sum(u.y for u in uu) / 3)
+        for l, u in zip(t.loops, uu):
+            vi = me.loops[l].vertex_index
+            fu, fv = min(1, max(0, u.x - cu)), min(1, max(0, u.y - cv))
+            a = (q[0] + fu * q[2], q[1] + (1 - fv) * q[3])
+            n = (N @ Vector(normali[l].vector)).normalized()
+            k = (vi, round(a[0], 4), round(a[1], 4), round(n.x, 1), round(n.y, 1), round(n.z, 1))
+            if k not in visti:
+                visti[k] = len(pos)
+                pos.append(gioco(M @ me.vertices[vi].co)); nor.append(gioco(n)); tex.append(a)
+                osso.append(pesi[vi][0]); peso.append(pesi[vi][1])
+            idx.append(visti[k])
+    assert len(pos) < 65536
+    return dict(
+        pos=np.round(np.array(pos) * 10000).astype('<i2'), nor=np.round(np.array([(*n, 0) for n in nor]) * 127).astype('i1'),
+        uv=np.round(np.array(tex) * 65535).astype('<u2'), osso=np.array(osso, 'u1'), peso=np.array(peso, 'u1'), idx=np.array(idx, '<u2'))
+
+def semplifica(maglia, triangoli):
+    bpy.context.view_layer.objects.active = maglia
+    for m in list(maglia.modifiers):
+        maglia.modifiers.remove(m)
+    tot = sum(len(p.vertices) - 2 for p in maglia.data.polygons)
+    mod = maglia.modifiers.new('d', 'DECIMATE')
+    mod.ratio = min(1, triangoli / tot)
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+# ---- pose per la persona: dalle rotazioni dell'animazione alle matrici delle sue ossa
+def cammino(R, pelvi, RR, PR):
+    P = {'Pelvis': pelvi}
+    for n in ORDINE[1:]:
+        u = PADRE[n]
+        P[n] = P[u] + R[u] @ (RR[u].inverted() @ (PR[n] - PR[u]))
+    return P
+
+def adatta(clip, deriva, RR, PR, rapporto, giro):
+    G = Matrix.Rotation(giro, 3, 'Z')
+    pose = []
+    for (R, P), d in zip(clip, deriva):
+        Rn = {n: G @ R[n] for n in OSSA}
+        o = G @ ((P['Pelvis'] - Vector((d.x, d.y, 0))) * rapporto)
+        pose.append((Rn, cammino(Rn, o, RR, PR)))
+    # i piedi a terra: il punto più basso del passo coincide con quello a riposo
+    basso = min(min(P['L Foot'].z, P['R Foot'].z) for _, P in pose)
+    alza = min(PR['L Foot'].z, PR['R Foot'].z) - basso
+    for _, P in pose:
+        for n in P:
+            P[n] = P[n] + Vector((0, 0, alza))
+    return pose
+
+da_gioco = lambda x, y, z: Vector((x, -z, y))
+
+def punta(R, RR, PR, osso, figlio, verso, sopra):
+    # gira l'osso (e la sua rotazione a riposo) perché vada verso "verso"
+    base = sopra @ RR[osso]
+    ora = base @ (RR[osso].inverted() @ (PR[figlio] - PR[osso]))
+    delta = ora.rotation_difference(verso).to_matrix()
+    R[osso] = delta @ base
+    return delta @ sopra
+
+def due_ossa(a, b, l1, l2, fuori):
+    d = b - a
+    l = min(d.length, l1 + l2 - 1e-3)
+    d.normalize()
+    m = (l1 * l1 - l2 * l2 + l * l) / (2 * l)
+    alto = math.sqrt(max(0, l1 * l1 - m * m))
+    return a + d * m + (fuori - d * fuori.dot(d)).normalized() * alto
+
+def piega_busto(RR, lean):
+    R = {n: RR[n].copy() for n in OSSA}
+    I = Matrix.Identity(3)
+    avanti = lambda a: Matrix.Rotation(a, 3, 'X')        # in Blender il davanti è -Y
+    for n, k in (('Pelvis', .35), ('Spine', .6), ('Spine1', .85), ('Spine2', 1), ('Neck', .55), ('Head', .12)):
+        R[n] = avanti(lean * k) @ RR[n]
+    for s in 'LR':
+        for n in (f'{s} Clavicle', f'{s} UpperArm', f'{s} Forearm', f'{s} Hand'):
+            R[n] = avanti(lean) @ RR[n]
+    return R
+
+def pedalata(RR, PR, n=24):
+    pose = []
+    for k in range(n):
+        g = 2 * math.pi * k / n
+        R = piega_busto(RR, 0.62)
+        pelvi = da_gioco(0, 1.0, -0.2)
+        P = cammino(R, pelvi, RR, PR)
+        for i, s in enumerate('LR' if PR['L Thigh'].x < PR['R Thigh'].x else 'RL'):
+            lato = 1 if i else -1
+            a = g + i * math.pi
+            cav = da_gioco(lato * 0.12, 0.385 + math.sin(a) * 0.17, -0.12 + math.cos(a) * 0.17)
+            l1, l2 = (PR[f'{s} Calf'] - PR[f'{s} Thigh']).length, (PR[f'{s} Foot'] - PR[f'{s} Calf']).length
+            gin = due_ossa(P[f'{s} Thigh'], cav, l1, l2, da_gioco(lato * 0.1, 0.3, 1))
+            S = punta(R, RR, PR, f'{s} Thigh', f'{s} Calf', gin - P[f'{s} Thigh'], Matrix.Identity(3))
+            punta(R, RR, PR, f'{s} Calf', f'{s} Foot', cav - gin, S)
+            R[f'{s} Foot'] = RR[f'{s} Foot']; R[f'{s} Toe0'] = RR[f'{s} Toe0']
+            # braccia fino al manubrio
+            spalla = P[f'{s} UpperArm']
+            mano = da_gioco(lato * 0.23, 1.07, 0.27)
+            l1, l2 = (PR[f'{s} Forearm'] - PR[f'{s} UpperArm']).length, (PR[f'{s} Hand'] - PR[f'{s} Forearm']).length
+            gom = due_ossa(spalla, mano, l1, l2, da_gioco(lato, -0.6, -0.4))
+            T = Matrix.Rotation(0.62, 3, 'X')
+            T = punta(R, RR, PR, f'{s} UpperArm', f'{s} Forearm', gom - spalla, T)
+            T = punta(R, RR, PR, f'{s} Forearm', f'{s} Hand', mano - gom, T)
+            R[f'{s} Hand'] = T @ RR[f'{s} Hand']
+        pose.append((R, cammino(R, pelvi, RR, PR)))
+    return pose
+
+def braccia_su(posa, RR, PR):
+    R = {n: posa[0][n].copy() for n in OSSA}
+    for s in 'LR':
+        lato = 1 if PR[f'{s} UpperArm'].x > 0 else -1
+        S = punta(R, RR, PR, f'{s} UpperArm', f'{s} Forearm', Vector((lato * 0.55, -0.15, 0.8)), Matrix.Identity(3))
+        S = punta(R, RR, PR, f'{s} Forearm', f'{s} Hand', Vector((lato * 0.1, -0.3, 1)), S)
+        R[f'{s} Hand'] = S @ RR[f'{s} Hand']
+    return [(R, cammino(R, posa[1]['Pelvis'], RR, PR))]
+
+# ---- i gesti (per la modalità gioco): si parte dalla posa da fermo e si girano braccia o gambe
+def braccio(R, RR, PR, s, alto, avanti_):
+    S = punta(R, RR, PR, f'{s} UpperArm', f'{s} Forearm', alto, Matrix.Identity(3))
+    S = punta(R, RR, PR, f'{s} Forearm', f'{s} Hand', avanti_, S)
+    R[f'{s} Hand'] = S @ RR[f'{s} Hand']
+
+def gesto(posa, RR, PR, fasi):
+    # fasi: per ogni fotogramma {'L': (omero, avambraccio), 'R': (...)} in coordinate del gioco (x a sinistra, y su, z avanti)
+    out = []
+    for f in fasi:
+        R = {n: posa[0][n].copy() for n in OSSA}
+        for s, (a, b) in f.items():
+            braccio(R, RR, PR, s, da_gioco(*a), da_gioco(*b))
+        out.append((R, cammino(R, posa[1]['Pelvis'], RR, PR)))
+    return out
+
+def gesti(posa, RR, PR):
+    D, S = 'R', 'L'                                     # a destra di chi guarda avanti: x negativa
+    guardia = ((-0.25, -0.8, 0.35), (0.1, 0.5, 0.85))
+    teso = ((-0.05, -0.12, 1), (0.1, 0.02, 1))
+    a_meta = lambda a, b, t: tuple(tuple(x + (y - x) * t for x, y in zip(u, v)) for u, v in zip(a, b))
+    specchio = lambda g: tuple((-x, y, z) for x, y, z in g)
+    pugno = [{D: a_meta(guardia, teso, math.sin(math.pi * k / 8) ** 2), S: specchio(guardia)} for k in range(8)]
+    su, giu = ((-0.35, 0.75, -0.1), (-0.1, 0.55, -0.7)), ((-0.1, -0.35, 0.9), (0.15, -0.5, 0.85))
+    colpo = [{D: a_meta(su, giu, min(1, max(0, (k - 3) / 4)))} for k in range(10)]
+    una = [{D: ((-0.12, -0.06, 1), (0.08, 0.02, 1))}]
+    due = [{D: ((-0.3, -0.75, 0.45), (0.45, 0.25, 0.9)), S: ((0.2, -0.35, 0.9), (-0.25, 0.15, 0.95))}]
+    return {k: gesto(posa, RR, PR, v) for k, v in (('pugno', pugno), ('colpo', colpo), ('mira', una), ('mira2', due))}
+
+def seduto(posa, RR, PR):
+    R = {n: posa[0][n].copy() for n in OSSA}
+    for s in 'LR':
+        lato = 1 if PR[f'{s} Thigh'].x > 0 else -1
+        T = punta(R, RR, PR, f'{s} Thigh', f'{s} Calf', Vector((lato * 0.08, -1, -0.05)), Matrix.Identity(3))
+        punta(R, RR, PR, f'{s} Calf', f'{s} Foot', Vector((0, -0.25, -1)), T)
+        R[f'{s} Foot'] = RR[f'{s} Foot']; R[f'{s} Toe0'] = RR[f'{s} Toe0']
+        braccio(R, RR, PR, s, Vector((lato * 0.15, -0.45, -0.85)), Vector((-lato * 0.1, -0.9, -0.15)))
+    pelvi = posa[1]['Pelvis'].copy(); pelvi.z = 0.55
+    return [(R, cammino(R, pelvi, RR, PR))]
+
+def matrici(pose, RR, PR):
+    C = Matrix(((1, 0, 0), (0, 0, 1), (0, -1, 0)))       # da Blender al gioco
+    out = np.zeros((len(pose), len(OSSA), 3, 4), '<f2')
+    for f, (R, P) in enumerate(pose):
+        for b, n in enumerate(OSSA):
+            r = R[n] @ RR[n].inverted()
+            t = P[n] - r @ PR[n]
+            rg = C @ r @ C.inverted()
+            tg = C @ t
+            for i in range(3):
+                out[f, b, i] = (*rg[i], tg[i])
+    return out
+
+# ----
+os.makedirs(FUORI, exist_ok=True)
+ANIM = {}
+for g in 'mf':
+    A = f'{RB}/Assets/Animations/all_animations_max_motextr'
+    ANIM[g] = (leggi_anim(f'{A}_static/{g}_idle_neutral_01.max.fbx'), leggi_anim(f'{A}_xy/{g}_walk_neutral_01.max.fbx'),
+               leggi_anim(f'{A}_xy/{g}_run_neutral.max.fbx'))
+
+elenco = []
+for nome in PERSONE:
+    g = 'f' if nome.startswith('Female') else 'm'
+    arm, maglia = carica_persona(nome)
+    RR, PR = scheletro_riposo(arm)
+    assert len(RR) == len(OSSA), sorted(set(OSSA) - set(RR))
+    immagine(nome)
+    vicina = esporta_maglia(maglia, pesi_ridotti(arm, maglia))
+    semplifica(maglia, 1400)
+    lontana = esporta_maglia(maglia, pesi_ridotti(arm, maglia))
+
+    idle, walk, run = ANIM[g]
+    clip, passi = {}, []
+    for tipo, (c, d), fonte in (('fermo', fermo(idle, 48), idle), ('passo', ciclo(walk, 32)[:2], walk), ('corsa', ciclo(run, 24)[:2], run)):
+        # lo scheletro dell'animazione: altezza del bacino e verso in cui guarda
+        P0 = idle[0][1]
+        rapporto = (PR['Pelvis'].z - min(PR['L Foot'].z, PR['R Foot'].z)) / (P0['Pelvis'].z - min(P0['L Foot'].z, P0['R Foot'].z))
+        media = sum(math.sin(davanti(P) - davanti(PR)) for _, P in c), sum(math.cos(davanti(P) - davanti(PR)) for _, P in c)
+        giro = -math.atan2(*media)
+        if tipo == 'fermo':
+            centro = sum((P['Pelvis'] for _, P in c), Vector()) / len(c)
+            d = [Vector((centro.x, centro.y, 0)) - Vector((PR['Pelvis'].x, PR['Pelvis'].y, 0)) / rapporto] * len(c)
+        clip[tipo] = adatta(c, d, RR, PR, rapporto, giro)
+        if tipo != 'fermo':                             # quanti metri copre un ciclo
+            v = a_tempo(fonte, len(fonte) - 1)[1]['Pelvis'] - fonte[0][1]['Pelvis']
+            passi.append(math.hypot(v.x, v.y) * rapporto)
+    clip['su'] = braccia_su(clip['fermo'][0], RR, PR)
+    clip['bici'] = pedalata(RR, PR)
+    clip.update(gesti(clip['fermo'][0], RR, PR))
+    clip['seduto'] = seduto(clip['fermo'][0], RR, PR)
+
+    parti, dati, dove = {}, bytearray(), 0
+    def metti(chiave, a):
+        global dati
+        while len(dati) % 4: dati.append(0)
+        parti[chiave] = [len(dati), int(a.size)]
+        dati.extend(a.tobytes())
+    for lod, m in (('v', vicina), ('l', lontana)):
+        for k, a in m.items():
+            metti(f'{lod}_{k}', a)
+    righe, tabella = 0, {}
+    tutte = []
+    for tipo, pose in clip.items():
+        tabella[tipo] = [righe, len(pose)]
+        righe += len(pose)
+        tutte.append(matrici(pose, RR, PR))
+    metti('pose', np.concatenate(tutte))
+    open(f'{FUORI}/{nome.lower()}.bin', 'wb').write(dati)
+    elenco.append(dict(nome=nome.lower(), donna=g == 'f', parti=parti, clip=tabella, righe=righe, ossa=len(OSSA),
+                       mano=[round(v, 4) for v in gioco(PR['R Hand'])], passo=[round(float(v), 3) for v in passi]))
+    print(nome, 'triangoli', len(vicina['idx']) // 3, len(lontana['idx']) // 3, 'kB', len(dati) // 1024)
+
+json.dump(elenco, open(f'{FUORI}/persone.json', 'w'), separators=(',', ':'))

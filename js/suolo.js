@@ -1,7 +1,8 @@
 // La maglia del suolo dei tasselli: quanto è fitta, e come si cuciono i bordi fra tasselli di passo
 // diverso. Senza cuciture il lato fitto segue il terreno e quello rado tira dritto, e fra i due si
-// apre una fessura (fino a 74 cm a Udine). Senza dipendenze: si prova con tools/test_mondo.mjs.
-export const CHUNK = 250, CELLE = 10, DIVISE = 5;
+// apre una fessura (fino a 74 cm a Udine). Si prova con tools/test_mondo.mjs.
+import { DIVISE } from './maglia.js';
+export const CHUNK = 250, CELLE = 10;
 
 const tocca = (city, i, j, b) => (i + 1) * CHUNK > b.x0 && i * CHUNK < b.x1 && (j + 1) * CHUNK > b.z0 && j * CHUNK < b.z1;
 

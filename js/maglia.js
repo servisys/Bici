@@ -1,10 +1,12 @@
 // Sui versanti la griglia del terreno (25 m) non basta: la carreggiata, che è dipinta sul suolo,
-// pende di traverso o sale a strappi. Dove succede, e solo lì, la cella da 25 m si divide in 5×5 e
+// pende di traverso o sale a strappi. Dove succede, e solo lì, la cella da 25 m si divide in 8×8 e
 // la strada si mette in piano sul suo profilo (quello del LiDAR dove c'è; dove manca si regolarizza
 // soltanto: non è una quota vera). Al bordo delle celle divise il suolo resta quello della griglia,
 // così il resto non cambia e da lontano basta la maglia rada.
-export const LATO = 25, DIVISE = 5;
-const SUB = LATO / DIVISE, PIANA = 3.5, RACCORDO = 6, PASSO = 4;
+export const LATO = 25, DIVISE = 8;
+const SUB = LATO / DIVISE, PIANA = 3, RACCORDO = 10, PASSO = 4;
+// dove manca il rilievo il profilo si regolarizza di più: media più lunga e pendenza limitata
+const MEDIA = 3, MEDIA_STIMA = 6, PENDENZA = 0.16, SOGLIA = 0.05;
 export const chiave = (i, j) => i * 100000 + j;
 
 export function infittisci(city, profili = []) {
@@ -40,8 +42,11 @@ export function infittisci(city, profili = []) {
     }
     if (!s.length) continue;
     const grezza = s.map(p => misurata(p.x, p.z) ?? base(p.x, p.z));
+    const stimata = s.map(p => misurata(p.x, p.z) === undefined);
+    for (const verso of [1, -1]) for (let k = verso > 0 ? 1 : s.length - 2; k >= 0 && k < s.length; k += verso)
+      if (stimata[k]) grezza[k] = Math.max(grezza[k - verso] - PENDENZA * PASSO, Math.min(grezza[k - verso] + PENDENZA * PASSO, grezza[k]));
     s.forEach((p, k) => {
-      const n = Math.min(3, k, s.length - 1 - k);
+      const n = Math.min(stimata[k] ? MEDIA_STIMA : MEDIA, k, s.length - 1 - k);
       let somma = 0;
       for (let a = k - n; a <= k + n; a++) somma += grezza[a];
       p.y = somma / (2 * n + 1);
@@ -49,7 +54,7 @@ export function infittisci(city, profili = []) {
       p.peso = r.type < 2 ? 6 : r.type === 2 ? 2 : 1;
       campioni.push(p);
       const storto = Math.abs(base(p.x - p.uz * p.mezza, p.z + p.ux * p.mezza) - base(p.x + p.uz * p.mezza, p.z - p.ux * p.mezza)) / r.w;
-      if ((storto > 0.1 || Math.abs(base(p.x, p.z) - p.y) > 0.5) && !fatta(p.x, p.z)) {
+      if ((storto > SOGLIA || Math.abs(base(p.x, p.z) - p.y) > 0.5) && !fatta(p.x, p.z)) {
         const m = p.mezza + SUB + 2;              // i nodi del bordo restano alla griglia rada: la via ci stia dentro
         for (let i = Math.floor((p.x - m) / LATO); i <= Math.floor((p.x + m) / LATO); i++)
           for (let j = Math.floor((p.z - m) / LATO); j <= Math.floor((p.z + m) / LATO); j++) divise.add(chiave(i, j));

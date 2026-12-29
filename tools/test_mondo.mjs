@@ -1,4 +1,5 @@
 // Test senza browser dei controlli geometrici e della cucitura dei tasselli: node --test tools/test_mondo.mjs
+import { infittisci, muroContinuo } from '../js/muretti.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { difettiAnello, riparaAnello, affondo } from '../js/controlli.js';
@@ -65,4 +66,18 @@ test('cucitura fra un tassello fitto e uno rado, angoli compresi', () => {
   }
   assert.ok(Math.abs(area - CHUNK * CHUNK) < 1);
   assert.ok(nodiLato(city, 1, 0, 'o').length === 11);
+});
+
+test('muro continuo: in curva e in pendenza i pezzi hanno i vertici in comune', () => {
+  const punti = infittisci([[0, 0], [6, 0], [10, 4], [10, 9]]);
+  const facce = [], mesh = { quad: (a, b, c, d) => facce.push([a, b, c, d]) };
+  muroContinuo(mesh, punti, 0.6, punti.map((_, i) => i * 0.3 - 1), punti.map((_, i) => i * 0.3 + 2), null);
+  // muro chiuso: ogni spigolo appartiene ad almeno due facce (sotto resta aperto, è interrato)
+  const usi = new Map();
+  for (const f of facce) for (let i = 0; i < 4; i++) {
+    const k = [f[i], f[(i + 1) % 4]].map(p => p.map(v => v.toFixed(4)).join()).sort().join(' ');
+    usi.set(k, (usi.get(k) ?? 0) + 1);
+  }
+  const soli = [...usi].filter(([, n]) => n < 2).length;
+  assert.equal(soli, (punti.length - 1) * 2 + 2);        // solo il perimetro di base
 });

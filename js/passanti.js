@@ -6,32 +6,77 @@ const piega = a => Math.atan2(Math.sin(a), Math.cos(a));
 const caso = (a, b) => a + Math.random() * (b - a);
 export const gira = (o, verso, dt, fretta = 5) => { o.h += piega(verso - o.h) * Math.min(1, dt * fretta); };
 
-// ---- chi arriva: aggiorna lo spostamento dal percorso (o.dx, o.dz); vero se c'è qualcuno addosso
+const tra = (v, m) => Math.max(-m, Math.min(m, v));
+
+// ---- chi arriva: si decide una volta da che parte passare e ci si va camminando.
+// o.dx, o.dz: quanto si è fuori dal percorso; o.mx, o.mz: dove si vuole arrivare; o.vx, o.vz: a che velocità.
+// Vero finché c'è una manovra in corso.
 export function scansa(o, dt, cerchi, raggio, ride, va, libero) {
   const fx = Math.sin(ride.heading), fz = Math.cos(ride.heading), s = Math.sign(va || 1), v = Math.abs(va);
-  let vicino = false;
-  const sposta = (x, z) => { if (libero(o.dx + x, o.dz + z)) { o.dx += x; o.dz += z; return true; } return false; };
+  const largo = raggio + 0.85;
+  let minaccia = null, scatto = false;
   for (const [px, pz] of cerchi) {
     const dx = o.x - px, dz = o.z - pz, d = Math.hypot(dx, dz), davanti = (dx * fx + dz * fz) * s, fianco = dz * fx - dx * fz;
-    const lato = Math.sign(fianco) || 1, ex = -fz * lato, ez = fx * lato;            // dalla parte dove già si è
-    if (v > VELOCE && davanti > 0 && davanti < raggio + 1 + v * 0.9 && Math.abs(fianco) < raggio + 0.7) {
-      if (!(o.salto > 0)) Object.assign(o, { vx: ex * 3.2, vz: ez * 3.2, salto: 0.7, att: null });
-      return true;
-    }
-    if (v > 0.3 && davanti > -0.3 && davanti < raggio + 1 + v * 1.8 && Math.abs(fianco) < raggio + 0.55) {
-      const passo = Math.min(1.5, 0.7 + v * 0.2) * dt;
-      if (!sposta(ex * passo, ez * passo)) sposta(-ex * passo, -ez * passo);
-      vicino = true;
-    } else if (d < raggio + 0.8) vicino = true;
-    // mai uno dentro l'altro
-    if (d < raggio + 0.35 && d > 0.01) sposta(dx / d * 0.9 * dt, dz / d * 0.9 * dt);
-    // chi va contro qualcuno fermo gli gira attorno
-    else if (v <= 0.3 && d < raggio + 1.1 && !o.att && (px - o.x) * Math.sin(o.h) + (pz - o.z) * Math.cos(o.h) > 0) {
-      const lx = Math.cos(o.h), lz = -Math.sin(o.h), k = (dx * lx + dz * lz >= 0 ? 1 : -1) * 0.9 * dt;
-      sposta(lx * k, lz * k);
+    const corre = v > VELOCE && davanti > 0 && davanti < raggio + 1 + v * 0.9 && Math.abs(fianco) < raggio + 0.7;
+    const viene = v > 0.3 && davanti > -0.3 && davanti < raggio + 1.5 + v * 1.8 && Math.abs(fianco) < raggio + 0.5;
+    // chi cammina verso qualcuno fermo gli gira attorno
+    const contro = !o.att && d < raggio + 1.8 && -(dx * Math.sin(o.h) + dz * Math.cos(o.h)) > d * 0.75;
+    if (corre || viene || contro || d < raggio + 0.55) {
+      minaccia = { px, pz, fianco: v > 0.3 ? fianco : dz * Math.sin(o.h) - dx * Math.cos(o.h), v: v > 0.3 };
+      scatto = corre;
+      if (corre) break;
     }
   }
-  return vicino;
+  if (minaccia) {
+    // la direzione della corsia da liberare: quella di chi arriva, o la propria se l'altro è fermo
+    const ax = minaccia.v ? fx : Math.sin(o.h), az = minaccia.v ? fz : Math.cos(o.h);
+    const fuori = (x, z) => (z - minaccia.pz) * ax - (x - minaccia.px) * az;
+    const meta = fuori(o.x - o.dx + o.mx, o.z - o.dz + o.mz);          // di quanto si passerebbe alla meta attuale
+    if (!(o.tieni > 0) || Math.abs(meta) < largo - 0.45) {
+      // dalla parte già scelta, o da quella dove già si è; se c'è un muro, dall'altra
+      const prima = o.tieni > 0 && o.parte ? o.parte : Math.sign(minaccia.fianco) || 1;
+      o.parte = 0;
+      for (const parte of [prima, -prima]) {
+        const serve = scatto ? 1.8 : tra(largo - minaccia.fianco * parte, 1.6);
+        if (serve <= 0) break;
+        const mx = o.dx - az * parte * serve, mz = o.dz + ax * parte * serve;
+        if (!libero(mx, mz)) continue;
+        o.mx = mx; o.mz = mz; o.parte = parte;
+        break;
+      }
+    }
+    o.tieni = 1.4;
+    if (scatto && !(o.salto > 0)) { o.salto = 0.9; o.att = null; }
+  } else if (o.tieni > 0) o.tieni -= dt;
+  else if (!o.att) o.mx = o.mz = 0;                                     // passato il pericolo, si torna sui propri passi
+
+  // lo spostamento: si parte e si arriva piano, mai a scatti
+  const scappa = o.salto > 0, massima = scappa ? 3.2 : minaccia || o.tieni > 0 ? 1.1 : 0.7;
+  const ex = o.mx - o.dx, ez = o.mz - o.dz, e = Math.hypot(ex, ez);
+  const voluta = e > 0.04 ? Math.min(massima, e * 2.5) / e : 0;
+  const acc = (scappa ? 14 : 3) * dt;
+  o.vx += tra(ex * voluta - o.vx, acc); o.vz += tra(ez * voluta - o.vz, acc);
+  const nx = o.dx + o.vx * dt, nz = o.dz + o.vz * dt;
+  if (libero(nx, nz) || !libero(o.dx, o.dz)) { o.dx = nx; o.dz = nz; }
+  else { o.vx = o.vz = 0; o.mx = o.dx; o.mz = o.dz; }
+  // si rallenta mentre si gira attorno a chi sta davanti
+  const ostacolo = minaccia && (minaccia.px - o.x) * Math.sin(o.h) + (minaccia.pz - o.z) * Math.cos(o.h) > 0;
+  o.rall += tra((ostacolo ? o.parte ? 0.55 : 0 : 1) - o.rall, 2 * dt);
+  return !!minaccia || o.tieni > 0;
+}
+
+// ---- il corpo segue il movimento vero: verso e passo vengono da dove si è andati davvero
+export function passo(o, dt) {
+  if (dt > 0) {
+    const k = Math.min(1, dt * 6);
+    o.sx += ((o.x - o.ux) / dt - o.sx) * k;
+    o.sz += ((o.z - o.uz) / dt - o.sz) * k;
+  }
+  o.ux = o.x; o.uz = o.z;
+  const v = Math.min(3.5, Math.hypot(o.sx, o.sz));
+  if (v > 0.25) o.h += tra(piega(Math.atan2(o.sx, o.sz) - o.h) * Math.min(1, dt * 8), dt * 5);
+  o.fase += v * 4.3 * dt;
+  return v;
 }
 
 // ---- le soste: { tipo, t, dura, con } in o.att

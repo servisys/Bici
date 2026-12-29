@@ -145,7 +145,7 @@ export const personaggio = gioco(async ({ env, dati, corpo, utente }) => {
 });
 
 // carrozzeria e vestiti: il prezzo sta qui, e senza soldi non si fa
-const SERVIZI = { carrozzeria: 100, vestiti: 60, cartucce: 40 };
+const SERVIZI = { carrozzeria: 100, vestiti: 60, cartucce: 40, taglio: 5 };
 export const servizio = gioco(async ({ env, dati, corpo, utente }) => {
   const prezzo = Object.hasOwn(SERVIZI, corpo.quale) ? SERVIZI[corpo.quale] : null;
   if (prezzo === null) return errore(404, 'servizio');

@@ -32,6 +32,13 @@ for (const sesso of ['m', 'f']) {
   assert.ok(s.richiedi('jump')); va(0.2); assert.equal(s.stato, 'jump');
   va(2, { inAria: true }); assert.equal(s.stato, 'fall');
   va(0.15); assert.equal(s.stato, 'land'); va(1); assert.equal(s.stato, 'idle');
+  // si tocca terra prima che la ripresa del salto finisca: niente posa in aria che scivola
+  assert.ok(s.richiedi('jump')); va(0.8, { inAria: true }); va(1 / 30); assert.equal(s.stato, 'land', 'da fermo si atterra subito'); va(1); assert.equal(s.stato, 'idle');
+  va(0.5, { velocita: 4.2 }); assert.ok(s.richiedi('jump')); va(0.8, { velocita: 4.2, inAria: true }); va(1 / 30, { velocita: 4.2 });
+  assert.equal(s.stato, 'run', 'in corsa si riparte subito'); va(0.4, { velocita: 4.2 }); assert.equal(clip(s.gambe), 'run');
+  va(1);
+  assert.ok(s.richiedi('jump')); va(0.8, { inAria: true }); va(0.1); va(1 / 30, { velocita: 1.4 }); assert.equal(s.stato, 'walk', 'ripartendo si lascia l’atterraggio');
+  va(1);
   va(0.5, { accovacciato: true }); assert.equal(s.stato, 'crouch'); va(0.5, { accovacciato: true, velocita: 0.8 }); assert.equal(clip(s.gambe), 'crouchWalk');
   va(0.5, { inAcqua: true, velocita: 1 }); assert.equal(s.stato, 'swim'); assert.equal(s.richiedi('jump'), false, 'in acqua non si salta');
   va(0.5);

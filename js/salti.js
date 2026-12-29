@@ -16,7 +16,6 @@ const FIGURE = {
   avanti: { nome: 'Salto mortale in avanti', asse: 'x', giro: GIRO, dura: 0.9, punti: 600 },
   vite: { nome: 'Avvitamento', asse: 'y', giro: GIRO, dura: 0.7, punti: 300 },
   piega: { nome: 'Table top', asse: 'z', giro: 1.35, dura: 0.7, punti: 200, posa: true },
-  stella: { nome: 'Ruota', asse: 'z', giro: GIRO, dura: 0.75, punti: 400 },
 };
 
 const q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Vector3();
@@ -47,9 +46,11 @@ function aTerra(ride, id, tipo, city) {
     root.quaternion.identity();
   };
   azzera();
-  // l'auto non salta a comando e non fa figure: le resta la derapata (e il volo dalle rampe)
-  const auto = tipo === 'auto';
-  ride.acro = ride.jumps = !auto;
+  // l'auto non salta a comando e non fa figure: le resta la derapata (e il volo dalle rampe).
+  // A piedi si salta e basta: una persona che gira tutta intera a mezz'aria non si può vedere
+  const auto = tipo === 'auto', piedi = tipo === 'piedi';
+  ride.jumps = !auto;
+  ride.acro = !auto && !piedi;
   ride.place = (...a) => { mettiGiu(...a); azzera(); };
   ride.lascia = () => { via?.(); azzera(); };
 
@@ -62,7 +63,7 @@ function aTerra(ride, id, tipo, city) {
   const comincia = dati => {
     const input = s.libera ? dati : { ...dati, tira: 0 };
     const nome = Math.abs(input.steer) > 0.4 ? 'vite' : input.tira > 0.4 || input.giu && s.giu ? 'indietro'
-      : input.tira < -0.4 || input.su && s.su ? 'avanti' : tipo === 'piedi' ? 'stella' : 'piega';
+      : input.tira < -0.4 || input.su && s.su ? 'avanti' : 'piega';
     s.figura = { ...FIGURE[nome], t: 0, verso: nome === 'vite' && input.steer > 0 ? -1 : 1 };
     ride.esterna = true;
     ride.message = `${s.figura.nome}!`;
@@ -94,13 +95,13 @@ function aTerra(ride, id, tipo, city) {
   };
 
   ride.update = (dt, input) => {
-    const premuto = !auto && !!input.jump, trick = !auto && !!input.trick;
+    const premuto = !auto && !!input.jump, trick = !auto && !piedi && !!input.trick;
     if (s.caduta > 0) {                                     // a terra, ci si rialza
       s.caduta -= dt;
       guida(dt, { steer: 0 });
       ride.speed = 0;
       const giu = Math.min(1, (1.6 - s.caduta) * 5, Math.max(0, s.caduta) * 2.5);
-      ruota(root, 0, 0.25, 0, tipo === 'piedi' ? giu * 1.45 : 0, 0, tipo === 'piedi' ? 0 : giu * (tipo === 'auto' ? GIRO / 2 : 1.4));
+      ruota(root, 0, 0.25, 0, 0, 0, giu * (tipo === 'auto' ? GIRO / 2 : 1.4));
       if (s.caduta <= 0) { ride.esterna = false; root.position.set(0, 0, 0); root.quaternion.identity(); }
       s.premuto = premuto; s.trick = trick;
       return;
@@ -117,10 +118,7 @@ function aTerra(ride, id, tipo, city) {
       if (premuto && !s.premuto) stacca(Math.max(0, s.vy) + SALTO[id], input);
       else if (rampa) stacca(Math.min(7.5, v * 0.3 + 2), input), s.alto = prima;
       else if (dosso) stacca(s.vy, input), s.alto = prima;
-      else if (tipo === 'piedi' && trick && !s.trick) {                // da fermi: salto e figura insieme
-        stacca(4.6, input);
-        comincia(input.steer || input.tira || input.giu ? input : { ...input, tira: -1 });
-      } else s.vy = Math.max(-6, Math.min(7, segue));
+      else s.vy = Math.max(-6, Math.min(7, segue));
     }
     s.q = quota;
     let rx = 0, ry = 0, rz = 0, y = centro, x = 0, z = 0;
@@ -143,7 +141,7 @@ function aTerra(ride, id, tipo, city) {
       if (f.asse === 'x') rx = a; else if (f.asse === 'y') ry = a; else rz = a;
     } else if (!s.aria) {
       // a terra ACRO tenuto: impennata (due e tre ruote), in auto su due ruote
-      const vuole = trick && tipo !== 'piedi' && Math.abs(ride.speed) > (tipo === 'auto' ? 7 : 2.5);
+      const vuole = trick && Math.abs(ride.speed) > (tipo === 'auto' ? 7 : 2.5);
       if (vuole && !s.ruote) { s.lato = ride.steer < 0 ? -1 : 1; s.inizio = ride.distance; }
       s.ruote += ((vuole ? 1 : 0) - s.ruote) * Math.min(1, dt * 5);
       if (!vuole && s.inizio !== undefined) {

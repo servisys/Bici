@@ -61,6 +61,8 @@ for (const id of scelti) {
 }
 const bici = await page.evaluate(controllaBici);
 console.log('bici contro un muro (fotogrammi da 50 ms, 60 km/h):', bici ? 'ATTRAVERSA' : 'si ferma');
+const scale = await page.evaluate(controllaScale);
+console.log('gradini di Piazza Libertà verso la salita:', scale.length ? scale.join('; ') : 'a piedi si passa, la bici no');
 await browser.close();
 server.close();
 
@@ -68,7 +70,7 @@ const dettagli = opzione('dettagli');
 if (dettagli) await writeFile(dettagli, JSON.stringify(esiti));
 const file = path.join(QUI, 'tools', 'mondo-attese.json');
 const attese = existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : {};
-let peggio = errori.length + (bici ? 1 : 0);
+let peggio = errori.length + (bici ? 1 : 0) + scale.length;
 for (const e of errori) console.log('ERRORE nella pagina:', e);
 if (argomenti.includes('--aggiorna')) {
   for (const [id, r] of Object.entries(esiti)) attese[id] = Object.fromEntries(Object.entries(r.conta).filter(([, n]) => n));
@@ -227,4 +229,26 @@ async function controllaBici() {
     for (let f = 0; f < 20; f++) { b.update(0.05, { steer: 0, pedal: true, sprint: true }); if (b.z > 10) return true; }
   }
   return false;
+}
+
+// i gradini sul lato della salita: a piedi si scende dalla piazza e si risale, in bici non si sale
+async function controllaScale() {
+  const { loadCity } = await import('/js/data.js'), L = await import('/js/liberta.js'), { Walker } = await import('/js/mezzi.js');
+  const { Bike } = await import('/js/bike.js'), { Mesh } = await import('/js/geom.js');
+  const c = await loadCity('/data/udine.json', 'udine');
+  L.terrace(c, { stone: new Mesh(), plain: new Mesh() }, () => {});
+  const guai = [];
+  // punti del bordo senza parapetto, con la direzione che esce dalla piazza
+  for (const [x, z] of [[-3, -42.3], [-1.8, -45.1], [0.5, -49], [3.1, -52.7], [5.7, -56.3]]) {
+    const n = [-0.85, -0.53];
+    for (const [verso, m] of [[1, -4], [-1, 5]]) {
+      const w = Object.assign(Object.create(Walker.prototype), { city: c, x: x + n[0] * m, z: z + n[1] * m });
+      for (let k = 0; k < 180; k++) { w.x += n[0] * verso * 0.05; w.z += n[1] * verso * 0.05; w.collide(); }
+      if (((w.x - x) * n[0] + (w.z - z) * n[1]) * verso < 2) guai.push(`a piedi bloccato ${verso > 0 ? 'in uscita' : 'in entrata'} a ${x},${z}`);
+    }
+    const b = Object.assign(Object.create(Bike.prototype), { city: c, x: x + n[0] * 4, z: z + n[1] * 4, speed: 3 });
+    for (let k = 0; k < 120; k++) { b.x -= n[0] * 0.05; b.z -= n[1] * 0.05; b.collide(Math.atan2(-n[0], -n[1])); }
+    if ((b.x - x) * n[0] + (b.z - z) * n[1] < 0) guai.push(`la bici sale sulla piazza a ${x},${z}`);
+  }
+  return guai;
 }

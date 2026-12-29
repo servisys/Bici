@@ -44,6 +44,9 @@ const errori = [];
 page.on('pageerror', e => errori.push(e.message));
 await page.goto(`http://127.0.0.1:${server.address().port}/friuli.html?traffico=no&leggera=no`, { waitUntil: 'commit' });
 await page.waitForFunction(() => !!window.gioco?.R, null, { timeout: 300000 });
+// il gioco carica da sé la città di partenza: si aspetta che abbia finito, sennò i due caricamenti si
+// intrecciano (hanno cose in comune) e i conteggi cambiano da una volta all'altra
+await page.waitForFunction(() => window.gioco.unica?.pronta, null, { timeout: 120000 }).catch(() => console.log('il gioco non ha caricato una città da sé'));
 
 const esiti = {};
 for (const id of scelti) {

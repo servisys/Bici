@@ -423,6 +423,8 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
 
   return {
     abbassa, disco, ovunque,
+    get traffico() { return traffico; },
+    camera: null,
     get id() { return id; },
     get dentro() { return dentro; },
     get pronta() { return !!citta; },
@@ -480,6 +482,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
     },
     // a ogni fotogramma; se il riferimento è cambiato restituisce come riportarci un punto
     aggiorna(ride, { dt, mezzo, camera }) {
+      this.camera = camera;
       const x = this.x(ride.x), z = this.z(ride.z);
       // le distanze dai contorni non servono a ogni fotogramma
       if (!scelta || performance.now() - scelteDa > 500) { scelta = vicina(x, z); scelteDa = performance.now(); }

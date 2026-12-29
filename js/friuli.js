@@ -15,6 +15,7 @@ import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, ripr
 import { condivisione, sigla } from './condividi.js';
 import { creaNavigatore } from './navigatore.js';
 import { cittaUnica, unicaPermessa } from './unica.js';
+import { creaVivo } from './vivo/gioco.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial, tagli } from './regione.js';
 import { segmentDistance } from './data.js';
@@ -719,6 +720,19 @@ async function start() {
       ride.distance = q.distance;
       return;
     }
+    prendi(id);
+    if (!move || from === ride) return;
+    teleport(wx(from.x), wz(from.z), from.heading);
+    ride.distance = from.distance;
+  }
+  // salire e scendere (js/vivo): si cambia mezzo restando dove si è, senza uscire dalla città
+  function monta(id, x, z, heading) {
+    const distance = ride.distance;
+    prendi(id);
+    ride.place(x, z, heading);
+    ride.distance = distance;
+  }
+  function prendi(id) {
     mezzo = id;
     ride = MEZZI[id].ride;
     for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
@@ -743,9 +757,36 @@ async function start() {
     $('vehicle').value = id;
     viewMode = ride.flies || ride !== bike ? 1 : 0;
     camPos = null;
-    if (!move || from === ride) return;
-    teleport(wx(from.x), wz(from.z), from.heading);
-    ride.distance = from.distance;
+  }
+
+  // ---- il mondo vivo: missioni, interazioni, salire e scendere (js/vivo). Si spegne con ?vivo=no
+  // o dal menu; vale nelle città dentro la carta
+  const chiestoVivo = new URLSearchParams(location.search).get('vivo');
+  let conVivo = chiestoVivo !== 'no';
+  try { if (localStorage.getItem('vivo') === '0' && chiestoVivo === null) conVivo = false; } catch { /* navigazione privata */ }
+  const vivo = unica && creaVivo({ unica, mezzo: () => mezzo, ride: () => ride, monta, avviso: t => toast(t) });
+  if (vivo) {
+    vivo.attiva(conVivo);
+    const stileBottone = 'background:#eef0f3;font-size:14px';
+    const si = Object.assign(document.createElement('button'), { type: 'button', id: 'vivo-btn' });
+    const capo = Object.assign(document.createElement('button'), { type: 'button', id: 'vivo-capo', textContent: '↺ Ricomincia le missioni' });
+    si.style.cssText = capo.style.cssText = stileBottone;
+    const scritta = () => {
+      si.textContent = vivo.acceso ? '🎯 Missioni a Udine: sì' : '🎯 Missioni a Udine: no';
+      si.setAttribute('aria-pressed', vivo.acceso);
+      capo.hidden = !vivo.acceso;
+    };
+    si.onclick = () => {
+      vivo.attiva(!vivo.acceso);
+      try { localStorage.setItem('vivo', vivo.acceso ? '1' : '0'); } catch { /* navigazione privata */ }
+      scritta();
+    };
+    capo.onclick = () => { vivo.ricomincia(); toast('Missioni azzerate'); };
+    scritta();
+    $('share').before(si, capo);
+    // strumenti per chi sviluppa: solo in locale
+    if (chiestoVivo === 'debug' && ['localhost', '127.0.0.1'].includes(location.hostname))
+      import('./vivo/debug.js').then(d => { vivo.debug = d.creaDebug(); });
   }
 
   // ---- comandi
@@ -984,6 +1025,7 @@ async function start() {
       mini.drawImage(presso, size / 2 - 260 - (ride.x - pressoX) * s, size / 2 - 260 - (ride.z - pressoZ) * s);
       const { position: o, scale: { x: k } } = unica.stato.gruppo;
       navi?.sullaMappa(mini, (x, z) => [size / 2 + ((x - o.x) / k - ride.x) * s, size / 2 + (z - o.z - ride.z) * s], 6);
+      vivo?.sullaMappa(mini, (x, z) => [size / 2 + (x - ride.x) * s, size / 2 + (z - ride.z) * s], 6);
       return marker(mini, size / 2, size / 2, Math.PI - ride.heading, 10);
     }
     const gx = wx(ride.x), gz = wz(ride.z), [px, py] = toMap(gx, gz), s = SCALE * zoom;
@@ -1155,7 +1197,8 @@ async function start() {
         down: down('KeyQ', 'PageDown'),
         sprint: down('ShiftLeft', 'ShiftRight'),
       }, ride);
-      for (let k = 0; k < speedUp; k++) ride.update(dt, input);
+      // salendo, scendendo o parlando i comandi non muovono niente
+      for (let k = 0; k < speedUp; k++) ride.update(dt, vivo?.blocca ? { steer: 0, pitch: 0 } : input);
       if (ride.message) { toast(ride.message, 2500); ride.message = null; }
       if ((controllo += dt * speedUp) > 0.2) { controllo = 0; ingresso(); }
     }
@@ -1170,6 +1213,7 @@ async function start() {
       else if (playing && unica.dentro) giro.update(dt, ride);
     }
     if (playing) navi?.aggiorna(dt);
+    vivo?.aggiorna(dt, { gioco: playing && !giro?.active });
     const gx = wx(ride.x), gz = wz(ride.z);
     updateRelief(gx, gz);
     updateDetail(gx, gz);
@@ -1376,7 +1420,7 @@ async function start() {
   else if (from >= 0 && query.has('mezzo')) go(at(from));
   requestAnimationFrame(frame);
   window.avvio?.fine();
-  window.gioco = { navi, unica, city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };
+  window.gioco = { vivo, navi, unica, city, R, choose, get ride() { return ride; }, teleport, places, renderer, scene, camera, view: v => { viewMode = v; camPos = null; }, play: () => go(at(+$('place').value)) };
 }
 
 start().catch(e => {

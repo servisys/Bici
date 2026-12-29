@@ -89,7 +89,7 @@ const STONE = rgb('#b9b1a0'), COPING = rgb('#ddd7c8'), GRAVEL = rgb('#d8d2c4'), 
 
 // Il lato verso la salita: gradini continui a quote orizzontali, che si stringono man mano che la
 // strada sale; dove è più alta di un metro e mezzo, muro con parapetto
-function latoSalita(city, M) {
+function latoSalita(city, M, solid) {
   const PASSO = 0.4, ALZ = 0.17, PED = 0.32, MURO = 1.5, CIGLIO = 1.3;
   const fuori = WEST.slice(1).map((q, i) => {
     const p = WEST[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -125,8 +125,20 @@ function latoSalita(city, M) {
   const dentro = p => [-p.n[0], -p.n[1]];
   const piano = (a, b, c, d, color) => { M.plain.top(a, b, c, color); M.plain.top(a, c, d, color); };
   const fondo = p => street(p.x) - 0.6;
+  // la quota dei piedi sui gradini: verso la strada se è più bassa della piazza, sennò verso la piazza
+  const aPiedi = (a, b) => {
+    const len = Math.hypot(b.x - a.x, b.z - a.z), u = [(b.x - a.x) / len, (b.z - a.z) / len];
+    let out = [-u[1], u[0]];
+    if (out[0] * (a.n[0] + b.n[0]) + out[1] * (a.n[1] + b.n[1]) < 0) out = [u[1], -u[0]];     // verso la strada
+    const r = (a.r + b.r) / 2, reach = Math.abs(TOP - r) / ALZ * PED + PED;
+    const scala = r < TOP ? { out, top: TOP, low: r, deep: 0.1 } : { out: [-out[0], -out[1]], top: r, low: TOP, deep: 0.1 };
+    (city.stairs ||= []).push({ a: [a.x, a.z], u, len, reach, ...scala });
+  };
   for (let i = 1; i < punti.length; i++) {
     const a = punti[i - 1], b = punti[i], alto = b.r - TOP > MURO, eraAlto = a.r - TOP > MURO;
+    // il bordo ferma bici e mezzi; dove non c'è il parapetto è fatto di gradini e a piedi ci si passa
+    const bordo = solid([a.x, a.z], [b.x, b.z]);
+    if (!alto && !eraAlto) { bordo.step = true; aPiedi(a, b); }
     if (alto) {
       // muro arretrato (il terreno non sbuca nella piazza), fascia in cima e parapetto sul ciglio
       faccia(M.stone, P(a, -CIGLIO, TOP - 0.1), P(b, -CIGLIO, TOP - 0.1), P(b, -CIGLIO, b.r), P(a, -CIGLIO, a.r), STONE, dentro(a));
@@ -167,6 +179,7 @@ export function terrace(city, M, figure) {
     const seg = [p[0], p[1], q[0], q[1]];
     seg.open = [];                                   // nessun varco, neanche dove passano strade
     city.walls.add(...seg, seg);
+    return seg;
   };
   const pts = SHAPE.map(([x, z]) => new THREE.Vector2(x, z));
   for (const tri of THREE.ShapeUtils.triangulateShape(pts, []))
@@ -179,14 +192,14 @@ export function terrace(city, M, figure) {
     const at = t => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
     for (let k = 0; k < n; k++) {
       const a = at(k / n), b = at((k + 1) / n), m = at((k + 0.5) / n);
+      if (west) continue;                             // il bordo verso la salita lo mette latoSalita
       solid(a, b);
-      if (west) continue;
       const top = TOP + 0.12;
       M.stone.quad(V(a, street(a[0]) - 0.6), V(b, street(b[0]) - 0.6), V(b, top), V(a, top), STONE);
       box(M.stone, m[0], top, m[1], len / n + 0.02, 0.16, 0.5, COPING, turn);
     }
   });
-  latoSalita(city, M);
+  latoSalita(city, M, solid);
 
   // gradinata sul lato strada: a = inizio e b = fine sul bordo, out = verso cui scende
   const stairs = (a, b, rails) => {

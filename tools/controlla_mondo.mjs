@@ -250,5 +250,12 @@ async function controllaScale() {
     for (let k = 0; k < 120; k++) { b.x -= n[0] * 0.05; b.z -= n[1] * 0.05; b.collide(Math.atan2(-n[0], -n[1])); }
     if ((b.x - x) * n[0] + (b.z - z) * n[1] < 0) guai.push(`la bici sale sulla piazza a ${x},${z}`);
   }
+  // vicino alla fontana una scalinata dei dati finisce contro il muro: non si deve passare
+  for (const x of [52, 52.5, 53]) {
+    const z = -18 - (x - 51) * 3 / 8, n = [0.351, 0.936];
+    const w = Object.assign(Object.create(Walker.prototype), { city: c, x: x + n[0] * 3, z: z + n[1] * 3 });
+    for (let k = 0; k < 120; k++) { w.x -= n[0] * 0.05; w.z -= n[1] * 0.05; w.collide(); }
+    if ((w.x - x) * n[0] + (w.z - z) * n[1] < 0) guai.push(`a piedi si attraversa il muro a ${x},${z.toFixed(1)}`);
+  }
   return guai;
 }

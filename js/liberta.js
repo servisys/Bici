@@ -177,7 +177,7 @@ export function terrace(city, M, figure) {
   const V = (p, y) => [p[0], y, p[1]];
   const solid = (p, q) => {
     const seg = [p[0], p[1], q[0], q[1]];
-    seg.open = [];                                   // nessun varco, neanche dove passano strade
+    seg.open = []; seg.solid = true;                 // nessun varco, neanche dove nei dati finisce una scalinata
     city.walls.add(...seg, seg);
     return seg;
   };

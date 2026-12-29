@@ -5,7 +5,7 @@
 # calcolate di fermo, passo, corsa, braccia in alto e pedalata).
 import sys, os, json, math, glob, struct
 import numpy as np
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageEnhance, ImageFilter
 import bpy
 from mathutils import Vector, Matrix
 
@@ -133,6 +133,7 @@ def immagine(nome):
         return out
     opaco = lambda im: (im.putalpha(255), im)[1]
     opaco(corpo); opaco(testa)
+    corpo.putalpha(stoffa(corpo, testa))
     # rilievo nei tre colori, lucentezza nella trasparenza (mai sotto metà, così il rilievo non si perde)
     def rilievo(k):
         n = Image.open(trova(f'{k}_normal')[0]).convert('RGB')
@@ -146,6 +147,20 @@ def immagine(nome):
         r = unisci(M, nc, nt, None, (128, 128, 255, 150))
         r.paste(piatto.resize((M // 2, M // 2)), (M // 2, M // 2))
         r.save(f'{FUORI}/{nome.lower()}{coda}-r.webp', quality=82, alpha_quality=80, method=4, exact=True)
+
+# dove c'è stoffa (e non pelle) la folla può cambiare colore: si segna nella trasparenza del corpo
+# (255 pelle, 200 stoffa; sopra la soglia alphaTest, quindi non si vede). La pelle è chi somiglia al viso
+def stoffa(corpo, testa):
+    def crominanza(im):
+        x = np.asarray(im.convert('YCbCr'), dtype=np.float32)
+        return x[..., 1:], x[..., 0]
+    w, h = testa.size
+    viso, luce = crominanza(testa.crop((int(w * .35), int(h * .35), int(w * .65), int(h * .65))))
+    pelle = np.median(viso[luce > np.percentile(luce, 40)], axis=0)
+    c, y = crominanza(corpo)
+    e_pelle = (np.hypot(*(c - pelle).transpose(2, 0, 1)) < 11) & (y > 60)
+    m = Image.fromarray(np.where(e_pelle, 255, 200).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
+    return m
 
 # le dita degli originali sono tese: a riposo si chiudono un poco, poi la mano resta un pezzo solo
 def mani_morbide(arm, maglia):
@@ -379,11 +394,17 @@ def matrici(pose, RR, PR):
 # ----
 os.makedirs(FUORI, exist_ok=True)
 ANIM = {}
+PIU = {}
 for g in 'mf':
     A = f'{RB}/Assets/Animations/all_animations_max_motextr'
     ANIM[g] = (leggi_anim(f'{A}_static/{g}_idle_neutral_01.max.fbx'), leggi_anim(f'{A}_xy/{g}_walk_neutral_01.max.fbx'),
                leggi_anim(f'{A}_xy/{g}_run_neutral.max.fbx'),
                [leggi_anim(f'{A}_static/{g}_{k}.max.fbx') for k in ('idle_look_around_01', 'idle_breathe_02', 'idle_neutral_05')])
+    prima = lambda *nomi: next(f for f in nomi if os.path.exists(f))
+    # un secondo modo di camminare, e i gesti della gente: telefono, chiacchiera, saluto
+    PIU[g] = (leggi_anim(f'{A}_xy/{g}_walk_neutral_02.max.fbx'),
+              [leggi_anim(prima(f'{A}_static/{g}_cell_phone_talk_01.max.fbx', f'{A}_static/{g}_cell_phone_textmessage.max.fbx')),
+               leggi_anim(f'{A}_static/{g}_gestic_talk_neutral_01.max.fbx'), leggi_anim(f'{A}_static/{g}_wave_01.max.fbx')])
 
 elenco = []
 for nome in PERSONE:
@@ -399,18 +420,21 @@ for nome in PERSONE:
 
     idle, walk, run, altri = ANIM[g]
     clip, passi = {}, []
+    passo2, gente = PIU[g]
     for tipo, (c, d), fonte in (('fermo', fermo(idle, 90), idle), ('passo', ciclo(walk, 32)[:2], walk), ('corsa', ciclo(run, 24)[:2], run),
-                              *((f'fermo{k + 1}', fermo(a, 90), a) for k, a in enumerate(altri))):
+                              *((f'fermo{k + 1}', fermo(a, 90), a) for k, a in enumerate(altri)),
+                              ('passo2', ciclo(passo2, 32)[:2], passo2),
+                              *((k, fermo(a, 60), a) for k, a in zip(('telefono', 'parla', 'saluta'), gente))):
         # lo scheletro dell'animazione: altezza del bacino e verso in cui guarda
         P0 = idle[0][1]
         rapporto = (PR['Pelvis'].z - min(PR['L Foot'].z, PR['R Foot'].z)) / (P0['Pelvis'].z - min(P0['L Foot'].z, P0['R Foot'].z))
         media = sum(math.sin(davanti(P) - davanti(PR)) for _, P in c), sum(math.cos(davanti(P) - davanti(PR)) for _, P in c)
         giro = -math.atan2(*media)
-        if tipo.startswith('fermo'):
+        if not tipo.startswith(('passo', 'corsa')):
             centro = sum((P['Pelvis'] for _, P in c), Vector()) / len(c)
             d = [Vector((centro.x, centro.y, 0)) - Vector((PR['Pelvis'].x, PR['Pelvis'].y, 0)) / rapporto] * len(c)
         clip[tipo] = adatta(c, d, RR, PR, rapporto, giro)
-        if not tipo.startswith('fermo'):                             # quanti metri copre un ciclo
+        if tipo.startswith(('passo', 'corsa')):                       # quanti metri copre un ciclo
             v = a_tempo(fonte, len(fonte) - 1)[1]['Pelvis'] - fonte[0][1]['Pelvis']
             passi.append(math.hypot(v.x, v.y) * rapporto)
     clip['su'] = braccia_su(clip['fermo'][0], RR, PR)

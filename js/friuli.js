@@ -1,5 +1,6 @@
 import { sceltaMezzo } from './scelta.js';
 import { LEGGERA, IPHONE, cambiaLeggera } from './leggera.js';
+import { NUOVI, cambiaPersonaggi } from './personaggi.js';
 import { joypad } from './joypad.js';
 import { VELOCITA } from './velocita.js';
 import { creaGiro, TAPPE } from './giro.js';
@@ -816,6 +817,13 @@ async function start() {
       scritta(su);
     };
     scritta(unica.conTraffico);
+    $('share').before(bottone);
+  }
+  {                                                // protagonista e passanti: nuovi di serie
+    const bottone = Object.assign(document.createElement('button'), { type: 'button', id: 'personaggi-btn' });
+    bottone.style.cssText = 'background:#eef0f3;font-size:14px';
+    bottone.textContent = NUOVI ? '🧍 Personaggi nuovi: sì' : '🧍 Personaggi nuovi: no';
+    bottone.onclick = cambiaPersonaggi;
     $('share').before(bottone);
   }
   if (IPHONE) {                                    // di base su iPhone: qui si torna al gioco intero

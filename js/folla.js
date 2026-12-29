@@ -8,6 +8,7 @@
 //   pedala(i, x, y, z, verso, giro)                        giro: angolo delle pedivelle
 //   metti(i, x, y, z, verso, posa, t)                      posa: fermo passo corsa su bici pugno colpo mira mira2 seduto
 //   nascondi(i)
+//   busto(i, posa, t, peso)                                dalla vita in su un'altra posa (dopo cammina o metti)
 // e alla fine finito(camera). "inclina" (angolo) piega indietro chi cade (-PI/2 = disteso).
 // aspetto(i, { figura, statura, fisico }) sceglie chi è; mano(i, matrice) dà la mano destra.
 import * as THREE from '../vendor/three.module.min.js';
@@ -18,6 +19,8 @@ const VICINE = TELEFONO ? 8 : 20, ENTRO = 24;      // quante figure dettagliate,
 const LATO = TELEFONO ? 768 : 1024;                // lato dell'immagine di ciascuna
 const LATO_PRIMA = TELEFONO ? 1536 : 2048;         // e di chi gioca, che si vede sempre da vicino
 const OMBRE_ENTRO = 45;
+// colori, modi di camminare e passaggi morbidi nuovi: per ora solo in prova
+const NUOVA = /prova-eroe/.test(location.pathname) || new URLSearchParams(location.search).get('prova') === 'eroe';
 
 let elencoLetto = null;
 const dati = new Map();
@@ -57,20 +60,36 @@ uniform highp sampler2D tPose;
 attribute vec4 osso;
 attribute vec4 peso;
 attribute vec3 posa;      // riga, seconda riga, quanto conta la seconda
+attribute vec2 posaSu;    // dalla vita in su: un'altra riga e quanto conta (camminare parlando, mirando)
 mat4 ossoIn(int b, int r) {
   return transpose(mat4(texelFetch(tPose, ivec2(b, r), 0), texelFetch(tPose, ivec2(b + 1, r), 0), texelFetch(tPose, ivec2(b + 2, r), 0), vec4(0.0, 0.0, 0.0, 1.0)));
 }
-mat4 pelleIn(int r) {
-  ivec4 b = ivec4(osso) * 3;
-  mat4 m = ossoIn(b.x, r) * peso.x;
-  if (peso.y > 0.0) m += ossoIn(b.y, r) * peso.y;
-  if (peso.z > 0.0) m += ossoIn(b.z, r) * peso.z;
-  if (peso.w > 0.0) m += ossoIn(b.w, r) * peso.w;
+// le ossa sopra la vita: schiena alta, collo, testa e braccia
+bool busto(int b) { return (b >= 2 && b <= 9) || (b >= 14 && b <= 17); }
+mat4 gambeIn(int b) {
+  mat4 m = ossoIn(b * 3, int(posa.x));
+  if (posa.z > 0.02) m = m * (1.0 - posa.z) + ossoIn(b * 3, int(posa.y)) * posa.z;
+  return m;
+}
+mat4 attacco;             // porta il busto preso dall'altra posa sopra queste gambe
+mat4 ossoDi(int b) {
+  mat4 m = gambeIn(b);
+  if (posaSu.y > 0.02 && busto(b)) m = m * (1.0 - posaSu.y) + attacco * ossoIn(b * 3, int(posaSu.x)) * posaSu.y;
   return m;
 }
 mat4 pelle() {
-  mat4 m = pelleIn(int(posa.x));
-  if (posa.z > 0.02) m = m * (1.0 - posa.z) + pelleIn(int(posa.y)) * posa.z;
+  if (posaSu.y > 0.02) {
+    mat4 s = ossoIn(6, int(posaSu.x));
+    mat3 g = transpose(mat3(s));
+    mat4 via = mat4(g);
+    via[3] = vec4(-(g * s[3].xyz), 1.0);
+    attacco = gambeIn(2) * via;
+  }
+  ivec4 b = ivec4(osso);
+  mat4 m = ossoDi(b.x) * peso.x;
+  if (peso.y > 0.0) m += ossoDi(b.y) * peso.y;
+  if (peso.z > 0.0) m += ossoDi(b.z) * peso.z;
+  if (peso.w > 0.0) m += ossoDi(b.w) * peso.w;
   return m;
 }
 `;
@@ -91,7 +110,17 @@ function innesta(materiale, tPose, altro = null, chiave = 'folla') {
 // piccola: un riempimento dalla parte di chi guarda e un filo di controluce, forti quanto il giorno
 const luci = luce => s => {
   Object.assign(s.uniforms, luce);
-  s.fragmentShader = 'uniform vec3 uRiempi;\nuniform vec3 uBordo;\n' + s.fragmentShader
+  // ogni copia con i suoi colori: la tinta dei vestiti gira solo dove c'è stoffa (vedi build.py)
+  s.vertexShader = 'attribute vec3 tinta;\nvarying vec3 vTinta;\n' + s.vertexShader.replace('void main() {', 'void main() {\n  vTinta = tinta;');
+  s.fragmentShader = 'uniform vec3 uRiempi;\nuniform vec3 uBordo;\nvarying vec3 vTinta;\n' + s.fragmentShader
+    .replace('#include <map_fragment>', `#include <map_fragment>
+      if (vMapUv.x < 0.5 && diffuseColor.a < 0.9) {
+        const vec3 grigio = vec3(0.5774);
+        vec3 c = diffuseColor.rgb;
+        c = c * cos(vTinta.x) + cross(grigio, c) * sin(vTinta.x) + grigio * dot(grigio, c) * (1.0 - cos(vTinta.x));
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        diffuseColor.rgb = max(mix(vec3(l), c, vTinta.y) * vTinta.z, 0.0);
+      }`)
     .replace('#include <specularmap_fragment>', 'float specularStrength = clamp((texture2D(normalMap, vNormalMapUv).a - 0.5) * 2.0, 0.0, 1.0);')
     .replace('#include <opaque_fragment>', `{
       float fronte = saturate(dot(normal, normalize(vViewPosition)));
@@ -153,6 +182,9 @@ function geometria(buffer, info, lod) {
 
 const MANO_DESTRA = 17;              // posto dell'osso della mano destra nella tabella
 
+// vestiti: metà restano quelli dell'originale (al più più chiari o scuri), gli altri cambiano colore
+const colori = () => [Math.random() < 0.5 ? 0 : Math.random() * Math.PI * 2, 0.7 + Math.random() * 0.45, 0.7 + Math.random() * 0.55];
+
 export class Folla {
   // n persone; le ultime "ciclisti" vanno in bici; "figure": quali avatar caricare (posti nell'elenco)
   // "dettaglio": immagini grandi, per chi gioca (di base quando la figura è una sola)
@@ -170,7 +202,9 @@ export class Folla {
     this.root.add(this.macchie);
     const da = Math.floor(Math.random() * 40);
     this.gente = Array.from({ length: n }, (_, i) => ({
-      si: false, x: 0, y: 0, z: 0, h: 0, incl: 0, a: 'fermo', ta: 0, b: null, tb: 0, w: 0,
+      si: false, x: 0, y: 0, z: 0, h: 0, incl: 0, a: 'fermo', ta: 0, b: null, tb: 0, w: 0, su: null, tsu: 0, wsu: 0,
+      // chi gioca (una figura sola) resta com'è; fra la gente ognuno ha il suo modo di fare e i suoi colori
+      stile: NUOVA && n > 1 ? Math.floor(Math.random() * 10) : 0, tinta: NUOVA && n > 1 ? colori() : [0, 1, 1],
       figura: da + i, statura: i >= n - ciclisti ? 1 : 0.96 + Math.random() * 0.06, fisico: i >= n - ciclisti ? 1 : 0.96 + Math.random() * 0.08,
       t0: Math.random() * 10, px: 0, pz: 0, quando: 0, vel: 0, peso: 0, corsa: 0, attesa: Math.floor(Math.random() * 4),
     }));
@@ -201,6 +235,10 @@ export class Folla {
         const g = geometria(buffer, info, l), posa = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3), 3);
         posa.setUsage(THREE.DynamicDrawUsage);
         g.setAttribute('posa', posa);
+        const su = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 2), 2);
+        su.setUsage(THREE.DynamicDrawUsage);
+        g.setAttribute('posaSu', su);
+        g.setAttribute('tinta', new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3), 3).setUsage(THREE.DynamicDrawUsage));
         const m = new THREE.InstancedMesh(g, quale === 2 ? ombraSole(tPose, this.sole) : materiale, this.n);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         if (quale < 2) m.customDepthMaterial = ombra;
@@ -229,8 +267,26 @@ export class Folla {
   nascondi(i) { this.gente[i].si = false; }
 
   // posa principale "a" al punto ta (in cicli), e una seconda "b" mescolata per la parte w
+  // cambiando posa di colpo si passa in un quinto di secondo
   metti(i, x, y, z, h, a = 'fermo', ta = 0, b = null, tb = 0, w = 0) {
-    Object.assign(this.gente[i], { si: true, x, y, z, h, incl: this.inclina, a, ta, b, tb, w });
+    const g = this.gente[i], ora = performance.now() / 1000;
+    if (NUOVA && !b && g.si && g.a !== a && !g.cammino) g.sfuma = { a: g.a, t: g.ta, da: ora };
+    g.cammino = false;
+    if (!b && g.sfuma) {
+      const resta = 1 - (ora - g.sfuma.da) / 0.2;
+      if (resta > 0) b = g.sfuma.a, tb = g.sfuma.t, w = resta;
+      else g.sfuma = null;
+    }
+    this.posto(i, x, y, z, h, a, ta, b, tb, w);
+  }
+
+  posto(i, x, y, z, h, a, ta, b = null, tb = 0, w = 0) {
+    Object.assign(this.gente[i], { si: true, x, y, z, h, incl: this.inclina, a, ta, b, tb, w, su: null, wsu: 0 });
+  }
+
+  // dalla vita in su un'altra posa, mentre le gambe fanno la loro: da chiamare dopo cammina o metti
+  busto(i, posa, t = 0, peso = 1) {
+    Object.assign(this.gente[i], { su: posa, tsu: t, wsu: posa ? peso : 0 });
   }
 
   cammina(i, x, y, z, h, fase, quanto, su = false) {
@@ -245,13 +301,19 @@ export class Folla {
       g.corsa += ((g.vel > 2.3 && quanto > 0.5 ? 1 : 0) - g.corsa) * k;
       g.px = x; g.pz = z; g.quando = ora;
     }
-    if (su) return this.metti(i, x, y, z, h, 'su', 0);
-    const attesa = g.attesa ? `fermo${g.attesa}` : 'fermo', fermo = (ora + g.t0) / 6, m = fase / 4.3 / g.statura;
-    const [passo, corsa] = this.figure.length ? this.di(i).info.passo : [1.3, 2.4];
-    if (g.peso < 0.03) return this.metti(i, x, y, z, h, attesa, fermo);
-    if (g.corsa > 0.97) return this.metti(i, x, y, z, h, 'corsa', m / corsa);
-    if (g.corsa > 0.03) return this.metti(i, x, y, z, h, 'passo', m / passo, 'corsa', m / corsa, g.corsa);
-    this.metti(i, x, y, z, h, 'passo', m / passo, attesa, fermo, 1 - g.peso);
+    g.cammino = true;
+    if (su) return this.posto(i, x, y, z, h, 'su', 0);
+    const clip = this.figure.length ? this.di(i).info.clip : {};
+    const attesa = g.stile === 1 && clip.parla ? 'parla' : g.stile === 2 && clip.telefono ? 'telefono' : g.attesa ? `fermo${g.attesa}` : 'fermo';
+    const fermo = (ora + g.t0) / 6, m = fase / 4.3 / g.statura;
+    const passi = this.figure.length ? this.di(i).info.passo : [1.3, 2.4];
+    const va = g.stile % 3 === 1 && clip.passo2 ? 'passo2' : 'passo', [passo, corsa] = [va === 'passo2' ? passi[2] : passi[0], passi[1]];
+    if (g.peso < 0.03) return this.posto(i, x, y, z, h, attesa, fermo);
+    if (g.corsa > 0.97) return this.posto(i, x, y, z, h, 'corsa', m / corsa);
+    if (g.corsa > 0.03) return this.posto(i, x, y, z, h, va, m / passo, 'corsa', m / corsa, g.corsa);
+    this.posto(i, x, y, z, h, va, m / passo, attesa, fermo, 1 - g.peso);
+    // qualcuno cammina telefonando
+    if (g.stile === 2 && clip.telefono) this.busto(i, 'telefono', fermo);
   }
 
   pedala(i, x, y, z, h, giro) { this.metti(i, x, y, z, h, 'bici', giro / (Math.PI * 2)); }
@@ -330,6 +392,8 @@ export class Folla {
       const m = f.lod[quale], k = m.count++;
       m.setMatrixAt(k, matrice);
       m.geometry.attributes.posa.setXYZ(k, this.riga(f, g.a, g.ta), g.b ? this.riga(f, g.b, g.tb) : 0, g.b ? g.w : 0);
+      m.geometry.attributes.posaSu.setXY(k, g.su ? this.riga(f, g.su, g.tsu) : 0, g.su ? g.wsu : 0);
+      m.geometry.attributes.tinta.setXYZ(k, ...g.tinta);
     };
     for (const g of this.gente) {
       if (!g.si || camera && g.dietro) continue;
@@ -349,7 +413,7 @@ export class Folla {
       m.visible = m.count > 0;
       if (!m.count) continue;
       m.instanceMatrix.needsUpdate = true;
-      m.geometry.attributes.posa.needsUpdate = true;
+      for (const a of ['posa', 'posaSu', 'tinta']) m.geometry.attributes[a].needsUpdate = true;
     }
   }
 

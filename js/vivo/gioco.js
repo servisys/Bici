@@ -1,6 +1,7 @@
 // Il mondo vivo: lega interazioni, missioni, mezzi lasciati per strada e personaggi alla città
 // in memoria. Gli oggetti a schermo si rifanno da capo ogni volta che la città torna (streaming):
 // lo stato sta solo nelle missioni e nel salvataggio, non nelle mesh.
+import { quotaPiedi } from '../piedi.js';
 import * as THREE from '../../vendor/three.module.min.js';
 import { modelloAuto } from '../auto.js';
 import { saluta } from '../passanti.js';
@@ -27,7 +28,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   let scelta = null, sosta = 0, ultimo = null, ultimoMezzo = null, ora = 0, debug = null;
   let acceso = true;
 
-  const suolo = (x, z) => citta.raised?.(x, z) ?? citta.height(x, z);
+  const suolo = (x, z) => quotaPiedi(citta, x, z);
 
   // ---- oggetti a schermo
   const cartello = segno => {

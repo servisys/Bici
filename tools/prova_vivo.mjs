@@ -31,7 +31,7 @@ const page = await contesto.newPage();
 const errori = [];
 page.on('pageerror', e => errori.push(e.message));
 page.on('console', m => { if (m.type() === 'warning' && /mondo vivo/.test(m.text())) errori.push(m.text()); });
-const url = `http://127.0.0.1:${server.address().port}/friuli.html?cielo=sereno`;
+const url = `http://127.0.0.1:${server.address().port}/friuli.html?cielo=sereno&prova=vivo`;
 if (foto) await mkdir(foto, { recursive: true });
 // senza scheda grafica il disegno è lentissimo: fra una foto e l'altra si salta (la logica gira tutta)
 const disegno = si => gioco.evaluate(si => {

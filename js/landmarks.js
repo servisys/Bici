@@ -443,9 +443,16 @@ function portico(city, M) {
   const FRONT = 3.5, BACK = 7.4, BRICK = rgb('#e9c4a8'), PIETRA = rgb('#cfcabd'), CALCE = rgb('#f3ead2'), ROSSO = rgb('#8e2f28');
   const TRATTI = 5, L = total / TRATTI;
   const V = (p, y) => [p[0], y, p[1]];
-  const wall = (p, q) => {
-    const seg = [p[0], p[1], q[0], q[1]];
+  // muri pieni che valgono anche accanto ai gradini (keep)
+  const wall = (p, q, extra) => {
+    const seg = Object.assign([p[0], p[1], q[0], q[1]], { open: [], solid: true, keep: true }, extra);
     city.walls.add(...seg, seg);
+  };
+  // dove a piedi si cammina sopra il terreno: rettangolo da a verso b, largo quanto il portico
+  const piano = (a, b, ya, yb) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    (city.stairs ||= []).push({ a: [a[0] - u[0] * 0.15, a[1] - u[1] * 0.15], u, out: [-u[1], u[0]], len: l + 0.3, reach: BACK - FRONT,
+      y: s => ya + (yb - ya) * Math.max(0, Math.min(1, (s - 0.15) / l)) });
   };
   for (let k = 0; k < TRATTI; k++) {
     const s0 = k * L, s1 = s0 + L, road = s => city.height(...at(s, 0));
@@ -456,6 +463,7 @@ function portico(city, M) {
       const a = s0 + j * L / steps, b = s0 + (j + 1) * L / steps;
       const fa = at(a, FRONT), fb = at(b, FRONT), ba = at(a, BACK), bb = at(b, BACK);
       const ya = floor(a), yb = floor(b);
+      piano(fa, fb, ya, yb);
       M.stone.quad(V(fa, city.height(...fa) - 0.5), V(fb, city.height(...fb) - 0.5), V(fb, yb), V(fa, ya), rgb('#8f897c'));
       M.stone.quad(V(fa, ya), V(fb, yb), V(bb, yb), V(ba, ya), PIETRA);
       M.plaster.quad(V(ba, city.height(...ba) - 0.5), V(bb, city.height(...bb) - 0.5), V(bb, yb + H), V(ba, ya + H), CALCE);
@@ -500,7 +508,28 @@ function portico(city, M) {
     wall(at(s0, FRONT), at((s0 + s1) / 2, FRONT)); wall(at((s0 + s1) / 2, FRONT), at(s1, FRONT));
     wall(at(s0, BACK), at((s0 + s1) / 2, BACK)); wall(at((s0 + s1) / 2, BACK), at(s1, BACK));
   }
-  wall(at(0, FRONT), at(0, BACK)); wall(at(total, FRONT), at(total, BACK));
+  // in fondo, verso Piazza Libertà, i gradini per salire: senza, il pavimento restava sospeso sul vuoto.
+  // Il bordo in cima ferma bici e mezzi, a piedi si passa
+  {
+    const y1 = city.height(...at(0, 0)) + 1.1, mezzo = (FRONT + BACK) / 2;
+    let n = 7;
+    for (let giro = 0; giro < 2; giro++) n = Math.max(1, Math.ceil((y1 - city.height(...at(-n * 0.32, mezzo))) / 0.17));
+    const D = n * 0.32, y0 = city.height(...at(-D, mezzo)), alzata = (y1 - y0) / n;
+    const turn = Math.atan2(line[1][1] - line[0][1], line[1][0] - line[0][0]);
+    for (let j = 0; j < n; j++) {
+      const [x, z] = at(-D + (j + 0.5) * 0.32, mezzo), top = y0 + (j + 1) * alzata;
+      box(M.stone, x, y0 - 0.6, z, 0.32, top - y0 + 0.54, BACK - FRONT, rgb('#8f897c'), turn);
+      box(M.plain, x, top - 0.06, z, 0.36, 0.06, BACK - FRONT, PIETRA, turn);
+    }
+    piano(at(-D, FRONT), at(0, FRONT), y0, y1);
+    wall(at(-D, FRONT), at(0, FRONT)); wall(at(-D, BACK), at(0, BACK));
+    wall(at(0, FRONT), at(0, BACK), { step: true, keep: false });
+    // in cima al portico il pavimento si chiude fino a terra
+    const a = at(total, FRONT), b = at(total, BACK), y = city.height(...at(total, 0)) + 1.1;
+    M.stone.quad(V(a, city.height(...a) - 0.5), V(b, city.height(...b) - 0.5), V(b, y), V(a, y), rgb('#8f897c'));
+    M.stone.quad(V(a, y), V(b, y), V(b, city.height(...b) - 0.5), V(a, city.height(...a) - 0.5), rgb('#8f897c'));
+    wall(a, b);
+  }
   // in cima, il corpo in mattoni con l'arco acuto e lo stemma
   const p = at(total, FRONT), q = at(total + 3.6, FRONT), turn = Math.atan2(q[1] - p[1], q[0] - p[0]);
   const c = at(total + 1.8, FRONT + 1.6), y = city.height(...at(total, 0)) - 0.3;

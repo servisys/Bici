@@ -7,8 +7,9 @@ import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
 import { Folla } from './folla.js';
 import { scansa, passo, fermata, gesto, parlano, gira, riparo, bloccato } from './passanti.js';
+import { quotaPiedi } from './piedi.js';
 import { oggi } from './meteo.js';
-import { giacomoRise } from './sangiacomo.js';
+import { PROVA_VIVO } from './vivo/prova.js';
 
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const VICINO = 230, LONTANO = 280;        // metri: dove compaiono e oltre quanto spariscono
@@ -211,7 +212,7 @@ export class Traffico {
     this.persone.finito(camera);
   }
 
-  suolo(x, z) { return this.city.raised?.(x, z) ?? this.city.height(x, z) + giacomoRise(x, z); }
+  suolo(x, z) { return quotaPiedi(this.city, x, z); }
 
   // ---- far comparire: lontano dagli occhi (all'inizio anche più vicino)
   nasceMezzo(c, x, z, vicino) {
@@ -458,7 +459,7 @@ export class Traffico {
       }
       // ogni tanto uno attraversa la strada, ma solo se non arrivano mezzi: sennò aspetta
       if (!alVarco && !o.att && o.m.e.road.type <= 2 && o.meta === o.lato && (o.aspetta > 0 || Math.random() < dt / 60)) {
-        if (this.arriva(o, ride, va)) o.aspetta = (o.aspetta || 8) - dt;
+        if (PROVA_VIVO && this.arriva(o, ride, va)) o.aspetta = (o.aspetta || 8) - dt;
         else o.meta = -o.lato, o.aspetta = 0;
       }
       if (o.aspetta > 0) andatura = 0; else o.aspetta = 0;
@@ -477,7 +478,7 @@ export class Traffico {
       o.cx = p.x; o.cz = p.z;
       const sulPonte = this.city.impalcato?.(p.x, p.z);              // dal ponte non si va giù
       const libero = (dx, dz) => !this.dentro(p.x + dx, p.z + dz) && (!sulPonte || this.city.impalcato(p.x + dx, p.z + dz));
-      riparo(o, oggi.pioggia > 0.2, p, (u, v) => !!this.city.inPortico?.(u, v), libero);
+      riparo(o, PROVA_VIVO && oggi.pioggia > 0.2, p, (u, v) => !!this.city.inPortico?.(u, v), libero);
       // un mezzo parcheggiato o qualcuno fermo davanti: gli si gira attorno
       const fermoQui = this.fermi.find(q => Math.hypot(q.x - o.x, q.z - o.z) < q.r + 1.8);
       const lontanoDaMe = Math.hypot(x - o.x, z - o.z) > 4;
@@ -495,7 +496,7 @@ export class Traffico {
       if (o.coperto) return this.persone.nascondi(i);
       const v = passo(o, dt);
       // chi resta incastrato ricompare altrove (quando non è sotto gli occhi)
-      if (bloccato(o, dt, !o.att && !(o.aspetta > 0) && andatura > 0) && Math.hypot(o.x - x, o.z - z) > 25) o.vivo = false;
+      if (PROVA_VIVO && bloccato(o, dt, !o.att && !(o.aspetta > 0) && andatura > 0) && Math.hypot(o.x - x, o.z - z) > 25) o.vivo = false;
       // chi è fermo dopo essere scappato si volta a guardare
       if (o.guarda > 0 && !scappa) {
         o.guarda -= dt;

@@ -1,0 +1,40 @@
+{
+ "udine": {
+  "sottili": 9,
+  "vuotoSotto": 2
+ },
+ "lauzacco": {
+  "sottili": 1
+ },
+ "cividale": {},
+ "gemona": {
+  "sottili": 1
+ },
+ "grado": {
+  "sottili": 1
+ },
+ "aquileia": {},
+ "palmanova": {},
+ "lignano": {
+  "sottili": 1
+ },
+ "talmassons": {
+  "sottili": 1
+ },
+ "trieste": {
+  "sottili": 5
+ },
+ "costiera": {
+  "vuotoSotto": 1,
+  "sottili": 1
+ },
+ "gorizia": {
+  "vuotoSotto": 1
+ },
+ "pordenone": {
+  "incroci": 1,
+  "sottili": 3
+ },
+ "tolmezzo": {},
+ "tarvisio": {}
+}

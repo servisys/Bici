@@ -1,6 +1,9 @@
 import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
 import { streetLife } from './vita.js';
 import { LATO, DIVISE, chiave } from './maglia.js';
+import { passo, scavato, cuci } from './suolo.js';
+import { affondo } from './controlli.js';
+import { MONDO, segnaErrori } from './controlli-vista.js';
 import { roggia } from './roggia.js';
 import { bearzi } from './bearzi.js';
 import { Lines } from './linee.js';
@@ -499,15 +502,7 @@ export class World {
   }
 
   ground(data) {
-    // attorno a Piazza Libertà la maglia è fitta, per il piano strada ai piedi del terrapieno
-    const fitte = this.city.gorge?.box ? [this.city.gorge.box] : this.city.fitte ?? (this.city.fine ? [this.city.fine] : []);
-    const deep = fitte.some(g0 => (data.i + 1) * CHUNK > g0.x0 && data.i * CHUNK < g0.x1 && (data.j + 1) * CHUNK > g0.z0 && data.j * CHUNK < g0.z1);
-    // sulla salita al Castello, maglia ancora più fitta
-    // allo stadio il terreno scende verso il campo: maglia fitta anche lì
-    const stadio = this.city.luogo === 'udine' && data.i >= -12 && data.i <= -11 && data.j >= -9 && data.j <= -8;
-    const opere = this.city.piani?.nel(data.i * CHUNK, data.j * CHUNK, (data.i + 1) * CHUNK, (data.j + 1) * CHUNK).some(o => o.sotto);
-    let n = stadio ? 100 : this.city.luogo === 'udine' && (data.i === 0 || data.i === -1) && data.j === -1 ? 200 : deep ? (this.city.gorge ? 125 : 50) : this.city.luogo === 'udine' && data.i >= -1 && data.i <= 0 && data.j >= -1 && data.j <= 0 ? 100 : 10;
-    if (opere) n = Math.max(n, 125);                 // lo scavo dei sottopassi vuole la maglia fitta
+    const n = passo(this.city, data.i, data.j), opere = scavato(this.city, data.i, data.j);
     if (n === 10 && this.city.divise) {
       const misto = this.suoloMisto(data);
       if (misto) return this.suoloMesh(misto);
@@ -524,10 +519,11 @@ export class World {
         const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
         idx.push(a, c, b, b, c, d);
       }
+    const cuciti = cuci(this.city, data.i, data.j, pos, uv, idx);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
+    g.setIndex(cuciti);
     g.computeVertexNormals();
     // versione leggera: dove la maglia è fitta, da alti se ne usa una di circa 5 metri. Sta in coda
     // agli stessi indici; non dove c'è lo scavo di un sottopasso
@@ -538,9 +534,9 @@ export class World {
           const a = j * (n + 1) + i, b = a + salto, c = a + salto * (n + 1), d = c + salto;
           coda.push(a, c, b, b, c, d);
         }
-      g.setIndex(idx.concat(coda));
-      g.userData = { fitta: idx.length, rada: coda.length };
-      g.setDrawRange(0, idx.length);
+      g.setIndex(cuciti.concat(coda));
+      g.userData = { fitta: cuciti.length, rada: coda.length };
+      g.setDrawRange(0, cuciti.length);
     }
     return this.suoloMesh(g);
   }
@@ -574,13 +570,14 @@ export class World {
         else for (let b = 0; b < DIVISE; b++) for (let a = 0; a < DIVISE; a++) quadro(idx, i * DIVISE + a, j * DIVISE + b, 1);
         if (LEGGERA) quadro(rada, i * DIVISE, j * DIVISE, DIVISE);      // da alti basta questa
       }
+    const cuciti = cuci(this.city, data.i, data.j, pos, uv, idx);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx.concat(rada));
+    g.setIndex(cuciti.concat(rada));
     g.computeVertexNormals();
-    if (LEGGERA) { g.userData = { fitta: idx.length, rada: rada.length }; g.setDrawRange(0, idx.length); }
-    else g.setIndex(idx);
+    if (LEGGERA) { g.userData = { fitta: cuciti.length, rada: rada.length }; g.setDrawRange(0, cuciti.length); }
+    else g.setIndex(cuciti);
     return g;
   }
 
@@ -635,17 +632,27 @@ export class World {
         mesh.tri(A, C, D, tint, [ua, 0, ub, v1, ua, v1], [c0, tint, tint]);
       };
       const base = t => y0p + (y0q - y0p) * t;
+      // dove il terreno fa una conca fra i due angoli sotto il muro resterebbe il vuoto: si chiude con
+      // uno zoccolo liscio che scende fino in fondo (porte e vetrine restano alla loro altezza)
+      const giu = affondo(city.height, p.x, p.y, q.x, q.y);
+      const zoccolo = (t0, t1) => {
+        if (giu < 0.05 || t1 - t0 < 0.001) return;
+        const [ax, az] = at(t0), [bx, bz] = at(t1), a = base(t0), b = base(t1);
+        M.plain.quad([ax, a - giu, az], [bx, b - giu, bz], [bx, b, bz], [ax, a, az], lowTint);
+      };
       let from = 0;
       const open = city.openings(p.x, p.y, q.x, q.y);
       if (open.length) passage = true;
       for (const [t0, t1, h = 3.6] of [...open, ...porticoCuts(city, p, q)].sort((a, b) => a[0] - b[0])) {
         if (t0 < from) continue;
         piece(from, t0, base(from), base(t0), lowTint);
+        zoccolo(from, t0);
         const lintel = Math.min(y1, Math.max(base(t0), base(t1)) + h);
         piece(t0, t1, lintel, lintel, tint);
         from = t1;
       }
       piece(from, 1, base(from), base(1), lowTint);
+      zoccolo(from, 1);
     };
     const floorAt = p => city.height(p.x, p.y) - 0.3;
     const nuova = this.facciate?.di(b);
@@ -909,6 +916,7 @@ export class World {
     const arredo = group.children.filter(o => o.isInstancedMesh);
     const lines = this.lines.build(`${data.i},${data.j}`);
     if (lines) group.add(lines.group);
+    if (MONDO) segnaErrori(this.city, data, ground, group);
     grafica.specchia(group, ground);
     this.scene.add(group);
     this.city.quota = quota;

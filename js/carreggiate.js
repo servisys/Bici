@@ -3,6 +3,8 @@
 // larghezza disegnata della strada si adatta allo spazio che c'è davvero fra le case.
 // Gli edifici restano gli stessi e nello stesso ordine: si spostano solo dei vertici.
 
+import { riparaAnello } from './controlli.js';
+
 // metà dello spazio minimo fra le facciate, per tipo di strada (principali, locali, pedonali)
 const MEZZO = { 1: 4.2, 2: 3.1, 4: 2.6 };
 const SPINTA = 2.5;          // un muro non si sposta più di così
@@ -33,6 +35,8 @@ function caselle() {
 // spinte: [edificio, anello, vertice, dx, dz] in decimetri, i vertici che finivano sulla carreggiata vera
 export function allargaVie(city, fermi = new Set(), spinte = []) {
   const fermo = k => { const b = city.buildings[k]; return b.skip || b.own || b.ownWalls || fermi.has(k) || city.landmarks.has(k); };
+  // le sagome come sono nei dati, per tornare indietro dove lo spostamento le rovina
+  const originali = city.buildings.map(b => b.rings.map(r => r.slice()));
   for (const [k, n, v, dx, dz] of spinte) {
     if (fermo(k)) continue;
     const r = city.buildings[k].rings[n];
@@ -110,16 +114,22 @@ export function allargaVie(city, fermi = new Set(), spinte = []) {
         r[i] += s[i] * f; r[i + 1] += s[i + 1] * f; mosso = true;
       }
     });
-    if (mosso) {
-      const r = b.rings[0];
-      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-      for (let i = 0; i < r.length; i += 2) {
-        x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]);
-      }
-      b.box = [x0, z0, x1, z1];
-    }
+    if (mosso) b.box = bbox(b.rings[0]);
+  });
+  city.buildings.forEach((b, k) => {
+    let rifatto = false;
+    b.rings.forEach((r, n) => { if (riparaAnello(originali[k][n], r)) rifatto = true; });
+    if (rifatto) b.box = bbox(b.rings[0]);
   });
   stringiStrade(city);
+}
+
+function bbox(r) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < r.length; i += 2) {
+    x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]);
+  }
+  return [x0, z0, x1, z1];
 }
 
 // Dove le case sono più vicine della larghezza "di classe", la carreggiata si stringe: resta un

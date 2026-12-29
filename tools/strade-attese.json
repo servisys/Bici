@@ -1,9 +1,9 @@
 {
  "udine": {
-  "traverso": 40,
-  "salita": 10,
-  "lidar": 29,
-  "casa": 10,
+  "traverso": 27,
+  "salita": 7,
+  "lidar": 28,
+  "casa": 9,
   "albero": 0,
   "acqua": 0,
   "buco": 0,
@@ -30,8 +30,8 @@
   "bordo": 0
  },
  "gemona": {
-  "traverso": 34,
-  "salita": 16,
+  "traverso": 24,
+  "salita": 20,
   "lidar": 11,
   "casa": 1,
   "albero": 0,
@@ -70,9 +70,9 @@
   "bordo": 0
  },
  "lignano": {
-  "traverso": 4,
+  "traverso": 3,
   "salita": 3,
-  "lidar": 2,
+  "lidar": 1,
   "casa": 0,
   "albero": 0,
   "acqua": 2,
@@ -90,9 +90,9 @@
   "bordo": 0
  },
  "trieste": {
-  "traverso": 53,
-  "salita": 38,
-  "lidar": 21,
+  "traverso": 39,
+  "salita": 33,
+  "lidar": 19,
   "casa": 0,
   "albero": 0,
   "acqua": 1,
@@ -100,9 +100,9 @@
   "bordo": 0
  },
  "costiera": {
-  "traverso": 133,
-  "salita": 171,
-  "lidar": 39,
+  "traverso": 89,
+  "salita": 103,
+  "lidar": 35,
   "casa": 3,
   "albero": 0,
   "acqua": 2,
@@ -110,10 +110,10 @@
   "bordo": 0
  },
  "gorizia": {
-  "traverso": 12,
-  "salita": 17,
-  "lidar": 6,
-  "casa": 5,
+  "traverso": 10,
+  "salita": 11,
+  "lidar": 7,
+  "casa": 4,
   "albero": 0,
   "acqua": 0,
   "buco": 0,
@@ -140,9 +140,9 @@
   "bordo": 0
  },
  "tarvisio": {
-  "traverso": 38,
-  "salita": 47,
-  "lidar": 30,
+  "traverso": 23,
+  "salita": 34,
+  "lidar": 28,
   "casa": 1,
   "albero": 0,
   "acqua": 2,

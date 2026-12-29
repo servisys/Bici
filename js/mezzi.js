@@ -11,6 +11,8 @@ import { GUIDA, Assetto, limita, scivola } from './guida.js';
 import { Mesh, rgb } from './geom.js';
 import { modelloAuto } from './auto.js';
 import { Folla } from './folla.js';
+// ?prova=eroe: a piedi si vede il protagonista nuovo (js/eroe.js), caricato solo se serve
+const PROVA_EROE = new URLSearchParams(location.search).get('prova') === 'eroe';
 import { modelloAereo, modelloElicottero } from './velivoli.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 
@@ -48,11 +50,29 @@ export class Walker extends Ride {
   }
 
   disegna() {
-    this.figura ||= new Folla(this.tela, 1, 0, { figure: [0] });
+    if (!this.figura) this.creaFigura();
+    if (!this.figura) return;
     const v = Math.abs(this.speed);
     this.figura.cammina(0, 0, 0, 0, 0, this.distance * 4.3, Math.min(1, v * 0.7));
+    this.figura.andatura?.(v);                    // al protagonista si dice la velocità vera
+    if (this.figura.stato) {                      // e se è in aria, per stacco, volo e atterraggio
+      if (this.air && !this.inVolo) this.figura.stato('jump');
+      this.figura.input.inAria = this.inVolo = !!this.air;
+    }
     if (v > 2.3) this.figura.metti(0, 0, 0, 0, 0, 'corsa', this.distance / 2.37);
     this.figura.finito();
+  }
+
+  creaFigura() {
+    if (!PROVA_EROE) { this.figura = new Folla(this.tela, 1, 0, { figure: [0] }); return; }
+    if (this.inArrivo) return;
+    // se il protagonista non si carica, resta la figura di sempre
+    const riserva = e => { console.warn('protagonista', e); this.figura?.dispose(); this.figura = new Folla(this.tela, 1, 0, { figure: [0] }); };
+    this.inArrivo = import('./eroe.js').then(({ Eroe }) => {
+      this.figura = new Eroe(this.tela);
+      this.figura.suolo = (x, z) => this.floor(x, z);
+      return this.figura.pronta;
+    }).catch(riserva);
   }
 
   // quota dei piedi: terreno, gradinate di Piazza Libertà, ripiano di San Giacomo

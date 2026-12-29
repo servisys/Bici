@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Xplore · prova del protagonista</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #9fb6cc; font-family: system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; }
+  #dati { position: fixed; left: 8px; top: max(8px, env(safe-area-inset-top)); background: #fffd; border-radius: 10px; padding: 6px 10px; font-size: 12px; line-height: 1.5; white-space: pre; }
+  #tasti { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; max-height: 38%; overflow-y: auto; }
+  button { font: inherit; font-size: 13px; border: 0; border-radius: 9px; padding: 8px 11px; background: #fff; color: #1c1e22; }
+  button.su { background: #c8102e; color: #fff; }
+  button:disabled { opacity: 0.4; }
+</style>
+</head>
+<body>
+<div id="dati">carico…</div>
+<div id="tasti"></div>
+<script type="module">
+import * as THREE from './vendor/three.module.min.js';
+import { Eroe } from './js/eroe.js';
+import { Folla } from './js/folla.js';
+
+const P = new URLSearchParams(location.search), TELEFONO = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = !TELEFONO;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fb6cc');
+const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.05, 100);
+const hemi = new THREE.HemisphereLight('#d6e6ff', '#a8957a', 1.9), sole = new THREE.DirectionalLight('#ffdfae', 3.4);
+sole.position.set(3, 6, 4); sole.castShadow = !TELEFONO; sole.shadow.mapSize.set(1024, 1024);
+Object.assign(sole.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 });
+scene.add(hemi, sole, sole.target);
+// un pavimento con un gradino, per vedere i piedi che si appoggiano
+const suolo = (x, z) => x > 0.06 && x < 1 && z > -0.6 && z < 0.6 ? 0.16 : 0;
+const terra = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8d8a83', roughness: 1 }));
+terra.receiveShadow = true;
+scene.add(terra);
+const gradino = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.16, 1.2), terra.material);
+gradino.position.set(0.53, 0.08, 0); gradino.visible = P.has('gradino'); gradino.receiveShadow = true;
+scene.add(gradino);
+
+const numero = +(P.get('figura') || 0);
+// ?vecchio: la figura di prima (folla.js), per confrontarle alla stessa luce
+const vecchio = P.has('vecchio');
+const gruppo = new THREE.Group();
+scene.add(gruppo);
+const eroe = vecchio ? new Folla(gruppo, 1, 0, { figure: [numero] }) : new Eroe(gruppo, { figura: numero, raffinata: !P.has('grezza') });
+window.eroe = eroe; window.THREE = THREE;
+// ?folla: venti passanti, per vedere colori, camminate e telefoni
+const folla = P.has('folla') ? new Folla(scene, 20) : null;
+window.folla = folla;
+if (P.has('gradino') && !vecchio) eroe.suolo = suolo;
+
+const posto = new THREE.Vector3();
+if (!vecchio) eroe.spostato = (nome, [x, y, z]) => posto.set(x * Math.cos(angolo) + z * Math.sin(angolo), y, z * Math.cos(angolo) - x * Math.sin(angolo));
+let velocita = +(P.get('v') || 0), fase = 0, giro = +(P.get('giro') || 0), angolo = 0.25, lontano = +(P.get('d') || 3.4), quota = +(P.get('q') || 0.95), y = 0, vy = 0;
+window.vista = o => { if ('v' in o) velocita = o.v; if ('giro' in o) giro = o.giro; if ('d' in o) lontano = o.d; if ('q' in o) quota = o.q; };
+let trascina = null;
+renderer.domElement.addEventListener('pointerdown', e => { trascina = [e.clientX, e.clientY]; });
+addEventListener('pointerup', () => { trascina = null; });
+addEventListener('pointermove', e => { if (!trascina) return; giro += (e.clientX - trascina[0]) * 0.01; quota = Math.max(0.2, Math.min(1.8, quota + (e.clientY - trascina[1]) * 0.004)); trascina = [e.clientX, e.clientY]; });
+addEventListener('wheel', e => { lontano = Math.max(0.6, Math.min(8, lontano * (1 + e.deltaY * 0.001))); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+const tasti = document.getElementById('tasti');
+const tasto = (nome, fa) => { const b = document.createElement('button'); b.textContent = nome; b.onclick = () => fa(b); tasti.append(b); return b; };
+const acceso = (nome, stato) => tasto(nome, b => eroe.stato?.(stato, b.classList.toggle('su')));
+for (const [n, v] of [['Fermo', 0], ['Cammina', 1.3], ['Corri', 3.4], ['Scatta', 6]]) tasto(n, () => { velocita = v; });
+if (!vecchio) {
+  tasto('Salta', () => { if (eroe.stato('jump')) vy = 3.6; });
+  acceso('Abbassati', 'crouch'); acceso('Nuota', 'swim'); acceso('Mira', 'aim');
+  for (const [n, s, k] of [['Raccogli', 'pickup'], ['Raccogli dal tavolo', 'pickup', 'tavolo'], ['Interagisci', 'interact'], ['Bussa', 'interact', 'porta'], ['Saluta', 'interact', 'saluto'],
+    ['Telefona', 'interact', 'telefono'], ['Parla', 'interact', 'parla'], ['Pugno', 'punch'], ['Colpito', 'hitReaction'], ['Alla testa', 'hitReaction', 'testa'], ['Botta forte', 'hitReaction', 'forte'],
+    ['Arrampica', 'climb'], ['Siediti', 'enterVehicle'], ['Alzati', 'exitVehicle'], ['Scavalca', 'vault']]) {
+    const b = tasto(n, () => eroe.stato(s, k || ''));
+    if (s === 'vault') eroe.pronta.then(() => { b.disabled = true; b.title = 'manca la ripresa'; });
+  }
+  for (const u of ['sorriso', 'sorpresa', 'smorfia']) tasto(u, b => { const si = eroe.umore !== u; eroe.espressione(si ? u : null); });
+}
+
+const dati = document.getElementById('dati');
+let prima = performance.now(), conta = 0, somma = 0, fps = 0;
+renderer.setAnimationLoop(() => {
+  const ora = performance.now(), vero = (ora - prima) / 1000, dt = window.passo ?? Math.min(0.1, vero);
+  prima = ora; conta++; somma += vero;
+  if (somma > 0.5) { fps = conta / somma; conta = 0; somma = 0; }
+  fase += velocita * dt * 4.3;
+  if (y > 0 || vy > 0) { vy -= 9.8 * dt; y = Math.max(0, y + vy * dt); if (!y) vy = 0; }
+  if (!vecchio) eroe.input.inAria = y > 0;
+  if (posto.lengthSq() && velocita) posto.set(0, 0, 0);       // ripartendo si torna al centro
+  eroe.cammina(0, posto.x, posto.y + y, posto.z, angolo, fase, velocita ? 1 : 0);
+  if (vecchio && velocita > 2.3) eroe.metti(0, 0, y, 0, angolo, 'corsa', fase / 4.3 / 2.37);
+  camera.position.set(posto.x + Math.sin(giro) * lontano, posto.y + quota + lontano * 0.1, posto.z + Math.cos(giro) * lontano);
+  camera.lookAt(posto.x, posto.y + quota, posto.z);
+  eroe.finito(camera);
+  if (folla) {
+    for (let k = 0; k < 20; k++) {
+      const x = (k % 5 - 2) * 1.1 + (k % 2) * 0.3, z = -1.6 - Math.floor(k / 5) * 1.5;
+      folla.cammina(k, x, 0, z, 0.15 * (k % 3 - 1), ora / 1000 * 1.3 * 4.3 + k, k % 4 ? 1 : 0);
+    }
+    folla.finito(camera);
+  }
+  renderer.render(scene, camera);
+  const i = renderer.info;
+  dati.textContent = `${vecchio ? 'figura di prima' : 'protagonista'} · ${eroe.nomeStato || '-'}\n${fps.toFixed(0)} fps · ${i.render.calls} disegni · ${(i.render.triangles / 1000).toFixed(1)}k triangoli\n${i.memory.textures} immagini · ${i.memory.geometries} maglie`;
+  window.info = { fps, calls: i.render.calls, triangoli: i.render.triangles, texture: i.memory.textures };
+});
+</script>
+</body>
+</html>

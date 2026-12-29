@@ -97,15 +97,24 @@ export class Stati {
       }
     }
     // in aria e a terra: chi muove il personaggio dice "inAria"; senza, il salto dura da solo
+    if (inAria) this.volato = true;
     if (inAria && !a && this.stato !== 'jump') this.stato = 'fall';
-    if (this.stato === 'fall' && !a) {
-      this.volo = (this.volo || 0) + dt;
-      if (!inAria && this.volo > 0.25) {
-        this.volo = 0;
-        this.azione = a = { nome: 'land', clip: 'land', t: 0, durata: Math.min(0.6, this.durate.land || 0.4), stato: 'land' };
+    // si atterra nell'istante in cui si tocca, anche se la ripresa del salto non è finita
+    const tocca = !inAria && this.volato && (a?.nome === 'jump' || this.stato === 'fall' && !a);
+    if (this.stato === 'fall' && !a) this.volo = (this.volo || 0) + dt;
+    if (tocca || !inAria && !a && this.stato === 'fall' && this.volo > 0.25) {
+      this.volo = 0;
+      this.volato = false;
+      this.azione = a = null;
+      // in corsa si riparte subito col passo: la posa piegata, andando avanti, scivolerebbe
+      if (v > 0.5) this.stato = 'idle';
+      else {
+        this.azione = a = { nome: 'land', clip: 'land', t: 0, durata: Math.min(0.5, this.durate.land || 0.4), stato: 'land' };
         this.tempi.land = 0;
+        this.pesiG = { land: 0.6, idle: 0.4 };           // le gambe si piegano subito, non dopo
       }
     }
+    if (a?.nome === 'land' && v > 0.5) { this.azione = a = null; this.stato = 'idle'; }
     if (a) this.stato = a.stato;
     else if (this.stato !== 'fall') {
       const p = andatura(v);
@@ -116,6 +125,7 @@ export class Stati {
     // quale ripresa per le gambe e quale per il busto
     let g;
     if (this.forzata && !this.forzata.busto) g = { [this.forzata.clip]: 1 };
+    else if (a?.nome === 'land') g = { land: 0.65, idle: 0.35 };     // un piegamento, non fino a terra
     else if (a && !a.busto) g = { [a.clip]: 1 };
     else if (this.stato === 'fall') g = { fall: 1 };
     else if (this.seduto) g = { seated: 1 };

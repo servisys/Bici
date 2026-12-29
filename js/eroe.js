@@ -408,19 +408,29 @@ export class Eroe {
   cinematica(dt) {
     this.corpo.updateWorldMatrix(true, true);
     const fermo = this.input.velocita < 0.3 && ['idle', 'aim', 'interact', 'crouch', 'walk'].includes(this.stati.stato);
-    if (this.suolo && !this.input.inAria) {
+    // atterrando da fermi le gambe si piegano ma i piedi restano dov'erano da in piedi: la ripresa
+    // dell'atterraggio li allarga, e tornando fermi si vedevano strisciare
+    const atterra = this.stati.gambe.some(c => c.clip === 'land');
+    if (!atterra && !this.input.inAria && this.stati.gambe.every(c => c.clip.startsWith('idle'))) {
+      const gc = this.corpo.getWorldQuaternion(new THREE.Quaternion()).invert();
+      this.appoggio = ['L', 'R'].map(l => this.ossa.get(`${l}_Foot`)).map(p => ({
+        p: this.corpo.worldToLocal(p.getWorldPosition(V())), q: gc.clone().multiply(p.getWorldQuaternion(new THREE.Quaternion())) }));
+    }
+    if ((this.suolo || atterra) && !this.input.inAria) {
       const piedi = ['L', 'R'].map(l => this.ossa.get(`${l}_Foot`));
-      const base = this.corpo.getWorldPosition(V());
-      const dy = piedi.map(p => {
-        const w = p.getWorldPosition(V()), d = this.suolo(w.x, w.z) - base.y;
+      const base = this.corpo.getWorldPosition(V()), gc = this.corpo.getWorldQuaternion(new THREE.Quaternion());
+      const fissi = atterra && this.appoggio;
+      const mete = piedi.map((p, i) => fissi ? this.corpo.localToWorld(this.appoggio[i].p.clone()) : p.getWorldPosition(V()));
+      const gira = piedi.map((p, i) => fissi ? gc.clone().multiply(this.appoggio[i].q) : p.getWorldQuaternion(new THREE.Quaternion()));
+      const dy = mete.map(w => {
+        const d = this.suolo ? this.suolo(w.x, w.z) - base.y : 0;
         return this.inclina || !Number.isFinite(d) || Math.abs(d) > 0.45 ? 0 : d;
       });
       const k = Math.min(1, dt * (fermo ? 10 : 25)) || 1;
       this.alzata = this.alzata.map((a, i) => a + (dy[i] - a) * k);
       const basso = Math.min(0, ...this.alzata);
-      if (Math.abs(this.alzata[0]) > 0.004 || Math.abs(this.alzata[1]) > 0.004) {
-        const mete = piedi.map((p, i) => p.getWorldPosition(V()).add(a0.set(0, this.alzata[i], 0)));
-        const gira = piedi.map(p => p.getWorldQuaternion(new THREE.Quaternion()));
+      if (fissi || Math.abs(this.alzata[0]) > 0.004 || Math.abs(this.alzata[1]) > 0.004) {
+        mete.forEach((m, i) => { m.y += this.alzata[i]; });
         const bacino = this.ossa.get('Pelvis'), w = bacino.getWorldPosition(V());
         w.y += basso;
         bacino.position.copy(bacino.parent.worldToLocal(w));

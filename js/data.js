@@ -397,8 +397,12 @@ export async function loadCity(url, luogo = 'udine') {
     found.sort((a, b) => a[0] - b[0]);
     const out = [];
     for (const f of found)
-      if (out.length && f[0] <= out[out.length - 1][1]) out[out.length - 1][1] = Math.max(out[out.length - 1][1], f[1]);
+      // fra due varchi non resta una lamella di muro: sotto i 60 cm si apre tutto
+      if (out.length && (f[0] - out[out.length - 1][1]) * len < 0.6) out[out.length - 1][1] = Math.max(out[out.length - 1][1], f[1]);
       else out.push(f);
+    // e nemmeno un dente di pochi centimetri in cima o in fondo
+    if (out.length && out[0][0] * len < 0.25) out[0][0] = 0;
+    if (out.length && (1 - out[out.length - 1][1]) * len < 0.25) out[out.length - 1][1] = 1;
     return out;
   };
   city.inOpening = (wall, x, z) => {

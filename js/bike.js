@@ -184,10 +184,15 @@ export class Bike {
     const tilt = this.loose ? this.steer * 0.3 : Math.atan(s * yaw / G) * 0.9;
     this.lean += (tilt - this.lean) * Math.min(1, dt * 6);
 
-    const px = this.x, pz = this.z;
-    this.x += Math.sin(travel) * this.speed * dt;
-    this.z += Math.cos(travel) * this.speed * dt;
-    this.collide(travel);
+    // a passi corti, controllando i muri a ogni passo: in un fotogramma lento e in discesa un passo
+    // solo (fino a 83 cm) superava il raggio della bici (55 cm) e la portava dall'altra parte del muro.
+    // Moto, auto e corriera lo fanno già
+    const px = this.x, pz = this.z, passi = Math.max(1, Math.ceil(Math.abs(this.speed) * dt / 0.4));
+    for (let i = 0; i < passi; i++) {
+      this.x += Math.sin(travel) * this.speed * dt / passi;
+      this.z += Math.cos(travel) * this.speed * dt / passi;
+      this.collide(travel);
+    }
     this.distance += Math.hypot(this.x - px, this.z - pz);
     if (Math.abs(this.speed) > 1.5 && (input.hand || Math.abs(this.drift) > 0.15)) this.marks.draw(this.x, this.z, this.heading);
     else this.marks.lift();

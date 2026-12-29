@@ -11,6 +11,7 @@
 //   busto(i, posa, t, peso)                                dalla vita in su un'altra posa (dopo cammina o metti)
 // e alla fine finito(camera). "inclina" (angolo) piega indietro chi cade (-PI/2 = disteso).
 // aspetto(i, { figura, statura, fisico }) sceglie chi è; mano(i, matrice) dà la mano destra.
+import { NUOVI } from './personaggi.js';
 import * as THREE from '../vendor/three.module.min.js';
 
 const TELEFONO = matchMedia('(pointer: coarse)').matches;
@@ -19,8 +20,6 @@ const VICINE = TELEFONO ? 8 : 20, ENTRO = 24;      // quante figure dettagliate,
 const LATO = TELEFONO ? 768 : 1024;                // lato dell'immagine di ciascuna
 const LATO_PRIMA = TELEFONO ? 1536 : 2048;         // e di chi gioca, che si vede sempre da vicino
 const OMBRE_ENTRO = 45;
-// colori, modi di camminare e passaggi morbidi nuovi: per ora solo in prova
-const NUOVA = /prova-eroe/.test(location.pathname) || new URLSearchParams(location.search).get('prova') === 'eroe';
 
 let elencoLetto = null;
 const dati = new Map();
@@ -204,7 +203,7 @@ export class Folla {
     this.gente = Array.from({ length: n }, (_, i) => ({
       si: false, x: 0, y: 0, z: 0, h: 0, incl: 0, a: 'fermo', ta: 0, b: null, tb: 0, w: 0, su: null, tsu: 0, wsu: 0,
       // chi gioca (una figura sola) resta com'è; fra la gente ognuno ha il suo modo di fare e i suoi colori
-      stile: NUOVA && n > 1 ? Math.floor(Math.random() * 10) : 0, tinta: NUOVA && n > 1 ? colori() : [0, 1, 1],
+      stile: NUOVI && n > 1 ? Math.floor(Math.random() * 10) : 0, tinta: NUOVI && n > 1 ? colori() : [0, 1, 1],
       figura: da + i, statura: i >= n - ciclisti ? 1 : 0.96 + Math.random() * 0.06, fisico: i >= n - ciclisti ? 1 : 0.96 + Math.random() * 0.08,
       t0: Math.random() * 10, px: 0, pz: 0, quando: 0, vel: 0, peso: 0, corsa: 0, attesa: Math.floor(Math.random() * 4),
     }));
@@ -270,7 +269,7 @@ export class Folla {
   // cambiando posa di colpo si passa in un quinto di secondo
   metti(i, x, y, z, h, a = 'fermo', ta = 0, b = null, tb = 0, w = 0) {
     const g = this.gente[i], ora = performance.now() / 1000;
-    if (NUOVA && !b && g.si && g.a !== a && !g.cammino) g.sfuma = { a: g.a, t: g.ta, da: ora };
+    if (NUOVI && !b && g.si && g.a !== a && !g.cammino) g.sfuma = { a: g.a, t: g.ta, da: ora };
     g.cammino = false;
     if (!b && g.sfuma) {
       const resta = 1 - (ora - g.sfuma.da) / 0.2;

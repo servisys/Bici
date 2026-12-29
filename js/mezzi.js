@@ -11,8 +11,7 @@ import { GUIDA, Assetto, limita, scivola } from './guida.js';
 import { Mesh, rgb } from './geom.js';
 import { modelloAuto } from './auto.js';
 import { Folla } from './folla.js';
-// ?prova=eroe: a piedi si vede il protagonista nuovo (js/eroe.js), caricato solo se serve
-const PROVA_EROE = new URLSearchParams(location.search).get('prova') === 'eroe';
+import { NUOVI } from './personaggi.js';
 import { modelloAereo, modelloElicottero } from './velivoli.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 
@@ -64,7 +63,7 @@ export class Walker extends Ride {
   }
 
   creaFigura() {
-    if (!PROVA_EROE) { this.figura = new Folla(this.tela, 1, 0, { figure: [0] }); return; }
+    if (!NUOVI) { this.figura = new Folla(this.tela, 1, 0, { figure: [0] }); return; }
     if (this.inArrivo) return;
     // se il protagonista non si carica, resta la figura di sempre
     const riserva = e => { console.warn('protagonista', e); this.figura?.dispose(); this.figura = new Folla(this.tela, 1, 0, { figure: [0] }); };

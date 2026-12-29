@@ -6,6 +6,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
 import { Folla } from './folla.js';
+import { scansa, fermata, gesto, parlano, gira } from './passanti.js';
 import { giacomoRise } from './sangiacomo.js';
 
 const MOBILE = matchMedia('(pointer: coarse)').matches;
@@ -210,9 +211,18 @@ export class Traffico {
       const p = this.postoPedone(m, lato), d = Math.hypot(p.x - x, p.z - z);
       if (d < vicino || d > 150 || this.dentro(p.x, p.z) || this.varco(p.x, p.z)) continue;
       Object.assign(o, { vivo: true, m, x: p.x, z: p.z, h: p.h, lato, meta: lato, passo: caso(0.9, 1.5), fase: caso(0, 6),
-        salto: 0, spinta: 0, vx: 0, vz: 0, dx: 0, dz: 0 });
+        salto: 0, vx: 0, vz: 0, dx: 0, dz: 0, att: null, guarda: 0 });
       return;
     }
+  }
+
+  // "b" si mette accanto ad "a", un metro più avanti lungo la via, e parlano
+  inCompagnia(a, b) {
+    const q = posto(this.marcia, a.m, 0), dx = q.ux * 1.1, dz = q.uz * 1.1;
+    if (this.dentro(a.x + dx, a.z + dz) || this.city.impalcato?.(a.x, a.z)) return;
+    Object.assign(b, { ...a, m: { ...a.m }, x: a.x + dx, z: a.z + dz, dx, dz, h: Math.atan2(-dx, -dz), passo: caso(0.9, 1.5), fase: caso(0, 6), controllo: 0, coperto: false });
+    a.h = Math.atan2(dx, dz);
+    parlano(a, b, caso(20, 60));
   }
 
   // dove cammina un pedone: a lato della strada, ma sui ponti dentro l'impalcato
@@ -255,7 +265,7 @@ export class Traffico {
     const aTerra = !!capi && !ride.flies && quota < 2.5;
     const cerchi = aTerra ? capi.map(k => [x + Math.sin(ride.heading) * k, z + Math.cos(ride.heading) * k]) : [];
     const va = ride.speed || 0, avviso = this.muoviMezzi(dt, ride, tipo, cerchi, raggio, va, nuovo);
-    this.muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera);
+    this.muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera, tipo);
     this.persone.finito(camera);
     return avviso;
   }
@@ -384,12 +394,15 @@ export class Traffico {
     return avviso;
   }
 
-  muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera) {
-    const x = ride.x, z = ride.z, fx = Math.sin(ride.heading), fz = Math.cos(ride.heading), s = Math.sign(va || 1);
+  muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera, tipo) {
+    const x = ride.x, z = ride.z;
     this.pedoni.forEach((o, i) => {
       if (!o.vivo || Math.hypot(o.x - x, o.z - z) > 175) {
         o.vivo = false;
         this.nascePedone(o, x, z, nuovo ? 6 : 60);
+        // qualche volta compaiono già in due, fermi a parlare
+        const b = this.pedoni[i + 1];
+        if (o.vivo && b && !b.vivo && Math.random() < 0.1) this.inCompagnia(o, b);
       }
       if (!o.vivo) return this.persone.nascondi(i);
       // sul ponte girevole: chi è sopra si sbriga, chi arriva si ferma prima del varco
@@ -407,36 +420,27 @@ export class Traffico {
         }
       }
       // ogni tanto uno attraversa la strada
-      if (!alVarco && o.m.e.road.type <= 2 && o.meta === o.lato && Math.random() < dt / 60) o.meta = -o.lato;
-      const attraversa = Math.abs(o.meta - o.lato) > 0.05;
+      if (!alVarco && !o.att && o.m.e.road.type <= 2 && o.meta === o.lato && Math.random() < dt / 60) o.meta = -o.lato;
+      const attraversa = Math.abs(o.meta - o.lato) > 0.05 && !o.att;
       if (attraversa) o.lato += Math.sign(o.meta - o.lato) * Math.min(Math.abs(o.meta - o.lato), o.passo * dt);
       // in fondo a un vicolo cieco si torna indietro, restando dallo stesso lato
-      if (!avanza(this.marcia, o.m, attraversa || o.salto > 0 ? 0 : andatura * dt)) { o.meta = -o.meta; o.lato = -o.lato; }
+      if (!avanza(this.marcia, o.m, attraversa || o.att || o.salto > 0 ? 0 : andatura * dt)) { o.meta = -o.meta; o.lato = -o.lato; }
       if (!attraversa) { o.meta = o.lato = Math.sign(o.lato || 1) * this.marciapiede(o.m.e); }
       const p = this.postoPedone(o.m, o.lato);
-      // arriva qualcuno: si salta di lato
-      const vicino = cerchi.find(([px, pz]) => {
-        const dx = o.x - px, dz = o.z - pz, d = Math.hypot(dx, dz);
-        const davanti = (dx * fx + dz * fz) * s;
-        return d < raggio + 0.45 || Math.abs(va) > 1.8 && davanti > 0 && davanti < raggio + 1 + Math.abs(va) * 0.55 && Math.abs(dz * fx - dx * fz) < raggio + 0.8;
-      });
-      if (vicino && o.salto <= 0) {
-        const lato = Math.sign((o.z - vicino[1]) * fx - (o.x - vicino[0]) * fz) || 1;
-        const forza = Math.min(7, 2 + Math.abs(va) * 0.35);
-        o.vx = -fz * lato * forza; o.vz = fx * lato * forza;
-        o.salto = 0.6; o.spinta = Math.min(1.2, 0.25 + Math.abs(va) * 0.05);
-      }
-      let y = 0;
-      if (o.salto > 0) {
+      const sulPonte = this.city.impalcato?.(p.x, p.z);              // dal ponte non si va giù
+      const libero = (dx, dz) => !this.dentro(p.x + dx, p.z + dz) && (!sulPonte || this.city.impalcato(p.x + dx, p.z + dz));
+      const vicino = scansa(o, dt, cerchi, raggio, ride, va, libero);
+      const scappa = o.salto > 0;
+      if (scappa) {                                        // due passi di corsa fuori dalla traiettoria
         o.salto -= dt;
-        y = Math.sin(Math.PI * Math.max(0, o.salto) / 0.6) * o.spinta;
+        o.guarda = 1.4;
         const nx = o.dx + o.vx * dt, nz = o.dz + o.vz * dt;
-        const sulPonte = this.city.impalcato?.(p.x, p.z);            // dal ponte non si salta giù
-        if (!this.dentro(p.x + nx, p.z + nz) && (!sulPonte || this.city.impalcato(p.x + nx, p.z + nz))) { o.dx = nx; o.dz = nz; }
+        if (libero(nx, nz)) { o.dx = nx; o.dz = nz; }
       } else {                                             // poi torna sui suoi passi
         const l = Math.hypot(o.dx, o.dz);
-        if (l > 0.01 && !vicino) { const k = Math.max(0, l - 0.8 * dt) / l; o.dx *= k; o.dz *= k; }
+        if (l > 0.01 && !vicino && !o.att) { const k = Math.max(0, l - 0.8 * dt) / l; o.dx *= k; o.dz *= k; }
       }
+      const fermo = !scappa && fermata(o, dt, this.pedoni, ride, tipo, vicino, !alVarco && !attraversa && !(o.guarda > 0));
       o.x = p.x + o.dx; o.z = p.z + o.dz;
       // dentro una casa (succede agli angoli) si torna verso il centro della via
       if ((o.controllo = (o.controllo || 0) - dt) < 0) {
@@ -445,13 +449,22 @@ export class Traffico {
       }
       if (o.coperto) return this.persone.nascondi(i);
       const sg = Math.sign(o.meta - o.lato);                 // chi attraversa guarda di là
-      o.h += piega((attraversa ? Math.atan2(-p.uz * sg, p.ux * sg) : p.h) - o.h) * Math.min(1, dt * 6);
+      // chi è appena scappato si volta a guardare
+      const voltato = !scappa && o.guarda > 0;
+      if (voltato) o.guarda -= dt;
+      if (scappa) gira(o, Math.atan2(o.vx, o.vz), dt, 12);
+      else if (voltato) gira(o, Math.atan2(x - o.x, z - o.z), dt, 4);
+      else if (!fermo) gira(o, attraversa ? Math.atan2(-p.uz * sg, p.ux * sg) : p.h, dt, 6);
       const lontano = camera && Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130;
       if (lontano) return this.persone.nascondi(i);
       // un passo è circa 0,72 m: le gambe vanno col terreno percorso
-      o.fase += (o.salto > 0 ? 9 : (attraversa ? o.passo : andatura) * 4.3) * dt;
-      const quanto = andatura === 0 && !attraversa ? 0 : Math.min(1.15, (andatura || o.passo) / 1.25);
-      this.persone.cammina(i, o.x, this.suolo(o.x, o.z) + y, o.z, o.h, o.fase, quanto, o.salto > 0);
+      const sta = fermo || voltato && !vicino || andatura === 0 && !attraversa;
+      const velocita = scappa ? 3.2 : sta ? 0 : attraversa ? o.passo : andatura || o.passo;
+      o.fase += velocita * 4.3 * dt;
+      const quanto = sta && !scappa ? 0 : Math.min(1.15, velocita / 1.25);
+      this.persone.cammina(i, o.x, this.suolo(o.x, o.z), o.z, o.h, o.fase, quanto);
+      const g2 = fermo && gesto(o);
+      if (g2 && this.persone.figure.length && this.persone.di(i).info.clip[g2.posa]) this.persone.busto(i, g2.posa, g2.t, g2.peso);
     });
   }
 }

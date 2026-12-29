@@ -14,6 +14,7 @@ import { Folla } from './folla.js';
 import { NUOVI } from './personaggi.js';
 import { modelloAereo, modelloElicottero } from './velivoli.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
+import { quotaPiedi } from './piedi.js';
 
 const mat = color => new THREE.MeshLambertMaterial({ color });
 const part = (parent, geometry, material, x, y, z) => {
@@ -74,15 +75,8 @@ export class Walker extends Ride {
     }).catch(riserva);
   }
 
-  // quota dei piedi: terreno, gradinate di Piazza Libertà, ripiano di San Giacomo
-  floor(x, z) {
-    const city = this.city;
-    for (const s of city.stairs || []) {
-      const dx = x - s.a[0], dz = z - s.a[1], along = dx * s.u[0] + dz * s.u[1], out = dx * s.out[0] + dz * s.out[1];
-      if (along >= 0 && along <= s.len && out >= -(s.deep || 0) && out < s.reach) return s.top + (s.low - s.top) * Math.max(0, out) / s.reach;
-    }
-    return city.raised?.(x, z) ?? city.height(x, z) + giacomoRise(x, z);
-  }
+  // quota dei piedi: terreno, gradinate di Piazza Libertà, portico della salita, San Giacomo
+  floor(x, z) { return quotaPiedi(this.city, x, z); }
 
   onStairs(x, z) {
     return (this.city.stairs || []).some(s => {

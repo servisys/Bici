@@ -8,7 +8,7 @@ import { gemonaTerrain } from './gemona.js';
 import { triestePrima } from './trieste.js';
 import { gradoPrima } from './grado.js';
 import { pontiPrima, acquaSottoPonte } from './ponti.js';
-import { monumentiPrima, terrenoFine } from './monumenti.js';
+import { monumentiPrima, terrenoFine, spianaStrade } from './monumenti.js';
 import colleUdine from './colle-udine.js';
 import stadioUdine from './terreno-stadio.js';
 import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
@@ -277,7 +277,9 @@ export async function loadCity(url, luogo = 'udine') {
   };
   if (udine) {
     // rilievo fitto del colle del Castello; lo scavo di cantiere a nord di Piazza I Maggio va spianato
-    terrenoFine(city, { ...colleUdine, q: colleUdine.q.map(q => q < -5 ? -3.9 : q) });
+    // il vialetto ai piedi del colle, lato Piazza I Maggio, pendeva di traverso: in piano, solo lui
+    const vialetto = city.roads.filter(r => r.type === 3 && r.pts.some((v, i) => !(i % 2) && i + 3 < r.pts.length && segmentDistance(31, -357, v, r.pts[i + 1], r.pts[i + 2], r.pts[i + 3]).d < 1.5));
+    terrenoFine(city, spianaStrade({ roads: vialetto }, { ...colleUdine, q: colleUdine.q.map(q => q < -5 ? -3.9 : q) }));
     setTerrace(city);                          // Piazza Libertà rialzata
     setSalita(city);                           // la salita al Castello in piano di traverso
     setStadio(city, stadioUdine);              // stadio: terreno dal rilievo, campo in piano

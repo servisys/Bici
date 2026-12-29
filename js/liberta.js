@@ -140,7 +140,11 @@ function latoSalita(city, M, solid) {
     const bordo = solid([a.x, a.z], [b.x, b.z]);
     if (!alto && !eraAlto) { bordo.step = true; aPiedi(a, b); }
     if (alto) {
-      // muro arretrato (il terreno non sbuca nella piazza), fascia in cima e parapetto sul ciglio
+      // muro arretrato (il terreno non sbuca nella piazza), fascia in cima e parapetto sul ciglio.
+      // Dalla piazza si vede il muro arretrato: ci si ferma lì, non 1,3 m più dentro sul ciglio
+      const faccia0 = p => [p.x - p.n[0] * CIGLIO, p.z - p.n[1] * CIGLIO];
+      solid(faccia0(a), faccia0(b));
+      if (!eraAlto) solid(faccia0(a), [a.x, a.z]);
       faccia(M.stone, P(a, -CIGLIO, TOP - 0.1), P(b, -CIGLIO, TOP - 0.1), P(b, -CIGLIO, b.r), P(a, -CIGLIO, a.r), STONE, dentro(a));
       faccia(M.stone, P(a, 0, fondo(a)), P(b, 0, fondo(b)), P(b, 0, b.r), P(a, 0, a.r), STONE, a.n);
       piano(P(a, -CIGLIO, a.r), P(b, -CIGLIO, b.r), P(b, 0, b.r), P(a, 0, a.r), COPING);

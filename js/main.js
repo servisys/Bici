@@ -37,7 +37,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 277;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 278;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -533,15 +533,24 @@ async function start() {
       if (w.step || Math.abs(den) < 1e-6) continue;
       const t = ((ax - ride.x) * (cz - az) - (az - ride.z) * (cx - ax)) / den;
       const u = ((ax - ride.x) * bz - (az - ride.z) * bx) / den;
-      if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(1.6, t * full - 0.4));
+      // a piedi la telecamera resta sempre di qua dal muro, anche vicinissima: sennò si vede solo pietra
+      if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(ride.walks ? 0.35 : 1.6, t * full - (ride.walks ? 0.25 : 0.4)));
     }
     const x = ride.x - fx * dist, z = ride.z - fz * dist;
     const floor = ride.flies ? ride.surface(x, z) - ride.chase.height + 1 : (ride.barca ? city.sottoPontili ?? city.height : city.height)(x, z);
-    const want = new THREE.Vector3(x, Math.max(y, floor) + ride.chase.height + (full - dist) * 0.35, z);
+    const want = new THREE.Vector3(x, Math.max(y, floor) + ride.chase.height + (full - dist) * (ride.walks ? 0.05 : 0.35), z);
     if (!camPos) camPos = want.clone();
     camPos.lerp(want, 1 - Math.exp(-dt * 6));
+    // l'inseguimento morbido non deve lasciarla indietro, oltre il muro
+    const lontana = Math.hypot(camPos.x - ride.x, camPos.z - ride.z);
+    if (ride.walks && dist < full && lontana > dist) {
+      camPos.x = ride.x + (camPos.x - ride.x) * dist / lontana;
+      camPos.z = ride.z + (camPos.z - ride.z) * dist / lontana;
+    }
     camera.position.copy(camPos);
-    camTarget.set(ride.x + fx * 4, y + 1.2, ride.z + fz * 4);
+    // da molto vicino si guarda la persona, non quattro metri più avanti
+    const avanti = ride.walks ? 1.2 + 2.8 * Math.min(1, Math.max(0, dist - 0.6) / 2) : 4;
+    camTarget.set(ride.x + fx * avanti, y + 1.2, ride.z + fz * avanti);
     camera.lookAt(camTarget);
   }
 

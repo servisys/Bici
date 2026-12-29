@@ -7,7 +7,7 @@ import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
 import { Folla } from './folla.js';
 import { scansa, passo, fermata, gesto, parlano, gira } from './passanti.js';
-import { giacomoRise } from './sangiacomo.js';
+import { quotaPiedi } from './piedi.js';
 
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const VICINO = 230, LONTANO = 280;        // metri: dove compaiono e oltre quanto spariscono
@@ -185,7 +185,7 @@ export class Traffico {
     if (!si) { this.root.visible = false; this.centro = null; }
   }
 
-  suolo(x, z) { return this.city.raised?.(x, z) ?? this.city.height(x, z) + giacomoRise(x, z); }
+  suolo(x, z) { return quotaPiedi(this.city, x, z); }
 
   // ---- far comparire: lontano dagli occhi (all'inizio anche più vicino)
   nasceMezzo(c, x, z, vicino) {

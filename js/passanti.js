@@ -82,6 +82,60 @@ export function passo(o, dt) {
 // ---- le soste: { tipo, t, dura, con } in o.att
 const sosta = (tipo, dura, con = null) => ({ tipo, t: 0, dura, con });
 
+// chi viene salutato si ferma, si volta e risponde
+export function saluta(o, chi, dura = 3.5) {
+  o.att = sosta('ascolta', dura);
+  o.h = Math.atan2(chi.x - o.x, chi.z - o.z);
+  o.salto = 0;
+}
+
+// Quando piove chi passa vicino a un portico ci si infila: si cerca di fianco al percorso, per una
+// strada senza muri di mezzo. Finché piove si aspetta lì, poi si torna sui propri passi.
+export function riparo(o, piove, p, coperto, libero) {
+  if (o.att?.tipo === 'ripara') {
+    if (!piove) o.att = null, o.mx = o.mz = 0;
+    return;
+  }
+  if (!piove || o.att || o.salto > 0) return;
+  for (let d = 1.5; d <= 6; d += 0.75)
+    for (const lato of [1, -1]) {
+      const dx = p.uz * d * lato, dz = -p.ux * d * lato;
+      if (!coperto(p.x + dx, p.z + dz)) continue;
+      let si = true;
+      for (let k = 0.2; si && k <= 1.001; k += 0.2) si = libero(dx * k, dz * k);
+      if (!si) continue;
+      o.att = sosta('ripara', Infinity);
+      o.mx = dx; o.mz = dz;
+      return;
+    }
+}
+
+// Chi dovrebbe camminare e da un pezzo non si muove è incastrato: vero dopo "limite" secondi
+export function bloccato(o, dt, dovrebbe, limite = 10) {
+  if (!dovrebbe || !o.ancora || Math.hypot(o.x - o.ancora[0], o.z - o.ancora[1]) > 0.6) {
+    o.ancora = [o.x, o.z];
+    o.inchiodato = 0;
+    return false;
+  }
+  return (o.inchiodato += dt) > limite;
+}
+
+// lo stato di adesso, con i nomi di sempre (per le prove e per chi sviluppa)
+export const STATI_PASSANTE = ['IDLE', 'WALK', 'WAIT', 'AVOID_OBSTACLE', 'CROSS_STREET', 'TALK', 'REACT_TO_PLAYER', 'REACT_TO_VEHICLE', 'SEEK_SHELTER', 'RESUME_ACTIVITY'];
+export function statoPassante(o) {
+  if (o.salto > 0) return 'REACT_TO_VEHICLE';
+  const a = o.att?.tipo;
+  if (a === 'ripara') return 'SEEK_SHELTER';
+  if (a === 'ascolta' || a === 'parla' || a === 'saluta') return 'TALK';
+  if (a) return 'IDLE';
+  if (o.guarda > 0) return 'REACT_TO_PLAYER';
+  if (o.aspetta) return 'WAIT';
+  if (o.tieni > 0) return 'AVOID_OBSTACLE';
+  if (Math.hypot(o.dx || 0, o.dz || 0) > 0.25) return 'RESUME_ACTIVITY';
+  if (o.meta !== o.lato) return 'CROSS_STREET';
+  return 'WALK';
+}
+
 export function parlano(a, b, dura = caso(9, 22)) {
   a.att = sosta('parla', dura, b);
   b.att = sosta('ascolta', dura, a);
@@ -93,7 +147,8 @@ export function fermata(o, dt, tutti, ride, tipo, vicino, puo) {
     const a = o.att;
     a.t += dt;
     const lui = a.con;
-    if (a.t > a.dura || vicino && a.tipo !== 'saluta' && a.t > 0.8 || lui && (!lui.vivo || lui.att?.con !== o)) {
+    if (a.tipo === 'ripara') return true;               // ci resta finché piove (vedi riparo)
+    if (a.t > a.dura || vicino && a.tipo !== 'saluta' && a.t > 0.8 && !(tipo === 'piedi' && a.tipo === 'ascolta' && !lui) || lui && (!lui.vivo || lui.att?.con !== o)) {
       // finita la chiacchiera ci si saluta
       o.att = lui && a.tipo !== 'saluta' && !vicino ? sosta('saluta', 1.6) : null;
       return !!o.att;
@@ -115,6 +170,7 @@ export function fermata(o, dt, tutti, ride, tipo, vicino, puo) {
 export function gesto(o) {
   const a = o.att;
   if (!a) return null;
+  if (a.tipo === 'ripara') return { posa: 'fermo2', t: (a.t + o.fase) / 6, peso: Math.min(1, a.t / 0.6) };
   const peso = Math.max(0, Math.min(1, a.t / 0.6, (a.dura - a.t) / 0.5));
   // parlando ci si dà il turno ogni tre secondi
   const turno = Math.floor(a.t / 3.2) % 2 === 0;

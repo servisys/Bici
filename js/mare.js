@@ -185,6 +185,7 @@ vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fo
   if (uRicco > 0.0) {
     riflesso = specchiato(p, r, pend, riflesso);
     specchio = clamp(specchio * 1.5 + 0.07, 0.0, 1.0);
+    riflesso *= vec3(0.74, 0.9, 1.06);
   }
   float luce = clamp(dot(uMareOrizzonte, vec3(0.3, 0.55, 0.15)) * 1.45, 0.06, 1.0);
   // il corpo dell'acqua, con la luce che passa attraverso le creste
@@ -217,7 +218,10 @@ vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fo
 // è quello del mare (il suolo dipinto, la carta). La superficie resta piatta: le onde sono
 // nella luce, e quella in rilievo attorno alle barche (js/onde.js) è la stessa
 // "laguna": a nord di questa z (coordinate della città) l'acqua è riparata e le onde si spengono
-export function ondeggia(material, tutto = false, laguna = null) {
+// "riva": è il suolo di una città. Nella grafica in prova, dove il colore del mare sale sopra il
+// livello del mare (il terreno che risale verso la costa) si disegnano scogli e non acqua, con un
+// filo di schiuma sulla battigia: mare e terraferma si devono distinguere
+export function ondeggia(material, tutto = false, laguna = null, riva = false) {
   const prima = material.onBeforeCompile, chiave = material.customProgramCacheKey.call(material);
   material.onBeforeCompile = (shader, renderer) => {
     prima.call(material, shader, renderer);
@@ -239,11 +243,22 @@ export function ondeggia(material, tutto = false, laguna = null) {
           // molto da lontano torna il colore della carta
           col = mix(col, vec3(${v(tinta.r)}, ${v(tinta.g)}, ${v(tinta.b)}) * (0.9 + 0.2 * granaM(vOnda.xz / 190.0)) * clamp(dot(uMareOrizzonte, vec3(0.3, 0.55, 0.15)) * 1.45, 0.06, 1.0), smoothstep(6.0, 45.0, passo));
           outgoingLight = mix(outgoingLight, col, mare);
+          ${riva && RICCO ? `if (uRicco > 0.0) {
+            float alto = vOnda.y - uPelo, asciutto = smoothstep(0.12, 0.45, alto);
+            float chiaro = clamp(dot(uMareOrizzonte, vec3(0.3, 0.55, 0.15)) * 1.45, 0.06, 1.0);
+            // da lontano la grana si spegne, sennò sfarfalla
+            float g = mix(0.5, granaM(vOnda.xz * 0.9) * 0.6 + granaM(vOnda.xz * 3.7) * 0.4, 1.0 - smoothstep(0.3, 2.0, passo));
+            vec3 scoglio = mix(vec3(0.055, 0.047, 0.037), vec3(0.21, 0.175, 0.13), g) * chiaro;
+            outgoingLight = mix(outgoingLight, scoglio, asciutto * mare);
+            float filo = smoothstep(0.03, 0.07, alto) * (1.0 - smoothstep(0.09, 0.17, alto));
+            filo *= 0.3 + 0.45 * granaM(vOnda.xz * 1.3 + vec2(uOnde * 0.6, uOnde * 0.4));
+            outgoingLight = mix(outgoingLight, vec3(0.82, 0.86, 0.86) * chiaro, filo * mare);
+          }` : ''}
         }
       }
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => `onde${tutto ? 1 : 0}-${laguna}-${chiave}`;
+  material.customProgramCacheKey = () => `onde${tutto ? 1 : 0}-${laguna}-${riva ? 1 : 0}-${chiave}`;
   return material;
 }
 

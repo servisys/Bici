@@ -585,7 +585,7 @@ export class World {
     const material = new THREE.MeshLambertMaterial();
     material.userData.mask = { value: null };
     if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);
-    if (this.city.mare) ondeggia(material, false, this.city.luogo === 'grado' ? -900 : null);
+    if (this.city.mare) ondeggia(material, false, this.city.luogo === 'grado' ? -900 : null, true);
     if (this.textures.detail) grafica.terreno(material);
     const m = new THREE.Mesh(g, material);
     m.receiveShadow = true;

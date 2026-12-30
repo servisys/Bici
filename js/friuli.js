@@ -22,6 +22,7 @@ import { loadRegione, tileGeometry, groundMaterial, tagli } from './regione.js';
 import { segmentDistance } from './data.js';
 import { spegniSanGiacomo } from './sangiacomo.js';
 import { riflessi, luceRiflessi } from './officina.js';
+import { contatto, senzaContatto } from './contatto.js';
 import { Bike } from './bike.js';
 import { Walker, Car, Plane, Helicopter } from './mezzi.js';
 import { Frecce } from './frecce.js';
@@ -711,6 +712,8 @@ async function start() {
   $('btn-slow').onclick = () => { rallenta(); $('btn-slow').blur(); };
   addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat && $('menu').hidden) rallenta(); });
   andatura();
+  // a piedi il protagonista ha già la sua, barche e treno ne fanno a meno
+  const CON_OMBRA = new Set(['bici', 'auto', 'motostrada', 'motocross', 'corriera', 'babbo', 'aereo', 'elicottero', 'frecce', 'navicella', 'corvo']);
   function choose(id, move = true) {
     const from = ride;
     if (from !== MEZZI[id].ride && unica?.dentro) {          // si scende dalla città per il cambio
@@ -737,6 +740,7 @@ async function start() {
     mezzo = id;
     ride = MEZZI[id].ride;
     for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
+    for (const m of Object.values(MEZZI)) if (m.ride !== ride) senzaContatto(m.ride);
     const [go, back, fast] = MEZZI[id].pad;
     $('pedal').textContent = go; $('brake').textContent = back; $('sprint').textContent = fast;
     $('up').hidden = $('down').hidden = !ride.flies || !!ride.yoke;
@@ -1219,6 +1223,7 @@ async function start() {
     updateRelief(gx, gz);
     updateDetail(gx, gz);
     updateTrees(gx, gz);
+    if (CON_OMBRA.has(mezzo)) contatto(ride, city);
     placeCamera(dt);
     if (viewMode === 0 && ride.yoke) camera.rotateX(-Cabina.chino(innerWidth, innerHeight));
     occhi.applica(dt, ride, viewMode === 0, null, city.ground);

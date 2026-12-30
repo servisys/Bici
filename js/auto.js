@@ -40,7 +40,9 @@ export function ruota(cerchioMat, pneus, disc) {
 export function modelloAuto(colore = '#a5101c') {
   const carro = vernice(colore), vetri = vetro('#7fa6bd', 0.3), nero = plastica(), lucido = cromo(), lega = cromo('#c9ced3', 0.3), pneus = gomma(), disc = metallo('#4c5156');
   const stoffa = gomma('#2c2f36'), cuoio = gomma('#1b1c20');
-  const root = new THREE.Group(), p = new Pezzi();
+  // scocca: tutto quello che non sono le ruote; l'auto vera (js/auto-vera.js) lo sostituisce quando arriva
+  const root = new THREE.Group(), scocca = new THREE.Group(), p = new Pezzi();
+  root.add(scocca);
   p.add(carro, guscio(SCOCCA, { passi: 12, giro: 40, taglio: passaruota }));
   p.add(carro, guscio(TETTO, { passi: 6, giro: 32 }));
   p.add(vetri, guscio(VETRI, { passi: 6, giro: 32 }));
@@ -85,23 +87,25 @@ export function modelloAuto(colore = '#a5101c') {
     p.add(stoffa, cassa(x, 0.55, -0.16, 0.5, 0.13, 0.52), cassa(x, 0.9, -0.48, 0.48, 0.66, 0.13, -0.2), palla(x, 1.3, -0.6, 0.11, 0.1, 0.06));
   }
   p.add(stoffa, cassa(0, 0.6, -1.2, 1.4, 0.16, 0.5), cassa(0, 0.9, -1.5, 1.42, 0.55, 0.14, -0.2));
-  p.in(root);
+  p.in(scocca);
   const volante = new THREE.Group();
   new Pezzi().add(cuoio, new THREE.TorusGeometry(0.165, 0.022, 10, 32), cassa(0, 0, 0, 0.31, 0.04, 0.025), cassa(0, -0.08, 0, 0.035, 0.15, 0.025)).add(lucido, palla(0, 0, 0, 0.045, 0.045, 0.02)).in(volante);
   volante.position.set(0.38, 0.99, 0.42);
   volante.rotation.x = -0.35;
-  root.add(volante);
+  scocca.add(volante);
   // le targhe
   const davanti = targa('XPLORE', 0.46, 0.11);
   davanti.position.set(0, 0.45, 2.085);
   const dietro = targa('XPLORE', 0.46, 0.11);
   dietro.position.set(0, 0.7, -2.075); dietro.rotation.y = Math.PI;
-  root.add(davanti, dietro);
+  scocca.add(davanti, dietro);
   // il conducente, al posto di sinistra
   const guida = guidatore({ tuta: '#35566f', fascia: '#35566f', guanto: '#d9a183', scarpa: '#26221f' }, { imbrago: false, casco: 'no' });
   guida.root.scale.setScalar(0.93);
-  root.add(guida.root);
+  scocca.add(guida.root);
+  let vera = null;                       // l'auto modellata, quando è caricata
   const siedi = sterzo => {
+    if (vera) return vera.siedi(sterzo);
     const k = 1 / 0.93, P = v => v.map(n => n * k), bacino = [0.38, 0.68, -0.18];
     guida.posa({
       bacino: P(bacino), busto: [-0.16, 0, 0], testa: 0.1,
@@ -124,8 +128,14 @@ export function modelloAuto(colore = '#a5101c') {
   let ultimo = 0;
   const sterza = sterzo => {
     volante.rotation.z = sterzo * 1.4;
+    vera?.volante(sterzo);
     for (const w of wheels) if (w.position.z > 0) w.rotation.y = -sterzo * 0.45;
     if (Math.abs(sterzo - ultimo) > 0.04) siedi(ultimo = sterzo);
   };
+  import('./auto-vera.js').then(async m => {
+    vera = await m.monta({ scocca, wheels, guida });
+    siedi(ultimo);
+    vera.volante(ultimo);
+  }).catch(e => console.warn('auto', e));       // se non si carica resta l'auto disegnata qui sopra
   return { root, wheels, sterza };
 }

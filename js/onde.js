@@ -118,10 +118,10 @@ function campo(x, z, sonda) {
       const H = THREE.DataUtils.toHalfFloat;
       for (let k = 0; k < N * N; k++) {
         const m = dist[k] * CELLA, j = k / N | 0, pz = z0 + (j + 0.5) * CELLA;
-        const calma = sonda.riparo(x0 + (k % N + 0.5) * CELLA, pz), alto = liscio(8, 48, m) * calma;
+        const calma = sonda.riparo(x0 + (k % N + 0.5) * CELLA, pz), alto = liscio(12, 90, m) * calma;     // a riva l'onda è quasi ferma
         dati[k * 4] = H(alto);
         dati[k * 4 + 1] = H(liscio(4, 10, m));
-        dati[k * 4 + 2] = H(suolo[k]);
+        dati[k * 4 + 2] = H(dist[k] ? suolo[k] : 0);       // la terra accanto non solleva l'acqua
         dati[k * 4 + 3] = H(calma);
       }
     },

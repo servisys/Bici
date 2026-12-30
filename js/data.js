@@ -459,11 +459,24 @@ function mareInPiano(city) {
       if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) n = !n;
     return n;
   }).length % 2 === 1);
+  // i nodi accanto a una via restano: la strada in riva non deve scendere
+  const vie = new Set();
+  for (const r of city.roads)
+    for (let n = 0; n + 3 < r.pts.length; n += 2) {
+      const [ax, az, bx, bz] = r.pts.slice(n, n + 4), passi = Math.ceil(Math.hypot(bx - ax, bz - az) / 8) || 1;
+      for (let t = 0; t <= passi; t++) {
+        const gx = (ax + (bx - ax) * t / passi - T.x0) / T.cell, gz = (az + (bz - az) * t / passi - T.z0) / T.cell;
+        for (const i of [Math.floor(gx), Math.ceil(gx)]) for (const j of [Math.floor(gz), Math.ceil(gz)]) vie.add(j * T.nx + i);
+      }
+    }
+  for (const b of city.buildings ?? [])                     // e quelli sotto le case
+    for (let i = Math.floor((b.box[0] - T.x0) / T.cell); i <= Math.ceil((b.box[2] - T.x0) / T.cell); i++)
+      for (let j = Math.floor((b.box[1] - T.z0) / T.cell); j <= Math.ceil((b.box[3] - T.z0) / T.cell); j++) vie.add(j * T.nx + i);
   for (let j = 0, k = 0; j < T.nz; j++)
     for (let i = 0; i < T.nx; i++, k++) {
       if (T.h[k] <= piano) continue;
       const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell;
-      if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => bagnato(x + a * 22, z + b * 22))) T.h[k] = piano;
+      if (bagnato(x, z) && (!vie.has(k) || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => bagnato(x + a * 22, z + b * 22)))) T.h[k] = piano;
     }
   city.riva = { mare, bagnato, acque };
 }

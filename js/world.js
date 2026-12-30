@@ -405,7 +405,7 @@ export class World {
     };
     // dove la riva è ripida (Costiera, Trieste) un orlo in pietra divide il mare dalla terra: senza,
     // l'azzurro dipinto saliva sul pendio
-    if (this.city.riva) for (const a of data.areas) if (a.kind === 'water') for (const r of a.rings) stroke([...r, r[0], r[1]], 10, paving);
+    if (this.city.riva) for (const a of data.areas) if (a.kind === 'water') for (const r of a.rings) stroke([...r, r[0], r[1]], 6, '#80786a');
     if (this.city.stadio) {                        // il piazzale dello stadio è in cemento chiaro
       g.fillStyle = '#aaa9a2'; h.fillStyle = '#000';
       g.beginPath(); h.beginPath(); trace(PIAZZALE, true); g.fill(); h.fill();
@@ -992,7 +992,9 @@ export class World {
 
   // Crea/elimina i tasselli attorno a (x, z). "budget" limita il lavoro per fotogramma.
   // ---- lontano, visto dall'alto: case semplici (muri con le finestre e tetto) e un suolo unico
-  farCell(cell) {
+  // "suolo": le case lontane della mappa unica, senza il terreno della città sotto, si posano su quello
+  // che si vede (la carta del Friuli), sennò restano per aria
+  farCell(cell, suolo) {
     // un solo tipo di facciata per tassello: i disegni restano due, come coi muri lisci
     const M = { muri: new Mesh(), flat: new Mesh() };
     // lo stesso per i quattro tasselli che da lontano si disegnano insieme: avvicinandosi non cambia
@@ -1002,6 +1004,10 @@ export class World {
       const ring = oriented(b.rings[0], false), seed = hash(b.rings[0][0], b.rings[0][1]);
       let lo = Infinity, hi = -Infinity;
       for (const p of ring) { lo = Math.min(lo, this.city.ground(p.x, p.y)); hi = Math.max(hi, this.city.roofBase(p.x, p.y)); }
+      if (suolo) {
+        const giu = Math.min(...ring.map(p => suolo(p.x, p.y)));
+        hi += giu - lo; lo = giu;
+      }
       const top = hi + Math.max(2.6, b.h - 1), nuova = this.facciate?.di(b), proprio = nuova?.muro ?? b.style?.color ?? b.tinta ?? (this.city.redHouse === b ? '#b86a50' : b.colore),
         color = proprio ? rgb(proprio) : WALL_COLORS[seed % WALL_COLORS.length];
       const piani = Math.max(1, Math.round((top - lo) / 3.1));

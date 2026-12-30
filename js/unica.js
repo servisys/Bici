@@ -229,6 +229,8 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
 
   // Il rilievo della città (LiDAR) e quello della carta (a maglie larghe) non coincidono: al
   // bordo resterebbe un gradino. Lì il terreno della città si porta alla quota della carta.
+  const posato = (x, z) => R.ground(ox + k * x, oz + z) - oy;
+
   function raccordaRilievo(c) {
     const T = c.terrain;
     for (let j = 0; j < T.nz; j++)
@@ -362,7 +364,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       L.celle.push([chiave, cella]);
     }
     for (const L of lontane.values()) coda.push(() => {
-      L.insieme = world.farCell({ i: L.celle[0][1].i, j: L.celle[0][1].j, buildings: L.celle.flatMap(([, c]) => c.buildings) });
+      L.insieme = world.farCell({ i: L.celle[0][1].i, j: L.celle[0][1].j, buildings: L.celle.flatMap(([, c]) => c.buildings) }, posato);
       L.insieme.visible = false;
       gruppo.add(L.insieme);
       return L.celle.length;
@@ -520,7 +522,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
         if (caricato && !L.singole) {
           L.singole = new Map();
           for (const [chiave, cella] of L.celle)
-            coda.unshift(() => { const g = world.farCell(cella); g.visible = false; L.singole.set(chiave, g); gruppo.add(g); return 1; });
+            coda.unshift(() => { const g = world.farCell(cella, posato); g.visible = false; L.singole.set(chiave, g); gruppo.add(g); return 1; });
         }
         const pronte = L.singole?.size === L.celle.length;
         if (L.insieme) L.insieme.visible = vicino && !(caricato && pronte);

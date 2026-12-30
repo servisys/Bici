@@ -101,15 +101,15 @@ export function infittisci(city, profili = []) {
 
   const case_ = new Map();                      // riquadri delle case sulla riva, per celle di 25 m
   if (riva) for (const b of city.buildings)
-    for (let i = Math.floor((b.box[0] - 4) / LATO); i <= Math.floor((b.box[2] + 4) / LATO); i++)
-      for (let j = Math.floor((b.box[1] - 4) / LATO); j <= Math.floor((b.box[3] + 4) / LATO); j++) {
+    for (let i = Math.floor((b.box[0] - 7) / LATO); i <= Math.floor((b.box[2] + 7) / LATO); i++)
+      for (let j = Math.floor((b.box[1] - 7) / LATO); j <= Math.floor((b.box[3] + 7) / LATO); j++) {
         const k = chiave(i, j);
         if (!divise.has(k)) continue;
         if (!case_.has(k)) case_.set(k, []);
         case_.get(k).push(b.box);
       }
   const casa = (x, z) => [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([a, b]) =>
-    case_.get(chiave(Math.floor((x + a * 0.01) / LATO), Math.floor((z + b * 0.01) / LATO)))?.some(q => x > q[0] - 4 && x < q[2] + 4 && z > q[1] - 4 && z < q[3] + 4));
+    case_.get(chiave(Math.floor((x + a * 0.01) / LATO), Math.floor((z + b * 0.01) / LATO)))?.some(q => x > q[0] - 7 && x < q[2] + 7 && z > q[1] - 7 && z < q[3] + 7));
 
   // il suolo della griglia rada: i due triangoli della cella, come li disegna js/world.js
   const rada = (x, z) => {
@@ -148,7 +148,10 @@ export function infittisci(city, profili = []) {
       if (riva && forza < 0.6 && !casa(x, z)) {       // sotto le case il suolo resta dov'è
         // l'acqua in piano, la terra un gradino sopra: la riva si vede
         const qui = rada(x, z) + v;
-        if (riva.bagnato(x, z)) v = riva.mare - rada(x, z);
+        // sulle rive basse la discesa all'acqua sta tutta dietro la linea di costa, sotto il piano
+        // del muro (js/costiera.js): davanti non spuntano denti
+        const orlo = qui < riva.mare + 4.5 && [[SUB, 0], [-SUB, 0], [0, SUB], [0, -SUB]].some(([a, b]) => riva.bagnato(x + a, z + b));
+        if (riva.bagnato(x, z) || orlo) v = riva.mare - rada(x, z);
         else if (qui < riva.mare + SPONDA) v = riva.mare + SPONDA - rada(x, z);
       }
     }

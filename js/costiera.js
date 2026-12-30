@@ -298,13 +298,17 @@ function lungomare(city, M) {
           // una diga o un molo: di terra ce n'è poca, e di là c'è ancora acqua; il piano va fatto, se no il mare la copre
           let largo = 0;
           for (let d = 2; d <= 16 && !largo; d += 2) if (inAcqua(city, x - nx * verso * d, z - nz * verso * d)) largo = d;
-          if (city.height(x - nx * verso * 3, z - nz * verso * 3) > mare + 3.5 || !(largo || city.nearestRoad(x, z, 40, s => s.type <= 3))) continue;
+          if (city.height(x - nx * verso * 7, z - nz * verso * 7) > mare + 4.5 || !(largo || city.nearestRoad(x, z, 40, s => s.type <= 3))) continue;
           if (city.topolini.some(t => sulTopolino(t, x, z))) continue;
-          const cima = (u, v) => Math.max(mare + 1, city.height(u - nx * verso, v - nz * verso) + 0.15);
+          // il piano del muro è quello della terra poco dentro, così corre liscio; verso terra copre la
+          // discesa del terreno, senza arrivare sulla carreggiata
+          const cima = (u, v) => Math.max(mare + 1, city.height(u - nx * verso * 7, v - nz * verso * 7) + 0.08);
           const p = P(px, pz), q = P(qx, qz), alto = Math.max(cima(px, pz), cima(qx, qz));
           M.stone.wall(verso > 0 ? p : q, verso > 0 ? q : p, mare - 1, alto, rgb('#a59d8c'), 0, p.distanceTo(q) / 3, 0, 1);
-          const orlo = largo ? largo / 2 + 0.5 : 0.7, dentro = largo ? orlo / 2 - 0.2 : 0;
-          box(M.plain, x - nx * verso * dentro, alto - 0.05, z - nz * verso * dentro, p.distanceTo(q) + 0.1, 0.18, orlo, rgb(largo ? '#b9b2a2' : '#d9d3c4'), Math.atan2(qz - pz, qx - px));
+          const via = city.nearestRoad(x, z, 14, s => s.type <= 3);
+          const piano = largo ? largo / 2 + 0.5 : Math.max(0.7, Math.min(6.5, via ? via.d - via.road.w / 2 : 6.5));
+          box(M.plain, x - nx * verso * (piano / 2 - 0.25), alto - 0.12, z - nz * verso * (piano / 2 - 0.25), p.distanceTo(q) + 0.1, 0.18, piano, rgb('#b9b2a2'), Math.atan2(qz - pz, qx - px));
+          box(M.plain, x, alto - 0.05, z, p.distanceTo(q) + 0.1, 0.18, 0.6, rgb('#d9d3c4'), Math.atan2(qz - pz, qx - px));
         }
       }
   }

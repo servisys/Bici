@@ -1,4 +1,5 @@
 // La bicicletta: modello 3D, fisica e collisioni.
+import { fondo } from './guida.js';
 import { cima } from './ingombri.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
@@ -174,7 +175,7 @@ export class Bike {
     a -= 0.24 * v * Math.abs(v) / MASS;                          // aria
     const rolling = (road ? 0.006 : 0.035) * G;                  // fuori strada si fatica
     if (Math.abs(v) > 0.05) a -= rolling * Math.sign(v);
-    if (input.brake && !input.hand && v > 0.1) a -= 5;
+    if (input.brake && !input.hand && v > 0.1) a -= 5 * fondo.k;
     let next = v + a * dt;
     if (!input.pedal && Math.abs(v) < 0.4 && Math.abs(slope) < 0.03) next = 0;
     if (input.brake && !input.hand && v <= 0.1) next = Math.max(-1.4, Math.min(v, 0) - 2.5 * dt); // retromarcia a piedi, graduale

@@ -13,8 +13,12 @@ const ADERENZA = 9.5;      // m/s², quello che le gomme danno in tutto
 const MINIMA = 4.5;        // anche frenando a fondo un po' di sterzo resta
 const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 
+// quanto tiene il fondo sotto le ruote rispetto all'asfalto asciutto. Vale 1 (nessun effetto)
+// finché non lo cambia il mondo vivo (js/vivo/superfici.js), per ora solo in prova
+export const fondo = { k: 1 };
+
 // quanto resta per la curva mentre si accelera o si frena con "ax"
-export const laterale = ax => Math.max(MINIMA, Math.sqrt(Math.max(0, ADERENZA ** 2 - ax ** 2)));
+export const laterale = ax => Math.max(MINIMA * fondo.k, Math.sqrt(Math.max(0, (ADERENZA * fondo.k) ** 2 - ax ** 2)));
 
 // la rotazione non può chiedere alle gomme più di quello che resta
 export const limita = (yaw, v, ax) => clamp(yaw, laterale(ax) / Math.max(2, Math.abs(v)));

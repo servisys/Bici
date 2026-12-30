@@ -6,7 +6,7 @@ import { NUOVI } from './personaggi.js';
 import { compatta } from './geom.js';
 
 // un profilo alare: sezioni [x lungo l’apertura, mezza corda, y sotto, y sopra, z del centro]
-function ala(sezioni, n = 2.2) {
+export function ala(sezioni, n = 2.2) {
   const g = guscio(sezioni.map(([x, c, y0, y1]) => [x, c, y0, y1, n]), { passi: 3, giro: 28 }).rotateY(Math.PI / 2);
   const p = g.attributes.position, xs = sezioni.map(s => s[0]);
   for (let i = 0; i < p.count; i++) {                      // freccia: ogni sezione ha il suo centro
@@ -20,7 +20,7 @@ function ala(sezioni, n = 2.2) {
   return g;
 }
 // una deriva: sezioni [y, mezza corda, mezzo spessore, z del centro]
-const deriva = sezioni => ala(sezioni.map(([y, c, s, z]) => [y, c, -s, s, z])).rotateZ(Math.PI / 2);
+export const deriva = sezioni => ala(sezioni.map(([y, c, s, z]) => [y, c, -s, s, z])).rotateZ(Math.PI / 2);
 const disco3 = (colore, o) => new THREE.MeshBasicMaterial({ color: colore, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false });
 
 function pilota(root, x, y, z, colori) {

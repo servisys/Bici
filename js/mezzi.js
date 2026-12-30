@@ -177,6 +177,8 @@ export class Helicopter extends Ride {
     const parti = modelloElicottero(this.model.root);
     this.rotor = parti.rotore;
     this.tail = parti.coda;
+    // il modello vero (js/elicottero-vero.js) sostituisce quello disegnato quando arriva; sennò resta questo
+    import('./elicottero-vero.js').then(m => m.monta({ root: this.model.root, rotore: parti.rotore, coda: parti.coda })).catch(e => console.warn('elicottero', e));
   }
 
   // si parte già in volo, 30 m sopra quello che c'è sotto

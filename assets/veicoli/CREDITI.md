@@ -59,3 +59,13 @@ Fonte: https://sketchfab.com/3d-models/aermacchi-mb-339-ab6694051fd04111a1b578b4
 
 Modificato per Xplore (`tools/veicoli/frecce.mjs`): muso girato, carrello e strumenti tolti,
 vetri e abitacolo semplificati; il gioco aggiunge i due piloti e il numero sulla deriva.
+
+## elicottero.glb
+
+"Helicopter" di irs1182, licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+Fonte: https://sketchfab.com/3d-models/helicopter-91366449ce6842f784748a914e29d641
+(file preso dall'archivio Objaverse, che riporta la stessa licenza).
+
+Modificato per Xplore (`tools/veicoli/elicottero.mjs`): portato in metri, rotore e rotore di coda
+separati, vernice verde diventata rossa.

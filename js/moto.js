@@ -68,9 +68,51 @@ const palla = (parent, material, x, y, z, rx, ry = rx, rz = rx) => {
   return m;
 };
 
+// le carene: fra una riga di punti e la successiva una fascia tesa, curva e liscia lungo la riga,
+// con la piega netta da una fascia all’altra. Ogni riga è [[x, y, z]…]; "specchio" fa anche l’altro lato
+function falde(righe, specchio = true) {
+  const passi = 6, pos = [], nor = [];
+  const curve = righe.map(r => {
+    const punti = r.map(p => new THREE.Vector3(...p));
+    return punti.length > 2 ? new THREE.CatmullRomCurve3(punti, false, 'centripetal') : new THREE.LineCurve3(...punti);
+  });
+  const n = passi * (righe[0].length - 1);
+  for (const k of specchio ? [1, -1] : [1])
+    for (let i = 0; i + 1 < curve.length; i++) {
+      const v = [], idx = [];
+      for (const c of [curve[i], curve[i + 1]])
+        for (let j = 0; j <= n; j++) { const p = c.getPoint(j / n); v.push(p.x * k, p.y, p.z); }
+      for (let j = 0; j < n; j++) {
+        const a = j, b = n + 1 + j;
+        idx.push(...k > 0 ? [a, b, b + 1, a, b + 1, a + 1] : [a, b + 1, b, a, a + 1, b + 1]);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const t = g.toNonIndexed();
+      pos.push(...t.attributes.position.array);
+      nor.push(...t.attributes.normal.array);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+// il disco del freno, forato
+function ghiera(r0, r1, x) {
+  const forma = new THREE.Shape().absarc(0, 0, r1, 0, Math.PI * 2);
+  forma.holes.push(new THREE.Path().absarc(0, 0, r0, 0, Math.PI * 2, true));
+  for (let i = 0; i < 18; i++) forma.holes.push(new THREE.Path().absarc(Math.cos(i * Math.PI / 9) * (r0 + r1) / 2, Math.sin(i * Math.PI / 9) * (r0 + r1) / 2, (r1 - r0) * 0.17, 0, Math.PI * 2, true));
+  return new THREE.ExtrudeGeometry(forma, { depth: 0.006, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.003).rotateY(Math.PI / 2).translate(x, 0, 0);
+}
+
 function modello(tipo) {
   const T = TIPI[tipo], cross = tipo === 'motocross', R = T.ruota, A = T.asse;
-  const carena = vernice(cross ? '#e86500' : '#a90f1f'), bianco = vernice('#e8eaec', { metalness: 0.1 }), nero = plastica(), opaco = gomma('#1c1d21');
+  const doppia = { side: THREE.DoubleSide };
+  const tinta = vernice(cross ? '#d95f00' : '#9d0b1a', { ...doppia, metalness: 0.5, roughness: 0.3 }), chiara = vernice('#e8eaec', { ...doppia, metalness: 0.1 });
+  const carbonio = vernice('#0f1012', { ...doppia, metalness: 0.4, roughness: 0.45 }), fumo = vetro('#1d2a35', 0.6), pinza = vernice('#c99a2e', { metalness: 0.6 }), spalla = gomma('#2a2b2e');
+  const carena = tinta, bianco = chiara, nero = plastica(), opaco = gomma('#1c1d21');
   const lucido = cromo(), alu = metallo('#b6bcc2'), ghisa = metallo('#4b4f55'), pneus = gomma(), oro = cromo('#c99a3c', 0.28);
   const root = new THREE.Group(), p = new Pezzi();
   const ruota = davanti => {
@@ -79,7 +121,10 @@ function modello(tipo) {
     q.add(cross ? nero : ghisa, anello(rc, 0.016, 0, 48));
     q.add(lucido, anello(rc - 0.012, 0.006, 0.028, 48), anello(rc - 0.012, 0.006, -0.028, 48));
     q.add(ghisa, disco(0.045, 0.14));
-    q.add(alu, disco(0.02, 0.2), anello(cross ? 0.11 : 0.14, 0.012, 0.075, 36));              // il disco del freno
+    q.add(alu, disco(0.02, 0.2));
+    for (const x of davanti && !cross ? [-0.078, 0.078] : [0.075]) q.add(alu, ghiera((cross ? 0.075 : davanti ? 0.11 : 0.07), (cross ? 0.12 : davanti ? 0.162 : 0.11), x));
+    for (const x of [-1, 1]) q.add(spalla, anello(rc + T.gomma * 0.95, 0.004, x * T.gomma * 0.93, 48));        // rilievo sul fianco
+    if (!cross) for (const x of [-1, 1]) q.add(tinta, anello(rc + 0.004, 0.0055, x * 0.036, 48));              // il filetto sul cerchio
     for (let k = 0; k < 6; k++) {
       const a = k * Math.PI / 3;
       q.add(ghisa, tra([0.07, Math.cos(a) * 0.04, Math.sin(a) * 0.04], [0.075, Math.cos(a + 0.5) * (cross ? 0.11 : 0.14), Math.sin(a + 0.5) * (cross ? 0.11 : 0.14)], 0.009, 0.009, 5));
@@ -123,20 +168,19 @@ function modello(tipo) {
     s2.add(lucido, curva([[s * 0.22, ym, -0.02], [s * 0.26, ym - 0.02, 0.04], [s * 0.37, ym - 0.01, 0.0]], 0.006, 6, 10));
     s2.add(nero, curva([[s * 0.2, ym, -0.02], [s * 0.1, alto - 0.05, 0.13], [s * 0.13, R + 0.2, 0.3], [s * 0.1, R + 0.05, 0.36]], 0.006, 5, 20));
   }
+  // le pinze dei freni, fisse sugli steli
+  for (const x of cross ? [0.085] : [-0.09, 0.09]) s2.add(pinza, cassa(x, R + 0.02, 0.3 - (cross ? 0.11 : 0.145), 0.035, 0.11, 0.055, 0.15));
   if (cross) {
-    s2.add(carena, curva([[0, R + 0.36, 0.02], [0, R + 0.47, 0.25], [0, R + 0.46, 0.45], [0, R + 0.38, 0.66]], 0.05, 10, 24).scale(2, 0.45, 1).translate(0, (R + 0.45) * 0.55, 0));
-    s2.add(bianco, guscio([[0.02, 0.09, alto - 0.28, alto - 0.02, 4], [0.075, 0.12, alto - 0.25, alto + 0.02, 4], [0.11, 0.08, alto - 0.2, alto - 0.04, 3]], { passi: 4, giro: 20 }));
+    s2.add(tinta, falde([[[0, R + 0.46, 0.06], [0, R + 0.51, 0.3], [0, R + 0.48, 0.52], [0, R + 0.4, 0.72]],
+      [[0.085, R + 0.43, 0.06], [0.1, R + 0.47, 0.3], [0.08, R + 0.44, 0.52], [0.025, R + 0.39, 0.72]],
+      [[0.1, R + 0.37, 0.08], [0.115, R + 0.42, 0.28], [0.09, R + 0.4, 0.48], [0.025, R + 0.38, 0.7]]]));
+    // mascherina portanumero col faro
+    s2.add(chiara, falde([[[0, alto + 0.05, 0.05], [0, alto - 0.08, 0.115], [0, alto - 0.3, 0.11]],
+      [[0.11, alto + 0.01, 0.03], [0.13, alto - 0.09, 0.085], [0.07, alto - 0.29, 0.085]]]));
+    s2.add(fanale('#f4f8ff', 0.35), cassa(0, alto - 0.2, 0.117, 0.09, 0.07, 0.008));
   } else {
-    s2.add(carena, curva(Array.from({ length: 9 }, (_, i) => { const t = 0.55 + i * 0.22; return [0, R + Math.sin(t) * (R + 0.03), 0.3 + Math.cos(t) * (R + 0.03)]; }), 0.03, 10, 24).scale(2.6, 1, 1));
-    // il cupolino col faro e il plexiglas
-    s2.add(carena, guscio([[0.0, 0.17, 0.66, 1.0, 3], [0.12, 0.2, 0.68, 1.0, 3], [0.26, 0.17, 0.72, 0.95, 3], [0.36, 0.08, 0.76, 0.89, 2.4]], { passi: 6, giro: 28 }));
-    s2.add(vetro('#5d7a92', 0.45), guscio([[0.02, 0.15, 0.96, 1.16, 2.4], [0.13, 0.15, 0.96, 1.09, 2.4], [0.25, 0.11, 0.93, 0.97, 2.4]], { passi: 5, giro: 22 }));
-    for (const x of [-0.07, 0.07]) s2.add(fanale('#eaf4ff', 0.5), bolla(x, 0.83, 0.345, 0.06, 0.03, 0.028));
-    for (const s of [-1, 1]) {
-      s2.add(nero, tra([s * 0.15, 0.98, 0.14], [s * 0.3, 1.1, 0.08], 0.01));
-      s2.add(carena, bolla(s * 0.33, 1.11, 0.08, 0.075, 0.04, 0.03));
-      s2.add(fanale('#ffa514', 0.4), bolla(s * 0.2, 0.76, 0.24, 0.035, 0.018, 0.025));
-    }
+    const giro = (r, x) => Array.from({ length: 6 }, (_, i) => { const t = 0.65 + i * 0.3; return [x, R + Math.sin(t) * r, 0.3 + Math.cos(t) * r]; });
+    s2.add(tinta, falde([giro(R + 0.052, 0), giro(R + 0.045, 0.06), giro(R + 0.012, 0.088), giro(R - 0.04, 0.095)]));       // parafango
   }
   s2.in(sterzo);
   // telaio, forcellone, motore con le alette, scarico, pedane, catena
@@ -156,19 +200,61 @@ function modello(tipo) {
   p.add(lucido, tra([0.17, cross ? 0.72 : 0.4, -0.48], [0.18, cross ? 0.84 : 0.52, -0.92], 0.055, 0.065, 18));
   p.add(nero, tra([0.18, cross ? 0.838 : 0.518, -0.915], [0.182, cross ? 0.852 : 0.532, -0.945], 0.042));
   p.add(ghisa, tra([-0.11, 0.42, -0.02], [-0.1, R + 0.09, -A], 0.008), tra([-0.11, 0.33, -0.02], [-0.1, R - 0.09, -A], 0.008), disco(0.1, 0.012, -0.1).translate(0, R, -A));
-  // serbatoio, sella, codone, fanale e targa
-  p.add(carena, guscio([[-0.06, 0.09, sella - 0.06, sella + 0.08, 3], [0.1, cross ? 0.12 : 0.18, sella - 0.14, sella + (cross ? 0.13 : 0.17), 3], [0.26, cross ? 0.11 : 0.17, sella - 0.14, sella + (cross ? 0.12 : 0.15), 3], [0.37, 0.08, sella - 0.08, sella + 0.08, 2.5]], { passi: 7, giro: 28 }));
-  p.add(lucido, disco(0.03, 0.012).rotateZ(Math.PI / 2).translate(0, sella + (cross ? 0.135 : 0.17), 0.17));
-  p.add(opaco, guscio([[-0.66, 0.08, sella - 0.02, sella + 0.05, 4], [-0.45, 0.1, sella - 0.06, sella + 0.03, 4], [-0.2, 0.11, sella - 0.08, sella + 0.02, 4], [-0.02, 0.08, sella - 0.04, sella + 0.08, 3]], { passi: 5, giro: 20 }));
-  p.add(carena, guscio([[-0.93, 0.03, sella + 0.05, sella + 0.11, 3], [-0.74, 0.1, sella - 0.04, sella + 0.09, 3.5], [-0.5, 0.13, sella - 0.13, sella, 3.5], [-0.22, 0.12, sella - 0.2, sella - 0.06, 3]], { passi: 6, giro: 24 }));
-  p.add(fanale('#d8140d', 0.7), bolla(0, sella + 0.065, -0.93, 0.05, 0.022, 0.02));
+  // serbatoio, sella, codone, carene
+  const serb = cross ? 0.13 : 0.17;
+  p.add(tinta, falde([[[0, sella + serb - 0.01, 0.26], [0, sella + serb + 0.07, 0.1], [0, sella + serb + 0.02, -0.06], [0, sella + 0.05, -0.17]],
+    [[0.085, sella + serb - 0.02, 0.27], [0.11, sella + serb + 0.045, 0.1], [0.09, sella + serb, -0.06], [0.06, sella + 0.05, -0.18]],
+    [[0.13, sella + serb - 0.08, 0.29], [cross ? 0.13 : 0.19, sella + serb - 0.04, 0.09], [0.12, sella + serb - 0.08, -0.08], [0.085, sella + 0.02, -0.2]],
+    [[0.12, sella - 0.02, 0.27], [0.14, sella - 0.07, 0.07], [0.11, sella - 0.04, -0.09], [0.09, sella - 0.02, -0.2]]]));
+  p.add(lucido, disco(0.03, 0.012).rotateZ(Math.PI / 2).translate(0, sella + serb + 0.066, 0.11));
+  p.add(opaco, guscio([[-0.62, 0.075, sella - 0.01, sella + 0.045, 4], [-0.45, 0.095, sella - 0.06, sella + 0.03, 4], [-0.28, 0.1, sella - 0.08, sella + 0.02, 4], [-0.14, 0.075, sella - 0.04, sella + 0.06, 3]], { passi: 5, giro: 20 }));
   if (cross) {
-    for (const x of [-0.15, 0.15]) p.add(carena, guscio([[-0.02, 0.012, 0.68, 0.98, 3], [0.2, 0.02, 0.62, 1.02, 3], [0.36, 0.012, 0.72, 0.96, 3]], { passi: 5, giro: 14 }).translate(x, 0, 0));
-    for (const x of [-0.14, 0.14]) p.add(bianco, cassa(x, sella - 0.1, -0.5, 0.012, 0.13, 0.26, -0.15));
+    // fiancate portanumero, convogliatori del radiatore e parafango posteriore alto
+    p.add(tinta, falde([[[0.1, sella + 0.1, 0.16], [0.17, sella + 0.03, 0.33], [0.12, sella - 0.1, 0.44]],
+      [[0.13, sella - 0.01, -0.02], [0.19, sella - 0.14, 0.24], [0.14, sella - 0.24, 0.38]],
+      [[0.12, sella - 0.1, -0.04], [0.14, sella - 0.34, 0.14], [0.11, sella - 0.34, 0.3]]]));
+    p.add(chiara, falde([[[0.11, sella - 0.02, -0.24], [0.11, sella - 0.02, -0.56]], [[0.14, sella - 0.14, -0.2], [0.13, sella - 0.08, -0.56]], [[0.11, sella - 0.24, -0.3], [0.1, sella - 0.14, -0.52]]]));
+    p.add(tinta, falde([[[0, sella + 0.05, -0.55], [0, sella + 0.09, -0.74], [0, sella + 0.15, -1.0]],
+      [[0.1, sella + 0.02, -0.55], [0.095, sella + 0.06, -0.74], [0.045, sella + 0.135, -1.0]],
+      [[0.11, sella - 0.06, -0.55], [0.09, sella + 0.02, -0.74], [0.04, sella + 0.12, -0.98]]]));
   } else {
-    p.add(carena, guscio([[-0.04, 0.14, 0.3, 0.68, 3], [0.14, 0.2, 0.24, 0.8, 4], [0.33, 0.2, 0.3, 0.86, 3.5], [0.46, 0.11, 0.55, 0.84, 2.6]], { passi: 7, giro: 30 }));
-    for (const x of [-0.204, 0.204]) p.add(bianco, curva([[x * 0.8, 0.42, -0.02], [x, 0.55, 0.16], [x, 0.68, 0.34]], 0.014, 6, 14));
+    // codino appuntito, con la presa nera sotto
+    p.add(tinta, falde([[[0, sella + 0.09, -0.62], [0, sella + 0.16, -0.8], [0, sella + 0.19, -0.97]],
+      [[0.095, sella + 0.055, -0.6], [0.085, sella + 0.135, -0.8], [0.02, sella + 0.185, -0.97]],
+      [[0.135, sella - 0.015, -0.46], [0.11, sella + 0.075, -0.76], [0.02, sella + 0.165, -0.95]]]));
+    p.add(tinta, falde([[[0.1, sella + 0.02, -0.26], [0.095, sella + 0.055, -0.6]], [[0.135, sella - 0.07, -0.24], [0.135, sella - 0.015, -0.46]]]));
+    p.add(chiara, falde([[[0.135, sella - 0.07, -0.24], [0.135, sella - 0.015, -0.46], [0.11, sella + 0.075, -0.76]], [[0.13, sella - 0.1, -0.24], [0.128, sella - 0.055, -0.46], [0.1, sella + 0.045, -0.76]]]));
+    p.add(carbonio, falde([[[0.13, sella - 0.1, -0.24], [0.128, sella - 0.055, -0.46], [0.1, sella + 0.045, -0.76], [0.02, sella + 0.165, -0.95]],
+      [[0.105, sella - 0.17, -0.26], [0.09, sella - 0.1, -0.5], [0.06, sella + 0.02, -0.74], [0.01, sella + 0.15, -0.93]]]));
+    // muso e fiancate: tre fasce a spigoli, rossa sopra, filetto chiaro e puntale in carbonio
+    const l0 = [[0.055, 1.005, 0.56], [0.15, 0.985, 0.43], [0.2, 0.925, 0.24], [0.195, 0.87, 0.06]];
+    const l1 = [[0.085, 0.855, 0.66], [0.225, 0.81, 0.47], [0.255, 0.755, 0.23], [0.2, 0.68, 0.02]];
+    const l2 = [[0.065, 0.74, 0.57], [0.19, 0.6, 0.44], [0.23, 0.49, 0.23], [0.175, 0.46, 0.0]];
+    const l2b = [[0.06, 0.715, 0.555], [0.185, 0.565, 0.43], [0.222, 0.455, 0.22], [0.17, 0.43, 0.0]];
+    const l3 = [[0.03, 0.62, 0.46], [0.13, 0.37, 0.37], [0.14, 0.23, 0.19], [0.09, 0.25, -0.1]];
+    p.add(tinta, falde([l0, l1, l2]));
+    p.add(chiara, falde([l2, l2b]));
+    p.add(carbonio, falde([l2b, l3]));
+    p.add(carbonio, falde([[l3[1], l3[2], l3[3]], [[-0.13, 0.37, 0.37], [-0.14, 0.23, 0.19], [-0.09, 0.25, -0.1]]], false));      // sotto il puntale
+    p.add(tinta, falde([[[0, 1.02, 0.57], [0, 0.93, 0.7], [0, 0.85, 0.68], [0, 0.74, 0.58]], [l0[0], [0.075, 0.93, 0.645], l1[0], l2[0]]]));
+    // prese d’aria, fari a fessura, plexiglas, frecce e specchi
+    p.add(carbonio, falde([[[0.228, 0.73, 0.4], [0.262, 0.7, 0.22]], [[0.212, 0.62, 0.4], [0.246, 0.57, 0.22]]]));
+    p.add(fanale('#eef6ff', 0.8), falde([[[0.012, 0.915, 0.705], [0.082, 0.948, 0.648]], [[0.016, 0.885, 0.708], [0.084, 0.925, 0.653]]]));
+    p.add(carbonio, falde([[[0, 0.868, 0.693], [0.06, 0.88, 0.675]], [[0, 0.845, 0.69], [0.055, 0.855, 0.675]]]));
+    p.add(fumo, falde([[[0, 1.02, 0.57], [0.055, 1.005, 0.56], [0.15, 0.985, 0.43]], [[0, 1.13, 0.46], [0.05, 1.115, 0.45], [0.115, 1.06, 0.37]], [[0, 1.19, 0.34], [0.04, 1.175, 0.34], [0.085, 1.12, 0.3]]]));
+    for (const k of [-1, 1]) {
+      p.add(carbonio, tra([k * 0.16, 0.98, 0.42], [k * 0.3, 1.07, 0.36], 0.012, 0.008));
+      p.add(tinta, falde([[[k * 0.27, 1.09, 0.385], [k * 0.385, 1.095, 0.345]], [[k * 0.285, 1.055, 0.39], [k * 0.37, 1.055, 0.355]]], false));
+      p.add(carbonio, cassa(k * 0.328, 1.074, 0.358, 0.11, 0.036, 0.006, 0, k * 0.34));
+      p.add(fanale('#ffa514', 0.5), falde([[[k * 0.224, 0.815, 0.47], [k * 0.242, 0.785, 0.37]], [[k * 0.228, 0.795, 0.47], [k * 0.246, 0.765, 0.37]]], false));
+    }
+    // radiatore dietro la ruota davanti
+    p.add(nero, cassa(0, 0.53, 0.31, 0.3, 0.3, 0.035, -0.18));
+    for (let k = 0; k < 7; k++) p.add(metallo('#2c2f34'), cassa(0, 0.41 + k * 0.04, 0.33 - k * 0.0072, 0.28, 0.006, 0.012, -0.18));
   }
+  p.add(fanale('#d8140d', 0.7), cassa(0, sella + (cross ? 0.12 : 0.165), cross ? -0.985 : -0.955, 0.055, 0.022, 0.014));
+  // pedane del pilota e del passeggero con le loro piastre
+  for (const k of [-1, 1]) p.add(alu, tra([k * 0.12, 0.45, -0.17], [k * 0.14, 0.42, -0.06], 0.018), tra([k * 0.13, 0.42, -0.06], [k * 0.24, 0.42, -0.06], 0.014), tra([k * 0.1, 0.6, -0.3], [k * 0.19, 0.55, -0.42], 0.011));
   p.add(nero, tra([0, sella - 0.02, -0.8], [0, sella - 0.14, -0.96], 0.015));
   p.in(root);
   const bollo = targa(cross ? 'XPLORE 7' : 'XPLORE', 0.19, 0.09);
@@ -176,9 +262,9 @@ function modello(tipo) {
   bollo.rotation.y = Math.PI;
   root.add(bollo);
   for (const s of [-1, 1]) {
-    const nome = targa('XPLORE', 0.22, 0.05, cross ? '#e86500' : '#a90f1f', '#ffffff');
-    nome.position.set(s * (cross ? 0.174 : 0.206), cross ? 0.83 : 0.6, cross ? 0.18 : 0.17);
-    nome.rotation.y = s * Math.PI / 2;
+    const nome = targa('XPLORE', 0.2, 0.045, cross ? '#d95f00' : '#9d0b1a', '#ffffff');
+    nome.position.set(s * (cross ? 0.19 : 0.264), cross ? 0.76 : 0.775, cross ? 0.2 : 0.21);
+    nome.rotation.y = s * (Math.PI / 2 + 0.06);
     root.add(nome);
   }
   // il pilota col casco: piegato sulla strada, dritto sul cross

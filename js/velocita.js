@@ -20,6 +20,8 @@ export const VELOCITA = {
   // in acqua (motoscafo e battello hanno la manetta: il secondo valore è il fondo scala)
   motoscafo: { vera: [k(45), k(80)], piano: [k(22), k(40)] },
   acquascooter: { vera: [k(55), k(95)], piano: [k(28), k(45)] },
+  offshore: { vera: [k(80), k(150)], piano: [k(35), k(60)] },                // da corsa d'altura
+  vela: { vera: [k(14), k(25)], piano: [k(14), k(25)] },                      // circa 13 nodi al massimo
   battello: { vera: [k(20), k(28)], piano: [k(10), k(16)] },                  // motonave di linea
   // [ferma, avanti, turbo, indietro]
   navicella: { vera: [k(250), k(600), k(900), k(150)], piano: [k(90), k(160), k(240), k(60)] },   // di fantasia

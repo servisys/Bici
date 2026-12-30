@@ -1,4 +1,4 @@
-// I mezzi d'acqua: motoscafo, moto d'acqua, barca a remi e battello. Vanno solo dove c'è
+// I mezzi d'acqua: motoscafo, offshore, moto d'acqua, barca a vela, barca a remi e battello. Vanno solo dove c'è
 // acqua: in città quella disegnata dai dati (mare, laguna, fiumi larghi), fuori quella
 // dipinta sulla carta del Friuli. Contro la riva si fermano.
 import * as THREE from '../vendor/three.module.min.js';
@@ -6,10 +6,16 @@ import { Ride } from './mezzi.js';
 import { guidatore } from './guidatore.js';
 import { guscio, tra, curva, cassa, palla, Pezzi, vernice, cromo, plastica, vetro, fanale, metallo } from './officina.js';
 import { VELOCITA } from './velocita.js';
+import { vento } from './meteo.js';
 import { slide } from './derapata.js';
 import { mareAlto } from './onde.js';
 
-export const BARCHE = ['motoscafo', 'acquascooter', 'remi', 'battello'];
+export const BARCHE = ['motoscafo', 'offshore', 'acquascooter', 'vela', 'remi', 'battello'];
+const A_LEVA = ['motoscafo', 'offshore', 'vela', 'battello'];       // la velocità (o la tela) la decide la leva
+const ALBERATE = ['vela', 'battello'];                               // troppo alte per passare sotto il ponte chiuso
+// la vela: quanto rende secondo l'angolo (gradi) fra la prua e il vento; contro vento, niente
+const POLARE = [[0, 0], [35, 0], [50, 0.62], [70, 0.86], [90, 0.96], [120, 1], [150, 0.86], [181, 0.72]];
+const rende = g => { const i = POLARE.findIndex(([a]) => a > g), [a, x] = POLARE[i - 1], [b, y] = POLARE[i]; return x + (y - x) * (g - a) / (b - a); };
 
 // ---- dov'è l'acqua sulla carta: data/acqua.bin (tools/build_acqua.py), preparato dall'immagine
 // della carta. Rileggere l'immagine durante il gioco costava troppa memoria al telefono.
@@ -89,6 +95,8 @@ const TIPI = {
   motoscafo: { salto: 1.35, sbanda: { boost: 0.9, max: 1.3, grip: 0.7, recover: 0.7, decel: 1.5 }, spruzzi: 1, frena: [0.8, 0.007], retro: [1.6, 4], lungo: 5.6, largo: 2.2, spinta: 0.45, resa: 0.22, giro: 0.75, deriva: 0.22, piega: 0.2, prua: 0.09, eye: 1.55, chase: { dist: 11, height: 3.6 } },
   acquascooter: { salto: 1.5, sbanda: { boost: 1.4, max: 1.5, grip: 0.9, recover: 0.8, decel: 1.8 }, spruzzi: 1.3, frena: [1, 0.006], retro: [2, 3.5], lungo: 3.2, largo: 1.2, spinta: 0.9, resa: 0.5, giro: 1.3, deriva: 0.3, piega: 0.42, prua: 0.08, eye: 1.35, chase: { dist: 7, height: 2.6 } },
   remi: { frena: [0.3, 0.04], retro: [0.8, 1.2], lungo: 4.6, largo: 1.5, spinta: 0.7, resa: 0.35, giro: 0.7, deriva: 0.05, piega: 0.03, prua: 0, eye: 1.25, chase: { dist: 7.5, height: 2.8 }, passo: [2, 3] },
+  offshore: { salto: 1.5, sbanda: { boost: 0.6, max: 1, grip: 1, recover: 0.8, decel: 2 }, spruzzi: 1.9, frena: [0.9, 0.0035], retro: [1.6, 4], lungo: 12, largo: 2.8, spinta: 0.33, resa: 0.2, giro: 0.6, deriva: 0.16, piega: 0.16, prua: 0.07, eye: 1.6, chase: { dist: 18, height: 4.6 } },
+  vela: { spruzzi: 0.3, frena: [0.12, 0.012], retro: [0.7, 1.8], lungo: 8.8, largo: 2.7, spinta: 0.12, resa: 0.1, giro: 0.6, deriva: 0.05, piega: 0, prua: 0.01, eye: 2.3, chase: { dist: 20, height: 6.5 }, passo: [4, 7] },
   battello: { spruzzi: 0.5, frena: [0.25, 0.004], retro: [0.6, 2], lungo: 19, largo: 5.2, spinta: 0.16, resa: 0.1, giro: 0.28, deriva: 0.1, piega: -0.05, prua: 0.012, eye: 3.75, muso: 3.6, chase: { dist: 30, height: 10 } },
 };
 
@@ -100,6 +108,8 @@ export class Barca extends Ride {
     Object.assign(this, { tipo, T, fuori, barca: true, dietro: true, lontana: true, eye: T.eye, muso: T.muso || 0, chase: T.chase, t: 0, riprova: 0, slip: 0 });
     const parti = MODELLI[tipo](this.model.root);
     this.remi = parti?.remi;
+    this.vele = parti?.vele;
+    this.sbandamento = 0;
     const posto = POSTI[tipo]();
     this.cabin = posto.root;
     this.wheel = posto.wheel;
@@ -198,6 +208,22 @@ export class Barca extends Ride {
     };
   }
 
+  // a vela: l'andatura che il vento consente con la tela data dalla leva (0..1; negativa = motorino
+  // indietro), e le vele e lo sbandamento che ne vengono
+  veleggia_(tela, dt) {
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    const prua = Math.max(-1, Math.min(1, -(fx * vento.x + fz * vento.z))), gradi = Math.acos(prua) * 180 / Math.PI;
+    const lato = vento.x * fz - vento.z * fx >= 0 ? 1 : -1;          // il fianco sottovento
+    const forza = Math.max(4, Math.min(12, vento.ms)), quanta = Math.max(0, tela);
+    this.vele?.(Math.max(0.09, Math.min(1.35, (gradi - 30) / 110)), lato, quanta);
+    const sbanda = -lato * Math.sin(gradi * Math.PI / 180) * Math.min(0.32, forza / 32) * quanta;
+    this.sbandamento += (sbanda - this.sbandamento) * Math.min(1, 1.5 * dt);
+    if (tela <= 0) return tela * 7;
+    const conVento = Math.min(8, 2.4 + 0.55 * forza) * rende(gradi), motore = 1.5;      // un motorino ausiliario: non si resta mai fermi
+    if (conVento < motore && this.t - (this.avviso ?? -30) > 25) { this.avviso = this.t; this.message = 'Contro vento le vele non portano: poggia di lato (intanto spinge il motorino)'; }
+    return Math.max(conVento, motore) * tela;
+  }
+
   alMare() {
     const city = this.city;
     return city.areas.length ? !!city.mare : city.ground(this.x, this.z) < 2;
@@ -210,10 +236,11 @@ export class Barca extends Ride {
     const [piena, turbo] = andature ?? T.passo;
     // l'andatura voluta: dalla manetta (negativa = indietro), oppure da tasti e levetta
     const [spinta, maxRetro] = T.retro;
-    const manetta = input.manetta !== undefined && (this.tipo === 'motoscafo' || this.tipo === 'battello') ? input.manetta : undefined;
-    const voluta = input.brake ? -maxRetro
+    const manetta = input.manetta !== undefined && A_LEVA.includes(this.tipo) ? input.manetta : undefined;
+    let voluta = input.brake ? -maxRetro
       : manetta !== undefined ? manetta * turbo
       : input.pedal ? (input.sprint ? turbo : piena * (input.gas ?? 1)) : 0;
+    if (this.tipo === 'vela') voluta = this.veleggia_(manetta ?? (input.brake ? -0.2 : input.pedal ? 1 : 0), dt);
     let next = v;
     if (voluta > v) {
       // motore avanti (o, se si andava indietro, l'acqua e il motore che fermano)
@@ -292,8 +319,8 @@ export class Barca extends Ride {
     // sotto il ponte niente salti e la telecamera si abbassa; il battello lo fa aprire
     const coperto = city.sottoPonte?.(x, z);
     if (coperto) this.volo = null;
-    this.chase = coperto && this.tipo !== 'battello' ? { dist: 6, height: 1.5 } : T.chase;
-    if (g && this.tipo === 'battello' && Math.hypot(x - g.x, z - g.z) < 90) {
+    this.chase = coperto && !ALBERATE.includes(this.tipo) ? { dist: 6, height: 1.5 } : T.chase;
+    if (g && ALBERATE.includes(this.tipo) && Math.hypot(x - g.x, z - g.z) < 90) {
       g.chiesto = performance.now();
       if (g.aperto < 0.97 && Math.hypot(x - g.x, z - g.z) < 45) this.message = 'Il ponte girevole si sta aprendo';
     }
@@ -364,7 +391,7 @@ export class Barca extends Ride {
     this.rollio += (q.rollio * pesa - this.rollio) * molle;
     this.model.root.rotation.set(
       -T.prua * Math.min(1, v / 8) * (1.2 - piana * 0.6) + this.becco + Math.sin(t * 1.3) * calma * 0.1, 0,
-      this.lean + this.rollio + Math.sin(t * 1.9 + 1) * calma * (grande ? 0.08 : 0.3) * (1 - piana));
+      this.lean + this.rollio + this.sbandamento + Math.sin(t * 1.9 + 1) * calma * (grande ? 0.08 : 0.3) * (1 - piana));
     if (this.remi) this.remi(this.distance / 2.6, v > 0.1 ? 1 : 0);
     if (this.wheel) this.wheel.rotation.z = -this.steer * 1.4;
     if (!dt) return;
@@ -560,6 +587,8 @@ function scia(scene, T, bagnato) {
 const SAGOME = {
   motoscafo: [[-2.65, 0.96], [-1.6, 1.08], [0, 1.1], [1.3, 0.9], [2.3, 0.46], [2.85, 0.02]],
   acquascooter: [[-1.52, 0.5], [-0.6, 0.6], [0.4, 0.57], [1.2, 0.35], [1.65, 0.02]],
+  offshore: [[-5.62, 1.3], [-3.5, 1.38], [-0.5, 1.34], [2.2, 1.02], [4.6, 0.5], [6.35, 0.02]],
+  vela: [[-4.2, 0.98], [-2.6, 1.24], [-0.2, 1.3], [2, 0.98], [3.5, 0.48], [4.3, 0.02]],
   remi: [[-2.22, 0.47], [-1.3, 0.67], [0, 0.74], [1.2, 0.57], [2.15, 0.02]],
   battello: [[-9.25, 2.25], [-6, 2.55], [0, 2.6], [5, 2.25], [8, 1.25], [9.6, 0.05]],
 };
@@ -925,7 +954,110 @@ function battello(root) {
   o.root.position.set(0, 4.62, 2.2);
   root.add(o.root);
 }
-const MODELLI = { motoscafo, acquascooter, remi, battello };
+// una vela: griglia dall'albero (bordo d'attacco) alla balumina, gonfia da un lato
+function tela(piede, punta, scotta, pancia) {
+  const R = 14, C = 8, pos = [], idx = [];
+  for (let j = 0; j <= R; j++) for (let i = 0; i <= C; i++) {
+    const u = j / R, v = i / C;
+    const a = piede.map((p, k) => p + (punta[k] - p) * u), b = scotta.map((p, k) => p + (punta[k] - p) * u);
+    const q = a.map((p, k) => p + (b[k] - p) * v);
+    q[0] += Math.sin(Math.PI * v) * pancia * (1 - u * 0.7);
+    pos.push(...q);
+    if (i < C && j < R) { const n = j * (C + 1) + i; idx.push(n, n + 1, n + C + 1, n + 1, n + C + 2, n + C + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+function vela(root) {
+  const p = new Pezzi(), bianco = BIANCO(), blu = vernice('#173e6b'), rosso = vernice('#7d2024'), teck = LEGNO('#a9815a'), acciaio = cromo('#cfd5da'), vetri = vetro('#2c4a63', 0.8), nero = plastica('#16181c');
+  const S = [[-4.2, 1.02, -0.12, 0.72], [-2.6, 1.3, -0.35, 0.7], [-0.2, 1.38, -0.45, 0.72], [2, 1.05, -0.36, 0.82], [3.5, 0.55, -0.2, 0.9], [4.5, 0.04, 0.25, 0.96]];
+  p.add(rosso, scafo(S.map(([z, w, y0]) => [z, w * 0.93, y0, 0.14, 3])));
+  p.add(bianco, scafo(S.map(([z, w, , y1]) => [z, w, 0.04, y1, 5])));
+  p.add(blu, ...[-1, 1].map(s => curva(S.map(([z, w, , y1]) => [s * w * 0.99, y1 - 0.2, z]), 0.035, 6, 40)));
+  p.add(teck, ...bordo(S, 0.035, 0.06), cassa(0, 0.705, -2.9, 1.9, 0.05, 2.4), cassa(0, 0.73, 2.6, 0.9, 0.03, 2));
+  // tuga con gli oblò, e la chiglia e il timone sotto
+  p.add(bianco, guscio([[-1.5, 0.82, 0.68, 1.2, 5], [0.6, 0.78, 0.68, 1.22, 5], [2, 0.5, 0.72, 1.08, 4], [2.5, 0.2, 0.74, 0.92, 3]], { giro: 30 }));
+  p.add(vetri, ...[-1, 1].flatMap(s => [-0.9, 0, 0.9].map(z => cassa(s * 0.775, 1.04, z, 0.04, 0.13, 0.5))));
+  p.add(rosso, cassa(0, -0.95, 0.1, 0.09, 1.1, 1.1), palla(0, -1.5, 0.1, 0.16, 0.14, 0.75), cassa(0, -0.55, -3.7, 0.06, 0.9, 0.45));
+  // albero, crocette, sartie e stralli; pulpito di prua
+  const cima = [0, 11.2, 0.6];
+  p.add(acciaio, tra([0, 1.1, 0.6], cima, 0.07, 0.045), tra([-0.75, 6.4, 0.55], [0.75, 6.4, 0.55], 0.025));
+  p.add(acciaio, tra([0, 0.95, 4.42], cima, 0.012), tra([0, 0.75, -4.15], cima, 0.012));
+  for (const s of [-1, 1]) p.add(acciaio, tra([s * 1.3, 0.74, 0.4], [s * 0.75, 6.4, 0.55], 0.012), tra([s * 0.75, 6.4, 0.55], cima, 0.012),
+    tra([s * 0.5, 0.9, 3.55], [s * 0.45, 1.45, 3.6], 0.022), tra([s * 0.45, 1.45, 3.6], [0, 1.55, 4.4], 0.022), tra([s * 1.22, 0.74, -2.4], [s * 1.2, 1.3, -2.4], 0.02), tra([s * 1.2, 1.3, -2.4], [s * 1, 1.3, -4.1], 0.02), tra([s * 1, 0.74, -4.1], [s * 1, 1.3, -4.1], 0.02));
+  p.add(fanale('#f4f1e4', 0.8), palla(0, 11.28, 0.6, 0.07));
+  p.add(fanale('#d8262c'), palla(-0.16, 1.02, 4.25, 0.04));
+  p.add(fanale('#1fae4e'), palla(0.16, 1.02, 4.25, 0.04));
+  // la ruota del timone
+  p.add(nero, new THREE.TorusGeometry(0.46, 0.028, 8, 28).translate(0, 1.32, -2.85), tra([0, 0.72, -2.8], [0, 1.32, -2.85], 0.06), tra([-0.46, 1.32, -2.85], [0.46, 1.32, -2.85], 0.015), tra([0, 0.86, -2.85], [0, 1.78, -2.85], 0.015));
+  p.in(root);
+  const o = pilota({ tuta: '#1d3557', fascia: '#e8e8e8', scarpa: '#e8e4d8' });
+  o.posa({ bacino: [0, 0, 0], busto: [0.04, 0, 0], lati: due(s => ({ gomito: [s * 0.3, 0.2, 0.18], mano: [s * 0.24, 0.26, 0.42], ginocchio: [s * 0.11, -0.44, 0.02], piede: [s * 0.13, -0.9, 0] })) });
+  o.root.position.set(0, 1.62, -3.35);
+  root.add(o.root);
+  // le vele: la stoffa prende luce dai due lati
+  const stoffa = new THREE.MeshStandardMaterial({ color: '#f4f1e8', roughness: 0.85, side: THREE.DoubleSide, emissive: '#3a3934' });
+  const randa = new THREE.Group(), fiocco = new THREE.Group();
+  randa.position.set(0, 0, 0.6);
+  fiocco.position.set(0, 0, 4.4);
+  root.add(randa, fiocco);
+  const boma = new Pezzi();
+  boma.add(acciaio, tra([0, 1.85, 0], [0, 1.85, -3.5], 0.055));
+  boma.add(blu, tra([0, 1.96, -0.1], [0, 1.96, -3.4], 0.1));          // la copertina con la vela raccolta
+  boma.in(randa);
+  const telaRanda = new THREE.Mesh(tela([0, 1.92, -0.05], [0, 10.9, -0.04], [0, 1.92, -3.4], 0.42), stoffa);
+  const telaFiocco = new THREE.Mesh(tela([0, 1.15, -0.1], [0, 10.2, -3.55], [0, 1.45, -4.3], 0.45), stoffa);
+  randa.add(telaRanda);
+  fiocco.add(telaFiocco);
+  let ora = '';
+  // angolo del boma, lato sottovento (±1), quanta tela (0..1)
+  return { vele(angolo, lato, quanta) {
+    const chiave = `${angolo.toFixed(2)} ${lato} ${quanta.toFixed(2)}`;
+    if (chiave === ora) return;
+    ora = chiave;
+    randa.rotation.y = -lato * angolo;
+    fiocco.rotation.y = -lato * angolo * 0.55;
+    telaRanda.visible = telaFiocco.visible = quanta > 0.03;
+    telaRanda.scale.set(lato, 0.3 + 0.7 * quanta, 1);
+    telaRanda.position.y = 1.92 * (1 - telaRanda.scale.y);
+    telaFiocco.scale.set(lato, 1, 1);
+    telaFiocco.visible = quanta > 0.3;
+  } };
+}
+
+function offshore(root) {
+  const p = new Pezzi(), bianco = BIANCO(), rosso = vernice('#b7141f'), nero = vernice('#111418'), carbonio = plastica('#1b1d22'), acciaio = cromo();
+  const S = [[-5.6, 1.32, -0.2, 0.66], [-3.5, 1.4, -0.34, 0.68], [-0.5, 1.36, -0.38, 0.7], [2.2, 1.05, -0.32, 0.7], [4.6, 0.55, -0.16, 0.68], [6.6, 0.03, 0.24, 0.66]];
+  p.add(nero, scafo(S.map(([z, w, y0, y1]) => [z, w * 0.97, y0, y1 - 0.34, 3])));
+  p.add(bianco, scafo(S.map(([z, w, , y1]) => [z, w, y1 - 0.45, y1, 6])));
+  p.add(rosso, ...[-1, 1].map(s => curva(S.map(([z, w, , y1]) => [s * w * 1.0, y1 - 0.2, z]), 0.075, 8, 40)));
+  // la livrea sul ponte lungo di prua, i cofani dei motori e l'alettone
+  p.add(rosso, guscio([[0.9, 0.5, 0.66, 0.74, 5], [3.2, 0.34, 0.66, 0.73, 5], [6.2, 0.04, 0.64, 0.68, 4]], { giro: 24 }));
+  p.add(nero, ...[-1, 1].map(s => guscio([[-4.9, 0.3, 0.66, 0.92, 4], [-3.4, 0.36, 0.66, 1.06, 3], [-2.2, 0.16, 0.66, 0.84, 3]], { giro: 24 }).translate(s * 0.55, 0, 0)));
+  p.add(carbonio, cassa(0, 1.28, -5.2, 2.5, 0.07, 0.6, -0.1), cassa(-1.15, 0.98, -5.2, 0.08, 0.6, 0.5), cassa(1.15, 0.98, -5.2, 0.08, 0.6, 0.5));
+  // pozzetto basso con il frangivento avvolgente e il roll-bar
+  p.add(carbonio, cassa(0, 0.73, -0.9, 1.9, 0.08, 2.2), cassa(-0.96, 0.82, -0.9, 0.12, 0.24, 2.2), cassa(0.96, 0.82, -0.9, 0.12, 0.24, 2.2));
+  p.add(vetro('#20303c', 0.65), cassa(0, 1.02, 0.35, 1.7, 0.36, 0.035, -0.75), cassa(-0.93, 0.98, 0, 0.035, 0.26, 0.7, 0, -0.2), cassa(0.93, 0.98, 0, 0.035, 0.26, 0.7, 0, 0.2));
+  p.add(acciaio, curva([[-1, 0.8, -1.9], [-0.9, 1.45, -1.95], [0, 1.6, -2], [0.9, 1.45, -1.95], [1, 0.8, -1.9]], 0.045), ...bordo(S, 0.015));
+  for (const x of [-0.45, 0.45]) p.add(carbonio, cassa(x, 0.85, -1.5, 0.55, 0.16, 0.5), cassa(x, 1.12, -1.8, 0.55, 0.6, 0.14, -0.1));
+  // i due fuoribordo
+  for (const x of [-0.5, 0.5]) {
+    p.add(nero, palla(x, 0.88, -5.98, 0.28, 0.34, 0.42), cassa(x, 0.2, -5.95, 0.16, 1, 0.26), cassa(x, -0.3, -6, 0.05, 0.3, 0.45));
+    p.add(rosso, cassa(x, 0.9, -5.98, 0.58, 0.05, 0.7));
+  }
+  p.add(fanale('#d8262c'), palla(-0.14, 0.7, 6.15, 0.03));
+  p.add(fanale('#1fae4e'), palla(0.14, 0.7, 6.15, 0.03));
+  p.in(root);
+  const o = pilota({ tuta: '#8d1118', fascia: '#f2f2f2', casco: '#e8e8ea' });
+  o.posa({ bacino: [0, 0, 0], busto: [-0.02, 0, 0], lati: due(s => ({ gomito: [s * 0.27, 0.22, 0.2], mano: [s * 0.14, 0.32, 0.46], ginocchio: [s * 0.13, 0.08, 0.4], piede: [s * 0.14, -0.28, 0.6] })) });
+  o.root.position.set(-0.45, 0.95, -1.5);
+  root.add(o.root);
+}
+const MODELLI = { motoscafo, offshore, acquascooter, vela, remi, battello };
 
 // ---- dal posto di guida (coordinate dell'occhio: x a destra, y in alto, z negativo in avanti)
 function posto(disegna, volante) {
@@ -955,6 +1087,24 @@ const POSTI = {
     p.add(vetro('#a9c6da', 0.1), cassa(0, -0.45, -1.4, 2.0, 0.48, 0.008, -0.2));
     p.add(fanale('#2b6f9e', 0.9), cassa(0.05, -0.7, -1.075, 0.2, 0.07, 0.006));
   }, { dove: [-0.3, -0.66, -0.9], r: 0.17 }),
+  offshore: () => posto(p => {
+    const bianco = BIANCO(), rosso = vernice('#b7141f'), nero = plastica('#14161a'), acciaio = cromo();
+    p.add(bianco, guscio([[-7.6, 0.03, -0.92, -0.86, 3], [-5.6, 0.55, -1.08, -0.9, 4], [-3.4, 1.02, -1.15, -0.92, 5], [-1.6, 1.18, -1.15, -0.92, 5]], { giro: 36 }));
+    p.add(rosso, guscio([[-7.3, 0.03, -0.9, -0.85, 4], [-4.4, 0.24, -0.94, -0.875, 5], [-1.9, 0.36, -0.95, -0.89, 5]], { giro: 20 }));
+    p.add(nero, cassa(0, -0.86, -1.3, 2.3, 0.2, 0.4));
+    p.add(vetro('#27404f', 0.22), cassa(0, -0.55, -1.45, 1.9, 0.34, 0.01, -0.7));
+    p.add(acciaio, tra([-0.95, -0.4, -1.55], [0.95, -0.4, -1.55], 0.016));
+    p.add(fanale('#2b6f9e', 0.9), cassa(0.1, -0.74, -1.09, 0.34, 0.1, 0.006));
+  }, { dove: [-0.3, -0.68, -0.9], r: 0.16 }),
+  vela: () => posto(p => {
+    const bianco = BIANCO(), teck = LEGNO('#a9815a'), acciaio = cromo('#cfd5da'), rosso = vernice('#7d2024');
+    p.add(bianco, guscio([[-6.9, 0.04, -1.5, -1.4, 3], [-5.6, 0.55, -1.7, -1.46, 4], [-3.6, 1.1, -1.8, -1.52, 5], [-1.2, 1.35, -1.85, -1.58, 5]], { giro: 36 }));
+    p.add(bianco, guscio([[-4.8, 0.2, -1.5, -1.3, 3], [-3.6, 0.62, -1.55, -1.12, 4], [-1.6, 0.8, -1.6, -1.08, 5]], { giro: 30 }));
+    p.add(teck, cassa(0, -1.62, -0.6, 2.2, 0.05, 1.4));
+    p.add(acciaio, tra([0, -1.1, -2.95], [0, 6, -2.9], 0.07, 0.05), tra([0, -1.35, -6.75], [0, 6, -2.9], 0.012));
+    for (const s of [-1, 1]) p.add(acciaio, tra([s * 1.28, -1.6, -2.8], [s * 0.6, 3.6, -2.9], 0.012));
+    p.add(rosso, tra([0, -0.35, -2.85], [0.05, -0.4, -0.2], 0.09));         // il boma, con la vela raccolta
+  }, { dove: [0, -0.8, -0.85], r: 0.34 }),
   acquascooter: () => posto(p => {
     const rosso = vernice('#b7182a'), nero = plastica('#111215');
     p.add(rosso, guscio([[-2.1, 0.03, -1.1, -1.02, 3], [-1.6, 0.2, -1.2, -0.92, 3], [-1.1, 0.23, -1.2, -0.86, 3], [-0.85, 0.13, -1.2, -0.9, 3]], { giro: 28 }));

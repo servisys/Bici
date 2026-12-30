@@ -35,7 +35,7 @@ export function acrobazie(ride, id, city) {
   else if (ride.aim) acrobatico(ride);                 // Frecce e caccia
   else if (id === 'paracadute') { paracadute(ride); vela(ride); }
   else if (ride.veleggia) vela(ride);                  // deltaplano e parapendio
-  else if (id === 'motoscafo' || id === 'acquascooter') acqua(ride, id);
+  else if (id === 'motoscafo' || id === 'offshore' || id === 'acquascooter') acqua(ride, id);
 }
 
 // quanto manca a toccare terra, in secondi: una figura si ripete solo se ci sta
@@ -356,7 +356,7 @@ function vela(ride) {
   };
 }
 
-// motoscafo e moto d'acqua: SALTA quando si corre; in aria (anche sulle onde) ACRO
+// motoscafo, offshore e moto d'acqua: SALTA quando si corre; in aria (anche sulle onde) ACRO
 function acqua(ride, id) {
   const guida = ride.update.bind(ride), mettiGiu = ride.place.bind(ride);
   const moto = id === 'acquascooter', stacco = moto ? 6 : 5.6;

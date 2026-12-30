@@ -13,17 +13,19 @@ export function normali(doc) {
       for (let j = 0; j < 3; j++) { const i = idx[t + j]; if (!attorno.has(i)) attorno.set(i, []); attorno.get(i).push(t / 3); }
     }
     const unita = facce.map(n => { const l = Math.hypot(...n) || 1; return n.map(v => v / l); });
-    const vp = [], vn = [];
+    const uv = p.getAttribute('TEXCOORD_0'), vp = [], vn = [], vt = [];
     idx.forEach((i, j) => {
       const mia = unita[Math.floor(j / 3)], somma = [0, 0, 0];
       for (const f of attorno.get(i))
         if (mia[0] * unita[f][0] + mia[1] * unita[f][1] + mia[2] * unita[f][2] > VIVO) for (let k = 0; k < 3; k++) somma[k] += facce[f][k];
       const l = Math.hypot(...somma);
       vp.push(...pos.getElement(i, []));
+      if (uv) vt.push(...uv.getElement(i, []));
       vn.push(...(l ? somma.map(v => v / l) : mia));
     });
     const acc = (tipo, arr) => doc.createAccessor().setType(tipo).setArray(arr).setBuffer(buffer);
     p.setAttribute('POSITION', acc('VEC3', new Float32Array(vp))).setAttribute('NORMAL', acc('VEC3', new Float32Array(vn)))
       .setIndices(acc('SCALAR', new Uint32Array(vp.length / 3).map((_, i) => i)));
+    if (uv) p.setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(vt)));
   }
 }

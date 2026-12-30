@@ -1,4 +1,6 @@
 import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
+import { misuraIngombri } from './ingombri.js';
+import { giacomoRise } from './sangiacomo.js';
 import { streetLife } from './vita.js';
 import { LATO, DIVISE, chiave } from './maglia.js';
 import { passo, scavato, cuci } from './suolo.js';
@@ -327,6 +329,8 @@ export class World {
     for (const a of c.reali ?? []) put(a.box, 1, 'reali', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     this.lines = new Lines(c, CHUNK, this.textures.ground.gravel?.img);
+    // con tutto il mondo fisso disegnato: quanto sono alti gli ostacoli, dove si può salire
+    misuraIngombri(c, this.scene, (x, z) => c.raised?.(x, z) ?? c.height(x, z) + giacomoRise(x, z));
     for (const w of c.waterways) put(w.box, 8, 'water', w);
     for (const r of c.rails) put(r.box, 3, 'rails', r);
     for (let i = 0; i < c.trees.length; i += 2)

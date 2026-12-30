@@ -22,7 +22,7 @@ export function facciataNord(city, M) {
   // rettangolo girato verso il prato
   const rect = (mesh, s0, s1, h0, h1, o, color) => mesh.quad(P(s0, h0, o), P(s1, h0, o), P(s1, h1, o), P(s0, h1, o), color);
   const cubo = (mesh, s, h, o, w, alt, sp, color) => { const [x, z] = davanti(s, o); box(mesh, x, y0 + h, z, w, alt, sp, color, TURN); };
-  const muro = (s0, s1, o0, o1) => { const q = [...davanti(s0, o0), ...davanti(s1, o1)]; city.walls.add(...q, q); };
+  const muro = (s0, s1, o0, o1, extra) => { const q = [...davanti(s0, o0), ...davanti(s1, o1)]; city.walls.add(...q, Object.assign(q, extra)); };
   const ovale = (s, h, rx, ry, o, color) => {
     for (let k = 0; k < 16; k++) {
       const a = k / 16 * Math.PI * 2, b = (k + 1) / 16 * Math.PI * 2;
@@ -182,7 +182,7 @@ function scalone(city, M, P, cubo, muro, rect, y0, SP) {
   }
   for (let j = 0; j < 8; j++) {
     const a = j / 8 * Math.PI, b = (j + 1) / 8 * Math.PI;
-    muro(MEZZO + Math.cos(a) * 4.4, MEZZO + Math.cos(b) * 4.4, AV + Math.sin(a) * 4.4, AV + Math.sin(b) * 4.4);
+    muro(MEZZO + Math.cos(a) * 4.4, MEZZO + Math.cos(b) * 4.4, AV + Math.sin(a) * 4.4, AV + Math.sin(b) * 4.4, { step: true });    // a piedi si sale
   }
 }
 

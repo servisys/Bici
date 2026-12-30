@@ -15,6 +15,7 @@ import { NUOVI } from './personaggi.js';
 import { modelloAereo, modelloElicottero } from './velivoli.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 import { quotaPiedi } from './piedi.js';
+import { cima, GRADINO, SOGLIA } from './ingombri.js';
 
 const mat = color => new THREE.MeshLambertMaterial({ color });
 const part = (parent, geometry, material, x, y, z) => {
@@ -76,7 +77,13 @@ export class Walker extends Ride {
   }
 
   // quota dei piedi: terreno, gradinate di Piazza Libertà, portico della salita, San Giacomo
-  floor(x, z) { return quotaPiedi(this.city, x, z); }
+  floor(x, z) {
+    const base = quotaPiedi(this.city, x, z);
+    // gradini, basamenti e muretti: ci si sale se non sono più alti di un passo dai piedi (saltando, da lassù)
+    const piedi = this.air ? this.alto : this.piedi;
+    const sopra = this.city.ingombri?.quota(x, z, (piedi ?? base) + GRADINO);
+    return sopra > base ? sopra : base;
+  }
 
   onStairs(x, z) {
     return (this.city.stairs || []).some(s => {
@@ -86,8 +93,8 @@ export class Walker extends Ride {
   }
 
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, speed: 0, steer: 0 });
-    this.object.position.set(x, this.floor(x, z), z);
+    Object.assign(this, { x, z, heading, speed: 0, steer: 0, piedi: undefined });
+    this.object.position.set(x, this.piedi = this.floor(x, z), z);
     this.object.rotation.y = heading;
     this.disegna();
   }
@@ -107,6 +114,7 @@ export class Walker extends Ride {
     this.step += moved * 2.1;
     this.disegna();
     const y = this.floor(this.x, this.z);
+    if (!this.air) this.piedi = y;
     this.object.position.set(this.x, ease(this.y, y, 12, dt), this.z);
     this.object.rotation.y = this.heading;
   }
@@ -118,6 +126,9 @@ export class Walker extends Ride {
         if (w.step) continue;                                   // un gradino si sale
         const q = segmentDistance(this.x, this.z, ...w);
         if (q.d >= R || q.d < 1e-4 || city.inOpening(w, q.x, q.z) || !w.keep && this.onStairs(q.x, q.z)) continue;
+        // basso abbastanza da salirci o da saltarlo (o lì non c'è disegnato niente)
+        const piedi = this.air ? this.alto + 0.3 : (this.piedi ?? city.height(this.x, this.z)) + SOGLIA;
+        if (cima(w, q.x, q.z) <= piedi) continue;
         if (!w.solid && city.onRoad(q.x, q.z)?.type === 6) continue;     // scalinate pubbliche
         this.x = q.x + (this.x - q.x) / q.d * R;
         this.z = q.z + (this.z - q.z) / q.d * R;
@@ -267,7 +278,7 @@ export class Car extends Ride {
     this.x += Math.sin(travel) * this.speed * dt;
     this.z += Math.cos(travel) * this.speed * dt;
     this.collide(travel);
-    if (city.inPortico?.(this.x, this.z) && !city.onRoad(this.x, this.z)) { this.x = px; this.z = pz; this.speed *= -0.2; }
+    if (city.inPortico?.(this.x, this.z) && !city.inPortico(px, pz) && !city.onRoad(this.x, this.z)) { this.x = px; this.z = pz; this.speed *= -0.2; }
     this.distance += Math.hypot(this.x - px, this.z - pz);
     for (const w of this.wheels) if (!input.hand || w.position.z > 0) w.rotation.x += s * dt / 0.34;
     if (Math.abs(this.speed) > 1.5 && (input.hand || Math.abs(this.drift) > 0.15)) this.marks.draw(this.x, this.z, this.heading);
@@ -286,6 +297,7 @@ export class Car extends Ride {
         for (const w of city.walls.near(this.x + ox, this.z + oz, R)) {
           const cx = this.x + ox, cz = this.z + oz, q = segmentDistance(cx, cz, ...w);
           if (q.d >= R || q.d < 1e-4 || (w.solid ? city.inOpening(w, q.x, q.z) : roadOpening(city, w, q.x, q.z))) continue;
+          if (cima(w, q.x, q.z) === -Infinity) continue;       // non c'è disegnato niente
           const nx = (cx - q.x) / q.d, nz = (cz - q.z) / q.d;
           this.x += nx * (R - q.d);
           this.z += nz * (R - q.d);

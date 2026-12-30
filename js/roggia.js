@@ -58,7 +58,7 @@ export function roggia(city, M, scene) {
   const V = (s, o) => new THREE.Vector2(s.x + s.ex * o, s.z + s.ez * o);
   const solid = (a, b, o, extra) => {
     const p = V(a, o), q = V(b, o), seg = [p.x, p.y, q.x, q.y];
-    Object.assign(seg, { open: [], solid: true }, extra);
+    Object.assign(seg, { open: [], solid: true, pigro: true }, extra);     // sponde: l'acqua si disegna a tasselli
     city.walls.add(...seg, seg);
   };
   const strip = (mesh, a, b, o0, o1, y0, y1, color) => mesh.quad(P(a, o0, y0), P(b, o0, y1), P(b, o1, y1), P(a, o1, y0), color);
@@ -99,7 +99,7 @@ export function roggia(city, M, scene) {
         M.stone.quad(P(s, WEST, s.ground - 1), P(s, IN, s.ground - 1), P(s, IN, s.top + 0.1), P(s, WEST, s.top + 0.1), WHITE);
         M.stone.quad(P(s, IN, s.ground - 1), P(s, WEST, s.ground - 1), P(s, WEST, s.top + 0.1), P(s, IN, s.top + 0.1), WHITE);
         const p = V(s, WEST), q = V(s, IN), seg = [p.x, p.y, q.x, q.y];
-        Object.assign(seg, { open: [], solid: true, keep: true });
+        Object.assign(seg, { open: [], solid: true, keep: true, pigro: true });
         city.walls.add(...seg, seg);
       }
     }
@@ -120,7 +120,7 @@ export function roggia(city, M, scene) {
       M.stone.quad(P(s, WEST, s.ground - 2), P(s, EAST, s.ground - 2), P(s, EAST, s.top), P(s, WEST, s.top), WHITE);
       M.stone.quad(P(s, EAST, s.ground - 2), P(s, WEST, s.ground - 2), P(s, WEST, s.top), P(s, EAST, s.top), WHITE);
       const p = V(s, WEST), q = V(s, EAST), seg = [p.x, p.y, q.x, q.y];
-      Object.assign(seg, { open: [], solid: true, keep: true });
+      Object.assign(seg, { open: [], solid: true, keep: true, pigro: true });
       city.walls.add(...seg, seg);
     }
 
@@ -179,7 +179,7 @@ export function roggia(city, M, scene) {
     }
     const d = 0.3;
     for (const seg of [[x - d, z, x + d, z], [x, z - d, x, z + d]]) {
-      Object.assign(seg, { open: [], solid: true, keep: true });
+      Object.assign(seg, { open: [], solid: true, keep: true, pigro: true });
       city.walls.add(...seg, seg);
     }
   });

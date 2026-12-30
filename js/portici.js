@@ -42,6 +42,7 @@ function solid(city, o, a0, d0, a1, d1) {
   for (const [t0, t1] of parts) {
     const seg = [ax + (bx - ax) * t0, az + (bz - az) * t0, ax + (bx - ax) * t1, az + (bz - az) * t1];
     seg.open = []; seg.solid = true;
+    seg.pigro = true;          // il portico si disegna col suo tassello, più tardi
     city.walls.add(...seg, seg);
   }
 }

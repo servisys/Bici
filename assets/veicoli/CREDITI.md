@@ -39,3 +39,13 @@ Fonte: https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b
 
 Modificato per Xplore (`tools/veicoli/corriera.mjs`): portata in metri, ruote separate, colori blu,
 scritta del modello tolta, cerchi grigi.
+
+## bici.glb e bici-telefono.glb
+
+"Road Bike" di Tanya Andreeva, licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+Fonte: https://sketchfab.com/3d-models/road-bike-cb03b0657fbc4693b59194124ba713db
+(file preso dall'archivio Objaverse, che riporta la stessa licenza).
+
+Modificato per Xplore (`tools/veicoli/bici.mjs`): portata in metri, ruote, guarnitura e pedali
+separati, telaio rosso, maglia alleggerita.

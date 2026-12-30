@@ -25,12 +25,13 @@ function tube(mat, radius) {
 
 // la bici di chi gioca: telaio a tubi, ruote a raggi, trasmissione, freni, luci e ciclista
 export function modelloBici() {
-  const rosso = vernice('#b5121f'), nero = plastica('#15161a'), pelle = gomma('#1d1b1a'), acciaio = metallo('#9aa1a8'), lucido = cromo(), pneus = gomma(), cerchio = metallo('#2b2e33');
+  const rosso = vernice('#b5121f'), nero = plastica('#15161a'), pelle = gomma('#1d1b1a'), acciaio = metallo('#9aa1a8'), lucido = cromo(), pneus = gomma(), cerchio = metallo('#2b2e33'), fianco = gomma('#a07a4c');
   const root = new THREE.Group();
   const ruota = z => {
     const mozzo = new THREE.Group(), p = new Pezzi();
     p.add(pneus, pneumatico(0.345, 0.046, 0.31, 56));
-    p.add(cerchio, anello(0.308, 0.012, 0, 56));
+    p.add(fianco, anello(0.327, 0.0075, 0.018, 56), anello(0.327, 0.0075, -0.018, 56));      // gomme col fianco chiaro
+    p.add(cerchio, anello(0.308, 0.012, 0, 56), anello(0.298, 0.009, 0, 56));
     p.add(lucido, anello(0.317, 0.0045, 0.012, 56), anello(0.317, 0.0045, -0.012, 56), disco(0.022, 0.11), disco(0.033, 0.012, 0.045), disco(0.033, 0.012, -0.045));
     for (let i = 0; i < 24; i++) {                                    // raggi incrociati, dai due lati del mozzo
       const a = i * Math.PI / 12, b = a + (i % 4 < 2 ? 0.9 : -0.9), x = i % 2 ? 0.045 : -0.045;
@@ -83,10 +84,10 @@ export function modelloBici() {
   p.add(acciaio, disco(0.042, 0.01, -0.05).translate(...rear));
   p.add(metallo('#4a4f55'), tra([-0.05, 0.395, -0.08], [-0.05, 0.392, -0.55], 0.006), tra([-0.05, 0.205, -0.08], [-0.05, 0.31, -0.55], 0.006));
   p.in(root);
-  const bollo = targa('XPLORE', 0.19, 0.035, '#b5121f', '#ffffff');
+  const bollo = targa('XPLORE', 0.19, 0.033, '#b5121f', '#ffffff');
   for (const s of [-1, 1]) {
     const t = s < 0 ? bollo : bollo.clone();
-    t.position.set(s * 0.029, 0.49, 0.16); t.rotation.set(-s * Math.atan2(0.38, 0.48), s * Math.PI / 2, 0, 'YXZ');
+    t.position.set(s * 0.021, 0.82, 0.07); t.rotation.set(0, s * Math.PI / 2, s * Math.atan2(0.04, 0.58), 'YXZ');        // sul tubo alto
     root.add(t);
   }
 

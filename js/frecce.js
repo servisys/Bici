@@ -2,7 +2,8 @@
 // a richiesta, tre scie di fumo verde, bianca e rossa.
 import { VELOCITA, daManetta } from './velocita.js';
 import { Cabina } from './cabina.js';
-import { vernice, cromo, vetro } from './officina.js';
+import { vernice, cromo, vetro, tra, anello, disco } from './officina.js';
+import { ala, deriva } from './velivoli.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride, roofs } from './mezzi.js';
 
@@ -36,6 +37,16 @@ const livery = () => canvasTexture(1024, 512, (g, w, h) => {
   band(GREEN, [[5.1, 1.55], [0, 1.83], [-3, 1.92], [-5.6, 2.55], [-5.6, 2.25], [-3, 1.7], [0, 1.68]]);
   band(WHITE, [[5.1, 1.52], [0, 1.66], [-3, 1.68], [-5.6, 2.22], [-5.6, 1.85], [-3, 1.4], [0, 1.46]]);
   band(RED, [[5.1, 1.49], [0, 1.44], [-3, 1.38], [-5.5, 1.5], [-3, 1.08], [0, 1.28]]);
+  // giunte fra i pannelli, con la fila di rivetti accanto
+  const linea = (a, b) => {
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(...P(...a)); g.lineTo(...P(...b)); g.stroke();
+    const [x0, y0] = P(...a), [x1, y1] = P(...b), n = Math.hypot(x1 - x0, y1 - y0) / 7;
+    g.fillStyle = 'rgba(255,255,255,0.22)';
+    for (let i = 0; i < n; i++) g.fillRect(x0 + (x1 - x0) * i / n + 2.5, y0 + (y1 - y0) * i / n, 1.4, 1.4);
+  };
+  for (const z of [4.3, 3.2, 0.7, -0.9, -2.4, -3.6, -4.7]) linea([z, 0.6], [z, 2.6]);
+  for (const y of [1.2, 1.95]) linea([4.9, y], [-5.4, y + 0.1]);
+  for (const z of [-3.9, -4.75]) linea([z, 2.1], [z - 0.45, 3.9]);
 });
 
 // sezioni della fusoliera: [z, semilarghezza, semialtezza, quota del centro]
@@ -43,15 +54,22 @@ const HULL = [[5.55, 0.02, 0.02, 1.42], [5.3, 0.22, 0.2, 1.44], [4.6, 0.43, 0.42
   [0, 0.72, 0.7, 1.6], [-1.6, 0.66, 0.66, 1.63], [-3.2, 0.48, 0.52, 1.66], [-4.6, 0.36, 0.38, 1.68], [-5.4, 0.29, 0.3, 1.68]];
 
 function hull() {
-  const N = 24, pos = [], uv = [], idx = [];
-  HULL.forEach(([z, rx, ry, cy]) => {
+  // fra le sezioni date se ne ricavano altre su una curva, sennò la fusoliera si vede a spicchi
+  const N = 44, pos = [], uv = [], idx = [], S = [];
+  const curva = new THREE.CatmullRomCurve3(HULL.map(([z, rx]) => new THREE.Vector3(rx, 0, z)), false, 'centripetal');
+  const curva2 = new THREE.CatmullRomCurve3(HULL.map(([z, , ry, cy]) => new THREE.Vector3(ry, cy, z)), false, 'centripetal');
+  for (let i = 0; i <= 54; i++) {
+    const a = curva.getPoint(i / 54), b = curva2.getPoint(i / 54);
+    S.push([a.z, Math.max(0.01, a.x), Math.max(0.01, b.x), b.y]);
+  }
+  S.forEach(([z, rx, ry, cy]) => {
     for (let i = 0; i <= N; i++) {
       const a = i / N * Math.PI * 2, x = Math.sin(a) * rx, y = cy + Math.cos(a) * ry;
       pos.push(x, y, z);
       uv.push((z - Z0) / ZL, (y - Y0) / YL);
     }
   });
-  for (let j = 0; j + 1 < HULL.length; j++)
+  for (let j = 0; j + 1 < S.length; j++)
     for (let i = 0; i < N; i++) {
       const a = j * (N + 1) + i, b = a + N + 1;
       idx.push(a, a + 1, b, a + 1, b + 1, b);
@@ -87,9 +105,10 @@ function model(root) {
   const blue = lambert(BLUE), white = lambert(WHITE), dark = lambert('#14161a'), silver = cromo(SILVER, 0.3);
   add(hull(), paint);
   // deriva, con la stessa proiezione di fianco della fusoliera
-  const fin = slab([[-2.9, 2.0], [-4.55, 3.95], [-5.45, 3.95], [-5.45, 2.0]], 0.12, false);
-  const uv = fin.attributes.uv, p = fin.attributes.position;
+  const fin = deriva([[1.95, 1.3, 0.075, -4.15], [3.6, 0.6, 0.045, -4.85], [3.97, 0.42, 0.02, -5.03]]);
+  const p = fin.attributes.position, uv = new THREE.Float32BufferAttribute(p.count * 2, 2);
   for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getZ(i) - Z0) / ZL, (p.getY(i) - Y0) / YL);
+  fin.setAttribute('uv', uv);
   add(fin, paint);
   const number = canvasTexture(128, 128, g => {
     g.fillStyle = '#f5c518'; g.font = 'bold italic 116px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -101,14 +120,16 @@ function model(root) {
   }
   // ali basse, piani di coda, pinne ventrali
   for (const s of [-1, 1]) {
-    add(slab([[s * 0.5, 0.9], [s * 5.25, -0.25], [s * 5.25, -1.35], [s * 0.5, -1.45]], 0.13, true), blue, 0, 1.22, 0);
-    add(slab([[s * 0.45, -3.75], [s * 2.3, -4.55], [s * 2.3, -5.15], [s * 0.3, -5.1]], 0.09, true), blue, 0, 1.78, 0);
+    const lungo = sezioni => sezioni.sort((a, b) => a[0] - b[0]);
+    add(ala(lungo([[s * 0.5, 1.175, 1.15, 1.29, -0.275], [s * 4.6, 0.65, 1.155, 1.285, -0.72], [s * 5.25, 0.55, 1.19, 1.25, -0.8]]), 5), blue);
+    add(ala(lungo([[s * 0.3, 0.68, 1.735, 1.825, -4.42], [s * 2.1, 0.33, 1.75, 1.81, -4.82], [s * 2.35, 0.22, 1.77, 1.79, -4.9]]), 3), blue);
+    for (const x of [1.9, 3.1, 4.3]) add(tra([s * x, 1.22, -1.43 + x * 0.03], [s * x, 1.22, -1.75 + x * 0.03], 0.012, 0.004, 6), dark);   // scaricatori
     add(slab([[-3.1, 1.25], [-4.6, 0.78], [-5.0, 0.78], [-5.0, 1.45]], 0.05, false), white, s * 0.28, 0, 0).rotation.z = s * 0.22;
     // fascia bianca e rossa vicino alla radice, coccarda tricolore più in fuori
     for (const [x, color] of [[1.45, WHITE], [1.78, RED]])
       add(slab([[s * x, 0.6], [s * (x + 0.3), 0.55], [s * (x + 0.3), -1.38], [s * x, -1.4]], 0.02, true), lambert(color), 0, 1.3, 0);
     [[0.52, GREEN], [0.36, WHITE], [0.2, RED]].forEach(([r, color], i) => {
-      for (const [y, turn] of [[1.296 + i * 0.004, -1], [1.144 - i * 0.004, 1]]) add(new THREE.CircleGeometry(r, 24), lambert(color), s * 3.4, y, -0.65).rotation.x = turn * Math.PI / 2;
+      for (const [y, turn] of [[1.292 + i * 0.003, -1], [1.148 - i * 0.003, 1]]) add(new THREE.CircleGeometry(r, 24), lambert(color), s * 3.4, y, -0.65).rotation.x = turn * Math.PI / 2;
     });
     // serbatoi d'estremità, argentati e affusolati
     const tank = add(new THREE.LatheGeometry([[0, -1.9], [0.17, -1.5], [0.3, -0.6], [0.33, 0.3], [0.26, 1.2], [0, 1.85]].map(q => new THREE.Vector2(...q)), 16), silver, s * 5.45, 1.18, -0.6);
@@ -117,11 +138,16 @@ function model(root) {
     add(new THREE.SphereGeometry(0.42, 16, 10), blue, s * 0.62, 1.5, 0.35).scale.set(0.7, 0.8, 2.4);
     add(new THREE.CircleGeometry(0.22, 16), dark, s * 0.72, 1.5, 1.32);
   }
-  add(new THREE.CylinderGeometry(0.28, 0.25, 0.45, 18), dark, 0, 1.68, -5.55).rotation.x = Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.28, 0.25, 0.45, 32, 1, true), cromo('#77706a', 0.45), 0, 1.68, -5.55).rotation.x = Math.PI / 2;      // l’ugello
+  add(new THREE.CircleGeometry(0.25, 32), dark, 0, 1.68, -5.56).rotation.y = Math.PI;
+  add(tra([0, 1.42, 5.5], [0, 1.42, 6.2], 0.022, 0.006, 8), silver);                                  // il tubo di Pitot
+
   // due posti in tandem, piloti col casco bianco, tettuccio lungo a bolla
   for (const [z, y] of [[2.55, 2.2], [1.05, 2.34]]) {
-    add(new THREE.SphereGeometry(0.17, 14, 10), white, 0, y, z);
-    add(new THREE.BoxGeometry(0.1, 0.07, 0.04), dark, 0, y, z + 0.16);
+    add(new THREE.SphereGeometry(0.17, 24, 16), white, 0, y, z);
+    add(new THREE.SphereGeometry(0.174, 24, 8, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.36, Math.PI * 0.2), vetro('#101c28', 0.92), 0, y, z);   // visiera
+    add(new THREE.BoxGeometry(0.08, 0.07, 0.07), dark, 0, y - 0.11, z + 0.13);                          // maschera dell’ossigeno
+    add(new THREE.BoxGeometry(0.34, 0.6, 0.1), dark, 0, y - 0.22, z - 0.26);                            // seggiolino
     add(new THREE.CapsuleGeometry(0.2, 0.25, 4, 8), lambert('#33402c'), 0, y - 0.35, z);
   }
   const glass = vetro('#bcd8ee', 0.3);

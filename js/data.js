@@ -452,13 +452,26 @@ export async function loadCity(url, luogo = 'udine') {
 function mareInPiano(city) {
   const T = city.terrain, mare = -T.base, piano = Math.round(mare * 10);
   const acque = city.areas.filter(a => a.kind === 'water');
-  // contano anche i buchi (moli e isolotti): dentro un numero dispari di anelli si è in acqua
-  const bagnato = (x, z) => acque.some(a => x > a.box[0] && x < a.box[2] && z > a.box[1] && z < a.box[3] && a.rings.filter(r => {
-    let n = false;
-    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
-      if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) n = !n;
-    return n;
-  }).length % 2 === 1);
+  // contano anche i buchi (moli e isolotti): dentro un numero dispari di anelli si è in acqua.
+  // I lati stanno in fasce di 25 m: il mare ha migliaia di vertici e la prova si fa di continuo
+  const fasce = acque.map(a => {
+    const righe = new Map();
+    for (const r of a.rings)
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+        for (let f = Math.floor(Math.min(r[i + 1], r[j + 1]) / 25); f <= Math.floor(Math.max(r[i + 1], r[j + 1]) / 25); f++) {
+          if (!righe.has(f)) righe.set(f, []);
+          righe.get(f).push(r[i], r[i + 1], r[j], r[j + 1]);
+        }
+    return righe;
+  });
+  const bagnato = (x, z) => acque.some((a, n) => {
+    if (x <= a.box[0] || x >= a.box[2] || z <= a.box[1] || z >= a.box[3]) return false;
+    const l = fasce[n].get(Math.floor(z / 25)) ?? [];
+    let dentro = false;
+    for (let i = 0; i < l.length; i += 4)
+      if ((l[i + 1] > z) !== (l[i + 3] > z) && x < (l[i + 2] - l[i]) * (z - l[i + 1]) / (l[i + 3] - l[i + 1]) + l[i]) dentro = !dentro;
+    return dentro;
+  });
   // i nodi accanto a una via restano: la strada in riva non deve scendere
   const vie = new Set();
   for (const r of city.roads)

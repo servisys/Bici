@@ -86,6 +86,18 @@ export function infittisci(city, profili = []) {
           }
         }
   }
+  if (riva) {
+    // anche le celle lontane dalla linea di costa, se da un angolo alto il terreno scende in mare:
+    // senza, restava una gobba d'acqua ferma davanti alla riva
+    const T = city.terrain;
+    for (let i = Math.floor(T.x0 / LATO); i < Math.floor((T.x0 + (T.nx - 1) * T.cell) / LATO); i++)
+      for (let j = Math.floor(T.z0 / LATO); j < Math.floor((T.z0 + (T.nz - 1) * T.cell) / LATO); j++) {
+        if (divise.has(chiave(i, j)) || ![[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => base((i + a) * LATO, (j + b) * LATO) > riva.mare + 0.05)) continue;
+        let acqua = false;
+        for (let a = 0.1; a < 1 && !acqua; a += 0.4) for (let b = 0.1; b < 1 && !acqua; b += 0.4) acqua = riva.bagnato((i + a) * LATO, (j + b) * LATO);
+        if (acqua && !fatta((i + 0.5) * LATO, (j + 0.5) * LATO)) divise.add(chiave(i, j));
+      }
+  }
   if (!divise.size) return;
   // si tengono solo i campioni accanto a una cella divisa: su iPhone la memoria conta
   const accanto = new Set();
@@ -108,8 +120,8 @@ export function infittisci(city, profili = []) {
         if (!case_.has(k)) case_.set(k, []);
         case_.get(k).push(b.box);
       }
-  const casa = (x, z) => [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([a, b]) =>
-    case_.get(chiave(Math.floor((x + a * 0.01) / LATO), Math.floor((z + b * 0.01) / LATO)))?.some(q => x > q[0] - 7 && x < q[2] + 7 && z > q[1] - 7 && z < q[3] + 7));
+  const casa = (x, z, m) => [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([a, b]) =>
+    case_.get(chiave(Math.floor((x + a * 0.01) / LATO), Math.floor((z + b * 0.01) / LATO)))?.some(q => x > q[0] - m && x < q[2] + m && z > q[1] - m && z < q[3] + m));
 
   // il suolo della griglia rada: i due triangoli della cella, come li disegna js/world.js
   const rada = (x, z) => {
@@ -145,13 +157,14 @@ export function infittisci(city, profili = []) {
             somma += w * p.y; peso += w;
           }
       if (peso) v = (somma / peso - rada(x, z)) * forza;
-      if (riva && forza < 0.6 && !casa(x, z)) {       // sotto le case il suolo resta dov'è
+      const bagnata = riva && forza < 0.8 && riva.bagnato(x, z);   // fuori dalla carreggiata l'acqua è piana
+      if (riva && (bagnata || forza < 0.6) && !casa(x, z, bagnata ? 1 : 7)) {       // sotto le case il suolo resta dov'è
         // l'acqua in piano, la terra un gradino sopra: la riva si vede
         const qui = rada(x, z) + v;
         // sulle rive basse la discesa all'acqua sta tutta dietro la linea di costa, sotto il piano
         // del muro (js/costiera.js): davanti non spuntano denti
         const orlo = qui < riva.mare + 4.5 && [[SUB, 0], [-SUB, 0], [0, SUB], [0, -SUB]].some(([a, b]) => riva.bagnato(x + a, z + b));
-        if (riva.bagnato(x, z) || orlo) v = riva.mare - rada(x, z);
+        if (bagnata || orlo) v = riva.mare - rada(x, z);
         else if (qui < riva.mare + SPONDA) v = riva.mare + SPONDA - rada(x, z);
       }
     }

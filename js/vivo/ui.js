@@ -11,7 +11,8 @@ const STILE = `
 @media (pointer: coarse) { #vivo-azione { bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 172px); } }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) { #vivo-azione { bottom: calc(max(26px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 30px); } }
 #vivo-pannello { position: fixed; z-index: 1; left: max(10px, var(--bordo-left, env(safe-area-inset-left))); top: 214px; max-width: min(46vw, 320px);
-  background: #14181fd9; color: #fff; border-radius: 12px; padding: 7px 11px; font: 13px/1.35 system-ui, sans-serif; pointer-events: none; }
+  background: #14181fd9; color: #fff; border-radius: 12px; padding: 7px 11px; font: 13px/1.35 system-ui, sans-serif; cursor: pointer; }
+#vivo-pannello .come { display: block; margin-top: 3px; color: #cfd5df; font-size: 12px; }
 #vivo-pannello b { display: block; color: #ffd34d; font-size: 12px; }
 #vivo-pannello .dove { display: flex; gap: 6px; align-items: center; color: #cfd5df; }
 #vivo-pannello .freccia { display: inline-block; font-size: 17px; font-weight: 800; color: #ffd34d; }
@@ -36,12 +37,13 @@ body:has(#menu:not([hidden])) :is(#vivo-secondo, #vivo-azione, #vivo-pannello, #
 
 const el = (tipo, id, altro) => Object.assign(document.createElement(tipo), { id, hidden: true, ...altro });
 
-export function creaUI({ premuto, secondo }) {
+export function creaUI({ premuto, secondo, aiuto }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: STILE }));
   const altro = el('button', 'vivo-secondo', { type: 'button', textContent: 'Lascia' });
   const azione = el('button', 'vivo-azione', { type: 'button' }), pannello = el('div', 'vivo-pannello');
   const premio = el('div', 'vivo-premio'), velo = el('div', 'vivo-velo');
   pannello.setAttribute('aria-live', 'polite');
+  pannello.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); aiuto(); });
   altro.hidden = azione.hidden = true;
   document.body.append(altro, azione, pannello, premio, velo);
   altro.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); secondo(); });
@@ -64,12 +66,13 @@ export function creaUI({ premuto, secondo }) {
     },
     // { titolo, testo, distanza, angolo } oppure null
     pannello(p) {
-      const chiave = p ? `${p.titolo}|${p.testo}|${p.distanza}|${p.angolo?.toFixed(1)}` : '';
+      const chiave = p ? `${p.titolo}|${p.testo}|${p.come}|${p.distanza}|${p.angolo?.toFixed(1)}` : '';
       if (chiave === quadro) return;
       quadro = chiave;
       pannello.hidden = !p;
       if (!p) return;
       const figli = [riga('b', p.titolo), riga('span', p.testo)];
+      if (p.come) figli.push(riga('span', p.come, 'come'));
       if (p.distanza !== undefined) {
         const dove = riga('span', '', 'dove'), freccia = riga('span', '↑', 'freccia');
         freccia.style.transform = `rotate(${p.angolo}rad)`;

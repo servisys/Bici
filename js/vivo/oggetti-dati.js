@@ -3,11 +3,11 @@
 // punto. Il gioco li appoggia al punto percorribile più vicino, mai dentro una casa né in strada.
 export const TIPI_OGGETTO = {
   lattina: { nome: 'lattina', forma: 'cilindro', r: 0.05, h: 0.12, massa: 0.02, materiale: 'metallo', rotola: true, colore: '#c8102e' },
-  scatola: { nome: 'scatola', forma: 'scatola', r: 0.24, h: 0.34, massa: 6, materiale: 'cartone', colore: '#b98a55' },
+  scatola: { nome: 'scatola vuota', forma: 'scatola', r: 0.24, h: 0.34, massa: 6, materiale: 'cartone', colore: '#b98a55' },
   cassa: { nome: 'cassa pesante', forma: 'scatola', r: 0.42, h: 0.6, massa: 35, materiale: 'legno', colore: '#7a5a37' },
   panchina: { nome: 'panchina', forma: 'panchina', r: 0.62, h: 0.46, massa: 60, materiale: 'legno', statico: true, colore: '#5d4633' },
   tavolino: { nome: 'tavolino', forma: 'tavolino', r: 0.38, h: 0.74, massa: 14, materiale: 'metallo', statico: true, colore: '#4a5058' },
-  pacco: { nome: 'pacco', forma: 'pacco', r: 0.24, h: 0.3, massa: 3, materiale: 'cartone', colore: '#b98a55' },
+  pacco: { nome: 'pacco di Bruno', forma: 'pacco', r: 0.24, h: 0.3, massa: 3, materiale: 'cartone', colore: '#c8102e' },
 };
 export const PORTABILE = 15;             // kg: oltre si può solo spingere
 

@@ -3,7 +3,8 @@
 // riflessi quando piove, di notte la luce dei lampioni e delle lanterne, foschia (le ombre sono in js/ombre.js),
 // alone sulle luci e colore curato. Tutto calcolato dalla scheda grafica: nessuna immagine nuova.
 // Senza il parametro non cambia nulla. Per provare un effetto alla volta: &senza=riflessi,alone,
-// colore,rilievo,luci,ombre,lanterne,foschia,mare,specchio
+// colore,rilievo,luci,ombre,lanterne,foschia,mare,specchio,angoli
+// Su PC, ombreggiatura negli angoli, sotto i cornicioni e al piede delle cose (dalle profondità).
 // Dove c'è il mare: cielo nell'acqua, strada del sole e, su PC, lo specchio vero del posto (js/mare.js).
 import * as THREE from '../vendor/three.module.min.js';
 import { cielo, riflesso as acquaRicca } from './mare.js';
@@ -428,6 +429,9 @@ function rifletti(camera, piano, mare = false) {
 export function prima(dt, { camera, world, gruppo, giocatore, suolo }) {
   if (!GRAFICA || !renderer) return;
   U.gTempo.value = (U.gTempo.value + dt) % 100;
+  vista = camera;
+  // dall'alto gli angoli non si vedono: si risparmia il disegno
+  daVicino = !!world && camera.getWorldPosition(centro).y - suolo < 60;
   U.gNotte.value = oggi.notte;
   U.gBagnato.value = world ? Math.max(oggi.bagnato, oggi.neve * 0.3) : 0;
   U.gPioggia.value = oggi.pioggia;
@@ -460,6 +464,44 @@ export function prima(dt, { camera, world, gruppo, giocatore, suolo }) {
     U.gPiano.value = suolo;
     rifletti(camera, suolo);
   } else U.gConRiflesso.value = 0;
+}
+
+// ---- le profondità della scena, per scurire angoli e sottogronda: un disegno a metà risoluzione
+// (solo PC). Con la profondità logaritmica da ogni valore si risale ai metri di distanza
+let fondo = null, vista = null, daVicino = false;
+function profondita() {
+  const misura = renderer.getDrawingBufferSize(new THREE.Vector2()), w = misura.x >> 1, h = misura.y >> 1;
+  if (!fondo || fondo.width !== w || fondo.height !== h) {
+    fondo?.depthTexture.dispose();
+    fondo?.dispose();
+    fondo = new THREE.WebGLRenderTarget(w, h, { stencilBuffer: true });
+    fondo.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type);
+    fondo.depthTexture.format = THREE.DepthStencilFormat;
+  }
+  const ombre = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(fondo);
+  renderer.render(scena, vista);
+  renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate = ombre;
+}
+
+let grezzo = null, liscio = null;
+function angoliDalleProfondita() {
+  const w = fondo.width, h = fondo.height, { incavo, liscia } = quadro;
+  if (!grezzo || grezzo.width !== w || grezzo.height !== h) {
+    grezzo?.dispose();
+    liscio?.dispose();
+    [grezzo, liscio] = [0, 1].map(() => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }));
+  }
+  incavo.uniforms.zeta.value = fondo.depthTexture;
+  incavo.uniforms.punti.value.set(w, h);
+  incavo.uniforms.lontano.value = vista.far;
+  incavo.uniforms.fuoco.value = vista.projectionMatrix.elements[5] / 2;
+  passa(incavo, grezzo);
+  liscia.uniforms.t.value = grezzo.texture;
+  liscia.uniforms.punti.value.set(w, h);
+  passa(liscia, liscio);
 }
 
 // ---- l'ultimo passaggio sull'immagine finita: alone attorno alle luci e colore
@@ -506,6 +548,7 @@ function prepQuadro(w, h) {
         gl_FragColor = vec4(vec3(somma / float(N) * 2.6), 1.0);
       }`, { t: { value: null }, sole: { value: new THREE.Vector2() }, forma: { value: new THREE.Vector2(1, 1) } });
     const unione = passata(`varying vec2 v; uniform sampler2D t, alone, fasci; uniform vec3 tintaSole; uniform float forza, notte, bagnato, colore, alba, obiettivo; uniform vec2 punto;
+      uniform sampler2D ao; uniform float angoli;
       void main() {
         vec3 c = texture2D(t, v).rgb;
         // i bordi dell'obiettivo sono un po' morbidi (non è una vera profondità di campo)
@@ -515,6 +558,8 @@ function prepQuadro(w, h) {
           vec2 p = punto * 2.5 * morbido;
           c = (c + texture2D(t, v + p).rgb + texture2D(t, v - p).rgb + texture2D(t, v + vec2(p.x, -p.y)).rgb + texture2D(t, v - vec2(p.x, -p.y)).rgb) * 0.2;
         }
+        // l'ombra degli angoli pesa meno dove c'è luce piena (lampioni, cielo)
+        if (angoli > 0.0) c *= 1.0 - angoli * texture2D(ao, v).r * (1.0 - 0.6 * smoothstep(0.75, 1.0, dot(c, vec3(0.299, 0.587, 0.114))));
         vec3 a = texture2D(alone, v).rgb * forza;
         c = c + a * (1.0 - c);
         c += texture2D(fasci, v).r * tintaSole * (1.0 - c);
@@ -530,8 +575,44 @@ function prepQuadro(w, h) {
           c *= 1.0 - 0.32 * smoothstep(0.12, 0.55, dot(d, d));
         }
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: null }, alone: { value: null }, fasci: { value: null }, tintaSole: { value: new THREE.Vector3() }, forza: { value: 0 }, notte: { value: 0 }, bagnato: { value: 0 }, colore: { value: 1 }, alba: { value: 0 }, obiettivo: { value: 0 }, punto: { value: new THREE.Vector2() } });
-    quadro = { s, piano, chiare, sfoca, luce, unione, occhio: new THREE.OrthographicCamera() };
+      }`, { t: { value: null }, alone: { value: null }, fasci: { value: null }, tintaSole: { value: new THREE.Vector3() }, forza: { value: 0 }, notte: { value: 0 }, bagnato: { value: 0 }, colore: { value: 1 }, alba: { value: 0 }, obiettivo: { value: 0 }, punto: { value: new THREE.Vector2() }, ao: { value: null }, angoli: { value: 0 } });
+    // quanto ogni punto è in un incavo: per ogni coppia di punti opposti si guarda se in media stanno
+    // davanti a lui. Sui piani, anche visti di taglio, l'inverso della distanza è lineare e torna zero,
+    // purché si leggano punti esatti della griglia delle profondità
+    const incavo = passata(`varying vec2 v; uniform sampler2D zeta; uniform vec2 punti; uniform float lontano, fuoco;
+      float metri(vec2 p) { return exp2(texture2D(zeta, p).x * log2(lontano + 1.0)) - 1.0; }
+      void main() {
+        float z = metri(v), somma = 0.0;
+        if (z < 140.0) {
+          // un raggio di circa 60 cm, contato in punti della griglia
+          float r = clamp(0.6 * fuoco / z * punti.y, 3.0, 0.045 * punti.y);
+          // otto versi ruotati secondo un disegno di 4x4 punti, che la sfumatura dopo cancella
+          vec2 cella = mod(floor(gl_FragCoord.xy), 4.0);
+          float giro = (cella.x * 4.0 + cella.y) / 16.0 * 0.3927;
+          for (int i = 0; i < 8; i++) {
+            float a = float(i) * 0.3927 + giro, l = r * (0.3 + 0.7 * fract(float(i) * 0.618 + 0.25));
+            vec2 o = floor(vec2(cos(a), sin(a)) * l + 0.5) / punti;
+            float z1 = metri(v + o), z2 = metri(v - o);
+            // chi sta molto più avanti o più indietro è un altro oggetto, non un angolo
+            if (abs(z1 - z) > 1.6 || abs(z2 - z) > 1.6) continue;
+            float dentro = (0.5 / z1 + 0.5 / z2 - 1.0 / z) * z * z;
+            // su una superficie vista di striscio una piega da nulla sembra profonda: si riporta
+            // alla misura vera secondo quanto il piano sfugge via
+            float largo = length(o * punti) / punti.y / fuoco * z, pendenza = 0.5 * (z1 - z2) / max(largo, 0.001);
+            dentro /= sqrt(1.0 + pendenza * pendenza);
+            // chi sporge molto più di un cornicione non tocca: niente alone attorno a barche, pali e figure
+            somma += smoothstep(0.02 + 0.0008 * z, 0.25, dentro) * (1.0 - smoothstep(0.45, 0.9, dentro));
+          }
+        }
+        gl_FragColor = vec4(vec3(min(somma / 8.0 * 2.2, 1.0) * (1.0 - smoothstep(70.0, 140.0, z))), 1.0);
+      }`, { zeta: { value: null }, punti: { value: new THREE.Vector2() }, lontano: { value: 1 }, fuoco: { value: 1 } });
+    const liscia = passata(`varying vec2 v; uniform sampler2D t; uniform vec2 punti;
+      void main() {
+        float somma = 0.0;
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) somma += texture2D(t, v + (vec2(float(i), float(j)) - 1.5) / punti).r;
+        gl_FragColor = vec4(vec3(somma / 16.0), 1.0);
+      }`, { t: { value: null }, punti: { value: new THREE.Vector2() } });
+    quadro = { s, piano, chiare, sfoca, luce, unione, incavo, liscia, occhio: new THREE.OrthographicCamera() };
   }
   if (!foto || foto.image.width !== w || foto.image.height !== h) {
     foto?.dispose();
@@ -554,10 +635,12 @@ function passa(materiale, dove) {
 export function dopo() {
   if (!GRAFICA || !renderer) return;
   const alone = con('alone'), colore = con('colore'), fasci = aria.raggi.forza > 0.02;
-  if (!alone && !colore && !fasci) return;
+  const angoli = daVicino && con('angoli') && !TELEFONO && renderer.capabilities.logarithmicDepthBuffer;
+  if (!alone && !colore && !fasci && !angoli) return;
   const misura = renderer.getDrawingBufferSize(new THREE.Vector2()), w = misura.x, h = misura.y;
   prepQuadro(w, h);
   renderer.copyFramebufferToTexture(foto);
+  if (angoli) profondita();
   const { chiare, sfoca, luce, unione } = quadro, notte = oggi.notte, bagnato = oggi.bagnato;
   if (alone) {
     const [a, b] = quarti;
@@ -592,5 +675,10 @@ export function dopo() {
   unione.uniforms.alba.value = oggi.alba;
   unione.uniforms.obiettivo.value = TELEFONO ? 0 : 1;
   unione.uniforms.punto.value.set(1 / w, 1 / h);
+  unione.uniforms.angoli.value = angoli ? 0.65 : 0;
+  if (angoli) {
+    angoliDalleProfondita();
+    unione.uniforms.ao.value = liscio.texture;
+  }
   passa(unione, null);
 }

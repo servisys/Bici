@@ -233,7 +233,8 @@ export class Frecce extends Ride {
     this.surface = roofs(city);
     model(this.model.root);
     // il modello vero (js/frecce-vera.js) sostituisce quello disegnato quando arriva; sennò resta questo
-    import('./frecce-vera.js').then(m => m.monta(this.model.root)).catch(e => console.warn('frecce', e));
+    // (non per i caccia, che partono dalla stessa classe ma ci mettono la loro nave)
+    if (new.target === Frecce) import('./frecce-vera.js').then(m => m.monta(this.model.root)).catch(e => console.warn('frecce', e));
     this.q = new THREE.Quaternion();
     this.trail = new Smoke(scene);
     this.since = 0;

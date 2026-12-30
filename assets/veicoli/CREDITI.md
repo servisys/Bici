@@ -69,3 +69,13 @@ Fonte: https://sketchfab.com/3d-models/helicopter-91366449ce6842f784748a914e29d6
 
 Modificato per Xplore (`tools/veicoli/elicottero.mjs`): portato in metri, rotore e rotore di coda
 separati, vernice verde diventata rossa.
+
+## aereo.glb
+
+"plane_low_poly" di Grapic_artplay, licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+Fonte: https://sketchfab.com/3d-models/plane-low-poly-6f41d5adee2f4c71a3dca8c943829b7f
+(file preso dall'archivio Objaverse, che riporta la stessa licenza).
+
+Modificato per Xplore (`tools/veicoli/aereo.mjs`): portato in metri, elica separata, azzurro
+diventato rosso, tolto il fregio a quadretti sopra l'ala.

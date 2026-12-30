@@ -40,7 +40,11 @@ function modello(t) {
   } else {
     const l = r * 1.55;                   // il lato di una scatola sta dentro il suo cerchio
     cassa(l, h, l, 0, h / 2, 0);
-    if (t.forma === 'pacco') cassa(l + 0.01, h + 0.01, 0.07, 0, h / 2, 0, colore('#c8102e'));
+    // il pacco della missione è rosso col nastro bianco a croce: non si scambia con le scatole
+    if (t.forma === 'pacco') {
+      cassa(l + 0.01, h + 0.01, 0.07, 0, h / 2, 0, colore('#f4f1ea'));
+      cassa(0.07, h + 0.012, l + 0.012, 0, h / 2, 0, colore('#f4f1ea'));
+    }
   }
   return g;
 }
@@ -159,6 +163,8 @@ export class Oggetti {
       const s = F.spingi(a);
       spinta.x += s.x; spinta.z += s.z;
     }
+    // in auto quello che si ha in mano viaggia con chi guida: non si vede e le mani sono sul volante
+    const inAuto = !!chi.inAuto;
     if (c) {
       c.x = chi.x + Math.sin(chi.heading) * 0.4;
       c.z = chi.z + Math.cos(chi.heading) * 0.4;
@@ -169,6 +175,7 @@ export class Oggetti {
     F.aggiorna(dt);
     for (const [id, m] of this.mesh) {
       const o = this.corpo(id), v = o.portato ? o : F.vista(o);
+      m.visible = !(o.portato && inAuto);
       m.position.set(v.x, v.y, v.z);
       m.rotation.y = v.angolo;
       if (m.userData.rotola) {
@@ -183,7 +190,7 @@ export class Oggetti {
       g.rotation.y = p.chiusa;
     }
     // le mani vanno sui fianchi di quello che si porta
-    const f = chi.figura;
+    const f = inAuto ? null : chi.figura;
     if (f?.afferra) {
       const l = c ? c.r * 0.8 : 0;
       for (const [lato, s] of [['sinistra', 1], ['destra', -1]])
@@ -197,7 +204,7 @@ export class Oggetti {
   // il salvataggio dice dove sono rimaste le cose; lo scrive chi ci chiama
   salva() {
     const oggetti = {}, porte = {};
-    for (const c of this.fisica.corpi.values()) if (!c.statico && c.tipo !== 'pacco') oggetti[c.id] = [c.x, c.y, c.z, c.angolo].map(v => Math.round(v * 100) / 100);
+    for (const c of this.fisica.corpi.values()) if (!c.statico && c.tipo !== 'pacco') oggetti[c.id] = [c.x, c.portato ? this.fisica.suolo(c.x, c.z) : c.y, c.z, c.angolo].map(v => Math.round(v * 100) / 100);
     for (const p of this.fisica.porte.values()) porte[p.id] = Math.round(p.angolo * 100) / 100;
     const nuovo = JSON.stringify([oggetti, porte]);
     if (nuovo === this.ultimo) return false;

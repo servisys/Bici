@@ -24,7 +24,7 @@ const MASSE = { piedi: 75, bici: 90, babbo: 190, motocross: 190, motostrada: 260
 export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposito = globalThis.localStorage }) {
   const missioni = new Missioni(MISSIONI, deposito);
   const cose = new Interazioni();
-  const ui = creaUI({ premuto: () => usa(), secondo: () => lascia() });
+  const ui = creaUI({ aiuto: () => aiuto(), premuto: () => usa(), secondo: () => lascia() });
   let area = null, citta = null, gruppo = null, radice = null, punti = null;
   let guida = null;                      // 'missione' o il tipo del mezzo proprio da cui si scende e sale
   let lasciato = null;                   // il mezzo proprio rimasto per strada: { tipo, x, z, h, obj }
@@ -36,14 +36,15 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   const suolo = (x, z) => quotaPiedi(citta, x, z);
 
   // ---- oggetti a schermo
-  const cartello = segno => {
-    const tela = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+  // il cartello sopra la testa: il nome e il segno, per riconoscerli in mezzo ai passanti
+  const cartello = (nome, segno) => {
+    const tela = Object.assign(document.createElement('canvas'), { width: 256, height: 80 });
     const g = tela.getContext('2d');
-    g.fillStyle = '#ffd34d'; g.beginPath(); g.arc(32, 32, 28, 0, 7); g.fill();
-    g.fillStyle = '#14181f'; g.font = '900 42px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(segno, 32, 35);
+    g.fillStyle = '#ffd34d'; g.beginPath(); g.roundRect(4, 8, 248, 64, 32); g.fill();
+    g.fillStyle = '#14181f'; g.font = '900 40px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(`${nome} ${segno}`, 128, 43);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(tela), depthWrite: false }));
-    s.scale.setScalar(0.45);
+    s.scale.set(1.3, 0.41, 1);
     radice.add(s);
     return s;
   };
@@ -83,7 +84,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     faro = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 30, 10, 1, true).translate(0, 17, 0),
       new THREE.MeshBasicMaterial({ color: '#ffd34d', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
     radice.add(faro);
-    segni = { nadia: cartello('!'), bruno: cartello('?') };
+    segni = { nadia: cartello('Nadia', '!'), bruno: cartello('Bruno', '?') };
     interazioni();
     oggettiInterazioni();
   }
@@ -131,7 +132,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   // ---- salire e scendere: un passo fino alla portiera, la posa, poi si cambia mezzo
   const figura = () => ride().figura;
   function salita(tipo, dove, quale) {
-    if (oggetti.portato) return avviso('Prima posa quello che porti');
+    if (oggetti.portato && tipo !== 'auto') return avviso('Qui sopra non si porta niente: prima posa quello che hai in mano');
     const r = ride(), da = { x: r.x, z: r.z };
     const porta = portiera(citta, dove.x, dove.z, dove.h) || da;
     const h = Math.atan2(dove.x - porta.x, dove.z - porta.z);
@@ -215,12 +216,12 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     });
     cose.aggiungi({
       id: 'auto', tipo: 'veicolo', dove: posaAuto, raggio: 3.2, priorita: 1, missione: da.id,
-      disponibile: () => aPiedi() && !oggetti.portato && autoAperta(), etichetta: () => 'Sali in auto', animazione: 'enterVehicle',
+      disponibile: () => aPiedi() && autoAperta(), etichetta: () => 'Sali in auto', animazione: 'enterVehicle',
       azione: () => salita('auto', posaAuto(), 'missione'),
     });
     cose.aggiungi({
       id: 'mio', tipo: 'veicolo', dove: () => lasciato, raggio: 2.8, priorita: 1,
-      disponibile: () => aPiedi() && !oggetti.portato && !!lasciato, etichetta: () => lasciato.tipo === 'bici' ? 'Risali in bici' : 'Risali sul tuo mezzo',
+      disponibile: () => aPiedi() && !!lasciato, etichetta: () => lasciato.tipo === 'bici' ? 'Risali in bici' : 'Risali sul tuo mezzo',
       azione: () => salita(lasciato.tipo, { x: lasciato.x, z: lasciato.z, h: lasciato.h }, lasciato.tipo),
     });
     cose.aggiungi({
@@ -230,12 +231,12 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     });
     cose.aggiungi({
       id: 'bruno', tipo: 'missione', dove: () => punti.bruno, raggio: 2.6, priorita: 3, missione: da.id,
-      disponibile: () => aPiedi() && missioni.obiettivo()?.id === 'consegna',
-      etichetta: () => oggetti.portato === 'pacco' ? 'Consegna il pacco' : 'Parla con Bruno', animazione: 'interact',
+      disponibile: () => aPiedi() && ['pacco', 'consegna'].includes(missioni.obiettivo()?.id),
+      etichetta: () => oggetti.portato === 'pacco' ? 'Consegna il pacco a Bruno' : 'Parla con Bruno', animazione: 'interact',
       azione: () => {
         const nome = da.personaggi.bruno.nome;
         figura()?.stato?.('interact', 'parla');
-        if (oggetti.portato !== 'pacco') return ui.dialogo(nome, 'E il pacco? Vallo a prendere e portamelo qui.', [{ testo: 'Vado', si: true }]);
+        if (oggetti.portato !== 'pacco') return ui.dialogo(nome, `${oggetti.portato ? 'Quella non è roba mia. ' : ''}Il mio pacco è nel bagagliaio dell’auto di Nadia: prendilo lì dietro e portamelo.`, [{ testo: 'Vado', si: true }]);
         ui.dialogo(nome, da.grazie, [{ testo: 'Consegna il pacco', si: true, fai: () => {
           // il pacco passa di mano: finisce a terra accanto a Bruno
           const c = oggetti.inMano, p = punti.bruno;
@@ -285,7 +286,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   }
 
   function lascia() {
-    if (!oggetti?.portato || passaggio || ui.aperto) return;
+    if (!oggetti?.portato || mezzo() !== 'piedi' || passaggio || ui.aperto) return;
     const r = ride(), v = Math.abs(r.speed || 0);
     oggetti.lascia(Math.sin(r.heading) * v, Math.cos(r.heading) * v);
     salvaOggetti();
@@ -295,9 +296,10 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     const aPiedi = () => mezzo() === 'piedi';
     cose.aggiungi({
       id: 'bagagliaio', tipo: 'oggetto', dove: bagagliaio, raggio: 2, priorita: 3, animazione: 'pickup',
-      disponibile: () => aPiedi() && !oggetti.portato && guida !== 'missione' && missioni.obiettivo()?.id === 'pacco',
+      disponibile: () => aPiedi() && oggetti.portato !== 'pacco' && guida !== 'missione' && missioni.obiettivo()?.id === 'pacco',
       etichetta: () => 'Prendi il pacco dal bagagliaio',
       azione: () => {
+        if (oggetti.portato) return avviso(`Hai le mani occupate: prima lascia la ${oggetti.nome(oggetti.inMano).toLowerCase()}`);
         const b = bagagliaio();
         oggetti.crea('pacco', 'pacco', { x: b.x, z: b.z, y: suolo(b.x, b.z) + 0.7 });
         raccogli('pacco');
@@ -393,6 +395,13 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     if (o.id === 'pacco') return bagagliaio();
     return o.punto === 'auto' || o.id === 'scendi' ? posaAuto() : punti[o.punto];
   };
+
+  // come si gioca: si apre la prima volta, poi toccando il riquadro della missione
+  function aiuto() {
+    if (passaggio || ui.aperto) return;
+    ui.dialogo('Come si gioca', 'Il riquadro a sinistra dice cosa fare adesso, la freccia indica dove. Quando sei vicino a qualcosa compare il pulsante giallo: toccalo. La missione parte parlando con Nadia, quella con il punto esclamativo. Scatola, cassa e cancelletto sono extra: alla missione non servono. Per rileggere, tocca il riquadro.',
+      [{ testo: 'Ho capito', si: true, fai: () => { missioni.dati.aiutoVisto = true; missioni.salva(); } }]);
+  }
 
   function usa() {
     if (oggetti?.portato && !scelta) return lascia();
@@ -499,11 +508,13 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       missioni.passa(dt);
       const elenco = ostacoli();
       if (!passaggio) urta(ride(), elenco);
-      // chi cambia mezzo con qualcosa in mano lo lascia
-      if (oggetti.portato && mezzo() !== 'piedi') oggetti.lascia(), salvaOggetti();
+      // in auto l'oggetto viene con te; su un altro mezzo (scelto dal menu) resta a terra
+      const inAuto = mezzo() === 'auto';
+      if (oggetti.portato && mezzo() !== 'piedi' && !inAuto) oggetti.lascia(), salvaOggetti();
       const io = ride();
       fondo.k = io.flies || mezzo() === 'piedi' ? 1 : aderenza(fondoIn(citta, io.x, io.z), Math.max(oggi.bagnato, oggi.neve));
       if (!passaggio) gente(unica.traffico, io, dt);
+      io.inAuto = inAuto;
       const spinta = oggetti.aggiorna(dt, io, passaggio ? [] : cerchi(io));
       if (spinta.x || spinta.z) {
         io.x += spinta.x; io.z += spinta.z;
@@ -532,7 +543,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       if (dest) faro.position.set(dest.x, citta.height(dest.x, dest.z), dest.z);
       for (const [nome, s] of Object.entries(segni)) {
         const p = punti[nome];
-        s.visible = nome === 'nadia' ? st === 'AVAILABLE' || st === 'FAILED' : missioni.obiettivo()?.id === 'consegna';
+        s.visible = nome === 'nadia' ? st === 'AVAILABLE' || st === 'FAILED' : ['pacco', 'consegna'].includes(missioni.obiettivo()?.id);
         s.position.set(p.x, suolo(p.x, p.z) + 2.25 + Math.sin(ora * 3) * 0.05, p.z);
       }
 
@@ -552,20 +563,26 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       scelta = passaggio || ui.aperto ? null : cose.migliore({ x: ride().x, z: ride().z });
       ui.azione(scelta ? scelta.etichetta() : null);
       const qui = ride(), o = missioni.obiettivo();
-      const mano = oggetti.inMano;
+      const mano = mezzo() === 'piedi' ? oggetti.inMano : null, carico = oggetti.inMano;
       ui.secondo(mano && scelta ? 'Lascia' : null);
       if (mano && !scelta && !passaggio && !ui.aperto) ui.azione(`Lascia: ${oggetti.nome(mano)}`);
       let testo = o?.testo;
       if (o?.id === 'consegna' && oggetti.portato !== 'pacco') testo = 'Raccogli il pacco';
       if (o?.id === 'parcheggia') testo = guida !== 'missione' ? 'Risali sull’auto di Nadia e va’ in Piazza Primo Maggio' : inSosta(qui) ? 'Fermati dentro il cerchio' : o.testo;
-      const titolo = missioni.attiva?.titolo ?? (st === 'COMPLETED' ? null : 'Nuova missione');
+      let come = o?.come ?? 'Segui la freccia fino al cartello «Nadia !».';
+      if (o?.id === 'parcheggia' && guida !== 'missione') come = 'Segui la freccia, poi «Sali in auto».';
+      if (o?.id === 'consegna' && oggetti.portato !== 'pacco') come = 'Vai dal pacco e tocca «Raccogli».';
+      const titolo = missioni.attiva ? `Missione · passo ${passo() + 1} di ${missioni.attiva.obiettivi.length}`
+        : st === 'COMPLETED' ? null : 'Nuova missione';
       const mostra = titolo && dest && (st === 'ACTIVE' || inArea() && !qui.flies);
       const d = mostra ? Math.hypot(dest.x - qui.x, dest.z - qui.z) : 0;
       ui.pannello(mostra ? {
-        titolo, testo: (testo ?? 'Parla con Nadia in Piazza Libertà') + (mano ? ` · in mano: ${oggetti.nome(mano)}` : ''), distanza: Math.round(d / (d > 100 ? 10 : 1)) * (d > 100 ? 10 : 1),
+        titolo, come, testo: (testo ?? 'Parla con Nadia in Piazza Libertà') + (carico && carico.tipo !== 'pacco' ? ` · con te: ${oggetti.nome(carico)}` : ''), distanza: Math.round(d / (d > 100 ? 10 : 1)) * (d > 100 ? 10 : 1),
         // freccia rispetto a dove si va: in su = dritto davanti
         angolo: Math.round((qui.heading - Math.atan2(dest.x - qui.x, dest.z - qui.z)) * 10) / 10,
       } : null);
+      // la prima volta si spiega come funziona
+      if (!missioni.dati.aiutoVisto && !passaggio && !ui.aperto && mezzo() === 'piedi' && inArea()) aiuto();
       debug?.disegna({ vivo, citta, ride: qui, traffico: t, oggetti });
     },
 

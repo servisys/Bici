@@ -69,6 +69,8 @@ await gioco.evaluate(() => {
 await gioco.click('#free');
 await gioco.waitForFunction(() => window.gioco.unica.dentro && window.gioco.vivo.punti, null, { timeout: 400000 });
 dice('dentro Udine');
+// la prima volta si apre la spiegazione: si legge e si chiude
+await gioco.click('#vivo-velo button:has-text("Ho capito")', { timeout: 120000 });
 await page.waitForTimeout(8000);
 await disegno(false);
 
@@ -270,6 +272,18 @@ s = await stato();
 assert.equal(s.ob, 'consegna');
 await scatta('col-pacco');
 dice('pacco preso dal bagagliaio');
+// con il pacco in mano si può risalire in auto, e scendendo lo si ha ancora
+await gioco.waitForFunction(() => !window.gioco.vivo.blocca, null, { timeout: 120000 });
+await usa('auto', telefono);
+await gioco.waitForFunction(() => window.gioco.vivo.guida === 'missione' && !window.gioco.vivo.blocca, null, { timeout: 200000 });
+await page.waitForTimeout(3000);
+assert.equal(await gioco.evaluate(() => window.gioco.vivo.oggetti.portato), 'pacco', 'il pacco viene in auto');
+await scatta('in-auto-col-pacco');
+await usa('scendi', telefono);
+await gioco.waitForFunction(() => window.gioco.vivo.guida === null && !window.gioco.vivo.blocca, null, { timeout: 200000 });
+await page.waitForTimeout(3000);
+assert.equal(await gioco.evaluate(() => window.gioco.vivo.oggetti.portato), 'pacco', 'e scende con te');
+dice('salito in auto con il pacco e sceso');
 
 await vai([[s.punti.bruno.x, s.punti.bruno.z]], { arrivo: 1.5, fino: s => s.azione === 'bruno' });
 await usa('bruno', telefono);

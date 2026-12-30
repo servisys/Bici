@@ -29,14 +29,17 @@ export const U = {
   gOrizzonte: cielo.orizzonte, gZenit: cielo.zenit,
   gPioggia: { value: 0 }, gNeve: { value: 0 },
   ...aria.C,                                   // la foto del cielo
-  gRiflesso: { value: null }, gRiflessoM: { value: new THREE.Matrix4() }, gPiano: { value: -1e5 }, gConRiflesso: { value: 0 },
+  gRiflesso: acquaRicca.gRiflesso, gRiflessoM: { value: new THREE.Matrix4() }, gPiano: { value: -1e5 }, gConRiflesso: { value: 0 },
 };
 
 const DICHIARA = `
 uniform vec4 gLuci[${LUCI}];
 uniform float gNotte, gBagnato, gTempo, gPiano, gConRiflesso, gPioggia, gNeve;
 uniform vec3 gOrizzonte, gZenit;
+#ifndef G_RIFLESSO
+#define G_RIFLESSO
 uniform sampler2D gRiflesso;
+#endif
 uniform mat4 gRiflessoM;
 varying vec3 gMondo;
 float gHash(vec2 p) { p = fract(p * vec2(0.3183, 0.3678)) + dot(p, p.yx * 0.0012); return fract(sin(dot(p, vec2(12.99, 78.23))) * 437.58); }
@@ -393,7 +396,6 @@ function rifletti(camera, piano, mare = false) {
   U.gRiflessoM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(occhio.projectionMatrix).multiply(occhio.matrixWorldInverse);
   U.gConRiflesso.value = 0;
   U.gRiflesso.value = null;                    // non si può leggere il quadro mentre lo si disegna
-  acquaRicca.uSpecchio.value = null;
   acquaRicca.uSpecchioSi.value = 0;
   const ombre = renderer.shadowMap.autoUpdate;
   renderer.shadowMap.autoUpdate = false;
@@ -412,7 +414,6 @@ function rifletti(camera, piano, mare = false) {
   if (mare) {
     renderer.setClearColor(tintaPrima, alfa);
     if (volta) volta.visible = true;
-    acquaRicca.uSpecchio.value = specchio.texture;
     acquaRicca.uSpecchioM.value.copy(U.gRiflessoM.value);
     acquaRicca.uSpecchioSi.value = 0.86;
   }
@@ -432,6 +433,11 @@ export function prima(dt, { camera, world, gruppo, giocatore, suolo }) {
   vista = camera;
   // dall'alto gli angoli non si vedono: si risparmia il disegno
   daVicino = !!world && camera.getWorldPosition(centro).y - suolo < 60;
+  if (daVicino && world.city.mare && giocatore) {
+    camera0.set(giocatore.x, giocatore.y, giocatore.z);
+    if (gruppo) camera0.sub(gruppo.position).x /= gruppo.scale.x;
+    daVicino = !acquaCitta(world.city)(camera0.x, camera0.z);
+  }
   U.gNotte.value = oggi.notte;
   U.gBagnato.value = world ? Math.max(oggi.bagnato, oggi.neve * 0.3) : 0;
   U.gPioggia.value = oggi.pioggia;
@@ -452,7 +458,6 @@ export function prima(dt, { camera, world, gruppo, giocatore, suolo }) {
   if (mare) {
     pelo = (gruppo?.position.y || 0) - world.city.terrain.base * (gruppo?.scale.y || 1);
     acquaRicca.uPelo.value = pelo;
-    acquaRicca.uFoto.value = aria.C.gHdrA.value;
     acquaRicca.uFotoGiro.value = aria.C.gHdrGiroA.value;
     acquaRicca.uFotoForza.value = aria.C.gHdrA.value?.image ? aria.C.gHdrForza.value : 0;
     acquaRicca.uFotoTinta.value.copy(aria.C.gHdrTinta.value);

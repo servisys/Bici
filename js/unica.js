@@ -103,8 +103,10 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
       ` + shader.fragmentShader.replace('#include <normal_fragment_begin>', `{
           float orlo = min(min(vCarta.x - uConfini.x, uConfini.z - vCarta.x), min(vCarta.y - uConfini.y, uConfini.w - vCarta.y));
           if (orlo < 0.0) discard;                 // più in là c'è la carta
-          float m = max(1.0 - smoothstep(30.0, ${SFUMA.toFixed(1)}, orlo),
-                        texture2D(uFuori, (vCarta - uQuadrato.xy) / uQuadrato.zw).r);   // oltre il confine comunale
+          vec4 fuori = texture2D(uFuori, (vCarta - uQuadrato.xy) / uQuadrato.zw);
+          // il blu (senza rosso) segna spiaggia e acqua di una città di mare: lì non si sfuma nemmeno al bordo dei dati
+          float m = max((1.0 - smoothstep(30.0, ${SFUMA.toFixed(1)}, orlo)) * (1.0 - clamp(fuori.b - fuori.r, 0.0, 1.0)),
+                        fuori.r);                                                        // oltre il confine comunale
           // l'asfalto (scuro e senza colore) resta: è la strada che continua quella della carta
           vec3 c = diffuseColor.rgb;
           float tinta = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
@@ -213,6 +215,22 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso }
         g.beginPath(); g.arc(p[0], p[1], 60, 0, 7); g.fill();
       }
       g.restore();
+      // sul mare il confine comunale (e a volte il bordo dei dati) corre lungo la riva: spiaggia e
+      // acqua della città restano le sue, sennò la sfumatura le copriva col mare sgranato della carta
+      if (c.mare) {
+        g.fillStyle = g.strokeStyle = '#00f';
+        g.lineWidth = 120;
+        for (const area of c.areas) {
+          if (area.kind !== 'sand' && area.kind !== 'water') continue;
+          const riva = new Path2D();
+          for (const r of area.rings) {
+            for (let i = 0; i < r.length; i += 2) if (i) riva.lineTo(r[i], r[i + 1]); else riva.moveTo(r[i], r[i + 1]);
+            riva.closePath();
+          }
+          g.fill(riva, 'evenodd');
+          if (area.kind === 'sand') g.stroke(riva);
+        }
+      }
     }
     const t = new THREE.CanvasTexture(tela);
     t.flipY = false;

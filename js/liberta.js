@@ -263,7 +263,7 @@ export function terrace(city, M, figure) {
       [1.55, 1.85], [1.65, 2.05], [1.45, 2.05]], DARK, N);
     lathe(M.plain, x, z, low + H + 2.5, [[1.45, 0], [0.01, 0]], WATER, N);
     lathe(M.plain, x, z, low + H + 2.5, [[0.34, 0], [0.16, 0.25], [0.3, 0.5], [0.12, 0.7], [0.2, 0.85], [0.01, 1]], DARK, 12);
-    for (let i = 0; i < 12; i++) solid(ring(3.6, i, 12), ring(3.6, i + 1, 12));     // non ci si passa dentro
+    for (let i = 0; i < 12; i++) solid(ring(2.95, i, 12), ring(2.95, i + 1, 12));   // il tamburo che si vede: i gradini attorno si salgono
   }
   const column = (x, z, h) => {
     for (let k = 0; k < 3; k++) box(M.stone, x, TOP + k * 0.25, z, 3.6 - k * 0.7, 0.25, 3.6 - k * 0.7, COPING, 0.5);

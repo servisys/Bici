@@ -49,3 +49,13 @@ Fonte: https://sketchfab.com/3d-models/road-bike-cb03b0657fbc4693b59194124ba713d
 
 Modificato per Xplore (`tools/veicoli/bici.mjs`): portata in metri, ruote, guarnitura e pedali
 separati, telaio rosso, maglia alleggerita.
+
+## frecce.glb
+
+"Aermacchi MB 339" di helijah, licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+Fonte: https://sketchfab.com/3d-models/aermacchi-mb-339-ab6694051fd04111a1b578b43909e604
+(file preso dall'archivio Objaverse, che riporta la stessa licenza).
+
+Modificato per Xplore (`tools/veicoli/frecce.mjs`): muso girato, carrello e strumenti tolti,
+vetri e abitacolo semplificati; il gioco aggiunge i due piloti e il numero sulla deriva.

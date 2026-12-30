@@ -67,12 +67,16 @@ const ACQUA = (avanti, scatto, nota) => ({
   tocco: [['Levetta', 'timone'], ['GAS', avanti], ['INDIETRO', 'rallenta, poi indietro'], ['TURBO', scatto], PIANO_TOCCO], nota,
 });
 
+// motoscafo e battello hanno la leva: resta dove la si mette, anche su PC
+const conLeva = c => ({ ...c, pc: [['W ↑', 'alza la leva a destra: la velocità resta lì'], ['S ↓', 'la abbassa: allo scatto il folle, poi indietro'], ['A D ← →', 'timone'], ['Maiusc', 'leva tutta avanti'], ['Mouse', 'la leva si trascina anche con il mouse'], PIANO_PC] });
+const conDerapa = c => ({ ...c, pc: [...c.pc, ['Spazio', 'derapata: sterzando, la poppa parte di lato']], tocco: [...c.tocco, ['DERAPA', 'sterzando, la poppa parte di lato']] });
+
 const conSalto = (c, figura) => ({ ...c, pc: [...c.pc, ['J', 'salta, se corri'], ['K in aria', figura]], tocco: [...c.tocco, ['SALTA', 'salta, se corri'], ['ACRO in aria', figura]] });
 
 const COMANDI = {
-  motoscafo: conSalto(ACQUA('accelera', 'tutta manetta', 'Sull’acqua si scivola: per fermarti rallenta per tempo.'), 'giro di botte, con la levetta o A e D avvitamento'),
-  acquascooter: conSalto(ACQUA('accelera', 'tutta manetta', 'Vira stretto e si piega in curva.'), 'salto mortale indietro, con la levetta o A e D avvitamento'),
-  battello: ACQUA('avanti', 'avanti tutta', 'La motonave è lunga 19 metri: parte, frena e vira con calma.'),
+  motoscafo: conDerapa(conSalto(conLeva(ACQUA('accelera', 'tutta manetta', 'Sull’acqua si scivola: per fermarti rallenta per tempo.')), 'giro di botte, con la levetta o A e D avvitamento')),
+  acquascooter: conDerapa(conSalto(ACQUA('accelera', 'tutta manetta', 'Vira stretto e si piega in curva.'), 'salto mortale indietro, con la levetta o A e D avvitamento')),
+  battello: conLeva(ACQUA('avanti', 'avanti tutta', 'La motonave è lunga 19 metri: parte, frena e vira con calma.')),
   remi: {
     pc: [['W ↑', 'rema'], ['A D ← →', 'vira'], ['S ↓', 'ferma e voga indietro'], ['Maiusc', 'remate più forti']],
     tocco: [['Levetta', 'vira'], ['REMA', 'rema'], ['INDIETRO', 'voga indietro'], ['FORZA', 'remate più forti']],
@@ -164,7 +168,7 @@ function nuoviTocco(id, righe) {
   if (id === 'elicottero')
     return [['Levetta', 'avanti sali, indietro scendi, di lato gira'], ['Manetta a destra', 'velocità: resta dove la lasci, allo scatto sei fermo, sotto vai indietro'], ...resto];
   if (id === 'motoscafo' || id === 'battello')
-    return [['Manetta a destra', 'l’unico comando della velocità: resta dove la lasci, allo scatto è il folle, sotto vai indietro'], ['Levetta di lato', 'timone'], ...resto];
+    return [['Leva a destra', 'l’unico comando della velocità: resta dove la lasci, allo scatto è il folle, sotto vai indietro'], ['Levetta di lato', 'timone'], ...resto];
   if (id === 'remi')
     return [['Levetta in avanti', 'rema; oltre il cerchio, remate più forti'], ['Levetta indietro', 'ferma e voga indietro'], ['Levetta di lato', 'vira'], ...resto];
   if (id === 'treno')

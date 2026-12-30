@@ -27,7 +27,16 @@ body.nuovi[data-tipo=libero] #pad #pedal { display: block; right: max(18px, var(
 body.nuovi #pad #jump { right: max(18px, var(--bordo-right, env(safe-area-inset-right))); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 96px; height: 96px; font-size: 16px; }
 body.nuovi #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 108px); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 80px; height: 80px; font-size: 14px; }
 body.nuovi #pad #hand { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 14px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 110px); width: 80px; height: 80px; font-size: 13px; }
-body.nuovi[data-tipo=volo] #manetta, body.nuovi[data-tipo=elicottero] #manetta, body.nuovi[data-tipo=treno] #manetta, body.nuovi[data-tipo=nautica] #manetta { display: block; }
+body.nuovi[data-tipo=volo] #manetta, body.nuovi[data-tipo=elicottero] #manetta, body.nuovi[data-tipo=treno] #manetta, body[data-tipo=nautica] #manetta { display: block; }
+/* motoscafo e battello: la leva c'è sempre, anche su PC e coi comandi classici; SALTA e ACRO le lasciano il posto */
+body[data-tipo=nautica] #pad #pedal, body[data-tipo=nautica] #pad #brake, body[data-tipo=nautica] #pad #sprint { display: none; }
+body[data-tipo=nautica] #pad #jump { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 90px); bottom: max(30px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 82px; height: 82px; }
+body[data-tipo=nautica] #pad #hand { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 90px); bottom: calc(max(30px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 92px); width: 74px; height: 74px; font-size: 12px; }
+body[data-tipo=nautica] #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 176px); bottom: calc(max(30px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 92px); width: 74px; height: 74px; font-size: 13px; }
+@media (pointer: fine) {
+  body[data-tipo=nautica] #pad { display: block; }
+  body[data-tipo=nautica] #pad > :not(#manetta) { display: none !important; }
+}
 body.nuovi[data-tipo=nautica] #stick::before { content: "◀          ▶"; line-height: 9; }
 body.nuovi[data-tipo=volo] #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 92px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 92px); }
 body.nuovi[data-tipo=volo] #pad #smoke { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 92px); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 80px; height: 80px; }
@@ -116,6 +125,27 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
     disegnaLeva();
   };
   leva.addEventListener('pointerdown', e => { e.preventDefault(); manetta.id = e.pointerId; spingi(e); });
+
+  // ---- la leva del motoscafo coi tasti: W la alza, S la abbassa (fermandosi sul folle finché non si
+  // lascia il tasto), Maiusc la porta tutta avanti
+  let ultimo = 0, folle = false;
+  function timone(input) {
+    const ora = performance.now(), dt = Math.min(0.1, (ora - ultimo) / 1000);
+    ultimo = ora;
+    if (manetta.piano !== !!input.slow) { manetta.piano = !!input.slow; disegnaLeva(); }
+    const su = !!input.pedal, giu = !!input.brake, prima = manetta.v;
+    if (!su && !giu) folle = false;
+    if (input.sprint) manetta.v = 1;
+    else if (su !== giu && !folle && manetta.id === null) {
+      const dopo = limita(manetta.v + (su ? 0.45 : -0.45) * dt, 0, 1);
+      if ((manetta.v - 0.2) * (dopo - 0.2) < 0) { manetta.v = 0.2; folle = true; }
+      else manetta.v = dopo;
+    }
+    if (manetta.v !== prima) disegnaLeva();
+    input.pedal = input.brake = input.sprint = false;
+    input.manetta = obiettivo() / andature()[1];
+    return input;
+  }
 
   // ---- pulsanti
   const lascia = id => {
@@ -270,6 +300,9 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
     },
     // aggiunge ai comandi letti dalla tastiera quelli analogici di levetta e manetta
     completa(input, ride) {
+      // motoscafo e battello: la velocità è quella della leva, che resta dove la si mette (niente
+      // acceleratore e niente freno motore); la levetta è solo il timone. Tasti e pulsanti la muovono
+      if (NAUTICI.includes(manetta.nome)) return timone(input);
       if (!nuovi) return input;
       if (ride.veleggia) return input;
       if (ride.flies) {
@@ -277,20 +310,6 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
         if (!input.pedal && !input.brake) input.manetta = manetta.v;
         input.sprint ||= manetta.v > 0.92;
         if (!ride.yoke) { input.up ||= stick.y < -0.35; input.down ||= stick.y > 0.35; }
-        return input;
-      }
-      // motoscafo e battello: la velocità si comanda solo dalla manetta, la levetta è il timone.
-      // I tasti (e i pulsanti) spostano la manetta
-      if (NAUTICI.includes(manetta.nome)) {
-        if (manetta.piano !== !!input.slow) { manetta.piano = !!input.slow; disegnaLeva(); }
-        const top = andature()[1];
-        if (input.brake) { if (manetta.v !== 0.2) { manetta.v = 0.2; disegnaLeva(); } return input; }
-        if (input.pedal) {
-          const fa = 0.2 + 0.8 * Math.max(0, Math.min(1, ride.speed / top));
-          if (fa > manetta.v) { manetta.v = fa; disegnaLeva(); }
-          return input;
-        }
-        input.manetta = obiettivo() / top;
         return input;
       }
       // il treno ha la manetta: la velocità resta dove la si lascia; la levetta frena (e la manetta

@@ -7,7 +7,7 @@ import { quotaRampa } from './moto.js';
 
 const G = 7;                                   // gravità un po’ da videogioco: c’è il tempo di girarsi
 const GIRO = Math.PI * 2;
-const TERRA = { bici: 'ruote', babbo: 'ruote', motostrada: 'ruote', motocross: 'ruote', auto: 'auto', piedi: 'piedi' };
+const TERRA = { bici: 'ruote', babbo: 'ruote', motostrada: 'ruote', motocross: 'ruote', auto: 'auto', corriera: 'bus', piedi: 'piedi' };
 const SALTO = { bici: 3.6, babbo: 3.4, motostrada: 4.2, motocross: 5.6, auto: 3.4, piedi: 3.4 };
 
 // asse, ampiezza, durata, punti; «posa» va e torna invece di fare il giro
@@ -16,6 +16,7 @@ const FIGURE = {
   avanti: { nome: 'Salto mortale in avanti', asse: 'x', giro: GIRO, dura: 0.9, punti: 600 },
   vite: { nome: 'Avvitamento', asse: 'y', giro: GIRO, dura: 0.7, punti: 300 },
   piega: { nome: 'Table top', asse: 'z', giro: 1.35, dura: 0.7, punti: 200, posa: true },
+  botte: { nome: 'Giro di botte', asse: 'z', giro: GIRO, dura: 0.85, punti: 700 },
 };
 
 const q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Vector3();
@@ -30,39 +31,47 @@ export function acrobazie(ride, id, city) {
   const tipo = TERRA[id];
   if (tipo) aTerra(ride, id, tipo, city);
   else if (id === 'aereo') aereo(ride);
+  else if (id === 'elicottero') aereo(ride, 16, 3.8, 1.7);
   else if (ride.aim) acrobatico(ride);                 // Frecce e caccia
-  else if (id === 'paracadute') paracadute(ride);
+  else if (id === 'paracadute') { paracadute(ride); vela(ride); }
+  else if (ride.veleggia) vela(ride);                  // deltaplano e parapendio
+  else if (id === 'motoscafo' || id === 'acquascooter') acqua(ride, id);
 }
+
+// quanto manca a toccare terra, in secondi: una figura si ripete solo se ci sta
+const tempoDiVolo = (vy, h, g) => (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * h))) / g;
 
 function aTerra(ride, id, tipo, city) {
   const guida = ride.update.bind(ride), mettiGiu = ride.place.bind(ride), via = ride.lascia?.bind(ride);
-  const root = ride.model.root, centro = tipo === 'auto' ? 0.8 : 0.9;
+  const root = ride.model.root, centro = tipo === 'auto' ? 0.8 : tipo === 'bus' ? 1.6 : 0.9;
   const base = () => ride.floor ? ride.floor(ride.x, ride.z) : city.height(ride.x, ride.z);
   let s;
   const azzera = () => {
-    s = { aria: false, alto: null, vy: 0, figure: [], figura: null, caduta: 0, ruote: 0, prima: 0, q: 0 };
+    s = { aria: false, alto: null, vy: 0, figure: [], figura: null, caduta: 0, ruote: 0, muso: 0, prima: 0, q: 0,
+      molla: 0, vmolla: 0, tenuto: 9, scia: 0, giri: 0, contati: 0, rotta: null };
     ride.air = ride.esterna = false;
     root.position.set(0, 0, 0);
     root.quaternion.identity();
   };
   azzera();
-  // l'auto non salta a comando e non fa figure: le resta la derapata (e il volo dalle rampe).
-  // A piedi si salta e basta: una persona che gira tutta intera a mezz'aria non si può vedere
-  const auto = tipo === 'auto', piedi = tipo === 'piedi';
-  ride.jumps = !auto;
-  ride.acro = !auto && !piedi;
+  // l'auto e la corriera non saltano a comando (volano solo dalle rampe): su due ruote sì, e l'auto
+  // in volo può anche girarsi. A piedi si salta e basta: una persona che gira tutta intera a
+  // mezz'aria non si può vedere
+  const auto = tipo === 'auto', bus = tipo === 'bus', piedi = tipo === 'piedi', pesante = auto || bus;
+  ride.jumps = !pesante;
+  ride.acro = !piedi;
   ride.place = (...a) => { mettiGiu(...a); azzera(); };
   ride.lascia = () => { via?.(); azzera(); };
 
   const stacca = (vy, input) => {
     Object.assign(s, { aria: true, vy, figure: [], figura: null, da: [ride.x, ride.z], marcia: { pedal: input.pedal, sprint: input.sprint },
-      su: !input.su, giu: !input.giu, libera: Math.abs(input.tira || 0) < 0.4 });                    // conta solo un tasto premuto dopo lo stacco
+      su: !input.su, giu: !input.giu, libera: Math.abs(input.tira || 0) < 0.4, tenuto: 9 });        // conta solo un tasto premuto dopo lo stacco
     if (s.alto === null) s.alto = ride.y;
   };
 
   const comincia = dati => {
     const input = s.libera ? dati : { ...dati, tira: 0 };
-    const nome = Math.abs(input.steer) > 0.4 ? 'vite' : input.tira > 0.4 || input.giu && s.giu ? 'indietro'
+    const nome = Math.abs(input.steer) > 0.4 ? 'vite' : auto ? 'botte' : input.tira > 0.4 || input.giu && s.giu ? 'indietro'
       : input.tira < -0.4 || input.su && s.su ? 'avanti' : 'piega';
     s.figura = { ...FIGURE[nome], t: 0, verso: nome === 'vite' && input.steer > 0 ? -1 : 1 };
     ride.esterna = true;
@@ -71,6 +80,10 @@ function aTerra(ride, id, tipo, city) {
 
   const atterra = () => {
     const f = s.figura, metri = Math.hypot(ride.x - s.da[0], ride.z - s.da[1]);
+    // le sospensioni incassano il colpo; se è duro si perde anche velocità
+    const urto = Math.max(0, -s.vy);
+    s.vmolla = -Math.min(2.4, urto * (pesante ? 0.3 : 0.26));
+    if (urto > 7) ride.speed *= Math.max(0.7, 1 - (urto - 7) * 0.05);
     s.aria = ride.air = false;
     s.vy = 0;
     // un giro rimasto a metà: si cade
@@ -94,36 +107,69 @@ function aTerra(ride, id, tipo, city) {
     } else if (metri > 7) ride.message = `Salto di ${Math.round(metri)} metri`;
   };
 
+  // derapate lunghe, testacoda e ciambelle (GAS + DERAPA + sterzo quasi da fermi)
+  const sbandate = (dt, input, segni) => {
+    const v = Math.abs(ride.speed), prima = s.rotta ?? ride.heading;
+    const ciambella = input.hand && input.pedal && Math.abs(input.steer) > 0.5 && v < 4;
+    if (ciambella) {
+      const a = ride.heading, b = a - Math.sign(input.steer) * (auto ? 2.8 : 3.4) * dt, dietro = auto ? 1.3 : 0.55;
+      ride.x += (Math.sin(b) - Math.sin(a)) * dietro;          // si gira attorno al muso, la coda spazza
+      ride.z += (Math.cos(b) - Math.cos(a)) * dietro;
+      ride.heading = ride.object.rotation.y = b;
+      ride.object.position.x = ride.x; ride.object.position.z = ride.z;
+      ride.marks.last = segni;
+      ride.marks.draw(ride.x, ride.z, b);
+    }
+    s.rotta = ride.heading;
+    if (ciambella || ride.loose && v > 1.5) {
+      s.giri += Math.abs(Math.atan2(Math.sin(ride.heading - prima), Math.cos(ride.heading - prima)));
+      if (!ciambella && Math.abs(ride.drift) > 0.2) s.scia += v * dt;
+      const n = Math.floor(s.giri / GIRO);
+      if (n > s.contati) {
+        s.contati = n;
+        ride.message = `${ciambella ? 'Ciambella' : 'Testacoda'} 360°${n > 1 ? ` ×${n}` : ''}, ${punti(n * 250)} punti`;
+      }
+    } else {
+      if (s.scia > 12 && !s.contati) ride.message = `Derapata di ${Math.round(s.scia)} metri, ${punti(Math.round(s.scia) * 10)} punti`;
+      s.scia = s.giri = s.contati = 0;
+    }
+  };
+
   ride.update = (dt, input) => {
-    const premuto = !auto && !!input.jump, trick = !auto && !piedi && !!input.trick;
+    const premuto = !pesante && !!input.jump, trick = !piedi && !!input.trick;
     if (s.caduta > 0) {                                     // a terra, ci si rialza
       s.caduta -= dt;
       guida(dt, { steer: 0 });
       ride.speed = 0;
       const giu = Math.min(1, (1.6 - s.caduta) * 5, Math.max(0, s.caduta) * 2.5);
-      ruota(root, 0, 0.25, 0, 0, 0, giu * (tipo === 'auto' ? GIRO / 2 : 1.4));
+      ruota(root, 0, 0.25, 0, 0, 0, giu * (auto ? GIRO / 2 : 1.4));
       if (s.caduta <= 0) { ride.esterna = false; root.position.set(0, 0, 0); root.quaternion.identity(); }
       s.premuto = premuto; s.trick = trick;
       return;
     }
     ride.air = s.aria;
     // in aria il mezzo va per inerzia; a piedi si continua a correre
+    const segni = ride.marks?.last.slice();
     guida(dt, s.aria ? { steer: 0, slow: input.slow, aria: true, ...tipo === 'piedi' ? s.marcia : {} } : input);
+    if (!s.aria && ride.skids) sbandate(dt, input, segni);
     const quota = quotaRampa(city, ride.x, ride.z), g = base() + quota;
     if (!s.aria) {
       const prima = s.alto ?? g, segue = (g - prima) / Math.max(dt, 1e-3), v = Math.abs(ride.speed);
       const rampa = s.q > 0.6 && quota === 0 && v > 3;                 // finita la rampa: si vola
-      const dosso = !auto && v > 9 && s.vy - segue > 3 && prima + s.vy * dt - G * dt * dt > g && !city.onRoad(ride.x, ride.z);
+      const dosso = !pesante && v > 9 && s.vy - segue > 3 && prima + s.vy * dt - G * dt * dt > g && !city.onRoad(ride.x, ride.z);
       s.alto = g;
-      if (premuto && !s.premuto) stacca(Math.max(0, s.vy) + SALTO[id], input);
-      else if (rampa) stacca(Math.min(7.5, v * 0.3 + 2), input), s.alto = prima;
+      if (premuto && !s.premuto) { stacca(Math.max(0, s.vy) + SALTO[id], input); s.tenuto = 0; }
+      else if (rampa) stacca(Math.min(bus ? 4.5 : 7.5, v * 0.3 + 2), input), s.alto = prima;
       else if (dosso) stacca(s.vy, input), s.alto = prima;
       else s.vy = Math.max(-6, Math.min(7, segue));
     }
     s.q = quota;
     let rx = 0, ry = 0, rz = 0, y = centro, x = 0, z = 0;
     if (s.aria) {
-      s.vy -= G * dt;
+      // tenendo premuto SALTA si va più in alto
+      const spinta = premuto && s.tenuto < 0.35 && s.vy > 0;
+      s.tenuto = premuto ? s.tenuto + dt : 9;
+      s.vy -= (spinta ? G * 0.45 : G) * dt;
       s.alto += s.vy * dt;
       if (Math.abs(input.tira || 0) < 0.4) s.libera = true;
       if (!input.su) s.su = true;
@@ -131,8 +177,14 @@ function aTerra(ride, id, tipo, city) {
       if (s.figura) {
         const f = s.figura;
         f.t += dt;
-        if (f.t >= f.dura) { s.figure.push(f); s.figura = null; }
-      } else if (trick && !s.trick && s.alto - g > 0.15) comincia(input);
+        if (f.t >= f.dura) {
+          s.figure.push(f);
+          // ACRO ancora premuto e quota abbastanza: se ne fa un'altra di fila
+          const ancora = trick && !f.posa && tempoDiVolo(s.vy, s.alto - g, G) > f.dura * 1.05;
+          s.figura = ancora ? { ...f, t: 0 } : null;
+          if (ancora) ride.message = `${f.nome} ×${s.figure.length + 1}!`;
+        }
+      } else if (!bus && trick && !s.trick && s.alto - g > 0.15) comincia(input);
       if (s.alto <= g && s.vy < 0) { s.alto = g; atterra(); if (!s.caduta) ride.esterna = false; }
     }
     const f = s.figura;
@@ -140,29 +192,41 @@ function aTerra(ride, id, tipo, city) {
       const k = Math.min(1, f.t / f.dura), a = f.posa ? Math.sin(k * Math.PI) * f.giro : f.giro * f.verso * k * k * (3 - 2 * k);
       if (f.asse === 'x') rx = a; else if (f.asse === 'y') ry = a; else rz = a;
     } else if (!s.aria) {
-      // a terra ACRO tenuto: impennata (due e tre ruote), in auto su due ruote
-      const vuole = trick && Math.abs(ride.speed) > (tipo === 'auto' ? 7 : 2.5);
-      if (vuole && !s.ruote) { s.lato = ride.steer < 0 ? -1 : 1; s.inizio = ride.distance; }
-      s.ruote += ((vuole ? 1 : 0) - s.ruote) * Math.min(1, dt * 5);
+      // a terra ACRO tenuto: impennata; frenando, sulla ruota davanti; auto e corriera su due ruote
+      const veloce = Math.abs(ride.speed) > (pesante ? 7 : 2.5), vuole = trick && veloce;
+      const davanti = vuole && !pesante && !!input.brake && ride.speed > 0;
+      if (vuole && !s.ruote && !s.muso) { s.lato = ride.steer < 0 ? -1 : 1; s.inizio = ride.distance; s.cosa = davanti ? 'Sulla ruota davanti' : auto || bus ? 'Su due ruote' : 'Impennata'; }
+      s.ruote += ((vuole && !davanti ? 1 : 0) - s.ruote) * Math.min(1, dt * 5);
+      s.muso += ((davanti ? 1 : 0) - s.muso) * Math.min(1, dt * 7);
       if (!vuole && s.inizio !== undefined) {
         const m = Math.round(ride.distance - s.inizio);
-        if (m > 5) ride.message = `${tipo === 'auto' ? 'Su due ruote' : 'Impennata'} per ${m} metri, ${punti(m * 10)} punti`;
+        if (m > 5) ride.message = `${s.cosa} per ${m} metri, ${punti(m * 10)} punti`;
         s.inizio = undefined;
       }
       if (s.ruote < 0.01) s.ruote = 0;
-      else if (tipo === 'auto') { rz = s.lato * s.ruote * 0.5; x = -s.lato * 0.85; y = 0; }
-      else { rx = -s.ruote * 0.62; y = 0.33; z = -0.65; }
+      if (s.muso < 0.01) s.muso = 0;
+      if (pesante && s.ruote) { rz = s.lato * s.ruote * (bus ? 0.3 : 0.5); x = -s.lato * (bus ? 1.15 : 0.85); y = 0; }
+      else if (s.muso > s.ruote) { rx = s.muso * 0.5; y = 0.33; z = 0.65; }
+      else if (s.ruote) { rx = -s.ruote * 0.62; y = 0.33; z = -0.65; }
     }
     ruota(root, x, y, z, rx, ry, rz);
     if (s.aria || quota) ride.object.position.y = s.alto;
     ride.alto = s.aria || quota ? s.alto : ride.alto;
+    // la molla delle sospensioni, smorzata
+    if (s.molla || s.vmolla) {
+      const h = Math.min(dt, 0.033);
+      s.vmolla += (-s.molla * 170 - s.vmolla * 13) * h;
+      s.molla += s.vmolla * h;
+      if (Math.abs(s.molla) < 0.003 && Math.abs(s.vmolla) < 0.03) s.molla = s.vmolla = 0;
+      root.position.y += Math.max(-0.16, Math.min(0.1, s.molla));
+    }
     ride.air = s.aria;
     s.premuto = premuto; s.trick = trick;
   };
 }
 
-// l’aereo da turismo: tonneau e giro della morte guidati, sovrapposti al volo
-function aereo(ride) {
+// aereo da turismo ed elicottero: tonneau e giro della morte guidati, sovrapposti al volo
+function aereo(ride, R = 32, giroDura = 4.5, rollioDura = 1.8) {
   const guida = ride.update.bind(ride), mettiGiu = ride.place.bind(ride);
   const off = new THREE.Vector3();
   let f = null, prima = false;
@@ -177,7 +241,7 @@ function aereo(ride) {
       const rollio = Math.abs(input.steer) > 0.4;
       if (ride.y - ride.surface(ride.x, ride.z) < 40) ride.message = 'Troppo basso per le acrobazie: sali ancora';
       else {
-        f = { t: 0, dura: rollio ? 1.8 : 4.5, rollio, verso: input.steer > 0 ? 1 : -1 };
+        f = { t: 0, dura: rollio ? rollioDura : giroDura, rollio, verso: input.steer > 0 ? 1 : -1 };
         ride.message = rollio ? 'Tonneau!' : 'Giro della morte!';
       }
     }
@@ -187,7 +251,6 @@ function aereo(ride) {
       const k = Math.min(1, f.t / f.dura), a = GIRO * k * k * (3 - 2 * k), r = ride.model.root.rotation;
       if (f.rollio) r.z += a * f.verso;
       else {
-        const R = 32;
         r.x -= a;
         off.set(Math.sin(ride.heading) * R * Math.sin(a) * 0.7, R * (1 - Math.cos(a)), Math.cos(ride.heading) * R * Math.sin(a) * 0.7);
         ride.object.position.add(off);
@@ -249,6 +312,95 @@ function paracadute(ride) {
   };
 }
 
+// deltaplano, parapendio e paracadute aperto: di lato la spirale stretta (si perde quota in
+// fretta), dritto il looping, che vuole velocità e quota
+function vela(ride) {
+  const guida = ride.update.bind(ride), mettiGiu = ride.place.bind(ride);
+  const off = new THREE.Vector3(), R = 9;
+  let f = null, prima = false;
+  ride.acro = true;
+  ride.place = (...a) => { mettiGiu(...a); f = null; off.set(0, 0, 0); };
+  ride.update = (dt, input) => {
+    const P = ride.object.position;
+    P.sub(off);
+    off.set(0, 0, 0);
+    guida(dt, f && !f.lato ? { ...input, steer: 0 } : input);
+    const inVolo = ride.fase === 'volo';
+    if (!inVolo) f = null;
+    if (inVolo && input.trick && !prima && !f) {
+      const lato = Math.abs(input.steer) > 0.4 ? Math.sign(input.steer) : 0;
+      if (ride.y - ride.surface(ride.x, ride.z) < 60) ride.message = 'Troppo basso per le acrobazie: sali ancora';
+      else if (!lato && (ride.tipo === 'paracadute' || ride.speed < 8)) ride.message = ride.tipo === 'paracadute'
+        ? 'Col paracadute: inclina di lato e ACRO per la spirale' : 'Troppo lento per il looping: spingi la leva e riprova';
+      else {
+        f = { t: 0, dura: lato ? 3.2 : 3.6, lato };
+        ride.message = lato ? 'Spirale!' : 'Looping!';
+      }
+    }
+    prima = !!input.trick;
+    if (!f) return;
+    f.t += dt;
+    const k = Math.min(1, f.t / f.dura), morbido = k * k * (3 - 2 * k), a = GIRO * morbido, r = ride.model.root.rotation;
+    if (f.lato) {
+      const forza = Math.sin(Math.PI * k);
+      ride.heading -= f.lato * dt * 2 * GIRO / f.dura;          // due giri stretti
+      ride.object.rotation.y = ride.heading;
+      r.z += f.lato * forza * 0.6;
+      P.y = Math.max(ride.surface(ride.x, ride.z) + 3, P.y - dt * 14 * forza);
+    } else {
+      r.x -= a;
+      off.set(Math.sin(ride.heading) * R * Math.sin(a) * 0.7, R * (1 - Math.cos(a)), Math.cos(ride.heading) * R * Math.sin(a) * 0.7);
+      P.add(off);
+    }
+    if (k >= 1) { ride.message = `${f.lato ? 'Spirale riuscita' : 'Looping riuscito'}, ${punti(f.lato ? 400 : 900)} punti`; f = null; }
+  };
+}
+
+// motoscafo e moto d'acqua: SALTA quando si corre; in aria (anche sulle onde) ACRO
+function acqua(ride, id) {
+  const guida = ride.update.bind(ride), mettiGiu = ride.place.bind(ride);
+  const moto = id === 'acquascooter', stacco = moto ? 6 : 5.6;
+  let figure = [], f = null, premutoPrima = false, trickPrima = false;
+  const azzera = () => { figure = []; f = null; ride.esterna = false; };
+  ride.jumps = ride.acro = true;
+  ride.place = (...a) => { mettiGiu(...a); azzera(); };
+  ride.update = (dt, input) => {
+    const volava = !!ride.volo;
+    guida(dt, input);
+    if (input.jump && !premutoPrima && !ride.volo) {
+      if (ride.speed < 7) ride.message = 'Per saltare prima prendi velocità';
+      else ride.volo = { y: ride.visto ?? 0, vy: stacco, becco: -0.12, rollio: 0, giro: 0 };
+    }
+    premutoPrima = !!input.jump;
+    if (ride.volo && input.trick && !trickPrima && !f && dt > 0) {
+      const nome = Math.abs(input.steer) > 0.4 ? 'vite' : moto ? 'indietro' : 'botte';
+      const dura = 0.75, resta = tempoDiVolo(ride.volo.vy, ride.volo.y - (ride.visto ?? 0), 9.81);
+      if (resta < dura * 0.9) ride.message = 'Troppo tardi: ACRO appena stacchi';
+      else {
+        f = { ...FIGURE[nome], dura, t: 0, verso: nome === 'vite' && input.steer > 0 ? -1 : 1 };
+        ride.esterna = true;
+        ride.message = `${f.nome}!`;
+      }
+    }
+    trickPrima = !!input.trick;
+    if (f) {
+      f.t += dt;
+      const k = Math.min(1, f.t / f.dura), a = f.giro * f.verso * k * k * (3 - 2 * k);
+      ride.model.root.rotation[f.asse] += a;
+      if (k >= 1) { figure.push(f); f = null; }
+    }
+    if (ride.volo || !(volava || figure.length || f)) return;
+    if (f && f.t / f.dura < 0.86) {                             // giro a metà: tuffo
+      ride.speed *= 0.2;
+      ride.message = `Tuffo! ${f.nome} non finito`;
+    } else {
+      if (f) figure.push(f);
+      if (figure.length) ride.message = `${figure.map(g => g.nome).join(' + ')}: ${punti(figure.reduce((n, g) => n + g.punti, 0) * figure.length)} punti`;
+    }
+    azzera();
+  };
+}
+
 // rampe nei luoghi che non ne hanno di disegnate a mano: in uno spiazzo libero vicino a una partenza,
 // fuori strada, in piano, con lo spazio per la rincorsa e per ricadere
 const dentro = (x, z, r) => {
@@ -264,7 +416,7 @@ export function postiRampe(city, partenze, binari) {
     && !city.areas.some(a => a.kind === 'water' && x >= a.box[0] && x <= a.box[2] && z >= a.box[1] && z <= a.box[3]
       && a.rings.filter(r => dentro(x, z, r)).length % 2);
   for (const p of partenze) {
-    if (posti.length >= 5 || posti.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 250)) continue;
+    if (posti.length >= 8 || posti.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 250)) continue;
     cerca: for (let r = 20; r <= 260; r += 12)
       for (let k = 0; k < 16; k++) {
         const x = p.x + Math.sin(k * GIRO / 16) * r, z = p.z + Math.cos(k * GIRO / 16) * r;

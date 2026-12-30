@@ -30,6 +30,7 @@ import { addPhotos, covered } from './photos.js';
 import { addChiosco } from './chiosco.js';
 import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
 import { ondeggia } from './mare.js';
+import { segniMare } from './segni.js';
 import * as grafica from './grafica.js';
 import { FACCIATE, VICINO, Facciate } from './facciate.js';
 import { creaTetti, forma } from './tetti.js';
@@ -317,6 +318,7 @@ export class World {
     this.addBuildings(fixed, this.scene, !udine ? conPonti(c, c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); stadio(c, this.scene); if (c.luogo === 'udine') spazio35(c, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     if (tardi.length) this.tetti.grandi.then(() => this.addBuildings(tardi, this.scene));
     if (c.girevoleModello) this.scene.add(c.girevoleModello);
+    if (c.mare) segniMare(c, this.scene);          // fari, boe, pali e scogli veri
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     if (udine) {

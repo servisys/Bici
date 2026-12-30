@@ -3,7 +3,7 @@
 // non copre mai rive, strade, moli e barche. Stesso calcolo in città, da lontano e sulla carta del
 // Friuli, in metri del mondo, così passando da una all'altra il disegno continua.
 import * as THREE from '../vendor/three.module.min.js';
-import { vento } from './meteo.js';
+import { vento, oggi } from './meteo.js';
 
 export const MARE = '#4f93b8';
 
@@ -19,7 +19,7 @@ export const tempo = { get value() {
 const voluta = () => Math.max(0.2, Math.min(1, 0.2 + vento.ms / 14));
 let ultimo = 0;
 export const stato = {
-  forza: { value: 0.4 }, coperto: { value: 0 }, rotta: { value: new THREE.Vector2(1, 0) },
+  forza: { value: 0.4 }, coperto: { value: 0 }, pioggia: { value: 0 }, rotta: { value: new THREE.Vector2(1, 0) },
   // il mare si alza e si calma poco alla volta (alla partenza è subito com'è)
   avanza() {
     const t = performance.now(), q = ultimo ? Math.min(1, (t - ultimo) / 6000) : 1;
@@ -27,6 +27,7 @@ export const stato = {
     stato.forza.value += (voluta() - stato.forza.value) * q;
     stato.coperto.value += ((vento.coperto || 0) - stato.coperto.value) * q;
     stato.rotta.value.set(-vento.z, vento.x);
+    stato.pioggia.value = Math.min(1, oggi.pioggia || 0);
   },
 };
 const v = n => n.toFixed(4);
@@ -49,14 +50,16 @@ export const riflesso = {
 };
 export const uniformiMare = () => {
   stato.avanza();
-  return { uOnde: tempo, uForza: stato.forza, uCoperto: stato.coperto, uRotta: stato.rotta,
+  return { uOnde: tempo, uForza: stato.forza, uCoperto: stato.coperto, uMarePioggia: stato.pioggia, uRotta: stato.rotta,
     uMareOrizzonte: cielo.orizzonte, uMareZenit: cielo.zenit, uMareSole: cielo.sole, uMareDisco: cielo.disco, ...riflesso };
 };
 
 // Le onde: poche e lunghe, tutte spinte dal vento, così si vedono arrivare.
 // lunghezza (m), ampiezza (m), angolo rispetto al vento (rad)
 export const TRENI = [[32, 0.40, 0], [20, 0.13, 0.32], [53, 0.13, -0.26]];
-export const ampiezza = () => 0.2 + stato.forza.value * 1.55;
+// (col vento forte le onde si alzano più in fretta; la stessa formula è in ALZATA qui sotto)
+export const ampiezza = () => 0.2 + stato.forza.value * 1.55 + Math.max(0, stato.forza.value - 0.6) * 0.8;
+export const ALZATA = '(0.2 + uForza * 1.55 + max(uForza - 0.6, 0.0) * 0.8)';
 const passoOnda = k => Math.sqrt(9.81 * k) * 0.8;      // quanto in fretta corre la fase
 
 // l'altezza in (x, z) al tempo t, per le barche: la stessa formula di treni() qui sotto
@@ -74,7 +77,7 @@ export function altezzaOnda(x, z, t) {
 }
 
 export const ONDE_MARE = `
-uniform float uForza, uCoperto, uMareDisco;
+uniform float uForza, uCoperto, uMareDisco, uMarePioggia;
 uniform vec2 uRotta;
 uniform vec3 uMareOrizzonte, uMareZenit, uMareSole;
 uniform float uRicco;
@@ -148,6 +151,37 @@ ${TRENI.map(([lunga, a, angolo], i) => {
 // p = metri sull'acqua, pendio = pendenza delle onde lunghe, cresta = quanto si è in cima (-1..1),
 // occhio = verso chi guarda, fondo = 0 riva bassa .. 1 largo
 export const ACQUA_GLSL = `
+// I frangenti: la cresta dell'onda lunga si rompe a tratti, il bianco parte dal filo della cresta e
+// resta indietro in un merletto che si dirada. Viaggia con l'onda (stessa formula di treni()), così
+// si vede arrivare. "quanto" 0..1; restituisce la schiuma in quel punto
+float frangente(vec2 p, vec2 q, float quanto) {
+  vec2 d = vec2(uRotta.y, -uRotta.x);      // il verso in cui vanno le onde: treno 0, angolo 0
+  float k = ${(6.2832 / TRENI[0][0]).toFixed(6)}, lungo = dot(p, d) * k, largo = (p.y * d.x - p.x * d.y) * k;
+  float f = lungo - uOnde * ${passoOnda(6.2832 / TRENI[0][0]).toFixed(6)} + 0.7 * sin(largo * 0.11);
+  float fase = (1.5708 - f) / 6.28318 + 0.04 + (granaM(q * 0.23) - 0.5) * 0.07;
+  float eta = fract(fase), quale = floor(fase);
+  // quali tratti di quale onda si stanno rompendo
+  float tratto = granaM(vec2(largo / k * 0.075 + quale * 17.3, quale * 7.1 + uOnde * 0.05));
+  float rompe = smoothstep(0.92 - 0.34 * quanto, 1.04 - 0.32 * quanto, tratto);
+  if (rompe <= 0.0) return 0.0;
+  // schiuma a bolle: tre grane una sull'altra, che invecchiando si bucano e spariscono
+  float bolle = granaM(q * vec2(1.3, 0.9) + vec2(uOnde * 0.35, 0.0)) * 0.45 + granaM(q * 3.7 - uOnde * 0.6) * 0.33 + granaM(q * 9.0 + uOnde * 0.9) * 0.22;
+  float labbro = (1.0 - smoothstep(0.01, 0.035, eta)) * smoothstep(0.34, 0.62, bolle * 0.5 + granaM(q * vec2(0.45, 0.8) + uOnde * 0.2) * 0.5);
+  float scia = (1.0 - smoothstep(0.03, 0.26, eta)) * smoothstep(0.48 + eta * 1.1, 0.62 + eta * 1.1, bolle);
+  return rompe * max(labbro, scia * 0.8);
+}
+// la pioggia sull'acqua: cerchi che si aprono e si spengono
+float cerchi(vec2 p) {
+  float r = 0.0;
+  for (int k = 0; k < 2; k++) {
+    vec2 c = p * 1.6 + float(k) * 0.53, i = floor(c), f = fract(c) - 0.5;
+    float caso = caosM(i + float(k) * 31.0), t = fract(uOnde * 1.4 + caso);
+    vec2 fuori = f - (vec2(caosM(i + 3.1), caosM(i + 7.7)) - 0.5) * 0.5;
+    float raggio = t * 0.3;
+    r += (1.0 - smoothstep(0.0, 0.05, abs(length(fuori) - raggio))) * (1.0 - t) * step(1.0 - uMarePioggia, caosM(i + 11.0));
+  }
+  return r;
+}
 // da vicino le onde come sono, in fila nel vento; da lontano (e dall'alto) la stessa fila
 // sembrerebbe rigata col righello: le creste si piegano, si spezzano e vanno a chiazze
 // ("da" è il vettore dall'acqua all'occhio: conta la distanza, e ancora di più l'altezza)
@@ -166,7 +200,7 @@ vec3 onde(vec2 p, float passo, vec3 da) {
   rotte.yz += (uRotta * g.x + vec2(-uRotta.y, uRotta.x) * g.y) * (0.35 + 0.9 * chiazza);
   return mix(vicine, rotte, lontano);
 }
-vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fondo) {
+vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fondo, float aperto) {
   // le increspature seguono il vento: piccole, irregolari, solo nella luce
   vec2 q = vec2(dot(p, uRotta), dot(p, vec2(-uRotta.y, uRotta.x))), g = vec2(0.0);
   float mosso = 0.45 + 0.75 * uForza;
@@ -210,6 +244,12 @@ vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fo
       * (1.0 - smoothstep(1.0, 4.0, passo));
     col = mix(col, vec3(0.80, 0.85, 0.87) * luce, bianco * 0.85);
   }
+  // le creste si rompono già col vento moderato, a tratti; in burrasca quasi tutte
+  float rompe = smoothstep(0.34, 0.95, uForza) * aperto;
+  if (rompe > 0.0 && passo < 6.0)
+    col = mix(col, vec3(0.86, 0.90, 0.91) * luce, clamp(frangente(p, q, rompe), 0.0, 1.0) * 0.85 * (1.0 - smoothstep(2.0, 6.0, passo)));
+  if (uMarePioggia > 0.01 && passo < 0.12)
+    col += vec3(0.35, 0.42, 0.46) * cerchi(p) * luce * (1.0 - smoothstep(0.05, 0.12, passo));
   return col;
 }
 `;
@@ -237,9 +277,9 @@ export function ondeggia(material, tutto = false, laguna = null, riva = false) {
         float mare = ${tutto ? '1.0' : `diffuseColor.b > 0.2 ? ${quanto} : 0.0`};
         if (mare > 0.0) {
           float calma = ${laguna === null ? '1.0' : `0.08 + 0.92 * smoothstep(${v(laguna - 250)}, ${v(laguna)}, vZ)`};
-          float amp = (0.2 + uForza * 1.55) * calma;
+          float amp = ${ALZATA} * calma;
           vec3 o = onde(vOnda.xz, passo, cameraPosition - vOnda) * amp;
-          vec3 col = acqua(vOnda.xz, o.yz, o.x / (0.55 * max(amp, 0.3)), normalize(cameraPosition - vOnda), passo, 0.75);
+          vec3 col = acqua(vOnda.xz, o.yz, o.x / (0.55 * max(amp, 0.3)), normalize(cameraPosition - vOnda), passo, 0.75, calma);
           // molto da lontano torna il colore della carta
           col = mix(col, vec3(${v(tinta.r)}, ${v(tinta.g)}, ${v(tinta.b)}) * (0.9 + 0.2 * granaM(vOnda.xz / 190.0)) * clamp(dot(uMareOrizzonte, vec3(0.3, 0.55, 0.15)) * 1.45, 0.06, 1.0), smoothstep(6.0, 45.0, passo));
           outgoingLight = mix(outgoingLight, col, mare);

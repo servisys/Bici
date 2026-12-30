@@ -6,10 +6,12 @@ import { Ride } from './mezzi.js';
 import { guidatore } from './guidatore.js';
 import { guscio, tra, curva, cassa, palla, Pezzi, vernice, cromo, plastica, vetro, fanale, metallo } from './officina.js';
 import { VELOCITA } from './velocita.js';
-import { vento } from './meteo.js';
+import { vento, oggi } from './meteo.js';
 import { slide } from './derapata.js';
 import { mareAlto } from './onde.js';
 import { stato } from './mare.js';
+import { usura } from './usura.js';
+import { lanterne, fascio } from './segni.js';
 
 export const BARCHE = ['motoscafo', 'offshore', 'acquascooter', 'vela', 'remi', 'battello'];
 const A_LEVA = ['motoscafo', 'offshore', 'vela', 'battello'];       // la velocità (o la tela) la decide la leva
@@ -117,6 +119,7 @@ export class Barca extends Ride {
     this.scia = scia(scene, T, (x, z) => this.bagnato(x, z));
     this.collare = collare(scene, tipo, T);
     this.mare = mareAlto(scene);
+    luciDiBordo(this.model.root, T, tipo);
     Object.assign(this, { skids: !!T.sbanda, drift: 0, loose: 0, scivolata: 0 });
     Object.assign(this, { volo: null, visto: null, salita: 0, picco: 0, becco: 0, rollio: 0, su: 0, botto: 0, cresta: 0, corsa: 0, prossimo: 12 });
   }
@@ -125,7 +128,7 @@ export class Barca extends Ride {
   bagnato(x, z) {
     const city = this.city;
     if (!city.areas.length) return this.fuori(x, z);
-    if (city.molo?.(x, z) || city.argine?.(x, z, this.tipo)) return false;
+    if (city.molo?.(x, z) || city.duro?.(x, z) || city.argine?.(x, z, this.tipo)) return false;
     if (acquaCitta(city)(x, z)) return true;
     // verso il bordo dei dati i poligoni finiscono prima del disegno: lì vale la carta
     const t = city.terrain, orlo = Math.min(x - t.x0, z - t.z0, t.x0 + (t.nx - 1) * t.cell - x, t.z0 + (t.nz - 1) * t.cell - z);
@@ -339,9 +342,10 @@ export class Barca extends Ride {
     let y = onda, ripido = becco, fianco = rollio;
     if (this.volo) {
       const q = this.volo;
-      q.vy -= 9.81 * dt;
+      // in cima al salto lo scafo resta appeso un attimo, poi il muso cade e la barca si pianta
+      q.vy -= 9.81 * (Math.abs(q.vy) < 1.8 ? 0.5 : 1) * dt;
       q.y += q.vy * dt;
-      q.becco += dt * 0.22;                      // il muso ricade piano
+      q.becco += dt * (q.vy < 0 ? 0.34 + Math.min(0.3, -q.vy * 0.08) : 0.12);   // x positiva = prua giù
       q.rollio += q.giro * dt;
       y = q.y; ripido = q.becco; fianco = q.rollio;
       if (q.vy < 0 && q.y <= onda) {
@@ -349,10 +353,17 @@ export class Barca extends Ride {
 
         const urto = -q.vy, storto = Math.abs(q.becco - becco) + Math.abs(q.rollio - rollio);
         // ricadendo storti o di piatto si perde velocità
-        if (urto > 2) this.speed *= 1 - Math.min(0.4, (urto - 2) * 0.03 + storto * 0.25);
-        this.botto = Math.min(0.35, urto * 0.06);
-        if (urto > 3.5) this.message = storto > 0.35 ? 'Ammaraggio storto!' : 'Bel salto!';
+        // di muso: la prua entra nell'acqua, la barca frena di colpo e alza un muro di spruzzi
+        const muso = q.becco - becco > 0.09 && urto > 3.2;
+        if (urto > 2) this.speed *= 1 - Math.min(muso ? 0.55 : 0.4, (urto - 2) * 0.03 + storto * 0.25 + (muso ? 0.22 : 0));
+        this.botto = Math.min(muso ? 0.6 : 0.35, urto * (muso ? 0.11 : 0.06));
+        if (urto > 3.5) this.message = muso ? 'Piantata di muso!' : storto > 0.35 ? 'Ammaraggio storto!' : 'Bel salto!';
         if (urto > 0.9) this.scia.tonfo(x, onda + this.quota(x, z), z, Math.max(2, urto * 1.4));
+        if (muso) {
+          const px = x + fx * T.lungo * 0.4, pz = z + fz * T.lungo * 0.4;
+          this.scia.tonfo(px, mare.sopra(px, pz) + this.quota(px, pz) + 0.3, pz, urto * 2);
+          this.becco += Math.min(0.16, urto * 0.035);
+        }
         this.volo = null;
         this.ammarato = this.t;
         this.picco = this.salita = 0;
@@ -840,9 +851,24 @@ function gocce(scene, T) {
   };
 }
 
+// di notte: rosso a sinistra, verde a dritta, bianco a poppa, e sui mezzi a motore il proiettore
+function luciDiBordo(root, T, tipo) {
+  const su = tipo === 'battello' ? 3.2 : tipo === 'vela' ? 1.5 : 0.95, l = T.largo * 0.46;
+  // prua a +z: la sinistra di chi guida è a +x
+  const lista = [{ x: l, y: su, z: T.lungo * 0.12, colore: '#ff2a1a', grande: 0.6 }, { x: -l, y: su, z: T.lungo * 0.12, colore: '#20ff70', grande: 0.6 },
+    { x: 0, y: su + 0.2, z: -T.lungo * 0.46, colore: '#fff4d8', grande: 0.6 }];
+  if (tipo === 'vela') lista.push({ x: 0, y: 11.6, z: T.lungo * 0.08, colore: '#fff4d8', grande: 0.7 });
+  root.add(lanterne(tipo === 'remi' ? lista.slice(2) : lista));
+  if (tipo === 'remi' || tipo === 'vela') return;
+  const faro = fascio(T.lungo * 4 + 14, T.lungo * 0.5 + 2.5, '#e8f0ff', 0.2);
+  faro.position.set(0, su, T.lungo * 0.4);
+  faro.rotation.x = 0.045;
+  root.add(faro);
+}
+
 // ---- i modelli: prua verso +z, y = 0 è il pelo dell'acqua
 const BIANCO = () => vernice('#eef0f1', { metalness: 0.1 });
-const LEGNO = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65 });
+const LEGNO = c => usura(new THREE.MeshStandardMaterial({ color: c, roughness: 0.65 }), 'legno');
 
 // uno scafo a punta: sezioni [z, mezza larghezza, y chiglia, y coperta]
 const scafo = sezioni => guscio(sezioni.map(([z, w, y0, y1, n]) => [z, w, y0, y1, n ?? 3.4]), { giro: 36 });

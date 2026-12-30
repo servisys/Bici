@@ -3,7 +3,7 @@
 // riflessi quando piove, di notte la luce dei lampioni e delle lanterne, foschia (le ombre sono in js/ombre.js),
 // alone sulle luci e colore curato. Tutto calcolato dalla scheda grafica: nessuna immagine nuova.
 // Senza il parametro non cambia nulla. Per provare un effetto alla volta: &senza=riflessi,alone,
-// colore,rilievo,luci,ombre,lanterne,foschia,mare,specchio,angoli
+// colore,rilievo,luci,ombre,lanterne,foschia,mare,specchio,angoli,grana
 // Su PC, ombreggiatura negli angoli, sotto i cornicioni e al piede delle cose (dalle profondità).
 // Dove c'è il mare: cielo nell'acqua, strada del sole e, su PC, lo specchio vero del posto (js/mare.js).
 import * as THREE from '../vendor/three.module.min.js';
@@ -552,7 +552,7 @@ function prepQuadro(w, h) {
         }
         gl_FragColor = vec4(vec3(somma / float(N) * 2.6), 1.0);
       }`, { t: { value: null }, sole: { value: new THREE.Vector2() }, forma: { value: new THREE.Vector2(1, 1) } });
-    const unione = passata(`varying vec2 v; uniform sampler2D t, alone, fasci; uniform vec3 tintaSole; uniform float forza, notte, bagnato, colore, alba, obiettivo; uniform vec2 punto;
+    const unione = passata(`varying vec2 v; uniform sampler2D t, alone, fasci; uniform vec3 tintaSole; uniform float forza, notte, bagnato, colore, alba, obiettivo, grana, seme; uniform vec2 punto;
       uniform sampler2D ao; uniform float angoli;
       void main() {
         vec3 c = texture2D(t, v).rgb;
@@ -560,7 +560,7 @@ function prepQuadro(w, h) {
         vec2 fuori = v - 0.5;
         float morbido = obiettivo * smoothstep(0.16, 0.45, dot(fuori, fuori));
         if (morbido > 0.0) {
-          vec2 p = punto * 2.5 * morbido;
+          vec2 p = punto * 4.0 * morbido;
           c = (c + texture2D(t, v + p).rgb + texture2D(t, v - p).rgb + texture2D(t, v + vec2(p.x, -p.y)).rgb + texture2D(t, v - vec2(p.x, -p.y)).rgb) * 0.2;
         }
         // l'ombra degli angoli pesa meno dove c'è luce piena (lampioni, cielo)
@@ -579,8 +579,13 @@ function prepQuadro(w, h) {
           vec2 d = v - 0.5;
           c *= 1.0 - 0.32 * smoothstep(0.12, 0.55, dot(d, d));
         }
+        // la grana della pellicola: cambia a ogni fotogramma, si vede di più nei toni scuri e medi
+        if (grana > 0.0) {
+          float g = fract(sin(dot(floor(gl_FragCoord.xy / 1.5) + seme, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+          c += g * grana * (1.0 - 0.6 * dot(c, vec3(0.299, 0.587, 0.114)));
+        }
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: null }, alone: { value: null }, fasci: { value: null }, tintaSole: { value: new THREE.Vector3() }, forza: { value: 0 }, notte: { value: 0 }, bagnato: { value: 0 }, colore: { value: 1 }, alba: { value: 0 }, obiettivo: { value: 0 }, punto: { value: new THREE.Vector2() }, ao: { value: null }, angoli: { value: 0 } });
+      }`, { t: { value: null }, alone: { value: null }, fasci: { value: null }, tintaSole: { value: new THREE.Vector3() }, forza: { value: 0 }, notte: { value: 0 }, bagnato: { value: 0 }, colore: { value: 1 }, alba: { value: 0 }, obiettivo: { value: 0 }, punto: { value: new THREE.Vector2() }, ao: { value: null }, angoli: { value: 0 }, grana: { value: 0 }, seme: { value: 0 } });
     // quanto ogni punto è in un incavo: per ogni coppia di punti opposti si guarda se in media stanno
     // davanti a lui. Sui piani, anche visti di taglio, l'inverso della distanza è lineare e torna zero,
     // purché si leggano punti esatti della griglia delle profondità
@@ -641,7 +646,7 @@ export function dopo() {
   if (!GRAFICA || !renderer) return;
   const alone = con('alone'), colore = con('colore'), fasci = aria.raggi.forza > 0.02;
   const angoli = daVicino && con('angoli') && !TELEFONO && renderer.capabilities.logarithmicDepthBuffer;
-  if (!alone && !colore && !fasci && !angoli) return;
+  if (!alone && !colore && !fasci && !angoli && !con('grana')) return;
   const misura = renderer.getDrawingBufferSize(new THREE.Vector2()), w = misura.x, h = misura.y;
   prepQuadro(w, h);
   renderer.copyFramebufferToTexture(foto);
@@ -680,6 +685,8 @@ export function dopo() {
   unione.uniforms.alba.value = oggi.alba;
   unione.uniforms.obiettivo.value = TELEFONO ? 0 : 1;
   unione.uniforms.punto.value.set(1 / w, 1 / h);
+  unione.uniforms.grana.value = con('grana') ? 0.045 + 0.025 * notte : 0;
+  unione.uniforms.seme.value = performance.now() % 1000;
   unione.uniforms.angoli.value = angoli ? 0.65 : 0;
   if (angoli) {
     angoliDalleProfondita();

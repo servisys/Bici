@@ -214,12 +214,12 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     });
     cose.aggiungi({
       id: 'auto', tipo: 'veicolo', dove: posaAuto, raggio: 3.2, priorita: 1, missione: da.id,
-      disponibile: () => aPiedi() && autoAperta(), etichetta: () => 'Sali in auto', animazione: 'enterVehicle',
+      disponibile: () => aPiedi() && !oggetti.portato && autoAperta(), etichetta: () => 'Sali in auto', animazione: 'enterVehicle',
       azione: () => salita('auto', posaAuto(), 'missione'),
     });
     cose.aggiungi({
       id: 'mio', tipo: 'veicolo', dove: () => lasciato, raggio: 2.8, priorita: 1,
-      disponibile: () => aPiedi() && !!lasciato, etichetta: () => lasciato.tipo === 'bici' ? 'Risali in bici' : 'Risali sul tuo mezzo',
+      disponibile: () => aPiedi() && !oggetti.portato && !!lasciato, etichetta: () => lasciato.tipo === 'bici' ? 'Risali in bici' : 'Risali sul tuo mezzo',
       azione: () => salita(lasciato.tipo, { x: lasciato.x, z: lasciato.z, h: lasciato.h }, lasciato.tipo),
     });
     cose.aggiungi({

@@ -38,11 +38,14 @@ export const cielo = {
   sole: { value: new THREE.Vector3(0.45, 0.62, 0.64).normalize() }, disco: { value: 1 },
 };
 // Il mare «ricco» della grafica in prova (li riempie js/grafica.js; a zero l'acqua è quella di sempre):
-// la foto del cielo nell'acqua e, su PC, lo specchio vero di case, colline e barche
+// la foto del cielo nell'acqua e, su PC, lo specchio vero di case, colline e barche.
+// Le immagini sono le stesse della grafica (gHdrA in js/aria.js, gRiflesso in js/grafica.js): lo
+// shader del suolo è al limite di 16 immagini di molte schede su Windows, oltre non viene disegnato
+const RICCO = new URLSearchParams(globalThis.location?.search ?? '').get('prova') === 'grafica';
 export const riflesso = {
-  uRicco: { value: 0 }, uPelo: { value: 0 },
-  uSpecchio: { value: null }, uSpecchioM: { value: new THREE.Matrix4() }, uSpecchioSi: { value: 0 },
-  uFoto: { value: null }, uFotoGiro: { value: 0 }, uFotoForza: { value: 0 }, uFotoTinta: { value: new THREE.Color(1, 1, 1) },
+  uRicco: { value: 0 }, uPelo: { value: 0 }, uSpecchioM: { value: new THREE.Matrix4() }, uSpecchioSi: { value: 0 },
+  gHdrA: { value: null }, gRiflesso: { value: null },
+  uFotoGiro: { value: 0 }, uFotoForza: { value: 0 }, uFotoTinta: { value: new THREE.Color(1, 1, 1) },
 };
 export const uniformiMare = () => {
   stato.avanza();
@@ -74,8 +77,16 @@ export const ONDE_MARE = `
 uniform float uForza, uCoperto, uMareDisco;
 uniform vec2 uRotta;
 uniform vec3 uMareOrizzonte, uMareZenit, uMareSole;
-uniform float uRicco, uPelo, uSpecchioSi, uFotoGiro, uFotoForza;
-uniform sampler2D uSpecchio, uFoto;
+uniform float uRicco;
+${RICCO ? `uniform float uPelo, uSpecchioSi, uFotoGiro, uFotoForza;
+#ifndef G_HDR_A
+#define G_HDR_A
+uniform sampler2D gHdrA;
+#endif
+#ifndef G_RIFLESSO
+#define G_RIFLESSO
+uniform sampler2D gRiflesso;
+#endif
 uniform mat4 uSpecchioM;
 uniform vec3 uFotoTinta;
 // quello che l'acqua specchia nella direzione r: la foto del cielo (come in js/aria.js) e, sopra,
@@ -83,7 +94,7 @@ uniform vec3 uFotoTinta;
 vec3 specchiato(vec2 p, vec3 r, vec2 pend, vec3 base) {
   if (uFotoForza > 0.0) {
     float v = 1.0 - clamp((90.0 - degrees(asin(clamp(r.y, 0.02, 1.0)))) / 95.0, 0.0, 0.999);
-    vec3 c = min(texture2D(uFoto, vec2(fract(atan(r.x, -r.z) / 6.2831853 + 0.5 + uFotoGiro), v)).rgb, vec3(0.97));
+    vec3 c = min(texture2D(gHdrA, vec2(fract(atan(r.x, -r.z) / 6.2831853 + 0.5 + uFotoGiro), v)).rgb, vec3(0.97));
     c = c * c / (1.0 - c * c) * uFotoTinta;
     c = mix(c, 0.72 + 0.28 * (1.0 - exp(-(c - 0.72) / 0.28)), step(vec3(0.72), c));
     base = mix(base, c, uFotoForza);
@@ -92,7 +103,7 @@ vec3 specchiato(vec2 p, vec3 r, vec2 pend, vec3 base) {
     vec4 q = uSpecchioM * vec4(p.x, uPelo, p.y, 1.0);
     if (q.w > 0.0) {
       // l'increspatura allunga i riflessi soprattutto in verticale
-      vec4 c = texture2D(uSpecchio, q.xy / q.w + clamp(pend, -0.5, 0.5) * vec2(0.025, 0.07));
+      vec4 c = texture2D(gRiflesso, q.xy / q.w + clamp(pend, -0.5, 0.5) * vec2(0.025, 0.07));
       // veli e aloni sommati possono dare trasparenze oltre 1 e colori fuori scala: si tengono nei limiti
       float quanto = clamp(c.a, 0.0, 1.0);
       vec3 visto = clamp(c.rgb / max(quanto, 0.001), 0.0, 4.0);
@@ -101,6 +112,7 @@ vec3 specchiato(vec2 p, vec3 r, vec2 pend, vec3 base) {
   }
   return base;
 }
+` : 'vec3 specchiato(vec2 p, vec3 r, vec2 pend, vec3 base) { return base; }'}
 float caosM(vec2 c) { return fract(sin(dot(mod(c, 289.0), vec2(127.1, 311.7))) * 43758.5453); }
 float granaM(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(caosM(i), caosM(i + vec2(1, 0)), f.x), mix(caosM(i + vec2(0, 1)), caosM(i + vec2(1, 1)), f.x), f.y); }

@@ -7,7 +7,7 @@
 // &tempo=sole|cumuli|cirri|nuvole|pioggia|temporale|neve|nebbia con &ora=18:00
 import * as THREE from '../vendor/three.module.min.js';
 import { gancio, oggi, vento } from './meteo.js';
-import { cielo } from './mare.js';
+import { cielo, riflesso as acquaRicca } from './mare.js';
 import { nuovoCielo } from './officina.js';
 import { velate } from './nuvole.js';
 
@@ -30,14 +30,18 @@ const FOTO = {
 
 // ---- valori condivisi: cielo
 export const C = {
-  gHdrA: { value: null }, gHdrB: { value: null }, gHdrGiroA: { value: 0 }, gHdrGiroB: { value: 0 },
+  gHdrA: acquaRicca.gHdrA, gHdrB: { value: null }, gHdrGiroA: { value: 0 }, gHdrGiroB: { value: 0 },
   gHdrMisto: { value: 0 }, gHdrForza: { value: 0 }, gHdrTinta: { value: new THREE.Color(1, 1, 1) },
   gLampo: { value: 0 },
 };
 
 /** La foto del cielo in una direzione (del mondo): per chi la disegna e per chi la specchia. */
 export const CIELO_GLSL = `
-uniform sampler2D gHdrA, gHdrB;
+#ifndef G_HDR_A
+#define G_HDR_A
+uniform sampler2D gHdrA;
+#endif
+uniform sampler2D gHdrB;
 uniform float gHdrGiroA, gHdrGiroB, gHdrMisto, gHdrForza, gLampo;
 uniform vec3 gHdrTinta;
 vec3 gFoto(vec3 d) {

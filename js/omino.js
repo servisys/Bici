@@ -2,6 +2,7 @@
 // casco con visiera, guanti, scarponi e zaino con le cinghie. Le pose si cambiano articolazione
 // per articolazione, e in caduta la stoffa vibra.
 import * as THREE from '../vendor/three.module.min.js';
+import { guscio, curva, palla, cassa, vernice, con } from './officina.js';
 
 const liscio = (color, shininess = 12) => new THREE.MeshPhongMaterial({ color, shininess, specular: '#333333' });
 const Y = new THREE.Vector3(0, 1, 0), V = p => new THREE.Vector3(...p);
@@ -68,15 +69,17 @@ export function omino(colori = {}, { corto = false, imbrago = true, casco: tipo 
   busto.add(testa);
   mesh(testa, new THREE.SphereGeometry(0.095, 16, 12), M.pelle).position.set(0, -0.015, 0.015);
   if (tipo === 'no') mesh(testa, new THREE.SphereGeometry(0.108, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), liscio('#3a2a1e')).rotation.x = -0.45;      // i capelli
-  if (tipo === 'moto') {                                 // integrale: calotta, mentoniera e visiera scura
-    const calotta = mesh(testa, new THREE.SphereGeometry(0.14, 28, 20), M.casco);
-    calotta.scale.set(0.98, 1.02, 1.1);
-    mesh(testa, new THREE.SphereGeometry(0.1425, 28, 8, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.36, Math.PI * 0.21), new THREE.MeshPhongMaterial({ color: '#0d1822', shininess: 180, specular: '#cfe8ff', side: THREE.DoubleSide })).scale.set(0.99, 1.02, 1.11);
-    for (const [a, l] of [[0.02, 1], [-0.028, 0.8]]) {
-      const r = mesh(testa, new THREE.TorusGeometry(0.139, 0.007, 6, 30, Math.PI * l), M.fascia);
-      r.rotation.set(0, Math.PI / 2, a * 8); r.scale.x = 1.1; r.position.x = a;
-    }
-    mesh(testa, new THREE.BoxGeometry(0.06, 0.016, 0.01), M.cinghia).position.set(0, -0.075, 0.138);
+  if (tipo === 'moto') {                                 // integrale: calotta allungata, mentoniera, visiera avvolgente
+    // sezioni da dietro in avanti: [z, mezza larghezza, sotto, sopra, squadratura]
+    const forma = guscio([[-0.142, 0.03, -0.03, 0.05, 2.2], [-0.118, 0.088, -0.075, 0.108, 2.2], [-0.06, 0.121, -0.098, 0.138, 2.3], [0.02, 0.124, -0.122, 0.142, 2.4],
+      [0.085, 0.111, -0.128, 0.122, 2.5], [0.132, 0.084, -0.12, 0.078, 2.6], [0.152, 0.052, -0.105, -0.022, 2.6]], { passi: 7, giro: 36 });
+    mesh(testa, forma, vernice(C.casco, { metalness: 0.25, roughness: 0.3 }));
+    const visiera = mesh(testa, new THREE.SphereGeometry(1, 36, 10, Math.PI * 0.08, Math.PI * 0.84, Math.PI * 0.35, Math.PI * 0.23),
+      con(new THREE.MeshPhysicalMaterial({ color: '#0a121c', metalness: 0.9, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide }), 1.7));
+    visiera.scale.set(0.133, 0.138, 0.172); visiera.position.set(0, 0.008, 0.004);
+    mesh(testa, curva([[0, -0.02, -0.146], [0, 0.112, -0.118], [0, 0.146, -0.05], [0, 0.149, 0.03], [0, 0.127, 0.086], [0, 0.098, 0.115]], 0.009, 6, 30), M.fascia);
+    for (const lato of [-1, 1]) mesh(testa, palla(lato * 0.124, 0.004, 0.02, 0.005, 0.011, 0.011), M.cinghia);        // perni della visiera
+    mesh(testa, cassa(0, -0.072, 0.152, 0.05, 0.014, 0.008), M.cinghia);                                              // presa d’aria
   } else if (tipo === 'bici') {                                // caschetto a coste, occhiali e viso scoperto
     const guscio = mesh(testa, new THREE.SphereGeometry(0.112, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.46), M.casco);
     guscio.scale.set(0.98, 0.95, 1.22); guscio.rotation.x = -0.12; guscio.position.y = 0.012;

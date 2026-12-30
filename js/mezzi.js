@@ -212,7 +212,7 @@ export class Car extends Ride {
   constructor(city, scene) {
     super(city, scene);
     Object.assign(this, { eye: 1.3, chase: { dist: 8.5, height: 2.6 }, drives: true, skids: true, drift: 0, loose: 0 });
-    this.marks = new Skid(city, scene, [[-0.8, -1.32], [0.8, -1.32]], 0.19);
+    this.marks = new Skid(city, scene, [[-0.88, -1.4], [0.88, -1.4]], 0.24);
     const auto = modelloAuto();
     this.model.root.add(auto.root);
     this.wheels = auto.wheels;

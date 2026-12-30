@@ -39,7 +39,13 @@ export function miramarePrima(city) {
       else if (dentro(BRACCIO, x, z)) y = MOLO - 0.7 - base;           // sotto il piano del molo
       q.push(y);
     }
-  terrenoFine(city, spianaStrade(city, { x0, z0, passo, nx, nz, q }));   // i vialetti in piano
+  const C = spianaStrade(city, { x0, z0, passo, nx, nz, q });             // i vialetti in piano
+  // dove è mare niente terra che sale (i vialetti spianati la allargavano oltre la riva)
+  C.q = C.q.map((y, k) => {
+    const x = x0 + k % nx * passo, z = z0 + Math.floor(k / nx) * passo;
+    return city.riva?.bagnato(x, z) && !dentro(RIPIANO, x, z) && !dentro(BRACCIO, x, z) ? -base : y;
+  });
+  terrenoFine(city, C);
   // il mare è grande e la sua lastra d'acqua farebbe onde oblique: basta il
   // colore sul terreno
   for (const a of city.areas) if (a.kind === 'water') a.own = true;

@@ -7,6 +7,7 @@ export const LATO = 25, DIVISE = 8;
 const SUB = LATO / DIVISE, PIANA = 3, RACCORDO = 10, PASSO = 4;
 // dove manca il rilievo il profilo si regolarizza di più: media più lunga e pendenza limitata
 const MEDIA = 3, MEDIA_STIMA = 6, PENDENZA = 0.16, SOGLIA = 0.05;
+const SPONDA = 0.8;                       // la terra sulla riva sta almeno tanto sopra il mare
 export const chiave = (i, j) => i * 100000 + j;
 
 export function infittisci(city, profili = []) {
@@ -62,6 +63,29 @@ export function infittisci(city, profili = []) {
     });
   }
   misure.clear();
+  // le celle attraversate dalla costa (o in mare ma col terreno alzato) si dividono anche senza vie
+  const riva = city.riva;
+  if (riva) {
+    const visti = new Set();
+    for (const a of riva.acque)
+      for (const r of a.rings)
+        for (let n = 0; n < r.length; n += 2) {
+          const ax = r[n], az = r[n + 1], bx = r[(n + 2) % r.length], bz = r[(n + 3) % r.length], l = Math.hypot(bx - ax, bz - az);
+          for (let t = 0; t <= l; t += 6) {
+            const x = ax + (bx - ax) * (t / (l || 1)), z = az + (bz - az) * (t / (l || 1));
+            for (const [u, v] of [[0, 0], [4, 4], [-4, 4], [4, -4], [-4, -4]]) {
+              const i = Math.floor((x + u) / LATO), j = Math.floor((z + v) / LATO), k = chiave(i, j);
+              if (visti.has(k)) continue;
+              visti.add(k);
+              // servono solo le celle con acqua e terra insieme, o di mare col terreno alzato
+              let acqua = 0;
+              for (let a = 0.1; a < 1; a += 0.4) for (let b = 0.1; b < 1; b += 0.4) acqua += riva.bagnato((i + a) * LATO, (j + b) * LATO) ? 1 : 0;
+              const alta = [[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => base((i + a) * LATO, (j + b) * LATO) > riva.mare + 0.05);
+              if ((acqua && acqua < 9 || acqua === 9 && alta) && !fatta((i + 0.5) * LATO, (j + 0.5) * LATO)) divise.add(k);
+            }
+          }
+        }
+  }
   if (!divise.size) return;
   // si tengono solo i campioni accanto a una cella divisa: su iPhone la memoria conta
   const accanto = new Set();
@@ -74,6 +98,18 @@ export function infittisci(city, profili = []) {
     vicini.get(k).push(p);
   }
   campioni.length = 0;
+
+  const case_ = new Map();                      // riquadri delle case sulla riva, per celle di 25 m
+  if (riva) for (const b of city.buildings)
+    for (let i = Math.floor((b.box[0] - 4) / LATO); i <= Math.floor((b.box[2] + 4) / LATO); i++)
+      for (let j = Math.floor((b.box[1] - 4) / LATO); j <= Math.floor((b.box[3] + 4) / LATO); j++) {
+        const k = chiave(i, j);
+        if (!divise.has(k)) continue;
+        if (!case_.has(k)) case_.set(k, []);
+        case_.get(k).push(b.box);
+      }
+  const casa = (x, z) => [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([a, b]) =>
+    case_.get(chiave(Math.floor((x + a * 0.01) / LATO), Math.floor((z + b * 0.01) / LATO)))?.some(q => x > q[0] - 4 && x < q[2] + 4 && z > q[1] - 4 && z < q[3] + 4));
 
   // il suolo della griglia rada: i due triangoli della cella, come li disegna js/world.js
   const rada = (x, z) => {
@@ -109,6 +145,12 @@ export function infittisci(city, profili = []) {
             somma += w * p.y; peso += w;
           }
       if (peso) v = (somma / peso - rada(x, z)) * forza;
+      if (riva && forza < 0.6 && !casa(x, z)) {       // sotto le case il suolo resta dov'è
+        // l'acqua in piano, la terra un gradino sopra: la riva si vede
+        const qui = rada(x, z) + v;
+        if (riva.bagnato(x, z)) v = riva.mare - rada(x, z);
+        else if (qui < riva.mare + SPONDA) v = riva.mare + SPONDA - rada(x, z);
+      }
     }
     scarti.set(k, v);
     return v;

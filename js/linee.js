@@ -455,7 +455,7 @@ export class Lines {
     }
     let risacca;
     if (t.riva.length) {                       // la risacca, tre metri e mezzo dalla riva
-      const schiuma = new Mesh(), pos = (x, z) => [x, h(x, z) + 0.15, z];
+      const schiuma = new Mesh(), pos = (x, z) => [x, 0.15 - this.city.terrain.base, z];   // a pelo del mare: non risale il terreno
       for (const { p, q, nx, nz, s } of t.riva) {
         const fine = s + Math.hypot(q.x - p.x, q.z - p.z);
         schiuma.quad(pos(p.x, p.z), pos(q.x, q.z), pos(q.x + nx * 3.5, q.z + nz * 3.5), pos(p.x + nx * 3.5, p.z + nz * 3.5),

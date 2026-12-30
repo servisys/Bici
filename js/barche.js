@@ -9,6 +9,7 @@ import { VELOCITA } from './velocita.js';
 import { vento } from './meteo.js';
 import { slide } from './derapata.js';
 import { mareAlto } from './onde.js';
+import { stato } from './mare.js';
 
 export const BARCHE = ['motoscafo', 'offshore', 'acquascooter', 'vela', 'remi', 'battello'];
 const A_LEVA = ['motoscafo', 'offshore', 'vela', 'battello'];       // la velocità (o la tela) la decide la leva
@@ -117,7 +118,7 @@ export class Barca extends Ride {
     this.collare = collare(scene, tipo, T);
     this.mare = mareAlto(scene);
     Object.assign(this, { skids: !!T.sbanda, drift: 0, loose: 0, scivolata: 0 });
-    Object.assign(this, { volo: null, visto: null, salita: 0, picco: 0, becco: 0, rollio: 0, su: 0, botto: 0 });
+    Object.assign(this, { volo: null, visto: null, salita: 0, picco: 0, becco: 0, rollio: 0, su: 0, botto: 0, cresta: 0, corsa: 0, prossimo: 12 });
   }
 
   // c'è acqua in questo punto?
@@ -310,9 +311,10 @@ export class Barca extends Ride {
     }
   }
 
-  // Il galleggiamento: lo scafo segue l'acqua che ha sotto (prua, poppa e fianchi); passando
-  // veloce su un'onda ripida se ne stacca, vola e ricade. Quanto salta dipende da come la prende:
-  // di prua e veloce vola alto, di fianco rolla, piano la scavalca soltanto
+  // Il galleggiamento: piano lo scafo segue l'acqua che ha sotto (prua, poppa e fianchi). Uno scafo
+  // planante lanciato invece ha peso: sta sulle creste senza scendere in ogni cavo, taglia quelle
+  // che gli vengono addosso, si stacca e ricade battendo. Quanto salta dipende da come le prende:
+  // di prua e veloce vola alto, di fianco o col mare calmo sono colpi brevi
   galleggia(dt) {
     const T = this.T, mare = this.mare, x = this.x, z = this.z;
     const city = this.city, g = city.girevole;
@@ -343,30 +345,50 @@ export class Barca extends Ride {
       q.rollio += q.giro * dt;
       y = q.y; ripido = q.becco; fianco = q.rollio;
       if (q.vy < 0 && q.y <= onda) {
+        // lo scafo affonda un po' nel colpo e il muso si abbassa: la spinta dell'acqua lo rimette su
+
         const urto = -q.vy, storto = Math.abs(q.becco - becco) + Math.abs(q.rollio - rollio);
         // ricadendo storti o di piatto si perde velocità
         if (urto > 2) this.speed *= 1 - Math.min(0.4, (urto - 2) * 0.03 + storto * 0.25);
         this.botto = Math.min(0.35, urto * 0.06);
         if (urto > 3.5) this.message = storto > 0.35 ? 'Ammaraggio storto!' : 'Bel salto!';
-        this.scia.tonfo(x, onda + this.quota(x, z), z, urto);
+        if (urto > 0.9) this.scia.tonfo(x, onda + this.quota(x, z), z, Math.max(2, urto * 1.4));
         this.volo = null;
         this.ammarato = this.t;
-        this.picco = 0;
-        this.visto = null;
-        y = onda;
+        this.picco = this.salita = 0;
+        this.visto = this.cresta = onda;
+        y = this.su = onda - Math.min(0.18, urto * 0.07);
+        this.becco += Math.min(0.1, urto * 0.03);
       }
     } else if (dt > 0 && T.salto) {
       // quanto in fretta sale l'acqua sotto lo scafo
+      if (this.visto === null) Object.assign(this, { su: onda, cresta: onda, salita: 0, picco: 0 });
       const sale = this.visto === null ? 0 : (onda - this.visto) / dt;
       this.salita += (Math.max(-8, Math.min(8, sale)) - this.salita) * Math.min(1, 14 * dt);
       this.picco = this.salita > 0 ? Math.max(this.picco, this.salita) : 0;
-      // passata la parte più ripida, se si va forte lo scafo tira dritto e l'acqua gli manca sotto.
-      // Quanto vola dipende da quanto in fretta saliva: onda alta e tanta velocità, salto grande;
-      // mare calmo, appena un saltello
-      const lancio = Math.max(0, Math.min(1, (this.speed - 8) / 9));
-      const slancio = Math.min(4, this.picco * T.salto * lancio);                 // sotto 1,3 m/s lo scafo non si stacca
-      if (slancio > 1.3 && this.salita < this.picco * 0.7 && this.t - (this.ammarato ?? 0) > 0.5) {
-        this.volo = { y: onda, vy: slancio, becco: Math.min(-0.04 - this.picco * 0.03, becco * 1.3), rollio, giro: -rollio * 0.5 };
+      const lancio = Math.max(0, Math.min(1, (this.speed - 8) / 9));             // 0 piano, 1 in planata
+      // il peso: lanciato, lo scafo resta all'altezza delle creste e risponde in ritardo all'acqua
+      this.cresta = Math.max(onda, this.cresta - 0.3 * dt);
+      const voluto = onda + (this.cresta - onda) * 0.7 * lancio;
+      this.su += (voluto - this.su) * Math.min(1, (16 - 10 * lancio) * dt);
+      y = this.su = Math.max(onda - 0.22, Math.min(onda + 0.35, this.su));
+      ripido = becco * (1 - 0.55 * lancio);
+      fianco = rollio * (1 - 0.35 * lancio);
+      // l'onda grande: passata la parte più ripida lo scafo tira dritto e l'acqua gli manca sotto
+      const slancio = Math.min(3.6, this.picco * T.salto * 1.1 * lancio);
+      const onda_presa = slancio > 0.9 && this.salita < this.picco * 0.7;
+      // il mare corto, troppo fitto per essere disegnato: ogni tanti metri un colpo sotto la carena,
+      // più forte col vento; non nei fiumi, al riparo o in laguna
+      let colpo = 0;
+      this.corsa += Math.max(0, this.speed) * dt;
+      if (this.corsa > this.prossimo) {
+        this.corsa = 0;
+        this.prossimo = 11 + Math.random() * 19;
+        if (lancio > 0.3 && this.alMare()) colpo = (1.2 + stato.forza.value) * lancio * (0.75 + Math.random() * 0.5) * this.sonda().riparo(x, z);
+      }
+      if ((onda_presa || colpo > 0.8) && this.t - (this.ammarato ?? 0) > 0.22) {
+        const vy = Math.max(onda_presa ? slancio : 0, colpo);
+        this.volo = { y: this.su, vy, becco: Math.min(-0.03 - vy * 0.035, becco * 1.3), rollio: fianco + (Math.random() - 0.5) * 0.06, giro: -rollio * 0.5 };
         this.picco = 0;
       }
     }
@@ -400,9 +422,11 @@ export class Barca extends Ride {
     const city = this.city, piano = (a, b) => city.areas.length ? (city.sottoPontili ?? city.height)(a, b) + 0.18 : this.quota(a, b);
     // in volo non si lascia scia; le gocce già in aria continuano a cadere
     const sopra = (a, b) => this.mare.sopra(a, b);
-    this.scia.segna(dt, px, piano(px, pz), pz, this.volo ? 0 : v, this.heading, sopra, this.volo ? 0 : this.drift);
+    // nei saltelli la scia non si interrompe: si stacca solo nei salti veri
+    const alta = this.volo && this.volo.y - sopra(this.x, this.z) > 0.45;
+    this.scia.segna(dt, px, piano(px, pz), pz, alta ? 0 : v, this.heading, sopra, alta ? 0 : this.drift);
     // un saltello di pochi centimetri non stacca la schiuma
-    if (this.volo && this.volo.y - sopra(this.x, this.z) > 0.3) this.collare.nascondi();
+    if (this.volo && this.volo.y - sopra(this.x, this.z) > 0.1) this.collare.nascondi();
     else {
       const base = piano(this.x, this.z) - 0.04;
       this.collare.segna(dt, this.x, this.z, this.heading, v, (a, b) => base + sopra(a, b));

@@ -1,5 +1,6 @@
 // La bicicletta: modello 3D, fisica e collisioni.
 import { fondo } from './guida.js';
+import { cima } from './ingombri.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { slide, Skid } from './derapata.js';
@@ -124,7 +125,15 @@ export function modelloBici() {
     });
   };
   pedal(0);
-  return { root, wheels, pedal };
+  const bici = { root, wheels, pedal };
+  // il modello vero (js/bici-vera.js) sostituisce la bici disegnata quando arriva; sennò resta questa
+  let angolo = 0, vera = null;
+  bici.pedal = a => { angolo = a; (vera ?? pedal)(a); };
+  import('./bici-vera.js').then(async m => {
+    vera = await m.monta({ root, wheels, ciclista });
+    vera(angolo);
+  }).catch(e => console.warn('bici', e));
+  return bici;
 }
 
 export class Bike {
@@ -211,6 +220,9 @@ export class Bike {
       for (const w of this.city.walls.near(this.x, this.z, R)) {
         const q = segmentDistance(this.x, this.z, ...w);
         if (q.d >= R || q.d < 1e-4 || this.city.inOpening(w, q.x, q.z)) continue;
+        // in salto si passa sopra quello che è più basso delle ruote; dove non si vede niente si passa sempre
+        const alto = cima(w, q.x, q.z);
+        if (alto === -Infinity || this.air && alto <= this.alto + 0.15) continue;
         const nx = (this.x - q.x) / q.d, nz = (this.z - q.z) / q.d;
         this.x = q.x + nx * R;
         this.z = q.z + nz * R;

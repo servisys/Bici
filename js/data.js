@@ -344,7 +344,7 @@ export async function loadCity(url, luogo = 'udine') {
       for (let i = 0; i < r.length; i += 2) {
         const j = (i + 2) % r.length;
         const s = [r[i], r[i + 1], r[j], r[j + 1]];
-        s.casa = true;
+        s.casa = b;                 // di quale casa: quelle disegnate a parte (own) si misurano
         walls.add(...s, s);
       }
   const streets = new Grid(40);

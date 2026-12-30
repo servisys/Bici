@@ -1,4 +1,6 @@
 import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
+import { misuraIngombri } from './ingombri.js';
+import { giacomoRise } from './sangiacomo.js';
 import { streetLife } from './vita.js';
 import { LATO, DIVISE, chiave } from './maglia.js';
 import { passo, scavato, cuci } from './suolo.js';
@@ -30,6 +32,7 @@ import { addPhotos, covered } from './photos.js';
 import { addChiosco } from './chiosco.js';
 import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
 import { ondeggia } from './mare.js';
+import { segniMare } from './segni.js';
 import * as grafica from './grafica.js';
 import { FACCIATE, VICINO, Facciate } from './facciate.js';
 import { creaTetti, forma } from './tetti.js';
@@ -317,6 +320,7 @@ export class World {
     this.addBuildings(fixed, this.scene, !udine ? conPonti(c, c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); stadio(c, this.scene); if (c.luogo === 'udine') spazio35(c, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     if (tardi.length) this.tetti.grandi.then(() => this.addBuildings(tardi, this.scene));
     if (c.girevoleModello) this.scene.add(c.girevoleModello);
+    if (c.mare) segniMare(c, this.scene);          // fari, boe, pali e scogli veri
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     if (udine) {
@@ -327,6 +331,8 @@ export class World {
     for (const a of c.reali ?? []) put(a.box, 1, 'reali', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     this.lines = new Lines(c, CHUNK, this.textures.ground.gravel?.img);
+    // con tutto il mondo fisso disegnato: quanto sono alti gli ostacoli, dove si può salire
+    misuraIngombri(c, this.scene, (x, z) => c.raised?.(x, z) ?? c.height(x, z) + giacomoRise(x, z));
     for (const w of c.waterways) put(w.box, 8, 'water', w);
     for (const r of c.rails) put(r.box, 3, 'rails', r);
     for (let i = 0; i < c.trees.length; i += 2)

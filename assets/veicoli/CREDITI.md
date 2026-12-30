@@ -19,3 +19,33 @@ Fonte: https://sketchfab.com/3d-models/spy-hypersport-158b48d550144451a59731720f
 
 Modificato per Xplore (`tools/veicoli/moto.mjs`): raddrizzata, ruote e sterzo separati, tolti
 cavalletto e scritte di marca, colore rosso, maglia e immagini alleggerite.
+
+## cross.glb e cross-telefono.glb
+
+"2 stroke dirt-bike" di moto man 135, licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+Fonte: https://sketchfab.com/3d-models/2-stroke-dirt-bike-703c2391f70c47bea4f86412c8b4738b
+(file preso dall'archivio Objaverse, che riporta la stessa licenza).
+
+Modificato per Xplore (`tools/veicoli/cross.mjs`): portata in metri, ruote e sterzo separati,
+colore arancione e materiali nuovi, maglia alleggerita.
+
+## corriera.glb
+
+"Generic Town Bus" di own.guest, licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+Fonte: https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b393c44fd
+(file preso dall'archivio Objaverse, che riporta la stessa licenza).
+
+Modificato per Xplore (`tools/veicoli/corriera.mjs`): portata in metri, ruote separate, colori blu,
+scritta del modello tolta, cerchi grigi.
+
+## bici.glb e bici-telefono.glb
+
+"Road Bike" di Tanya Andreeva, licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+Fonte: https://sketchfab.com/3d-models/road-bike-cb03b0657fbc4693b59194124ba713db
+(file preso dall'archivio Objaverse, che riporta la stessa licenza).
+
+Modificato per Xplore (`tools/veicoli/bici.mjs`): portata in metri, ruote, guarnitura e pedali
+separati, telaio rosso, maglia alleggerita.

@@ -280,8 +280,8 @@ function modello(tipo) {
       return { mano, gomito: giunto(spalla, mano, 0.29, 0.27, [s, -0.3, -0.5]), piede, ginocchio: giunto(anca, piede, 0.44, 0.43, [s * 0.35, 0.3, 1]), punta: 0.05 };
     }),
   });
-  // la moto da strada vera (js/moto-vera.js) sostituisce quella qui sopra quando arriva; sennò resta questa
-  if (!cross) import('./moto-vera.js').then(m => m.monta({ root, sterzo, wheels: [dietro, davanti], pilota })).catch(e => console.warn('moto', e));
+  // il modello vero (js/moto-vera.js) sostituisce la moto qui sopra quando arriva; sennò resta questa
+  import('./moto-vera.js').then(m => m.monta({ tipo, root, sterzo, wheels: [dietro, davanti], pilota })).catch(e => console.warn('moto', e));
   return { root, sterzo, wheels: [dietro, davanti] };
 }
 
@@ -344,7 +344,7 @@ export class Moto extends Ride {
     this.x += Math.sin(travel) * this.speed * dt;
     this.z += Math.cos(travel) * this.speed * dt;
     Bike.prototype.collide.call(this, travel);
-    if (city.inPortico?.(this.x, this.z) && !city.onRoad(this.x, this.z)) { this.x = px; this.z = pz; this.speed *= -0.2; }
+    if (city.inPortico?.(this.x, this.z) && !city.inPortico(px, pz) && !city.onRoad(this.x, this.z)) { this.x = px; this.z = pz; this.speed *= -0.2; }
     this.distance += Math.hypot(this.x - px, this.z - pz);
     if (!this.air && Math.abs(this.speed) > 1.5 && (input.hand || Math.abs(this.drift) > 0.15)) this.marks.draw(this.x, this.z, this.heading);
     else this.marks.lift();

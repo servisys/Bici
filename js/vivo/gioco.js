@@ -336,7 +336,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     const capi = mezzo() === 'piedi' ? [[0], 0.32] : LASCIABILI[mezzo()] || (mezzo() === 'corriera' ? [[4, 0, -4], 1.2] : null);
     if (!capi || r.flies || r.air) return [];
     const v = r.speed || 0;
-    return capi[0].map(k => ({ x: r.x + Math.sin(r.heading) * k, y: suolo(r.x, r.z), z: r.z + Math.cos(r.heading) * k, r: capi[1],
+    return capi[0].map(k => ({ x: r.x + Math.sin(r.heading) * k, y: r.y, z: r.z + Math.cos(r.heading) * k, r: capi[1],
       massa: MASSE[mezzo()] || 200, vx: Math.sin(r.heading) * v, vz: Math.cos(r.heading) * v }));
   }
 

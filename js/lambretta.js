@@ -351,7 +351,7 @@ export class Babbo extends Ride {
     this.x += Math.sin(travel) * this.speed * dt;
     this.z += Math.cos(travel) * this.speed * dt;
     Bike.prototype.collide.call(this, travel);
-    if (city.inPortico?.(this.x, this.z) && !city.onRoad(this.x, this.z)) { this.x = px; this.z = pz; this.speed *= -0.2; }
+    if (city.inPortico?.(this.x, this.z) && !city.inPortico(px, pz) && !city.onRoad(this.x, this.z)) { this.x = px; this.z = pz; this.speed *= -0.2; }
     this.distance += Math.hypot(this.x - px, this.z - pz);
     if (Math.abs(this.speed) > 1.5 && (input.hand || Math.abs(this.drift) > 0.15)) this.marks.draw(this.x, this.z, this.heading);
     else this.marks.lift();

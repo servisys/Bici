@@ -3,7 +3,7 @@
 // (stesse formule, stesso orologio). Vicino a riva, moli, ponti e nella laguna l'onda si spegne,
 // sennò coprirebbe la terra: lì resta l'acqua piatta di sempre.
 import * as THREE from '../vendor/three.module.min.js';
-import { tempo, stato, uniformiMare, altezzaOnda, ampiezza, ONDE_MARE, TRENI_GLSL, ACQUA_GLSL } from './mare.js';
+import { tempo, stato, uniformiMare, altezzaOnda, ampiezza, ONDE_MARE, TRENI_GLSL, ACQUA_GLSL, ALZATA } from './mare.js';
 
 const RAGGIO = 180;             // metri di mare in rilievo attorno alla barca
 const LATO = 112;               // vertici per lato
@@ -25,6 +25,7 @@ function materiale(uniformi) {
       varying vec3 vMondo;
       varying vec4 vMare;          // x, z sull'acqua, quanto si alza, quanto si vede
       varying float vCalma;        // 0 in laguna, 1 in mare aperto
+      varying float vRiva;         // 0 sotto costa, 1 al largo
       ` + TRENI_GLSL + shader.vertexShader.replace('#include <begin_vertex>', `
         vec2 p = position.xz + uCentro;
         // le onde si contano nelle coordinate della scena, come nel mare piatto: nella carta del
@@ -36,12 +37,14 @@ function materiale(uniformi) {
         float quanto = campo.r * uAmpiezza * (1.0 - smoothstep(0.55, 0.92, lontano));
         vMare = vec4(pm, quanto, campo.g * (1.0 - smoothstep(0.72, 1.0, lontano)));
         vCalma = campo.a;
+        vRiva = campo.r / max(campo.a, 0.01);
         vec3 transformed = vec3(position.x, uBase + campo.b + quanto * (${v(FONDO)} + treni(pm, passo).x) + 0.03, position.z);
         vMondo = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = `uniform float uOnde;
       varying vec3 vMondo;
       varying vec4 vMare;
       varying float vCalma;
+      varying float vRiva;
       ` + ONDE_MARE + TRENI_GLSL + ACQUA_GLSL + shader.fragmentShader
       .replace('#include <opaque_fragment>', `
         {
@@ -51,8 +54,17 @@ function materiale(uniformi) {
           vec3 o = onde(p, passo, cameraPosition - vMondo);
           // stesso disegno e stesso colore del mare piatto, anche dove la maglia è quasi ferma:
           // sennò a riva e sotto i ponti i due strati si vedono come macchie a zig-zag
-          float amp = (0.2 + uForza * 1.55) * (0.08 + 0.92 * vCalma);
-          outgoingLight = acqua(p, o.yz * amp, o.x * amp / (0.55 * max(amp, 0.3)), normalize(cameraPosition - vMondo), passo, 0.75);
+          float amp = ${ALZATA} * (0.08 + 0.92 * vCalma);
+          outgoingLight = acqua(p, o.yz * amp, o.x * amp / (0.55 * max(amp, 0.3)), normalize(cameraPosition - vMondo), passo, 0.75, vCalma * smoothstep(0.15, 0.7, vRiva));
+          // sotto costa le onde si frangono: fasce di schiuma che corrono verso riva, l'acqua resta piana
+          float sotto = (1.0 - smoothstep(0.02, 0.2, vRiva)) * smoothstep(0.35, 0.9, uForza) * vCalma * step(0.001, vRiva);
+          if (sotto > 0.0) {
+            float onda = fract(vRiva * 4.0 + uOnde * 0.21 + granaM(p / 14.0) * 0.55);
+            float merletto = granaM(p * 0.9 + vec2(uOnde * 0.4, -uOnde * 0.3)) * 0.6 + granaM(p * 2.7 - uOnde * 0.5) * 0.4;
+            float lingua = smoothstep(0.55, 0.8, onda) * (1.0 - smoothstep(0.86, 1.0, onda));
+            float chiaro = clamp(dot(uMareOrizzonte, vec3(0.3, 0.55, 0.15)) * 1.45, 0.06, 1.0);
+            outgoingLight = mix(outgoingLight, vec3(0.84, 0.88, 0.89) * chiaro, sotto * lingua * smoothstep(0.45, 0.72, merletto) * 0.8 * (1.0 - smoothstep(1.0, 3.0, passo)));
+          }
           diffuseColor.a = smoothstep(0.05, 0.6, vMare.w);
           if (diffuseColor.a < 0.02) discard;
         }
@@ -128,6 +140,60 @@ function campo(x, z, sonda) {
   };
 }
 
+// In burrasca il vento strappa spruzzi dalle creste: goccioline in una scatola attorno alla barca,
+// che corrono col vento appena sopra l'acqua. Tutto mosso dalla scheda video.
+function burrasca() {
+  const n = matchMedia('(pointer: coarse)').matches ? 700 : 2200, semi = new Float32Array(n * 3);
+  for (let i = 0; i < semi.length; i++) semi[i] = Math.random();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(semi, 3));
+  const U = { uOnde: tempo, uForza: stato.forza, uRotta: stato.rotta, uDove: { value: new THREE.Vector3() }, uAlto: { value: 800 } };
+  const punti = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false,
+    vertexShader: `uniform float uOnde, uForza, uAlto;
+      uniform vec2 uRotta;
+      uniform vec3 uDove;
+      varying float vA;
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      ` + TRENI_GLSL + `
+      void main() {
+        const float L = 90.0;
+        vec2 verso = vec2(uRotta.y, -uRotta.x);      // dove vanno le onde
+        float vita = fract(uOnde * (0.55 + position.y * 0.5) + position.y * 7.0);
+        vec2 p = position.xz * L + verso * (uOnde * (6.0 + 9.0 * uForza)) + vec2(-verso.y, verso.x) * sin(uOnde + position.y * 40.0) * 0.5;
+        p = uDove.xz + mod(p - uDove.xz + L * 0.5, L) - L * 0.5;
+        vec3 o = treni(p, 1.0) * ${ALZATA};
+        float cima = smoothstep(0.1, 0.45, o.x);      // partono dalle creste
+        vec3 qui = vec3(p.x, uDove.y + ${v(FONDO)} * ${ALZATA} + o.x + 0.15 + vita * (1.0 - vita) * (1.5 + 4.0 * position.y * position.y), p.y);
+        vec4 mvPosition = viewMatrix * vec4(qui, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        vA = smoothstep(0.62, 0.95, uForza) * cima * (1.0 - vita) * (1.0 - smoothstep(30.0, 45.0, length(p - uDove.xz)));
+        gl_PointSize = vA > 0.01 ? clamp((0.07 + 0.16 * vita) * projectionMatrix[1][1] * uAlto * 0.5 / max(-mvPosition.z, 1.0), 1.5, 40.0) : 0.0;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: `varying float vA;
+      #include <logdepthbuf_pars_fragment>
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec2 c = gl_PointCoord * 2.0 - 1.0;
+        float a = (1.0 - smoothstep(0.1, 1.0, dot(c, c))) * vA * 0.75;
+        if (a < 0.02) discard;
+        gl_FragColor = vec4(0.9, 0.93, 0.95, a);
+        #include <colorspace_fragment>
+      }` }));
+  punti.frustumCulled = false;
+  punti.renderOrder = 3;
+  punti.visible = false;
+  punti.onBeforeRender = renderer => { U.uAlto.value = renderer.domElement.height; };
+  // x, z nelle coordinate di chi guida; nella carta del Friuli la città è spostata
+  punti.userData.segui = (x, z, y, genitore) => {
+    const m = genitore?.matrixWorld.elements;
+    U.uDove.value.set(m ? m[0] * x + m[12] : x, y + (m ? m[13] : 0), m ? m[10] * z + m[14] : z);
+    punti.visible = stato.forza.value > 0.6;
+  };
+  return punti;
+}
+
 // Uno per scena. "sonda" dice com'è il posto: acqua(x, z), quota(x, z) del mare piatto,
 // riparo(x, z) da 0 (laguna) a 1 (mare aperto)
 export function mareAlto(scene) {
@@ -142,6 +208,8 @@ export function mareAlto(scene) {
   mesh.renderOrder = 0.5;
   mesh.visible = false;
   scene.add(mesh);
+  const schizzi = burrasca();
+  scene.add(schizzi);
   let ora = null, nuovo = null;
   const metti = c => {
     c.chiudi(dati);
@@ -157,6 +225,7 @@ export function mareAlto(scene) {
     const i = u | 0, j = w | 0, a = u - i, b = w - j, D = (i, j) => THREE.DataUtils.fromHalfFloat(dati[(j * N + i) * 4 + canale]);
     return (D(i, j) * (1 - a) + D(i + 1, j) * a) * (1 - b) + (D(i, j + 1) * (1 - a) + D(i + 1, j + 1) * a) * b;
   };
+  const base = () => uniformi.uBase.value;
   return scene.userData.mareAlto = {
     segui(x, z, sonda) {
       stato.avanza();
@@ -174,6 +243,7 @@ export function mareAlto(scene) {
       uniformi.uCentro.value.set(Math.round(x / passo) * passo, Math.round(z / passo) * passo);
       mesh.position.set(uniformi.uCentro.value.x, 0, uniformi.uCentro.value.y);
       mesh.visible = true;
+      schizzi.userData.segui(x, z, base(), mesh.parent);
     },
     // di quanto l'acqua in (x, z) sta sopra il mare piatto
     sopra(x, z) {
@@ -182,6 +252,6 @@ export function mareAlto(scene) {
       const m = mesh.parent?.matrixWorld.elements;               // le stesse coordinate dello shader
       return quanto > 0.001 ? quanto * (FONDO + altezzaOnda(m ? m[0] * x + m[12] : x, m ? m[10] * z + m[14] : z, tempo.value)) + 0.03 : 0;
     },
-    nascondi() { mesh.visible = false; ora = nuovo = null; },
+    nascondi() { mesh.visible = schizzi.visible = false; ora = nuovo = null; },
   };
 }

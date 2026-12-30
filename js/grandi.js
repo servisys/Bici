@@ -116,6 +116,8 @@ export function modelloCorriera() {
     root.add(w);
     wheels.push(w);
   }
+  // il modello vero (js/corriera-vera.js) sostituisce quella disegnata quando arriva; sennò resta questa
+  import('./corriera-vera.js').then(m => m.monta({ root, wheels, guida })).catch(e => console.warn('corriera', e));
   return { root, wheels, volante };
 }
 

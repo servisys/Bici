@@ -3,6 +3,7 @@
 // resta (dove sono, porta aperta o no) va nel salvataggio; le mesh si buttano con la città.
 import * as THREE from '../../vendor/three.module.min.js';
 import { quotaPiedi } from '../piedi.js';
+import { cima } from '../ingombri.js';
 import { oggi } from '../meteo.js';
 import { Mondo } from './fisica.js';
 import { fondoIn, aderenza } from './superfici.js';
@@ -62,7 +63,8 @@ export class Oggetti {
     const suolo = (x, z) => quotaPiedi(city, x, z);
     this.fisica = new Mondo({
       suolo,
-      muri: (x, z, r) => [...city.walls.near(x, z, r)].filter(w => !w.step && !city.inOpening(w, x, z)),
+      // gli stessi muri di chi cammina; quelli dove non si vede niente non fermano (js/ingombri.js)
+      muri: (x, z, r) => [...city.walls.near(x, z, r)].filter(w => !w.step && !city.inOpening(w, x, z) && cima(w, x, z) > suolo(x, z) + 0.05),
       aderenza: (x, z) => aderenza(fondoIn(city, x, z), Math.max(oggi.bagnato, oggi.neve)),
     });
     this.mesh = new Map();

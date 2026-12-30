@@ -84,6 +84,8 @@ export function giacomoPiazza(city, M, figure) {
   for (let k = 0; k < 16; k++) {
     const t = k / 16 * Math.PI * 2, u = (k + 1) / 16 * Math.PI * 2;
     solid([x + Math.cos(t) * 3.7, z + Math.sin(t) * 3.7], [x + Math.cos(u) * 3.7, z + Math.sin(u) * 3.7]);
+    // e il balaustro al centro: chi salta il bordo non lo attraversa
+    solid([x + Math.cos(t) * 0.6, z + Math.sin(t) * 0.6], [x + Math.cos(u) * 0.6, z + Math.sin(u) * 0.6]);
   }
 
   // colonna con la Vergine sul basamento a gradini

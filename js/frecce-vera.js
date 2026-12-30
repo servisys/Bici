@@ -16,6 +16,7 @@ export async function monta(root) {
     if (o.material.map) o.material.map.anisotropy = 4;
   });
   const piloti = root.children.filter(o => o.name === 'pilota');
+  if (piloti.length !== 2) return;                       // non è l’aereo disegnato: non si tocca
   for (const o of [...root.children]) if (!piloti.includes(o)) root.remove(o);
   piloti[0].position.set(0, 2.13, 3.05);
   piloti[1].position.set(0, 2.2, 1.55);

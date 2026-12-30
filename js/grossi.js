@@ -148,7 +148,7 @@ function rete(rails) {
   return nodi;
 }
 
-const CARRI = [15, 19, 19], STACCO = 0.9, LUNGO = CARRI.reduce((a, b) => a + b + STACCO, 0);
+const CARRI = [20.6, 24, 24], STACCO = 0.2, LUNGO = CARRI.reduce((a, b) => a + b + STACCO, 0);
 
 export class Treno extends Ride {
   get sulBinario() { return true; }          // va dove dicono i binari: non si appoggia alle strade
@@ -157,6 +157,8 @@ export class Treno extends Ride {
     Object.assign(this, { eye: 3.3, muso: 0.3, chase: { dist: 70, height: 16 }, lontana: true, drives: true, dietro: true, message: null });
     this.carri = CARRI.map((l, i) => carrozza(l, i === 0));
     this.model.root.add(...this.carri);
+    // il modello vero (js/treno-vero.js) sostituisce quello disegnato quando arriva; sennò resta questo
+    import('./treno-vero.js').then(m => m.monta(this.carri)).catch(e => console.warn('treno', e));
     this.cabin = postoTreno(this);
   }
 

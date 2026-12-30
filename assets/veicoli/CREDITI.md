@@ -79,3 +79,14 @@ Fonte: https://sketchfab.com/3d-models/plane-low-poly-6f41d5adee2f4c71a3dca8c943
 
 Modificato per Xplore (`tools/veicoli/aereo.mjs`): portato in metri, elica separata, azzurro
 diventato rosso, tolto il fregio a quadretti sopra l'ala.
+
+## treno.glb e treno-telefono.glb
+
+"Train - British Rail Class 91 Power Car" e "Train - Mark 4 Carriage Std Swallow Livery" di
+timblewee, licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+Fonti: https://sketchfab.com/3d-models/train-british-rail-class-91-power-car-c439eb088b944eec875b5b785056e1ea
+e https://sketchfab.com/3d-models/train-mark-4-carriage-std-swallow-livery-2d3b5a9ad85244f8a9e861d0305d9a60
+(file presi dall'archivio Objaverse, che riporta la stessa licenza).
+
+Modificati per Xplore (`tools/veicoli/treno.mjs`): tolti scritte, loghi e targa col nome, colori
+rossi e bianchi, maglia molto alleggerita.

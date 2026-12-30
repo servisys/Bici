@@ -169,7 +169,9 @@ assert.ok((await corpo('scatola-1')).y > prima0.scatola.y + 0.4, 'è in mano');
 await scatta('in-mano');
 if (telefono) await gioco.dispatchEvent('#vivo-azione', 'pointerdown'); else await page.keyboard.press('g');
 await gioco.waitForFunction(() => { const o = window.gioco.vivo.oggetti; return !o.portato && o.corpo('scatola-1').dorme; }, null, { timeout: 90000 });
-assert.ok(Math.abs((await corpo('scatola-1')).y - prima0.scatola.y) < 0.2, 'è caduta a terra');
+const altezza = await gioco.evaluate(() => { const F = window.gioco.vivo.oggetti.fisica, c = window.gioco.vivo.oggetti.corpo('scatola-1'); return { sopraSuolo: c.y - F.suolo(c.x, c.z), y: c.y, x: c.x, z: c.z }; });
+dice(`scatola lasciata ${JSON.stringify(altezza)}`);
+assert.ok(Math.abs(altezza.sopraSuolo) < 0.05, 'è caduta a terra');   // la piazza è in pendenza: conta il suolo di dove cade
 dice('scatola raccolta, portata, lasciata cadere');
 
 await accanto('cassa-1', 'oggetto-cassa-1');

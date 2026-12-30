@@ -37,10 +37,17 @@ export const cielo = {
   orizzonte: { value: new THREE.Color('#cfdfea') }, zenit: { value: new THREE.Color().setRGB(0.20, 0.42, 0.74) },
   sole: { value: new THREE.Vector3(0.45, 0.62, 0.64).normalize() }, disco: { value: 1 },
 };
+// Il mare «ricco» della grafica in prova (li riempie js/grafica.js; a zero l'acqua è quella di sempre):
+// la foto del cielo nell'acqua e, su PC, lo specchio vero di case, colline e barche
+export const riflesso = {
+  uRicco: { value: 0 }, uPelo: { value: 0 },
+  uSpecchio: { value: null }, uSpecchioM: { value: new THREE.Matrix4() }, uSpecchioSi: { value: 0 },
+  uFoto: { value: null }, uFotoGiro: { value: 0 }, uFotoForza: { value: 0 }, uFotoTinta: { value: new THREE.Color(1, 1, 1) },
+};
 export const uniformiMare = () => {
   stato.avanza();
   return { uOnde: tempo, uForza: stato.forza, uCoperto: stato.coperto, uRotta: stato.rotta,
-    uMareOrizzonte: cielo.orizzonte, uMareZenit: cielo.zenit, uMareSole: cielo.sole, uMareDisco: cielo.disco };
+    uMareOrizzonte: cielo.orizzonte, uMareZenit: cielo.zenit, uMareSole: cielo.sole, uMareDisco: cielo.disco, ...riflesso };
 };
 
 // Le onde: poche e lunghe, tutte spinte dal vento, così si vedono arrivare.
@@ -67,6 +74,33 @@ export const ONDE_MARE = `
 uniform float uForza, uCoperto, uMareDisco;
 uniform vec2 uRotta;
 uniform vec3 uMareOrizzonte, uMareZenit, uMareSole;
+uniform float uRicco, uPelo, uSpecchioSi, uFotoGiro, uFotoForza;
+uniform sampler2D uSpecchio, uFoto;
+uniform mat4 uSpecchioM;
+uniform vec3 uFotoTinta;
+// quello che l'acqua specchia nella direzione r: la foto del cielo (come in js/aria.js) e, sopra,
+// l'immagine capovolta del posto, mossa dalle increspature
+vec3 specchiato(vec2 p, vec3 r, vec2 pend, vec3 base) {
+  if (uFotoForza > 0.0) {
+    float v = 1.0 - clamp((90.0 - degrees(asin(clamp(r.y, 0.02, 1.0)))) / 95.0, 0.0, 0.999);
+    vec3 c = min(texture2D(uFoto, vec2(fract(atan(r.x, -r.z) / 6.2831853 + 0.5 + uFotoGiro), v)).rgb, vec3(0.97));
+    c = c * c / (1.0 - c * c) * uFotoTinta;
+    c = mix(c, 0.72 + 0.28 * (1.0 - exp(-(c - 0.72) / 0.28)), step(vec3(0.72), c));
+    base = mix(base, c, uFotoForza);
+  }
+  if (uSpecchioSi > 0.0) {
+    vec4 q = uSpecchioM * vec4(p.x, uPelo, p.y, 1.0);
+    if (q.w > 0.0) {
+      // l'increspatura allunga i riflessi soprattutto in verticale
+      vec4 c = texture2D(uSpecchio, q.xy / q.w + clamp(pend, -0.5, 0.5) * vec2(0.025, 0.07));
+      // veli e aloni sommati possono dare trasparenze oltre 1 e colori fuori scala: si tengono nei limiti
+      float quanto = clamp(c.a, 0.0, 1.0);
+      vec3 visto = clamp(c.rgb / max(quanto, 0.001), 0.0, 4.0);
+      if (dot(visto, vec3(1.0)) >= 0.0) base = mix(base, visto, quanto * uSpecchioSi);
+    }
+  }
+  return base;
+}
 float caosM(vec2 c) { return fract(sin(dot(mod(c, 289.0), vec2(127.1, 311.7))) * 43758.5453); }
 float granaM(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(caosM(i), caosM(i + vec2(1, 0)), f.x), mix(caosM(i + vec2(0, 1)), caosM(i + vec2(1, 1)), f.x), f.y); }
@@ -136,6 +170,10 @@ vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fo
   vec3 r = reflect(-occhio, n);
   r.y = abs(r.y);
   vec3 riflesso = mix(uMareOrizzonte, uMareZenit, pow(r.y, 0.45));
+  if (uRicco > 0.0) {
+    riflesso = specchiato(p, r, pend, riflesso);
+    specchio = clamp(specchio * 1.5 + 0.07, 0.0, 1.0);
+  }
   float luce = clamp(dot(uMareOrizzonte, vec3(0.3, 0.55, 0.15)) * 1.45, 0.06, 1.0);
   // il corpo dell'acqua, con la luce che passa attraverso le creste
   vec3 corpo = mix(vec3(0.045, 0.165, 0.150), vec3(0.006, 0.066, 0.115), fondo);
@@ -149,6 +187,8 @@ vec3 acqua(vec2 p, vec2 pendio, float cresta, vec3 occhio, float passo, float fo
   // (a scintille, non a macchie: brilla solo qualche faccetta alla volta)
   float scintille = mix(2.2 * smoothstep(0.3, 0.6, granaM(mat2(0.8, 0.6, -0.6, 0.8) * q * 7.0 + vec2(uOnde * 2.3, uOnde * 3.7)) * granaM(q * 11.0 - uOnde * 3.1)), 0.4, smoothstep(0.04, 0.25, passo));
   col += vec3(1.0, 0.9, 0.72) * (pow(verso, 500.0) * 0.75 * scintille + pow(verso, 120.0) * 0.06) * uMareDisco * (1.0 - uCoperto);
+  // col sole basso, la strada d'oro sull'acqua
+  col += vec3(1.0, 0.62, 0.25) * pow(verso, 60.0) * 0.28 * uRicco * uMareDisco * (1.0 - uCoperto) * (1.0 - smoothstep(0.08, 0.45, uMareSole.y));
   // col vento le creste si rompono in schiuma
   float forte = smoothstep(0.55, 0.95, uForza);
   if (forte > 0.0) {

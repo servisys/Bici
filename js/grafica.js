@@ -3,9 +3,11 @@
 // riflessi quando piove, di notte la luce dei lampioni e delle lanterne, foschia (le ombre sono in js/ombre.js),
 // alone sulle luci e colore curato. Tutto calcolato dalla scheda grafica: nessuna immagine nuova.
 // Senza il parametro non cambia nulla. Per provare un effetto alla volta: &senza=riflessi,alone,
-// colore,rilievo,luci,ombre,lanterne,foschia
+// colore,rilievo,luci,ombre,lanterne,foschia,mare,specchio
+// Dove c'è il mare: cielo nell'acqua, strada del sole e, su PC, lo specchio vero del posto (js/mare.js).
 import * as THREE from '../vendor/three.module.min.js';
-import { cielo } from './mare.js';
+import { cielo, riflesso as acquaRicca } from './mare.js';
+import { acquaCitta } from './barche.js';
 import { oggi } from './meteo.js';
 import * as aria from './aria.js';
 
@@ -345,10 +347,32 @@ function scegliLuci(world, camera, gruppo) {
 }
 
 // il riflesso vero degli edifici: la scena ridisegnata da sotto terra, a risoluzione ridotta
-function rifletti(camera, piano) {
+// c'è mare vicino a chi guarda? (lo specchio costa un disegno in più: lontano dall'acqua non serve)
+let alMare = false, cercaTra = 0;
+function vicinoAlMare(dt, city, gruppo) {
+  if ((cercaTra -= dt) > 0) return alMare;
+  cercaTra = 0.5;
+  camera0.copy(centro);
+  if (gruppo) camera0.sub(gruppo.position).x /= gruppo.scale.x;
+  const acqua = acquaCitta(city);
+  alMare = [0, 40, 120, 350].some(r => [0, 1, 2, 3, 4, 5, 6, 7].some(k => acqua(camera0.x + r * Math.sin(k * 0.785), camera0.z + r * Math.cos(k * 0.785))));
+  return alMare;
+}
+const camera0 = new THREE.Vector3(), tintaPrima = new THREE.Color();
+
+// per il mare la proiezione si taglia sul pelo dell'acqua, così il fondale non copre lo specchio
+function tagliaSotto(camera, piano) {
+  const p = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(piano + 0.3)).applyMatrix4(camera.matrixWorldInverse);
+  const c = new THREE.Vector4(p.normal.x, p.normal.y, p.normal.z, p.constant), m = camera.projectionMatrix.elements;
+  const q = new THREE.Vector4((Math.sign(c.x) + m[8]) / m[0], (Math.sign(c.y) + m[9]) / m[5], -1, (1 + m[10]) / m[14]);
+  c.multiplyScalar(2 / c.dot(q));
+  m[2] = c.x; m[6] = c.y; m[10] = c.z + 1; m[14] = c.w;
+}
+
+function rifletti(camera, piano, mare = false) {
   const misura = renderer.getDrawingBufferSize(new THREE.Vector2());
   const w = Math.round(misura.x / 2), h = Math.round(misura.y / 2);
-  if (!specchio) specchio = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+  if (!specchio) specchio = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, stencilBuffer: true });
   else if (specchio.width !== w || specchio.height !== h) specchio.setSize(w, h);
   occhio ||= new THREE.PerspectiveCamera();
   camera.updateMatrixWorld();
@@ -362,16 +386,35 @@ function rifletti(camera, piano) {
   occhio.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
   occhio.far = camera.far;
   occhio.near = camera.near;
-  occhio.layers.set(SPECCHIO);
+  if (mare) occhio.layers.enableAll();
+  else occhio.layers.set(SPECCHIO);
   occhio.updateMatrixWorld();
   U.gRiflessoM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(occhio.projectionMatrix).multiply(occhio.matrixWorldInverse);
   U.gConRiflesso.value = 0;
   U.gRiflesso.value = null;                    // non si può leggere il quadro mentre lo si disegna
+  acquaRicca.uSpecchio.value = null;
+  acquaRicca.uSpecchioSi.value = 0;
   const ombre = renderer.shadowMap.autoUpdate;
   renderer.shadowMap.autoUpdate = false;
+  // del cielo nel mare si occupa la foto: nello specchio resta trasparente
+  const volta = mare && scena.children.find(o => o.material?.uniforms?.zenith);
+  const alfa = renderer.getClearAlpha();
+  if (mare) {
+    renderer.getClearColor(tintaPrima);
+    renderer.setClearColor(0x000000, 0);
+    if (volta) volta.visible = false;
+    tagliaSotto(occhio, piano);
+  }
   renderer.setRenderTarget(specchio);
   renderer.render(scena, occhio);
   renderer.setRenderTarget(null);
+  if (mare) {
+    renderer.setClearColor(tintaPrima, alfa);
+    if (volta) volta.visible = true;
+    acquaRicca.uSpecchio.value = specchio.texture;
+    acquaRicca.uSpecchioM.value.copy(U.gRiflessoM.value);
+    acquaRicca.uSpecchioSi.value = 0.86;
+  }
   renderer.shadowMap.autoUpdate = ombre;
   U.gRiflesso.value = specchio.texture;
   U.gConRiflesso.value = 1;
@@ -398,7 +441,22 @@ export function prima(dt, { camera, world, gruppo, giocatore, suolo }) {
   const lampioni = world ? U.gLuci.value.filter(v => v.w > 0).map(v => ({ x: v.x * scala + (da?.x || 0), y: v.y * (gruppo ? gruppo.scale.y : 1) + (da?.y || 0), z: v.z * scala + (da?.z || 0), forza: v.w })) : [];
   aria.muovi(dt, { camera, suolo, lampioni });
   camera.getWorldPosition(centro);
-  if (world && U.gBagnato.value > 0 && !TELEFONO && con('riflessi') && centro.y - suolo < 45) {
+  const mare = !!world?.city.mare && con('mare');
+  acquaRicca.uRicco.value = mare ? 1 : 0;
+  acquaRicca.uSpecchioSi.value = 0;
+  let pelo = 0;
+  if (mare) {
+    pelo = (gruppo?.position.y || 0) - world.city.terrain.base * (gruppo?.scale.y || 1);
+    acquaRicca.uPelo.value = pelo;
+    acquaRicca.uFoto.value = aria.C.gHdrA.value;
+    acquaRicca.uFotoGiro.value = aria.C.gHdrGiroA.value;
+    acquaRicca.uFotoForza.value = aria.C.gHdrA.value?.image ? aria.C.gHdrForza.value : 0;
+    acquaRicca.uFotoTinta.value.copy(aria.C.gHdrTinta.value);
+  }
+  if (mare && !TELEFONO && con('specchio') && centro.y - pelo < 150 && vicinoAlMare(dt, world.city, gruppo)) {
+    U.gPiano.value = pelo;
+    rifletti(camera, pelo, true);
+  } else if (world && U.gBagnato.value > 0 && !TELEFONO && con('riflessi') && centro.y - suolo < 45) {
     U.gPiano.value = suolo;
     rifletti(camera, suolo);
   } else U.gConRiflesso.value = 0;

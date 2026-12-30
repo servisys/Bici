@@ -369,6 +369,14 @@ s = await stato();
 assert.deepEqual([s.stato, s.ob, s.xp], ['ACTIVE', 'sali', 100]);
 dice('missione rigiocata da Nadia');
 
+// una ricarica a metà salita viene raccontata alla riapertura
+await gioco.evaluate(() => localStorage.setItem('xplore-salita', JSON.stringify({ t: Date.now(), fase: 'cambio mezzo', grafica: true })));
+await apri(() => page.reload({ waitUntil: 'commit' }));
+await gioco.evaluate(() => { const l = document.getElementById('place'); l.value = [...l.options].find(o => o.text === 'Udine').value; l.dispatchEvent(new Event('change')); });
+await gioco.click('#free');
+await gioco.waitForFunction(() => /cambio mezzo. Grafica persa: sì/.test(document.getElementById('vivo-velo')?.innerText), null, { timeout: 400000 });
+dice('ricarica a metà salita: raccontata');
+
 assert.deepEqual(errori, []);
 console.log('PROVA SUPERATA');
 await browser.close();

@@ -1,5 +1,6 @@
 // Gli altri mezzi oltre alla bici: a piedi e in elicottero. Stessa interfaccia
 // della bici: x, z, heading, speed, distance, place(), update(), y.
+import { quandoServe } from './quando-serve.js';
 import { Cabina } from './cabina.js';
 import { forma } from './tetti.js';
 import { postoAuto } from './posto.js';
@@ -178,7 +179,7 @@ export class Helicopter extends Ride {
     this.rotor = parti.rotore;
     this.tail = parti.coda;
     // il modello vero (js/elicottero-vero.js) sostituisce quello disegnato quando arriva; sennò resta questo
-    import('./elicottero-vero.js').then(m => m.monta({ root: this.model.root, rotore: parti.rotore, coda: parti.coda })).catch(e => console.warn('elicottero', e));
+    quandoServe(this.model.root, () => import('./elicottero-vero.js').then(m => m.monta({ root: this.model.root, rotore: parti.rotore, coda: parti.coda })).catch(e => console.warn('elicottero', e)));
   }
 
   // si parte già in volo, 30 m sopra quello che c'è sotto

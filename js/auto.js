@@ -1,5 +1,6 @@
 // L’auto di chi gioca: una compatta di disegno nostro, con carrozzeria curva verniciata, vetri
 // da cui si vede dentro, ruote in lega, fari, interni e conducente.
+import { quandoServe } from './quando-serve.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Pezzi, guscio, tra, curva, cassa, palla, pneumatico, anello, disco, giunto, targa, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
 import { guidatore } from './guidatore.js';
@@ -132,10 +133,10 @@ export function modelloAuto(colore = '#a5101c') {
     for (const w of wheels) if (w.position.z > 0) w.rotation.y = -sterzo * 0.45;
     if (Math.abs(sterzo - ultimo) > 0.04) siedi(ultimo = sterzo);
   };
-  import('./auto-vera.js').then(async m => {
+  quandoServe(root, () => import('./auto-vera.js').then(async m => {
     vera = await m.monta({ scocca, wheels, guida });
     siedi(ultimo);
     vera.volante(ultimo);
-  }).catch(e => console.warn('auto', e));       // se non si carica resta l'auto disegnata qui sopra
+  }).catch(e => console.warn('auto', e)));      // se non si carica resta l'auto disegnata qui sopra
   return { root, wheels, sterza };
 }

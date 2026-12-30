@@ -1,4 +1,5 @@
 // La bicicletta: modello 3D, fisica e collisioni.
+import { quandoServe } from './quando-serve.js';
 import { fondo } from './guida.js';
 import { cima } from './ingombri.js';
 import * as THREE from '../vendor/three.module.min.js';
@@ -129,10 +130,10 @@ export function modelloBici() {
   // il modello vero (js/bici-vera.js) sostituisce la bici disegnata quando arriva; sennò resta questa
   let angolo = 0, vera = null;
   bici.pedal = a => { angolo = a; (vera ?? pedal)(a); };
-  import('./bici-vera.js').then(async m => {
+  quandoServe(root, () => import('./bici-vera.js').then(async m => {
     vera = await m.monta({ root, wheels, ciclista });
     vera(angolo);
-  }).catch(e => console.warn('bici', e));
+  }).catch(e => console.warn('bici', e)));
   return bici;
 }
 

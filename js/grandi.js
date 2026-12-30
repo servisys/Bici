@@ -1,4 +1,5 @@
 // I modelli della corriera e del treno di chi gioca.
+import { quandoServe } from './quando-serve.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Pezzi, guscio, tra, curva, cassa, palla, anello, disco, pneumatico, giunto, targa, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
 
@@ -117,7 +118,7 @@ export function modelloCorriera() {
     wheels.push(w);
   }
   // il modello vero (js/corriera-vera.js) sostituisce quella disegnata quando arriva; sennò resta questa
-  import('./corriera-vera.js').then(m => m.monta({ root, wheels, guida })).catch(e => console.warn('corriera', e));
+  quandoServe(root, () => import('./corriera-vera.js').then(m => m.monta({ root, wheels, guida })).catch(e => console.warn('corriera', e)));
   return { root, wheels, volante };
 }
 

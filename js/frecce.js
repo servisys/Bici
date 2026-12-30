@@ -1,5 +1,6 @@
 // L'addestratore MB-339 della pattuglia acrobatica: rollio e looping liberi e,
 // a richiesta, tre scie di fumo verde, bianca e rossa.
+import { quandoServe } from './quando-serve.js';
 import { VELOCITA, daManetta } from './velocita.js';
 import { Cabina } from './cabina.js';
 import { vernice, cromo, vetro, tra, anello, disco } from './officina.js';
@@ -234,7 +235,7 @@ export class Frecce extends Ride {
     model(this.model.root);
     // il modello vero (js/frecce-vera.js) sostituisce quello disegnato quando arriva; sennò resta questo
     // (non per i caccia, che partono dalla stessa classe ma ci mettono la loro nave)
-    if (new.target === Frecce) import('./frecce-vera.js').then(m => m.monta(this.model.root)).catch(e => console.warn('frecce', e));
+    if (new.target === Frecce) quandoServe(this.model.root, () => import('./frecce-vera.js').then(m => m.monta(this.model.root)).catch(e => console.warn('frecce', e)));
     this.q = new THREE.Quaternion();
     this.trail = new Smoke(scene);
     this.since = 0;

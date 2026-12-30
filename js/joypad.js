@@ -10,8 +10,8 @@ const limita = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 const leggi = (k, altro) => { try { return localStorage.getItem(k) || altro; } catch { return altro; } };
 const scrivi = (k, v) => { try { localStorage.setItem(k, v); } catch { /* navigazione privata */ } };
 const A_LEVA = ['treno'];                        // a terra, ma con la manetta che resta
-const NAUTICI = ['motoscafo', 'battello'];       // solo manetta: in alto avanti, lo scatto è il folle, sotto indietro
-const RETRO = { motoscafo: 4, battello: 2 };     // m/s in retromarcia a manetta tutta giù
+const NAUTICI = ['motoscafo', 'offshore', 'vela', 'battello'];       // solo manetta: in alto avanti, lo scatto è il folle, sotto indietro
+const RETRO = { motoscafo: 4, offshore: 4, vela: 1.8, battello: 2 };     // m/s in retromarcia a manetta tutta giù
 const STERZI = { dolce: 0.7, normale: 1, pronto: 1.4 };
 const aTocco = matchMedia('(pointer: coarse)').matches;
 
@@ -28,11 +28,11 @@ body.nuovi #pad #jump { right: max(18px, var(--bordo-right, env(safe-area-inset-
 body.nuovi #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 108px); bottom: max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 80px; height: 80px; font-size: 14px; }
 body.nuovi #pad #hand { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 14px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 110px); width: 80px; height: 80px; font-size: 13px; }
 body.nuovi[data-tipo=volo] #manetta, body.nuovi[data-tipo=elicottero] #manetta, body.nuovi[data-tipo=treno] #manetta, body[data-tipo=nautica] #manetta { display: block; }
-/* motoscafo e battello: la leva c'è sempre, anche su PC e coi comandi classici; SALTA e ACRO le lasciano il posto */
+/* barche con la leva: c'è sempre, anche su PC e coi comandi classici; SALTA e ACRO le lasciano il posto */
 body[data-tipo=nautica] #pad #pedal, body[data-tipo=nautica] #pad #brake, body[data-tipo=nautica] #pad #sprint { display: none; }
 body[data-tipo=nautica] #pad #jump { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 90px); bottom: max(30px, var(--bordo-bottom, env(safe-area-inset-bottom))); width: 82px; height: 82px; }
 body[data-tipo=nautica] #pad #hand { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 90px); bottom: calc(max(30px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 92px); width: 74px; height: 74px; font-size: 12px; }
-body[data-tipo=nautica] #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 176px); bottom: calc(max(30px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 92px); width: 74px; height: 74px; font-size: 13px; }
+body[data-tipo=nautica] #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 196px); bottom: calc(max(30px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 92px); width: 74px; height: 74px; font-size: 13px; }
 @media (pointer: fine) {
   body[data-tipo=nautica] #pad { display: block; }
   body[data-tipo=nautica] #pad > :not(#manetta) { display: none !important; }
@@ -109,7 +109,10 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
   };
   const disegnaLeva = () => {
     parte('.piena').style.height = parte('.maniglia').style.bottom = `${manetta.v * 100}%`;
-    parte('b').textContent = Math.round(obiettivo() * 3.6);
+    // a vela la leva dà la tela, non i chilometri: li decide il vento
+    const tela = manetta.nome === 'vela' && manetta.v >= 0.2;
+    parte('small').textContent = tela ? '% vele' : 'km/h';
+    parte('b').textContent = Math.round(tela ? (manetta.v - 0.2) / 0.8 * 100 : obiettivo() * 3.6);
   };
   // di partenza: andatura di crociera, o fermo in elicottero
   const riposo = () => {

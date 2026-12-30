@@ -227,7 +227,7 @@ export function pontiPrima(city) {
   if (campata) campataAlta(city, campata, celle, chiave);
 }
 
-// Le barche passano sotto l'argine solo dove c'è luce abbastanza; il battello, più alto, solo
+// Le barche passano sotto l'argine solo dove c'è luce abbastanza; battello e vela, più alti, solo
 // dal varco e a ponte aperto
 function campataAlta(city, campata, celle, chiave) {
   const sotto = city.sottoPontili;
@@ -253,7 +253,7 @@ function campataAlta(city, campata, celle, chiave) {
   // vero = di qui la barca non passa
   city.argine = (x, z, tipo) => {
     if (!sulPonte(x, z)) return false;
-    if (tipo === 'battello') return !(g.dentro(x, z) && g.aperto > 0.97);
+    if (tipo === 'battello' || tipo === 'vela') return !(g.dentro(x, z) && g.aperto > 0.97);
     const d = g.lungo(x, z);
     if (d < -campata.sud[0] || d > campata.nord[0]) return true;      // oltre le rampe è terrapieno
     return city.height(x, z) - SPESSORE - sotto(x, z) < 2.2;

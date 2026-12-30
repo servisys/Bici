@@ -11,7 +11,7 @@ function segna() {
 // i mezzi sono tanti: a gruppi si trovano meglio anche sul telefono
 const GRUPPI = [
   ['Su strada e rotaia', ['bici', 'piedi', 'auto', 'motostrada', 'motocross', 'babbo', 'corriera', 'treno']],
-  ['In acqua', ['motoscafo', 'acquascooter', 'remi', 'battello']],
+  ['In acqua', ['motoscafo', 'offshore', 'acquascooter', 'vela', 'remi', 'battello']],
   ['In volo', ['aereo', 'elicottero', 'frecce', 'deltaplano', 'parapendio', 'paracadute']],
   ['Nello spazio', ['navicella', 'corvo']],
 ];
@@ -76,6 +76,9 @@ const conSalto = (c, figura) => ({ ...c, pc: [...c.pc, ['J', 'salta, se corri'],
 const COMANDI = {
   motoscafo: conDerapa(conSalto(conLeva(ACQUA('accelera', 'tutta manetta', 'Sull’acqua si scivola: per fermarti rallenta per tempo.')), 'giro di botte, con la levetta o A e D avvitamento')),
   acquascooter: conDerapa(conSalto(ACQUA('accelera', 'tutta manetta', 'Vira stretto e si piega in curva.'), 'salto mortale indietro, con la levetta o A e D avvitamento')),
+  offshore: conDerapa(conSalto(conLeva(ACQUA('accelera', 'tutta manetta', 'Da corsa: fino a 150 km/h, vira largo e sulle onde decolla.')), 'giro di botte, con la levetta o A e D avvitamento')),
+  vela: { pc: [['W ↑', 'alza la leva: più vele'], ['S ↓', 'ammaina; sotto lo scatto, motorino indietro'], ['A D ← →', 'timone'], ['Maiusc', 'tutte le vele'], ['Mouse', 'la leva si trascina anche con il mouse']],
+    tocco: [['Levetta', 'timone'], ['GAS', 'più vele'], ['INDIETRO', 'ammaina']], nota: 'Va col vento vero del meteo: di lato o col vento in poppa corre, contro vento le vele non portano.' },
   battello: conLeva(ACQUA('avanti', 'avanti tutta', 'La motonave è lunga 19 metri: parte, frena e vira con calma.')),
   remi: {
     pc: [['W ↑', 'rema'], ['A D ← →', 'vira'], ['S ↓', 'ferma e voga indietro'], ['Maiusc', 'remate più forti']],
@@ -167,7 +170,9 @@ function nuoviTocco(id, righe) {
     return [['Levetta', 'cloche: avanti scendi, indietro sali, di lato rolli o viri'], ['Manetta a destra', 'la velocità resta dove la lasci; il numero sono i km/h'], ...resto];
   if (id === 'elicottero')
     return [['Levetta', 'avanti sali, indietro scendi, di lato gira'], ['Manetta a destra', 'velocità: resta dove la lasci, allo scatto sei fermo, sotto vai indietro'], ...resto];
-  if (id === 'motoscafo' || id === 'battello')
+  if (id === 'vela')
+    return [['Leva a destra', 'quanta vela: resta dove la lasci, allo scatto sono ammainate, sotto il motorino va indietro'], ['Levetta di lato', 'timone'], ...resto];
+  if (id === 'motoscafo' || id === 'offshore' || id === 'battello')
     return [['Leva a destra', 'l’unico comando della velocità: resta dove la lasci, allo scatto è il folle, sotto vai indietro'], ['Levetta di lato', 'timone'], ...resto];
   if (id === 'remi')
     return [['Levetta in avanti', 'rema; oltre il cerchio, remate più forti'], ['Levetta indietro', 'ferma e voga indietro'], ['Levetta di lato', 'vira'], ...resto];

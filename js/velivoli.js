@@ -95,6 +95,8 @@ export function modelloAereo(root) {
   elica.add(new THREE.Mesh(new THREE.CircleGeometry(1.02, 40), disco3('#c8ced4', 0.1)));
   elica.position.set(0, 1.21, 3.52);
   root.add(elica);
+  // il modello vero (js/aereo-vero.js) sostituisce quello disegnato quando arriva; sennò resta questo
+  import('./aereo-vero.js').then(m => m.monta({ root, elica })).catch(e => console.warn('aereo', e));
   return elica;
 }
 

@@ -38,7 +38,7 @@ export async function cartaBagnata(R) {
 
 // ---- dov'è l'acqua in una città
 const cache = new WeakMap();
-function acquaCitta(city) {
+export function acquaCitta(city) {
   let f = cache.get(city.areas);
   if (f) return f;
   // i lati dei poligoni a fasce di 10 m, sennò col mare di Grado ogni domanda costa troppo

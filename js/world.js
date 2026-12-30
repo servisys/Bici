@@ -397,6 +397,15 @@ export class World {
       g.fill('evenodd'); h.fill('evenodd');
       if (a.kind === 'wood') { g.fillStyle = 'rgba(30,60,20,.35)'; g.fill('evenodd'); }
     }
+    g.lineJoin = g.lineCap = h.lineJoin = h.lineCap = 'round';
+    const stroke = (pts, width, style) => {
+      g.strokeStyle = style; g.lineWidth = width;
+      h.strokeStyle = code(style); h.lineWidth = width;
+      g.beginPath(); h.beginPath(); trace(pts); g.stroke(); h.stroke();
+    };
+    // dove la riva è ripida (Costiera, Trieste) un orlo in pietra divide il mare dalla terra: senza,
+    // l'azzurro dipinto saliva sul pendio
+    if (this.city.riva) for (const a of data.areas) if (a.kind === 'water') for (const r of a.rings) stroke([...r, r[0], r[1]], 10, paving);
     if (this.city.stadio) {                        // il piazzale dello stadio è in cemento chiaro
       g.fillStyle = '#aaa9a2'; h.fillStyle = '#000';
       g.beginPath(); h.beginPath(); trace(PIAZZALE, true); g.fill(); h.fill();
@@ -407,12 +416,6 @@ export class World {
         g.beginPath(); h.beginPath(); for (const r of a.rings) trace(r, true); g.fill('evenodd'); h.fill('evenodd');
       }
     }
-    g.lineJoin = g.lineCap = h.lineJoin = h.lineCap = 'round';
-    const stroke = (pts, width, style) => {
-      g.strokeStyle = style; g.lineWidth = width;
-      h.strokeStyle = code(style); h.lineWidth = width;
-      g.beginPath(); h.beginPath(); trace(pts); g.stroke(); h.stroke();
-    };
     for (const w of data.water) { stroke(w.pts, w.w + 1.6, '#7f7a62'); stroke(w.pts, w.w, '#2f4a40'); }
 
     const centre = r => Math.hypot((r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2);

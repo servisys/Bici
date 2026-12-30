@@ -22,8 +22,9 @@ const distLato = (x, z, [ax, az], [bx, bz]) => {
 };
 
 function inAcqua(city, x, z) {
-  city.mari ??= city.areas.filter(a => a.kind === 'water').map(a => ({ box: a.box, p: Array.from({ length: a.rings[0].length / 2 }, (_, i) => [a.rings[0][2 * i], a.rings[0][2 * i + 1]]) }));
-  return city.mari.some(a => x > a.box[0] && x < a.box[2] && z > a.box[1] && z < a.box[3] && dentro(a.p, x, z));
+  // contano anche i buchi (moli e isolotti): dentro un numero dispari di anelli si è in acqua
+  city.mari ??= city.areas.filter(a => a.kind === 'water').map(a => ({ box: a.box, p: a.rings.map(r => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i], r[2 * i + 1]])) }));
+  return city.mari.some(a => x > a.box[0] && x < a.box[2] && z > a.box[1] && z < a.box[3] && a.p.filter(p => dentro(p, x, z)).length % 2 === 1);
 }
 
 // ---- Castello di Duino: il piano in cima allo sperone, a picco sul mare
@@ -273,8 +274,45 @@ export function costieraPrima(city) {
   city.ground = (x, z) => city.topolini.find(t => sulTopolino(t, x, z))?.y ?? sotto(x, z);
 }
 
+// Il muro del lungomare: dove lungo il mare corre una via bassa (Barcola, viale Miramare) la riva
+// è un muro in pietra col suo cordolo, non il terreno che entra in acqua. Falesie, spiagge e
+// Miramare (che ha il suo bastione) restano come sono.
+function lungomare(city, M) {
+  const mare = -city.terrain.base;
+  for (const a of city.areas) {
+    if (a.kind !== 'water') continue;
+    for (const r of a.rings)
+      for (let i = 0; i < r.length; i += 2) {
+        const ax = r[i], az = r[i + 1], bx = r[(i + 2) % r.length], bz = r[(i + 3) % r.length];
+        const lungo = Math.hypot(bx - ax, bz - az), n = Math.ceil(lungo / 6);
+        if (lungo < 0.5) continue;
+        const nx = -(bz - az) / lungo, nz = (bx - ax) / lungo;
+        for (let k = 0; k < n; k++) {
+          const px = ax + (bx - ax) * k / n, pz = az + (bz - az) * k / n, qx = ax + (bx - ax) * (k + 1) / n, qz = az + (bz - az) * (k + 1) / n;
+          const x = (px + qx) / 2, z = (pz + qz) / 2;
+          if (Math.hypot(x, z) < 330) continue;                               // Miramare
+          const bagnato = inAcqua(city, x + nx * 2, z + nz * 2);
+          if (bagnato === inAcqua(city, x - nx * 2, z - nz * 2)) continue;
+          const verso = bagnato ? 1 : -1;                                     // da che parte sta il mare
+          if (!inAcqua(city, x + nx * verso * 14, z + nz * verso * 14)) continue;
+          // una diga o un molo: di terra ce n'è poca, e di là c'è ancora acqua; il piano va fatto, se no il mare la copre
+          let largo = 0;
+          for (let d = 2; d <= 16 && !largo; d += 2) if (inAcqua(city, x - nx * verso * d, z - nz * verso * d)) largo = d;
+          if (city.height(x - nx * verso * 3, z - nz * verso * 3) > mare + 3.5 || !(largo || city.nearestRoad(x, z, 40, s => s.type <= 3))) continue;
+          if (city.topolini.some(t => sulTopolino(t, x, z))) continue;
+          const cima = (u, v) => Math.max(mare + 1, city.height(u - nx * verso, v - nz * verso) + 0.15);
+          const p = P(px, pz), q = P(qx, qz), alto = Math.max(cima(px, pz), cima(qx, qz));
+          M.stone.wall(verso > 0 ? p : q, verso > 0 ? q : p, mare - 1, alto, rgb('#a59d8c'), 0, p.distanceTo(q) / 3, 0, 1);
+          const orlo = largo ? largo / 2 + 0.5 : 0.7, dentro = largo ? orlo / 2 - 0.2 : 0;
+          box(M.plain, x - nx * verso * dentro, alto - 0.05, z - nz * verso * dentro, p.distanceTo(q) + 0.1, 0.18, orlo, rgb(largo ? '#b9b2a2' : '#d9d3c4'), Math.atan2(qz - pz, qx - px));
+        }
+      }
+  }
+}
+
 export function costiera(city, M) {
   falesie(city, M);
+  lungomare(city, M);
   pontili(city, M);
   barcola(city, M);
   faro(city, M);

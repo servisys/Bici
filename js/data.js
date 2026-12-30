@@ -254,6 +254,8 @@ export async function loadCity(url, luogo = 'udine') {
       const r = rings.map(unpack);
       city.areas.push({ kind, rings: r, box: bbox(r[0]) });
     }
+  // dove il mare incontra i versanti: la riva va netta (js/maglia.js la segue a 3 m)
+  if (luogo === 'costiera' || luogo === 'trieste') mareInPiano(city);
   // il pelo dell'acqua dei laghi è piano: js/linee.js non lo appoggia al terreno
   const acque = city.areas.filter(a => a.kind === 'water');
   for (const l of raw.laghi ?? []) acque[l.a].livello = l.q / 10;
@@ -442,4 +444,26 @@ export async function loadCity(url, luogo = 'udine') {
     (raw.origin[1] - lat) * 111132,
   ];
   return city;
+}
+
+// Il modello di quota (25 m) alza il terreno anche sotto il mare vicino alla riva, e l'acqua pareva
+// risalire il versante. Al largo i nodi vanno a quota mare; sulla linea di costa ci pensa
+// js/maglia.js, con city.riva.
+function mareInPiano(city) {
+  const T = city.terrain, mare = -T.base, piano = Math.round(mare * 10);
+  const acque = city.areas.filter(a => a.kind === 'water');
+  // contano anche i buchi (moli e isolotti): dentro un numero dispari di anelli si è in acqua
+  const bagnato = (x, z) => acque.some(a => x > a.box[0] && x < a.box[2] && z > a.box[1] && z < a.box[3] && a.rings.filter(r => {
+    let n = false;
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+      if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) n = !n;
+    return n;
+  }).length % 2 === 1);
+  for (let j = 0, k = 0; j < T.nz; j++)
+    for (let i = 0; i < T.nx; i++, k++) {
+      if (T.h[k] <= piano) continue;
+      const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell;
+      if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => bagnato(x + a * 22, z + b * 22))) T.h[k] = piano;
+    }
+  city.riva = { mare, bagnato, acque };
 }

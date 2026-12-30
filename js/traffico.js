@@ -6,7 +6,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
 import { Folla } from './folla.js';
-import { scansa, passo, fermata, gesto, parlano, gira, riparo, bloccato } from './passanti.js';
+import { scansa, passo, fermata, gesto, parlano, gira, riparo, bloccato, caduta } from './passanti.js';
 import { quotaPiedi } from './piedi.js';
 import { oggi } from './meteo.js';
 import { PROVA_VIVO } from './vivo/prova.js';
@@ -445,6 +445,17 @@ export class Traffico {
         if (o.vivo && b && !b.vivo && Math.random() < 0.1) this.inCompagnia(o, b);
       }
       if (!o.vivo) return this.persone.nascondi(i);
+      // caduto per un urto (lo decide il mondo vivo): resta dov'è finché non si rialza
+      if (o.cade !== undefined) {
+        const angolo = caduta(o.cade += dt);
+        if (angolo !== null) {
+          this.persone.inclina = angolo;
+          this.persone.metti(i, o.x, this.suolo(o.x, o.z) + 0.12 * Math.sin(-angolo), o.z, o.h, 'fermo', 0);
+          this.persone.inclina = 0;
+          return;
+        }
+        o.cade = undefined; o.att = null; o.guarda = 1.6;
+      }
       // sul ponte girevole: chi è sopra si sbriga, chi arriva si ferma prima del varco
       const g = this.city.girevole;
       let andatura = o.passo;

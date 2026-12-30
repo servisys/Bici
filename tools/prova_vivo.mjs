@@ -129,7 +129,7 @@ assert.ok(s.punti, 'i punti dell’area sono percorribili');
 const posti = await gioco.evaluate(async () => {
   const { libero, inCarreggiata } = await import('./js/vivo/mondo.js');
   const { vivo, unica } = window.gioco, c = unica.stato.citta;
-  return ['nadia', 'pacco', 'bruno'].map(n => [n, libero(c, vivo.punti[n].x, vivo.punti[n].z, 0.5), inCarreggiata(c, vivo.punti[n].x, vivo.punti[n].z)]);
+  return ['nadia', 'bruno'].map(n => [n, libero(c, vivo.punti[n].x, vivo.punti[n].z, 0.5), inCarreggiata(c, vivo.punti[n].x, vivo.punti[n].z)]);
 });
 for (const [nome, sgombro, strada] of posti) assert.deepEqual([sgombro, strada], [true, false], nome);
 dice(`punti: ${Object.entries(s.punti).map(([n, p]) => `${n} ${p.x.toFixed(0)},${p.z.toFixed(0)}`).join(' | ')}; partenza ${s.x.toFixed(0)},${s.z.toFixed(0)}`);
@@ -155,6 +155,39 @@ dice(`con il mondo vivo ${JSON.stringify(con)}`);
 dice(`senza           ${JSON.stringify(senza)}`);
 await disegno(false);
 
+// ---- gli oggetti veri, con i comandi di chi gioca
+const corpo = id => gioco.evaluate(id => { const c = window.gioco.vivo.oggetti.corpo(id); return c && { x: c.x, y: c.y, z: c.z, portato: c.portato }; }, id);
+const accanto = async (id, azione) => { const c = await corpo(id); await vai([[c.x, c.z]], { arrivo: 0.9, fino: s => s.azione === azione }); };
+const prima0 = { scatola: await corpo('scatola-1'), cassa: await corpo('cassa-1'), sopra: await corpo('scatola-2') };
+assert.ok(prima0.scatola && prima0.cassa && prima0.sopra, 'gli oggetti sono al loro posto');
+await accanto('scatola-1', 'oggetto-scatola-1');
+await usa('oggetto-scatola-1', telefono);
+await fatto();
+await gioco.waitForFunction(() => window.gioco.vivo.oggetti.portato === 'scatola-1', null, { timeout: 60000 });
+await tasti('w'); await page.waitForTimeout(2500); await tasti();
+assert.ok((await corpo('scatola-1')).y > prima0.scatola.y + 0.4, 'è in mano');
+await scatta('in-mano');
+if (telefono) await gioco.dispatchEvent('#vivo-azione', 'pointerdown'); else await page.keyboard.press('g');
+await gioco.waitForFunction(() => { const o = window.gioco.vivo.oggetti; return !o.portato && o.corpo('scatola-1').dorme; }, null, { timeout: 90000 });
+assert.ok(Math.abs((await corpo('scatola-1')).y - prima0.scatola.y) < 0.2, 'è caduta a terra');
+dice('scatola raccolta, portata, lasciata cadere');
+
+await accanto('cassa-1', 'oggetto-cassa-1');
+await usa('oggetto-cassa-1', telefono);
+await fatto();
+await page.waitForTimeout(4000);
+const cassa = await corpo('cassa-1');
+assert.equal(cassa.portato, false, 'la cassa pesante non si solleva');
+assert.ok(Math.hypot(cassa.x - prima0.cassa.x, cassa.z - prima0.cassa.z) > 0.15, 'ma si spinge');
+dice(`cassa spinta di ${Math.hypot(cassa.x - prima0.cassa.x, cassa.z - prima0.cassa.z).toFixed(2)} m`);
+
+const cancello = await gioco.evaluate(() => { const F = window.gioco.vivo.oggetti.fisica, p = F.porte.get('cancelletto'), [x, z] = F.punta(p, 0); return { x: (p.x + x) / 2, z: (p.z + z) / 2 }; });
+await vai([[cancello.x, cancello.z - 1.1]], { arrivo: 0.4, fino: s => s.azione === 'cancelletto' });
+await usa('cancelletto', telefono);
+await gioco.waitForFunction(() => window.gioco.vivo.oggetti.fisica.porte.get('cancelletto').angolo > 1.6, null, { timeout: 90000 });
+await scatta('cancello');
+dice('cancelletto aperto');
+
 await vai([[s.punti.nadia.x, s.punti.nadia.z]], { fino: s => s.azione === 'nadia' });
 await usa('nadia', telefono);
 await gioco.waitForSelector('#vivo-velo:not([hidden]) button.si');
@@ -162,18 +195,13 @@ await scatta('dialogo');
 await gioco.click('#vivo-velo button.si');
 s = await stato();
 assert.equal(s.stato, 'ACTIVE');
-assert.equal(s.ob, 'pacco');
+assert.equal(s.ob, 'sali');
 dice('missione accettata');
-
-await vai([[s.punti.pacco.x, s.punti.pacco.z]], { arrivo: 0.8, fino: s => s.azione === 'pacco' });
-await usa('pacco', telefono);
-await fatto();
-assert.equal((await stato()).ob, 'sali');
-dice('pacco raccolto');
 
 // ricaricando la pagina la missione resta dov'era, senza doppioni
 await apri(() => page.reload({ waitUntil: 'commit' }));
 assert.equal(await gioco.evaluate(() => window.gioco.vivo.missioni.obiettivo()?.id), 'sali');
+await gioco.waitForFunction(() => window.gioco.vivo.missioni.dati.mondo.porte, null, { timeout: 60000 });
 await gioco.evaluate(() => {
   const v = document.getElementById('vehicle'); v.value = 'piedi'; v.dispatchEvent(new Event('change'));
   const l = document.getElementById('place'); l.value = [...l.options].find(o => o.text === 'Udine').value; l.dispatchEvent(new Event('change'));
@@ -184,6 +212,7 @@ await gioco.waitForFunction(() => window.gioco.unica.dentro && window.gioco.vivo
 await page.waitForTimeout(4000);
 await disegno(false);
 dice('pagina ricaricata, missione ripristinata');
+assert.ok(await gioco.evaluate(() => window.gioco.vivo.oggetti.fisica.porte.get('cancelletto').angolo > 1.6), 'il cancelletto è rimasto aperto');
 
 // percorso a piedi e in auto sulle strade vere (js/percorso.js)
 const percorso = (a, b, mezzo) => gioco.evaluate(async ([a, b, mezzo]) => {
@@ -221,9 +250,24 @@ dice('parcheggiato');
 await usa('scendi', telefono);
 await fatto();
 s = await stato();
-assert.deepEqual([s.mezzo, s.guida, s.ob], ['piedi', null, 'consegna']);
+assert.deepEqual([s.mezzo, s.guida, s.ob], ['piedi', null, 'pacco']);
 await scatta('sceso');
 dice('sceso');
+
+// dietro l'auto, passandole di fianco
+const dietro = await gioco.evaluate(() => {
+  const a = window.gioco.vivo.missioni.dati.mondo.auto, r = window.gioco.ride;
+  const fx = Math.sin(a.h), fz = Math.cos(a.h), lato = Math.sign((r.x - a.x) * fz - (r.z - a.z) * fx) || 1;
+  return [[a.x + fz * 2 * lato - fx * 3, a.z - fx * 2 * lato - fz * 3], [a.x - fx * 2.8, a.z - fz * 2.8]];
+});
+await vai(dietro, { arrivo: 0.8, fino: s => s.azione === 'bagagliaio' });
+await usa('bagagliaio', telefono);
+await fatto();
+await gioco.waitForFunction(() => window.gioco.vivo.oggetti.portato === 'pacco', null, { timeout: 60000 });
+s = await stato();
+assert.equal(s.ob, 'consegna');
+await scatta('col-pacco');
+dice('pacco preso dal bagagliaio');
 
 await vai([[s.punti.bruno.x, s.punti.bruno.z]], { arrivo: 1.5, fino: s => s.azione === 'bruno' });
 await usa('bruno', telefono);
@@ -231,6 +275,7 @@ await gioco.waitForSelector('#vivo-velo:not([hidden]) button.si');
 await gioco.click('#vivo-velo button.si');
 s = await stato();
 assert.deepEqual([s.stato, s.xp], ['COMPLETED', 100]);
+assert.equal(await gioco.evaluate(() => window.gioco.vivo.oggetti.portato), null, 'il pacco non è più in mano');
 await scatta('completata');
 dice('missione completata, +100');
 
@@ -258,6 +303,26 @@ await page.waitForTimeout(3000);
 assert.deepEqual(await conta(), a);
 assert.equal((await stato()).stato, 'COMPLETED');
 dice('città scaricata e ricaricata: stato conservato, niente doppioni');
+
+// un passante vero: a piedi lo si sposta, con un mezzo lanciato cade e poi si rialza
+const urto = v => gioco.evaluate(v => {
+  const g = window.gioco, t = g.unica.traffico, o = t.pedoni.find(o => o.vivo && !o.coperto && o.cade === undefined);
+  if (!o) return null;
+  g.ride.x = o.x - 0.2; g.ride.z = o.z; g.ride.heading = Math.PI / 2; g.ride.speed = v;
+  const prima = [o.x, o.z];
+  g.vivo.aggiorna(1 / 60, { gioco: true });
+  return { cade: o.cade, mosso: Math.hypot(o.x - prima[0], o.z - prima[1]), i: t.pedoni.indexOf(o) };
+}, v);
+await gioco.waitForFunction(() => window.gioco.unica.traffico.pedoni.some(o => o.vivo && !o.coperto), null, { timeout: 120000 });
+const leggero = await urto(0);
+assert.ok(leggero && leggero.cade === undefined && leggero.mosso > 0.1, `spinta leggera: ${JSON.stringify(leggero)}`);
+await gioco.evaluate(() => window.gioco.choose('auto'));
+await gioco.waitForFunction(() => window.gioco.unica.dentro && window.gioco.unica.traffico?.acceso && window.gioco.unica.traffico.pedoni.some(o => o.vivo && !o.coperto), null, { timeout: 200000 });
+await page.waitForTimeout(3000);
+const forte = await urto(8);
+assert.equal(forte?.cade, 0, `urto forte: ${JSON.stringify(forte)}`);
+await gioco.waitForFunction(i => window.gioco.unica.traffico.pedoni[i].cade === undefined, forte.i, { timeout: 120000 });
+dice('passante spostato a piedi; urtato con l’auto cade e si rialza');
 
 assert.deepEqual(errori, []);
 console.log('PROVA SUPERATA');

@@ -7,7 +7,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { VELOCITA, FRENO_MOTORE, daManetta, daCollettivo } from './velocita.js';
 import { slide, Skid } from './derapata.js';
-import { GUIDA, Assetto, limita, scivola } from './guida.js';
+import { GUIDA, Assetto, limita, scivola, fondo } from './guida.js';
 import { Mesh, rgb } from './geom.js';
 import { modelloAuto } from './auto.js';
 import { Folla } from './folla.js';
@@ -248,7 +248,7 @@ export class Car extends Ride {
       next = v < 0 ? Math.min(0, v + 9 * dt) : v > top ? Math.max(top, v - 4 * dt)
         : Math.min(top, v + (input.sprint ? 6 : 3.2) * (1 - v / (top * 1.1)) * dt);
     }
-    else if (input.brake) next = v > 0.1 ? Math.max(0, v - 9 * dt) : Math.max(-4, v - 3 * dt);
+    else if (input.brake) next = v > 0.1 ? Math.max(0, v - 9 * fondo.k * dt) : Math.max(-4, v - 3 * dt);
     else if (input.aria) next = v;                 // in salto le ruote non toccano: niente freno motore
     else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.auto + 0.0009 * v * v) * dt - Math.max(-0.15, Math.min(0.15, slope)) * 3 * dt;
     this.speed = Math.max(-4, Math.min(VELOCITA.auto.vera[1], next));

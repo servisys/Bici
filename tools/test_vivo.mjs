@@ -37,14 +37,21 @@ test('avvio, obiettivi in ordine, completamento e premio una volta sola', () => 
 test('salvataggio e ripristino a metà missione', () => {
   const d = deposito(), a = new Missioni(MISSIONI, d);
   a.avvia('giro-udine');
-  a.evento('raccogli', 'pacco');
+  a.evento('sali', 'auto');
   a.dati.mondo.auto = { x: 1, z: 2, h: 0 };
   a.salva();
   const b = new Missioni(MISSIONI, d);
-  assert.equal(b.obiettivo().id, 'sali');
+  assert.equal(b.obiettivo().id, 'parcheggia');
   assert.deepEqual(b.dati.mondo.auto, { x: 1, z: 2, h: 0 });
   tutti(b, 1);
   assert.equal(new Missioni(MISSIONI, d).stato('giro-udine'), 'COMPLETED');
+});
+
+test('salvataggio della versione 1: premi e missioni finite restano, quella a metà si ricomincia', () => {
+  const v1 = stato => JSON.stringify({ v: 1, missioni: { 'giro-udine': { stato, passo: 2 } }, xp: 100, crediti: 50, mondo: { auto: { x: 1 } } });
+  assert.equal(leggiSalvataggio(v1('COMPLETED')).missioni['giro-udine'].stato, 'COMPLETED');
+  const s = leggiSalvataggio(v1('ACTIVE'));
+  assert.deepEqual([s.missioni, s.xp, s.mondo], [{}, 100, {}]);
 });
 
 test('salvataggio rovinato o di un’altra versione: si riparte da capo', () => {

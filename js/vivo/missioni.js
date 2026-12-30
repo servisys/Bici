@@ -2,7 +2,7 @@
 // Una missione (missioni-dati.js): { id, titolo, descrizione, richiede: [id], premio: { xp, crediti },
 //   tempo (secondi, facoltativo), obiettivi: [{ id, evento, bersaglio, testo, punto }] }
 export const STATI = ['LOCKED', 'AVAILABLE', 'ACTIVE', 'COMPLETED', 'FAILED'];
-export const VERSIONE = 1;
+export const VERSIONE = 2;
 export const CHIAVE = 'xplore-vivo';
 
 const vuoto = () => ({ v: VERSIONE, missioni: {}, xp: 0, crediti: 0, mondo: {} });
@@ -12,6 +12,13 @@ const vuoto = () => ({ v: VERSIONE, missioni: {}, xp: 0, crediti: 0, mondo: {} }
 export function leggiSalvataggio(testo) {
   try {
     const s = JSON.parse(testo);
+    // dalla 1: gli obiettivi sono cambiati di ordine, una missione a metà si ricomincia; premi e
+    // missioni finite restano
+    if (s?.v === 1 && s.missioni) {
+      for (const [id, m] of Object.entries(s.missioni)) if (m.stato === 'ACTIVE') delete s.missioni[id];
+      s.v = VERSIONE;
+      s.mondo = {};
+    }
     if (s?.v !== VERSIONE || typeof s.missioni !== 'object' || !s.missioni) return vuoto();
     return { ...vuoto(), ...s, xp: +s.xp || 0, crediti: +s.crediti || 0, mondo: s.mondo || {} };
   } catch { return vuoto(); }

@@ -121,8 +121,19 @@ export function bloccato(o, dt, dovrebbe, limite = 10) {
 }
 
 // lo stato di adesso, con i nomi di sempre (per le prove e per chi sviluppa)
+// urtato forte: perde l'equilibrio, cade all'indietro, resta un momento e si rialza.
+// Restituisce di quanto è inclinato (0 in piedi, -PI/2 disteso), null quando è di nuovo in piedi
+export function caduta(t) {
+  const giu = -Math.PI / 2;
+  if (t < 0.4) return giu * (t / 0.4) ** 2;
+  if (t < 2.2) return giu;
+  if (t < 3.2) return giu * (1 - (t - 2.2));
+  return null;
+}
+
 export const STATI_PASSANTE = ['IDLE', 'WALK', 'WAIT', 'AVOID_OBSTACLE', 'CROSS_STREET', 'TALK', 'REACT_TO_PLAYER', 'REACT_TO_VEHICLE', 'SEEK_SHELTER', 'RESUME_ACTIVITY'];
 export function statoPassante(o) {
+  if (o.cade !== undefined) return 'REACT_TO_VEHICLE';
   if (o.salto > 0) return 'REACT_TO_VEHICLE';
   const a = o.att?.tipo;
   if (a === 'ripara') return 'SEEK_SHELTER';

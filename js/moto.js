@@ -1,5 +1,6 @@
 // Le due moto: da strada (veloce, carenata, pieghe lunghe) e da cross (alta, leggera, salta).
 // Si staccano da terra sulle rampe, sui dossi presi di slancio e col pulsante SALTA.
+import { fondo } from './guida.js';
 import { postoMoto } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
@@ -326,7 +327,7 @@ export class Moto extends Ride {
       next = v < 0 ? Math.min(0, v + 9 * dt) : v > top ? Math.max(top, v - 5 * dt)
         : Math.min(top, v + T.spinta[input.sprint ? 1 : 0] * (1 - v / (top * 1.12)) * dt);
     }
-    else if (input.brake) next = v > 0.1 ? Math.max(0, v - 9 * dt) : Math.max(-1.4, v - 2 * dt);
+    else if (input.brake) next = v > 0.1 ? Math.max(0, v - 9 * fondo.k * dt) : Math.max(-1.4, v - 2 * dt);
     else if (input.aria) next = v;
     else next = Math.abs(v) < 0.3 && Math.abs(slope) < 0.05 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.moto + 0.001 * v * v) * dt - slope * G * 0.3 * dt;
     if (!this.air && !strada && v > 1) next -= T.fuori * 0.25 * dt;         // fuori strada la gomma liscia affonda

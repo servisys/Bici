@@ -10,7 +10,7 @@ export function creaDebug() {
   const g = tela.getContext('2d');
   let ultimo = 0;
   return {
-    disegna({ vivo, citta, ride, traffico }) {
+    disegna({ vivo, citta, ride, traffico, oggetti }) {
       if (performance.now() - ultimo < 200) return;
       ultimo = performance.now();
       const s = 640 / 90, P = (x, z) => [320 + (x - ride.x) * s, 320 + (z - ride.z) * s];
@@ -36,6 +36,16 @@ export function creaDebug() {
       }
       const sosta = vivo.punti?.sosta;
       if (sosta) tondo(sosta.x, sosta.z, sosta.raggio, '#ff7ad1', false);
+      // corpi fisici: collider, massa, velocità (grigi se dormono) e porte con il loro cardine
+      for (const c of oggetti?.fisica.corpi.values() ?? []) {
+        tondo(c.x, c.z, c.r, c.statico ? '#8a6d4b' : c.dorme ? '#999' : '#ff9a3c', false);
+        const v = Math.hypot(c.vx, c.vy, c.vz);
+        scritta(c.x, c.z, `${c.id} ${c.massa} kg${v > 0.01 ? ` ${v.toFixed(1)} m/s` : ''}`, '#ffb070');
+      }
+      for (const p of oggetti?.fisica.porte.values() ?? []) {
+        linea([p.x, p.z, ...oggetti.fisica.punta(p)], '#ff9a3c', 3);
+        tondo(p.x, p.z, 0.1, '#ff4040');
+      }
       tondo(ride.x, ride.z, 0.6, '#fff');
       g.fillStyle = '#fff'; g.font = '16px system-ui';
       g.fillText(`missione: ${vivo.missioni.stato('giro-udine')} · obiettivo: ${vivo.missioni.obiettivo()?.id ?? '-'}`, 10, 20);

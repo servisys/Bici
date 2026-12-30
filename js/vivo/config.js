@@ -10,7 +10,6 @@ export const AREE = [{
   raggio: 650,                     // metri: qui si può scendere dal mezzo e parlare con i passanti
   punti: {
     nadia: { lon: 13.23545, lat: 46.06310, tipo: 'piedi' },          // Piazza Libertà
-    pacco: { lon: 13.23552, lat: 46.06305, tipo: 'piedi' },
     auto: { lon: 13.23630, lat: 46.06275, tipo: 'strada' },          // via Vittorio Veneto
     sosta: { lon: 13.23800, lat: 46.06530, tipo: 'strada', raggio: 14 },   // piazza Primo Maggio
     bruno: { lon: 13.23800, lat: 46.06530, tipo: 'piedi', scarto: 16 },

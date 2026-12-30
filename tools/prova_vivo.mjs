@@ -184,7 +184,7 @@ dice(`cassa spinta di ${Math.hypot(cassa.x - prima0.cassa.x, cassa.z - prima0.ca
 const cancello = await gioco.evaluate(() => { const F = window.gioco.vivo.oggetti.fisica, p = F.porte.get('cancelletto'), [x, z] = F.punta(p, 0); return { x: (p.x + x) / 2, z: (p.z + z) / 2 }; });
 await vai([[cancello.x, cancello.z - 1.1]], { arrivo: 0.4, fino: s => s.azione === 'cancelletto' });
 await usa('cancelletto', telefono);
-await gioco.waitForFunction(() => window.gioco.vivo.oggetti.fisica.porte.get('cancelletto').angolo > 1.6, null, { timeout: 90000 });
+await gioco.waitForFunction(() => window.gioco.vivo.oggetti.fisica.porte.get('cancelletto').angolo ** 2 > 2.5, null, { timeout: 90000 });
 await scatta('cancello');
 dice('cancelletto aperto');
 
@@ -212,7 +212,7 @@ await gioco.waitForFunction(() => window.gioco.unica.dentro && window.gioco.vivo
 await page.waitForTimeout(4000);
 await disegno(false);
 dice('pagina ricaricata, missione ripristinata');
-assert.ok(await gioco.evaluate(() => window.gioco.vivo.oggetti.fisica.porte.get('cancelletto').angolo > 1.6), 'il cancelletto è rimasto aperto');
+assert.ok(await gioco.evaluate(() => window.gioco.vivo.oggetti.fisica.porte.get('cancelletto').angolo ** 2 > 2.5), 'il cancelletto è rimasto aperto');
 
 // percorso a piedi e in auto sulle strade vere (js/percorso.js)
 const percorso = (a, b, mezzo) => gioco.evaluate(async ([a, b, mezzo]) => {

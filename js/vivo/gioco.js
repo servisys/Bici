@@ -325,8 +325,8 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       for (const p of oggetti.fisica.porte.values()) {
         const [bx, bz] = oggetti.fisica.punta(p, 0);
         yield { id: p.id, tipo: 'porta', x: (p.x + bx) / 2, z: (p.z + bz) / 2, raggio: 1.7, priorita: 0,
-          etichetta: () => p.angolo > 0.4 ? 'Chiudi il cancelletto' : 'Apri il cancelletto',
-          azione: () => { figura()?.stato?.('interact'); oggetti.fisica.apri(p.id, p.angolo <= 0.4); } };
+          etichetta: () => Math.abs(p.angolo) > 0.4 ? 'Chiudi il cancelletto' : 'Apri il cancelletto',
+          azione: () => { figura()?.stato?.('interact'); oggetti.fisica.apri(p.id, Math.abs(p.angolo) <= 0.4, ride()); } };
       }
     });
   }

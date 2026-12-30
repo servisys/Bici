@@ -40,14 +40,22 @@ test('3. porta a cerniera: si apre, ha un limite, si chiude; chi la urta la spin
   assert.ok(Math.abs(p.angolo - p.max) < 0.02);
   m.apri('p', false);
   gira(m, 4);
-  assert.ok(p.angolo < 0.02);
+  assert.ok(Math.abs(p.angolo) < 0.02);
+  // chi la apre da un lato o dall'altro non se la prende addosso
+  for (const z of [-1, 1]) {
+    m.apri('p', true, { x: 0.6, z });
+    gira(m, 4);
+    assert.ok(m.punta(p)[1] * z < -0.5, `apre lontano da chi sta a z=${z}`);
+    m.apri('p', false);
+    gira(m, 4);
+  }
   // uno cammina da +z verso il centro dell'anta
   let z = 0.6;
   for (let i = 0; i < 90; i++) {
     z -= 1.4 / 60;
     z += m.spingi({ x: 0.7, y: 0, z, r: 0.32, massa: 75, vz: -1.4 }).z;
     m.aggiorna(1 / 60);
-    assert.ok(p.angolo >= 0 && p.angolo <= p.max);
+    assert.ok(Math.abs(p.angolo) <= p.max);
   }
   assert.ok(Math.abs(p.angolo) > 0.3 || z > 0.3, 'o l’anta si è aperta o lo ha fermato');
 });

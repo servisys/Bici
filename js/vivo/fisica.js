@@ -192,15 +192,19 @@ export class Mondo {
     return true;
   }
 
-  // ---- porte e cancelli: ruotano attorno alla cerniera, fra 0 (chiusa) e max
+  // ---- porte e cancelli: ruotano attorno alla cerniera, fra -max e max (0 = chiusa)
   punta(p, angolo = p.angolo) {
     const a = p.chiusa + angolo;
     return [p.x + Math.sin(a) * p.largo, p.z + Math.cos(a) * p.largo];
   }
 
-  apri(id, si) {
+  // si apre dalla parte opposta a chi la apre ("chi": { x, z }), così non gli sbatte addosso
+  apri(id, si, chi) {
     const p = this.porte.get(id);
-    if (p) p.meta = si ? p.max : 0;
+    if (!p) return;
+    const [bx, bz] = this.punta(p, 0), a = p.chiusa;
+    const davanti = chi ? (chi.x - (p.x + bx) / 2) * Math.cos(a) - (chi.z - (p.z + bz) / 2) * Math.sin(a) : -1;
+    p.meta = si ? (davanti > 0 ? -p.max : p.max) : 0;
   }
 
   muoviPorta(p, dt) {
@@ -211,8 +215,7 @@ export class Mondo {
       if (Math.abs(p.meta - p.angolo) < 0.01 && Math.abs(p.w) < 0.05) p.angolo = p.meta, p.w = 0, p.meta = null;
     } else p.w *= Math.max(0, 1 - 2.2 * dt);        // attrito del cardine
     p.angolo += p.w * dt;
-    if (p.angolo < 0) p.angolo = 0, p.w = 0;
-    else if (p.angolo > p.max) p.angolo = p.max, p.w = 0;
+    if (Math.abs(p.angolo) > p.max) p.angolo = Math.sign(p.angolo) * p.max, p.w = 0;
   }
 
   spingiPorta(p, chi, out) {
@@ -225,7 +228,7 @@ export class Mondo {
     const braccio = Math.max(0.25, q.t * p.largo), verso = -(nx * tx + nz * tz);
     const cede = chi.massa / (chi.massa + p.massa / 3 * (p.largo / braccio) ** 2);
     const prima = p.angolo;
-    p.angolo = Math.max(0, Math.min(p.max, p.angolo + verso * dentro * cede / braccio));
+    p.angolo = Math.max(-p.max, Math.min(p.max, p.angolo + verso * dentro * cede / braccio));
     const fatto = Math.abs((p.angolo - prima) * braccio * verso);
     if (p.angolo !== prima) p.meta = null, p.w = (p.angolo - prima) * 8;
     const resta = Math.max(0, dentro - fatto);

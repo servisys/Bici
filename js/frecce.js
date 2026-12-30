@@ -144,11 +144,16 @@ function model(root) {
 
   // due posti in tandem, piloti col casco bianco, tettuccio lungo a bolla
   for (const [z, y] of [[2.55, 2.2], [1.05, 2.34]]) {
-    add(new THREE.SphereGeometry(0.17, 24, 16), white, 0, y, z);
-    add(new THREE.SphereGeometry(0.174, 24, 8, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.36, Math.PI * 0.2), vetro('#101c28', 0.92), 0, y, z);   // visiera
-    add(new THREE.BoxGeometry(0.08, 0.07, 0.07), dark, 0, y - 0.11, z + 0.13);                          // maschera dell’ossigeno
-    add(new THREE.BoxGeometry(0.34, 0.6, 0.1), dark, 0, y - 0.22, z - 0.26);                            // seggiolino
-    add(new THREE.CapsuleGeometry(0.2, 0.25, 4, 8), lambert('#33402c'), 0, y - 0.35, z);
+    const posto = new THREE.Group();
+    posto.name = 'pilota';
+    root.add(posto);
+    const su = (geo, mat, x, dy, dz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, dy, dz); posto.add(m); };
+    posto.position.set(0, y, z);
+    su(new THREE.SphereGeometry(0.17, 24, 16), white, 0, 0, 0);
+    su(new THREE.SphereGeometry(0.174, 24, 8, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.36, Math.PI * 0.2), vetro('#101c28', 0.92), 0, 0, 0);   // visiera
+    su(new THREE.BoxGeometry(0.08, 0.07, 0.07), dark, 0, -0.11, 0.13);                                  // maschera dell’ossigeno
+    su(new THREE.BoxGeometry(0.34, 0.6, 0.1), dark, 0, -0.22, -0.26);                                   // seggiolino
+    su(new THREE.CapsuleGeometry(0.2, 0.25, 4, 8), lambert('#33402c'), 0, -0.35, 0);
   }
   const glass = vetro('#bcd8ee', 0.3);
   add(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), glass, 0, 2.03, 1.75).scale.set(0.5, 0.62, 2.05);
@@ -227,6 +232,8 @@ export class Frecce extends Ride {
     Object.assign(this, { eye: 2.35, chase: { dist: 22, height: 6.5 }, flies: true, yoke: true, acrobatic: true, smoke: false, vy: 0, warn: '' });
     this.surface = roofs(city);
     model(this.model.root);
+    // il modello vero (js/frecce-vera.js) sostituisce quello disegnato quando arriva; sennò resta questo
+    import('./frecce-vera.js').then(m => m.monta(this.model.root)).catch(e => console.warn('frecce', e));
     this.q = new THREE.Quaternion();
     this.trail = new Smoke(scene);
     this.since = 0;

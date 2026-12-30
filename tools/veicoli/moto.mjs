@@ -143,6 +143,17 @@ for (const m of root.listMaterials()) {
   tex.setImage(await sharp(data, { raw: info }).png().toBuffer()).setMimeType('image/png');
 }
 
+// il tondo sul serbatoio aveva un segno che pare uno stemma: resta un tappo liscio
+const cromatico = root.listMaterials().find(m => /linn7SG/.test(m.getName()));
+for (const [tex, raggio, colore] of [[cromatico.getBaseColorTexture(), 34, [58, 60, 64]], [cromatico.getNormalTexture(), 27, [128, 128, 255]], [cromatico.getMetallicRoughnessTexture(), 34, null]]) {
+  const { data, info } = await sharp(tex.getImage()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, k = W / 1024, cx = 593 * k, cy = 570 * k, r = raggio * k;
+  const base = colore ?? [...data.subarray((Math.round(cy) * W + Math.round(cx)) * 3, (Math.round(cy) * W + Math.round(cx)) * 3 + 3)];
+  for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++)
+    if (Math.hypot(x - cx, y - cy) <= r) data.set(base, (y * W + x) * 3);
+  tex.setImage(await sharp(data, { raw: info }).png().toBuffer()).setMimeType('image/png');
+}
+
 await MeshoptSimplifier.ready;
 await doc.transform(weld());
 for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives())

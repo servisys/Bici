@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { slide, Skid } from './derapata.js';
 import { Pezzi, vernice, cromo, metallo, plastica, gomma, fanale, tra, curva, cassa, palla, pneumatico, anello, disco, giunto, targa } from './officina.js';
-import { omino } from './omino.js';
+import { guidatore } from './guidatore.js';
 
 const MASS = 85, G = 9.81;
 const CRAWL = 2.5;      // velocità minima pedalando (9 km/h): in salita si rallenta, non ci si ferma
@@ -101,7 +101,7 @@ export function modelloBici() {
     root.add(g, piede);
     return { s, g, piede };
   });
-  const ciclista = omino({ tuta: '#1f5fae', fascia: '#f2f2f2', casco: '#eceee8', scarpa: '#22252b', guanto: '#1a1b1e' }, { corto: true, imbrago: false, casco: 'bici' });
+  const ciclista = guidatore({ tuta: '#1f5fae', fascia: '#f2f2f2', casco: '#eceee8', scarpa: '#22252b', guanto: '#1a1b1e' }, { corto: true, imbrago: false, casco: 'bici' });
   root.add(ciclista.root);
   const bacino = [0, 0.99, -0.22], busto = 0.72;
   const spalla = s => [s * 0.19, bacino[1] + Math.cos(busto) * 0.47, bacino[2] + Math.sin(busto) * 0.47];

@@ -2,7 +2,7 @@
 // da cui si vede dentro, ruote in lega, fari, interni e conducente.
 import * as THREE from '../vendor/three.module.min.js';
 import { Pezzi, guscio, tra, curva, cassa, palla, pneumatico, anello, disco, giunto, targa, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
-import { omino } from './omino.js';
+import { guidatore } from './guidatore.js';
 
 // ---- la linea, usata anche (in versione leggera) dalle auto in sosta e nel traffico
 export const RUOTA = { x: 0.775, z: 1.32, r: 0.34 };
@@ -98,7 +98,7 @@ export function modelloAuto(colore = '#a5101c') {
   dietro.position.set(0, 0.7, -2.075); dietro.rotation.y = Math.PI;
   root.add(davanti, dietro);
   // il conducente, al posto di sinistra
-  const guida = omino({ tuta: '#35566f', fascia: '#35566f', guanto: '#d9a183', scarpa: '#26221f' }, { imbrago: false, casco: 'no' });
+  const guida = guidatore({ tuta: '#35566f', fascia: '#35566f', guanto: '#d9a183', scarpa: '#26221f' }, { imbrago: false, casco: 'no' });
   guida.root.scale.setScalar(0.93);
   root.add(guida.root);
   const siedi = sterzo => {

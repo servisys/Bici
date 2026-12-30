@@ -8,7 +8,7 @@ import { VELOCITA, FRENO_MOTORE } from './velocita.js';
 import { slide, Skid } from './derapata.js';
 import { Mesh, rgb } from './geom.js';
 import { Pezzi, guscio, tra, curva, cassa, palla as bolla, pneumatico, anello, disco, giunto, targa, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
-import { omino } from './omino.js';
+import { guidatore } from './guidatore.js';
 
 const G = 9.81, Y = new THREE.Vector3(0, 1, 0);
 const TIPI = {
@@ -182,7 +182,7 @@ function modello(tipo) {
     root.add(nome);
   }
   // il pilota col casco: piegato sulla strada, dritto sul cross
-  const pilota = omino(cross ? { tuta: '#1d4fa8', fascia: '#f2f2ee', casco: '#e86500', scarpa: '#17181b' } : { tuta: '#1d1e24', fascia: '#c8102e', casco: '#c8102e', scarpa: '#141519' }, { imbrago: false, casco: 'moto' });
+  const pilota = guidatore(cross ? { tuta: '#1d4fa8', fascia: '#f2f2ee', casco: '#e86500', scarpa: '#17181b' } : { tuta: '#1d1e24', fascia: '#c8102e', casco: '#c8102e', scarpa: '#141519' }, { imbrago: false, casco: 'moto' });
   root.add(pilota.root);
   const bacino = cross ? [0, 1.05, -0.24] : [0, 0.92, -0.3], busto = cross ? 0.42 : 0.8;
   pilota.posa({

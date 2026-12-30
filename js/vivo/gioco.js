@@ -60,6 +60,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     gruppo.add(radice);
 
     auto = modelloAuto().root;          // la stessa auto che poi si guida: stesso colore
+    senzaGuidatore(auto);
     radice.add(auto);
 
     pacco = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.3, 0.35), new THREE.MeshLambertMaterial({ color: '#b98a55' }));
@@ -81,6 +82,12 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     radice.add(faro);
     segni = { nadia: cartello('!'), bruno: cartello('?') };
     interazioni();
+  }
+
+  function senzaGuidatore(mezzo) {
+    const chi = [];
+    mezzo.traverse(o => { if (o.userData.guidatore) chi.push(o); });
+    for (const o of chi) o.removeFromParent();
   }
 
   function smonta() {
@@ -150,6 +157,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       lasciato?.obj.removeFromParent();
       const obj = r.object.clone(true);
       obj.traverse(o => { o.visible = true; });
+      senzaGuidatore(obj);                    // si è scesi: il mezzo resta vuoto
       gruppo.add(obj);
       lasciato = { tipo, ...dove, obj };
     }

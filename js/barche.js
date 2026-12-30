@@ -4,7 +4,7 @@
 import { stato } from './mare.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
-import { omino } from './omino.js';
+import { guidatore } from './guidatore.js';
 import { guscio, tra, curva, cassa, palla, Pezzi, vernice, cromo, plastica, vetro, fanale, metallo } from './officina.js';
 import { VELOCITA } from './velocita.js';
 import { mareAlto } from './onde.js';
@@ -633,7 +633,7 @@ const scafo = sezioni => guscio(sezioni.map(([z, w, y0, y1, n]) => [z, w, y0, y1
 const bordo = (sezioni, r, su = 0) => [-1, 1].map(s => curva(sezioni.map(([z, w, , y1]) => [s * w * 0.96, y1 - 0.06 + su, z]), r, 8, 40));
 
 function pilota(colori, tipo = 'no') {
-  const o = omino(colori, { imbrago: false, casco: tipo });
+  const o = guidatore(colori, { imbrago: false, casco: tipo });
   o.paracadute(false);
   return o;
 }

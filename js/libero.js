@@ -2,7 +2,8 @@
 // (su si scende, giù si sale); le correnti calde, segnate da fiocchi che salgono, tengono su.
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride, roofs } from './mezzi.js';
-import { omino, inCaduta, appeso, sdraiato } from './omino.js';
+import { inCaduta, appeso, sdraiato } from './omino.js';
+import { guidatore } from './guidatore.js';
 import { Pezzi, tra, palla, cassa, metallo, cromo, plastica, gomma } from './officina.js';
 import { modelloAereo } from './velivoli.js';
 
@@ -188,7 +189,7 @@ export class Libero extends Ride {
     this.surface = roofs(city);
     const ala = modello(tipo);
     this.model.root.add(ala);
-    this.pilota = omino(tipo === 'deltaplano' ? { tuta: '#3b4252', fascia: '#e8432e', zaino: '#1f4e96' } : tipo === 'parapendio' ? { tuta: '#a3222b', fascia: '#eef0f2', zaino: '#1f4e96' } : {});
+    this.pilota = guidatore(tipo === 'deltaplano' ? { tuta: '#3b4252', fascia: '#e8432e', zaino: '#1f4e96' } : tipo === 'parapendio' ? { tuta: '#a3222b', fascia: '#eef0f2', zaino: '#1f4e96' } : {});
     this.pilota.paracadute(tipo === 'paracadute');
     this.model.root.add(this.pilota.root);
     this.cabin = presa(tipo);

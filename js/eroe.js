@@ -112,6 +112,75 @@ export function raffina(g, curva = 0.6) {
   return out;
 }
 
+// Figura, immagini e forme si preparano una volta sola: le usano il protagonista a piedi e chi guida
+// i mezzi (js/guidatore.js), così è la stessa persona senza pagare due volte la memoria
+const corredi = new Map();
+export function corredo(figura, raffinata = true) {
+  const chiave = `${figura}-${raffinata}`;
+  if (!corredi.has(chiave)) corredi.set(chiave, prepara(figura, raffinata).catch(e => { corredi.delete(chiave); throw e; }));
+  return corredi.get(chiave);
+}
+
+async function prepara(figura, raffinata) {
+  const lista = await elenco();
+  const info = lista.figure[figura % lista.figure.length], sesso = info.donna ? 'f' : 'm';
+  const g = TELEFONO ? 'p' : 'g', nome = info.nome;
+  const [modello, ...tex] = await Promise.all([glb(nome),
+    immagine(`${nome}-corpo-${g}`, true), immagine(`${nome}-testa-${g}`, true),
+    immagine(`${nome}-corpo-n-${g}`), immagine(`${nome}-testa-n-${g}`),
+    immagine(`${nome}-corpo-r`), immagine(`${nome}-testa-r`),
+    ...(info.capelli ? [immagine(`${nome}-capelli-${g}`, true)] : [])]);
+  const [cC, cT, nC, nT, rC, rT, cap] = tex, forme = new Map();
+  modello.scene.traverse(m => {
+    if (!m.isSkinnedMesh) return;
+    const grezza = m.geometry.clone();                  // per le ombre bastano i triangoli di partenza
+    forme.set(m.name, { grezza, fine: raffinata && m.name.replace(/_\d+$/, '') !== 'capelli' ? raffina(m.geometry) : grezza });
+  });
+  return { info, sesso, forme, modello, immagini: { cC, cT, nC, nT, rC, rT, cap }, ambiente: cielo() };
+}
+
+// una persona dal corredo: ossa e materiali suoi, forme e immagini in comune
+export function vesti({ modello, forme, immagini: { cC, cT, nC, nT, rC, rT, cap }, ambiente }) {
+  const pbr = o => new THREE.MeshStandardMaterial({ metalness: 0, roughness: 1, envMap: ambiente, envMapIntensity: 0.35, ...o });
+  const materiali = {
+    corpo: pbr({ map: cC, normalMap: nC, roughnessMap: rC, normalScale: new THREE.Vector2(1, -1) }),
+    testa: pbr({ map: cT, normalMap: nT, roughnessMap: rT, normalScale: new THREE.Vector2(0.8, -0.8) }),
+    capelli: cap && pbr({ map: cap, roughness: 0.62, alphaTest: 0.55, envMapIntensity: 0.25 }),
+  };
+  // le ossa e le maglie: una copia per istanza, la lettura del file si fa una volta sola
+  const scena = modello.scene.clone(true), ossa = new Map(), trovate = [], maglie = [];
+  scena.traverse(o => { if (o.isSkinnedMesh) trovate.push(o); else if (!o.isMesh) ossa.set(o.name, o); });
+  const originali = [];
+  modello.scene.traverse(o => { if (o.isSkinnedMesh) originali.push(o); });
+  const base = originali[0].skeleton;
+  const scheletro = new THREE.Skeleton(base.bones.map(b => ossa.get(b.name)), base.boneInverses.map(m => m.clone()));
+  let triangoli = 0;
+  for (const m of trovate) {
+    const parte = m.name.replace(/_\d+$/, ''), forma = forme.get(m.name);
+    m.userData.grezza = forma.grezza;
+    m.userData.parte = parte;
+    m.geometry = forma.fine;
+    m.material = materiali[parte];
+    m.bind(scheletro, m.bindMatrix);
+    m.frustumCulled = false;
+    m.castShadow = true;
+    maglie.push(m);
+    triangoli += m.geometry.index.count / 3;
+    // i bordi dei capelli sfumati, sopra la parte piena
+    if (parte === 'capelli' && !TELEFONO) {
+      const velo = new THREE.SkinnedMesh(m.geometry, pbr({ map: cap, roughness: 0.62, envMapIntensity: 0.25, transparent: true, depthWrite: false, alphaTest: 0.04 }));
+      velo.bind(scheletro, m.bindMatrix);
+      velo.morphTargetInfluences = m.morphTargetInfluences;
+      velo.morphTargetDictionary = m.morphTargetDictionary;
+      velo.frustumCulled = false;
+      velo.renderOrder = 2;
+      m.parent.add(velo);
+      maglie.push(velo);
+    }
+  }
+  return { scena, ossa, scheletro, maglie, triangoli };
+}
+
 const V = () => new THREE.Vector3();
 const [a0, a1, a2, a3, a4, a5] = [V(), V(), V(), V(), V(), V()];
 const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
@@ -171,64 +240,12 @@ export class Eroe {
 
   async carica(figura) {
     const n = this.quale = (this.quale || 0) + 1;
-    const lista = await elenco();
-    const info = lista.figure[figura % lista.figure.length], sesso = info.donna ? 'f' : 'm';
-    const g = TELEFONO ? 'p' : 'g', nome = info.nome;
-    const [modello, anim, ...tex] = await Promise.all([glb(nome), glb(`anim-${sesso}`),
-      immagine(`${nome}-corpo-${g}`, true), immagine(`${nome}-testa-${g}`, true),
-      immagine(`${nome}-corpo-n-${g}`), immagine(`${nome}-testa-n-${g}`),
-      immagine(`${nome}-corpo-r`), immagine(`${nome}-testa-r`),
-      ...(info.capelli ? [immagine(`${nome}-capelli-${g}`, true)] : [])]);
+    const [c, anim] = await Promise.all([corredo(figura, this.raffinata),
+      elenco().then(l => glb(`anim-${l.figure[figura % l.figure.length].donna ? 'f' : 'm'}`))]);
     if (n !== this.quale) return;                        // nel frattempo si è scelta un'altra figura
     this.svuota();
-    const [cC, cT, nC, nT, rC, rT, cap] = tex;
-    this.ambiente = cielo();
-    const pbr = o => new THREE.MeshStandardMaterial({ metalness: 0, roughness: 1, envMap: this.ambiente, envMapIntensity: 0.35, ...o });
-    const materiali = {
-      corpo: pbr({ map: cC, normalMap: nC, roughnessMap: rC, normalScale: new THREE.Vector2(1, -1) }),
-      testa: pbr({ map: cT, normalMap: nT, roughnessMap: rT, normalScale: new THREE.Vector2(0.8, -0.8) }),
-      capelli: cap && pbr({ map: cap, roughness: 0.62, alphaTest: 0.55, envMapIntensity: 0.25 }),
-    };
-    // le ossa e le maglie: una copia per istanza, la lettura del file si fa una volta sola
-    const scena = modello.scene.clone(true), ossa = new Map(), maglie = [];
-    scena.traverse(o => { if (o.isSkinnedMesh) maglie.push(o); else if (o.isBone || o.name === 'Pelvis') ossa.set(o.name, o); });
-    scena.traverse(o => { if (!o.isMesh) ossa.set(o.name, o); });
-    const originali = [];
-    modello.scene.traverse(o => { if (o.isSkinnedMesh) originali.push(o); });
-    const scheletro = originali[0].skeleton;
-    const nuove = scheletro.bones.map(b => ossa.get(b.name));
-    this.scheletro = new THREE.Skeleton(nuove, scheletro.boneInverses.map(m => m.clone()));
-    this.scena = scena;
-    this.ossa = ossa;
-    this.facce = [];
-    this.maglie = [];
-    this.triangoli = 0;
-    for (const m of maglie) {
-      const parte = m.name.replace(/_\d+$/, '');
-      const grezza = m.geometry.clone();                  // per le ombre bastano i triangoli di partenza
-      const geo = this.raffinata && parte !== 'capelli' ? raffina(m.geometry) : grezza;
-      m.userData.grezza = grezza;
-      const mat = materiali[parte];
-      m.geometry = geo;
-      m.material = mat;
-      m.bind(this.scheletro, m.bindMatrix);
-      m.frustumCulled = false;
-      m.castShadow = true;
-      if (m.morphTargetInfluences) this.facce.push(m);
-      this.maglie.push(m);
-      this.triangoli += geo.index.count / 3;
-      // i bordi dei capelli sfumati, sopra la parte piena
-      if (parte === 'capelli' && !TELEFONO) {
-        const velo = new THREE.SkinnedMesh(geo, pbr({ map: cap, roughness: 0.62, envMapIntensity: 0.25, transparent: true, depthWrite: false, alphaTest: 0.04 }));
-        velo.bind(this.scheletro, m.bindMatrix);
-        velo.morphTargetInfluences = m.morphTargetInfluences;
-        velo.morphTargetDictionary = m.morphTargetDictionary;
-        velo.frustumCulled = false;
-        velo.renderOrder = 2;
-        m.parent.add(velo);
-        this.maglie.push(velo);
-      }
-    }
+    const { scena, ossa, scheletro, maglie, triangoli } = vesti(c), { info } = c;
+    Object.assign(this, { scena, ossa, scheletro, maglie, triangoli, facce: maglie.filter(m => m.morphTargetInfluences && m.material.depthWrite) });
     this.corpo.add(scena);
     this.creaOmbra();
 
@@ -495,15 +512,9 @@ export class Eroe {
   svuota() {
     if (!this.scena) return;
     this.corpo.clear();
-    for (const m of [...this.maglie, ...this.ombre]) {
-      m.geometry.dispose();
-      m.userData.grezza?.dispose();
-      for (const t of ['map', 'normalMap', 'roughnessMap']) m.material[t]?.dispose();
-      m.material.dispose();
-    }
+    for (const m of [...this.maglie, ...this.ombre]) m.material.dispose();   // forme e immagini restano nel corredo
     this.macchia.material.map.dispose(); this.macchia.material.dispose(); this.macchia.geometry.dispose();
     this.scheletro.dispose();
-    this.ambiente.dispose();
     this.scena = this.stati = null;
   }
 

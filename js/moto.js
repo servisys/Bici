@@ -279,8 +279,8 @@ function modello(tipo) {
       return { mano, gomito: giunto(spalla, mano, 0.29, 0.27, [s, -0.3, -0.5]), piede, ginocchio: giunto(anca, piede, 0.44, 0.43, [s * 0.35, 0.3, 1]), punta: 0.05 };
     }),
   });
-  // la moto da strada vera (js/moto-vera.js) sostituisce quella qui sopra quando arriva; sennò resta questa
-  if (!cross) import('./moto-vera.js').then(m => m.monta({ root, sterzo, wheels: [dietro, davanti], pilota })).catch(e => console.warn('moto', e));
+  // il modello vero (js/moto-vera.js) sostituisce la moto qui sopra quando arriva; sennò resta questa
+  import('./moto-vera.js').then(m => m.monta({ tipo, root, sterzo, wheels: [dietro, davanti], pilota })).catch(e => console.warn('moto', e));
   return { root, sterzo, wheels: [dietro, davanti] };
 }
 

@@ -59,10 +59,19 @@ export class Missioni {
   // una sola missione per volta; quella fallita si può ritentare
   avvia(id) {
     if (this.attiva || !['AVAILABLE', 'FAILED'].includes(this.stato(id))) return false;
-    this.dati.missioni[id] = { stato: 'ACTIVE', passo: 0, secondi: 0 };
+    const rifatta = !!this.scheda(id)?.rifatta;
+    this.dati.missioni[id] = { stato: 'ACTIVE', passo: 0, secondi: 0, ...(rifatta && { rifatta }) };
     this.salva();
     this.ascolta('avviata', this.elenco.get(id), this.obiettivo());
     return true;
+  }
+
+  // una missione finita si può rigiocare; il premio resta quello della prima volta
+  rifai(id) {
+    if (this.attiva || this.stato(id) !== 'COMPLETED') return false;
+    this.scheda(id).rifatta = true;
+    this.scheda(id).stato = 'FAILED';
+    return this.avvia(id);
   }
 
   // qualcosa è successo nel mondo: vale solo se è quello che l'obiettivo di adesso aspetta
@@ -76,8 +85,10 @@ export class Missioni {
       return true;
     }
     s.stato = 'COMPLETED';
-    this.dati.xp += m.premio?.xp || 0;           // una volta sola: da COMPLETED non si torna
-    this.dati.crediti += m.premio?.crediti || 0;
+    if (!s.rifatta) {                              // il premio una volta sola
+      this.dati.xp += m.premio?.xp || 0;
+      this.dati.crediti += m.premio?.crediti || 0;
+    }
     this.salva();
     this.ascolta('completata', m, null);
     return true;

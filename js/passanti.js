@@ -11,14 +11,18 @@ const tra = (v, m) => Math.max(-m, Math.min(m, v));
 // ---- chi arriva: si decide una volta da che parte passare e ci si va camminando.
 // o.dx, o.dz: quanto si è fuori dal percorso; o.mx, o.mz: dove si vuole arrivare; o.vx, o.vz: a che velocità.
 // Vero finché c'è una manovra in corso.
-export function scansa(o, dt, cerchi, raggio, ride, va, libero) {
+// distratti: il mondo vivo, con chi gioca su un mezzo. Chi è preso alle spalle non se ne accorge, e da
+// un mezzo veloce ci si sposta tardi: così l'urto può succedere davvero.
+export function scansa(o, dt, cerchi, raggio, ride, va, libero, distratti = false) {
   const fx = Math.sin(ride.heading), fz = Math.cos(ride.heading), s = Math.sign(va || 1), v = Math.abs(va);
   const largo = raggio + 0.85;
   let minaccia = null, scatto = false;
   for (const [px, pz] of cerchi) {
     const dx = o.x - px, dz = o.z - pz, d = Math.hypot(dx, dz), davanti = (dx * fx + dz * fz) * s, fianco = dz * fx - dx * fz;
-    const corre = v > VELOCE && davanti > 0 && davanti < raggio + 1 + v * 0.9 && Math.abs(fianco) < raggio + 0.7;
-    const viene = v > 0.3 && davanti > -0.3 && davanti < raggio + 1.5 + v * 1.8 && Math.abs(fianco) < raggio + 0.5;
+    // il mezzo è dietro le spalle di chi cammina
+    if (distratti && v > 0.3 && dx * Math.sin(o.h) + dz * Math.cos(o.h) > 0) continue;
+    const corre = v > VELOCE && davanti > 0 && davanti < raggio + 1 + v * (distratti ? 0.25 : 0.9) && Math.abs(fianco) < raggio + 0.7;
+    const viene = !(distratti && v > VELOCE) && v > 0.3 && davanti > -0.3 && davanti < raggio + 1.5 + v * 1.8 && Math.abs(fianco) < raggio + 0.5;
     // chi cammina verso qualcuno fermo gli gira attorno
     const contro = !o.att && d < raggio + 1.8 && -(dx * Math.sin(o.h) + dz * Math.cos(o.h)) > d * 0.75;
     if (corre || viene || contro || d < raggio + 0.55) {

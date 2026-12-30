@@ -326,6 +326,35 @@ assert.equal(forte?.cade, 0, `urto forte: ${JSON.stringify(forte)}`);
 await gioco.waitForFunction(i => window.gioco.unica.traffico.pedoni[i].cade === undefined, forte.i, { timeout: 120000 });
 dice('passante spostato a piedi; urtato con l’auto cade e si rialza');
 
+// guidando davvero: si arriva alle spalle di chi cammina, con il gas, e lo si urta
+let preso = false;
+for (let prova = 0; prova < 8 && !preso; prova++) {
+  const i = await gioco.evaluate(n => {
+    const g = window.gioco, t = g.unica.traffico;
+    const o = t.pedoni.filter(o => o.vivo && !o.coperto && o.cade === undefined && !o.att)[n];
+    if (!o) return null;
+    g.ride.x = o.x - Math.sin(o.h) * 9; g.ride.z = o.z - Math.cos(o.h) * 9; g.ride.heading = o.h; g.ride.speed = 7;
+    return t.pedoni.indexOf(o);
+  }, prova);
+  if (i === null) break;
+  await tasti('w');
+  preso = await gioco.waitForFunction(i => window.gioco.unica.traffico.pedoni[i].cade !== undefined, i, { timeout: 30000 }).then(() => true, () => false);
+  await tasti();
+}
+assert.ok(preso, 'guidando si riesce a urtare un passante');
+dice('passante urtato guidando, alle spalle');
+
+// la missione finita si rigioca parlando con Nadia, senza un altro premio
+await gioco.evaluate(() => window.gioco.choose('piedi'));
+await gioco.waitForFunction(() => window.gioco.unica.dentro && window.gioco.vivo.punti, null, { timeout: 200000 });
+await page.waitForTimeout(3000);
+await gioco.evaluate(() => { const g = window.gioco, p = g.vivo.punti.nadia; g.ride.x = p.x + 1.2; g.ride.z = p.z; g.ride.speed = 0; });
+await usa('nadia', telefono);
+await gioco.click('#vivo-velo button:has-text("Rifai la consegna")');
+s = await stato();
+assert.deepEqual([s.stato, s.ob, s.xp], ['ACTIVE', 'sali', 100]);
+dice('missione rigiocata da Nadia');
+
 assert.deepEqual(errori, []);
 console.log('PROVA SUPERATA');
 await browser.close();

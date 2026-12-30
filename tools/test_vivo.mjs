@@ -137,3 +137,37 @@ test('passante incastrato', () => {
   assert.equal(bloccato(o, 0.05, true), false);
   assert.ok(STATI_PASSANTE.includes(statoPassante(o)));
 });
+
+test('una missione finita si rigioca, senza prendere due volte il premio', () => {
+  const m = new Missioni(MISSIONI, deposito());
+  assert.equal(m.rifai('giro-udine'), false, 'non ancora finita');
+  m.avvia('giro-udine'); tutti(m);
+  assert.ok(m.rifai('giro-udine'));
+  assert.equal(m.stato('giro-udine'), 'ACTIVE');
+  m.fallisci('abbandonata'); assert.ok(m.avvia('giro-udine'));
+  tutti(m);
+  assert.deepEqual([m.stato('giro-udine'), m.dati.xp, m.dati.crediti], ['COMPLETED', 100, 50]);
+});
+
+// un passante che cammina verso nord (+z) e un'auto che gli arriva addosso: quanto gli passa vicino
+function incontro(v, daDietro, distratti) {
+  const o = { x: 0, z: 0, h: 0, dx: 0, dz: 0, mx: 0, mz: 0, vx: 0, vz: 0, rall: 1 };
+  const ride = { heading: daDietro ? 0 : Math.PI }, s = daDietro ? 1 : -1, dt = 1 / 30;
+  let zAuto = -s * 30, meno = Infinity;
+  for (let t = 0; t < 40 && s * zAuto < 8; t += dt) {
+    zAuto += s * v * dt;
+    scansa(o, dt, [[0, zAuto]], 0.95, ride, v, () => true, distratti);
+    o.x = o.dx; o.z = o.dz;
+    if (o.salto > 0) o.salto -= dt;
+    meno = Math.min(meno, Math.hypot(o.x, o.z - zAuto));
+  }
+  return meno < 0.95 + 0.28;       // urtato
+}
+
+test('nel mondo vivo i passanti si possono urtare: alle spalle o arrivando forte', () => {
+  assert.equal(incontro(6, true, false), false, 'gioco normale: si scansano anche alle spalle');
+  assert.equal(incontro(10, false, false), false, 'gioco normale: si scansano anche di fronte');
+  assert.equal(incontro(4, true, true), true, 'alle spalle non se ne accorgono');
+  assert.equal(incontro(10, false, true), true, 'veloce: si spostano tardi');
+  assert.equal(incontro(4, false, true), false, 'di fronte e piano: fanno in tempo');
+});

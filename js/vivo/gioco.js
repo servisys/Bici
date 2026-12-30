@@ -209,7 +209,8 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
         else if (st === 'ACTIVE')
           ui.dialogo(nome, `Ti aspetta Bruno. ${missioni.obiettivo().testo}.`, [{ testo: 'Vado', si: true },
             { testo: 'Lascio perdere', fai: () => missioni.fallisci('abbandonata') }]);
-        else ui.dialogo(nome, 'Grazie ancora per la consegna. Goditi Udine.', [{ testo: 'Mandi', si: true }]);
+        else ui.dialogo(nome, 'Grazie ancora per la consegna. Goditi Udine.',
+          [{ testo: 'Mandi', si: true }, { testo: 'Rifai la consegna', fai: () => missioni.rifai(da.id) }]);
       },
     });
     cose.aggiungi({
@@ -375,9 +376,14 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
 
   missioni.ascolta = (cosa, m) => {
     if (cosa === 'avviata') ui.premio('Missione accettata', m.titolo, 2500);
-    else if (cosa === 'completata') ui.premio('Missione completata', `+${m.premio.xp} punti esperienza · +${m.premio.crediti} crediti · in tutto ${missioni.dati.xp} punti e ${missioni.dati.crediti} crediti`, 7000);
+    else if (cosa === 'completata') ui.premio('Missione completata', missioni.scheda(m.id).rifatta ? 'Il premio l’avevi già preso la prima volta' : `+${m.premio.xp} punti esperienza · +${m.premio.crediti} crediti · in tutto ${missioni.dati.xp} punti e ${missioni.dati.crediti} crediti`, 7000);
     else if (cosa === 'fallita') ui.premio('Missione interrotta', 'Torna da Nadia in Piazza Libertà per riprovare', 4000);
-    if (cosa === 'fallita' || cosa === 'avviata') delete missioni.dati.mondo.auto, missioni.salva();
+    if (cosa === 'fallita' || cosa === 'avviata') {
+      oggetti?.togli('pacco');              // quello della volta prima
+      delete missioni.dati.mondo.pacco;
+      delete missioni.dati.mondo.auto;
+      missioni.salva();
+    }
   };
 
   // dove sta adesso l'obiettivo

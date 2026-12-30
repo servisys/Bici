@@ -496,7 +496,7 @@ export class Traffico {
       const fermoQui = this.fermi.find(q => Math.hypot(q.x - o.x, q.z - o.z) < q.r + 1.8);
       const lontanoDaMe = Math.hypot(x - o.x, z - o.z) > 4;
       const vicino = fermoQui && lontanoDaMe ? (scansa(o, dt, [[fermoQui.x, fermoQui.z]], fermoQui.r, { heading: o.h }, 0, libero), false)
-        : scansa(o, dt, cerchi, raggio, ride, va, libero);
+        : scansa(o, dt, cerchi, raggio, ride, va, libero, PROVA_VIVO && tipo !== 'piedi');
       const scappa = o.salto > 0;
       if (scappa) { o.salto -= dt; o.guarda = 1.4; }          // due passi di corsa fuori dalla traiettoria
       const fermo = !scappa && fermata(o, dt, this.pedoni, ride, tipo, vicino, !alVarco && !attraversa && !(o.guarda > 0));

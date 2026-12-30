@@ -152,12 +152,15 @@ export class Traffico {
     this.centro = null;
     this.tempo = 0;
 
+    this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
     // un disegno per tipo, ripetuto: le carrozzerie delle auto sono tre, a turno
     const vernice = verniceTraffico(), tinta = new THREE.Color();
     const sagoma = (geometria, n) => {
       const m = new THREE.InstancedMesh(geometria, vernice, n);
       m.castShadow = true;
       m.frustumCulled = false;
+      // anche i posti che nessun mezzo userà: un posto non scritto disegna un'auto al centro della città
+      for (let i = 0; i < n; i++) m.setMatrixAt(i, this.zero);
       this.root.add(m);
       return m;
     };
@@ -173,7 +176,6 @@ export class Traffico {
     this.ospiti = [];           // personaggi fermi messi da fuori: { x, y, z, h, figura, parla }
     this.fermi = [];            // mezzi e persone ferme che auto e pedoni evitano: { x, z, r, mezzo }
     this.mezzi = [];
-    this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const tipo of Object.keys(TIPI))
       for (let i = 0; i < QUANTI[tipo]; i++) {
         const d = disegni[tipo], mesh = d[i % d.length], n = Math.floor(i / d.length);

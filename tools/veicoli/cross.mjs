@@ -8,6 +8,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { prune, simplifyPrimitive, quantize, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { normali } from './normali.mjs';
 
 const [da, a, telefono] = process.argv.slice(2);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
@@ -104,31 +105,7 @@ await MeshoptSimplifier.ready;
 await doc.transform(weld());
 for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives())
   simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: telefono ? 0.1 : 0.22, error: telefono ? 0.006 : 0.0022, lockBorder: false });
-// normali nuove: lisce sulle curve, a spigolo dove le facce fanno più di 40 gradi
-const VIVO = Math.cos(40 * Math.PI / 180);
-for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives()) {
-  const pos = p.getAttribute('POSITION'), idx = p.getIndices().getArray();
-  const facce = [], attorno = new Map();
-  for (let t = 0; t < idx.length; t += 3) {
-    const [a, b, c] = [0, 1, 2].map(j => pos.getElement(idx[t + j], []));
-    const e = b.map((v, k) => v - a[k]), f = c.map((v, k) => v - a[k]);
-    facce.push([e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]);
-    for (let j = 0; j < 3; j++) { const i = idx[t + j]; if (!attorno.has(i)) attorno.set(i, []); attorno.get(i).push(t / 3); }
-  }
-  const unita = facce.map(n => { const l = Math.hypot(...n) || 1; return n.map(v => v / l); });
-  const vp = [], vn = [];
-  idx.forEach((i, j) => {
-    const mia = unita[Math.floor(j / 3)], somma = [0, 0, 0];
-    for (const f of attorno.get(i))
-      if (mia[0] * unita[f][0] + mia[1] * unita[f][1] + mia[2] * unita[f][2] > VIVO) for (let k = 0; k < 3; k++) somma[k] += facce[f][k];
-    const l = Math.hypot(...somma);
-    vp.push(...pos.getElement(i, []));
-    vn.push(...(l ? somma.map(v => v / l) : mia));
-  });
-  const acc = (tipo, arr) => doc.createAccessor().setType(tipo).setArray(arr).setBuffer(buffer);
-  p.setAttribute('POSITION', acc('VEC3', new Float32Array(vp))).setAttribute('NORMAL', acc('VEC3', new Float32Array(vn)))
-    .setIndices(acc('SCALAR', new Uint32Array(vp.length / 3).map((_, i) => i)));
-}
+normali(doc);
 await doc.transform(weld(), prune(), quantize({ quantizeNormal: 10 }));
 root.getAsset().copyright = '2 stroke dirt-bike (c) moto man 135 - CC BY 4.0 - modificato';
 let tri = 0;

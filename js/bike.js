@@ -123,7 +123,15 @@ export function modelloBici() {
     });
   };
   pedal(0);
-  return { root, wheels, pedal };
+  const bici = { root, wheels, pedal };
+  // il modello vero (js/bici-vera.js) sostituisce la bici disegnata quando arriva; sennò resta questa
+  let angolo = 0, vera = null;
+  bici.pedal = a => { angolo = a; (vera ?? pedal)(a); };
+  import('./bici-vera.js').then(async m => {
+    vera = await m.monta({ root, wheels, ciclista });
+    vera(angolo);
+  }).catch(e => console.warn('bici', e));
+  return bici;
 }
 
 export class Bike {

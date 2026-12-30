@@ -1,7 +1,8 @@
 // L’aereo da turismo e l’elicottero: disegni nostri, con carlinghe curve, vetri, pilota e meccanica.
 import * as THREE from '../vendor/three.module.min.js';
 import { Pezzi, guscio, tra, curva, cassa, palla, anello, disco, giunto, targa, pneumatico, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
-import { omino } from './omino.js';
+import { guidatore } from './guidatore.js';
+import { NUOVI } from './personaggi.js';
 import { compatta } from './geom.js';
 
 // un profilo alare: sezioni [x lungo l’apertura, mezza corda, y sotto, y sopra, z del centro]
@@ -23,7 +24,7 @@ const deriva = sezioni => ala(sezioni.map(([y, c, s, z]) => [y, c, -s, s, z])).r
 const disco3 = (colore, o) => new THREE.MeshBasicMaterial({ color: colore, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false });
 
 function pilota(root, x, y, z, colori) {
-  const o = omino(colori, { imbrago: false, casco: 'volo' });
+  const o = guidatore(colori, { imbrago: false, casco: 'volo' });
   root.add(o.root);
   o.paracadute(false);
   o.posa({
@@ -33,7 +34,7 @@ function pilota(root, x, y, z, colori) {
       return { mano, gomito: giunto([x + s * 0.19, y + 0.47, z - 0.02], mano, 0.29, 0.27, [s, -1, 0]), piede, ginocchio: giunto([x + s * 0.09, y, z], piede, 0.44, 0.43, [0, 1, 0.3]) };
     }),
   });
-  compatta(o.root);                 // seduto non si muove più
+  if (!NUOVI) compatta(o.root);     // seduto non si muove più (il protagonista è già un pezzo solo)
 }
 
 export function modelloAereo(root) {

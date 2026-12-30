@@ -50,6 +50,7 @@ export function omino(colori = {}, { corto = false, imbrago = true, casco: tipo 
     g.computeVertexNormals();
     const m = mesh(busto, g, mat);
     m.position.set(x, y, z);
+    m.userData.acc = true;                               // imbrago e zaino: si tengono anche sul protagonista
     return m;
   };
   const zaino = !imbrago ? [] : [scatola(M.zaino, 0, 0.3, -0.19, 0.3, 0.44, 0.15, 0.06), scatola(M.fascia, 0, 0.3, -0.27, 0.1, 0.3, 0.02, 0.008)];
@@ -91,6 +92,7 @@ export function omino(colori = {}, { corto = false, imbrago = true, casco: tipo 
     const riga = mesh(testa, new THREE.TorusGeometry(0.129, 0.009, 6, 24, Math.PI), M.fascia);
     riga.rotation.set(0, Math.PI / 2, 0);
   }
+  if (tipo !== 'no') testa.children.slice(1).forEach(m => { m.userData.acc = true; });      // il casco
   arto(busto, M.tuta, 0.055, 0.05)([0, 0.52, 0], [0, 0.59, 0.01]);
   // ---- braccia e gambe
   const arti = [-1, 1].map(s => {
@@ -139,7 +141,7 @@ export function omino(colori = {}, { corto = false, imbrago = true, casco: tipo 
     });
   }
   const paracadute = on => { for (const m of zaino) m.visible = on; };
-  return { root, posa, paracadute };
+  return { root, posa, paracadute, testa };
 }
 
 const lati = f => [-1, 1].map(f);

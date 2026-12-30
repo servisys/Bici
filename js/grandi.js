@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Pezzi, guscio, tra, curva, cassa, palla, anello, disco, giunto, targa, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
 import { ruota } from './auto.js';
-import { omino } from './omino.js';
+import { guidatore } from './guidatore.js';
 
 export function modelloCorriera() {
   const blu = vernice('#12508f'), bianco = vernice('#e9ebee', { metalness: 0.1 }), scuro = vernice('#0b1722', { metalness: 0.75, roughness: 0.06 });
@@ -54,7 +54,7 @@ export function modelloCorriera() {
   new Pezzi().add(nero, new THREE.TorusGeometry(0.24, 0.028, 8, 32), cassa(0, 0, 0, 0.46, 0.05, 0.03)).in(volante);
   volante.position.set(0.72, 1.86, 5.02); volante.rotation.x = -1.0;
   root.add(volante);
-  const guida = omino({ tuta: '#cfd6de', fascia: '#cfd6de', guanto: '#d9a183', scarpa: '#1b1c20' }, { imbrago: false, casco: 'no' });
+  const guida = guidatore({ tuta: '#cfd6de', fascia: '#cfd6de', guanto: '#d9a183', scarpa: '#1b1c20' }, { imbrago: false, casco: 'no' });
   root.add(guida.root);
   const bacino = [0.72, 1.6, 4.55];
   guida.posa({

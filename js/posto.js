@@ -1,13 +1,15 @@
 // Il posto di guida visto da chi guida: volante o manubrio con le mani, cruscotto con gli
 // strumenti che si muovono, cofano e montanti. Coordinate dell’occhio: x a destra, y in alto,
 // z negativo in avanti. La parte bassa resta piccola, perché si deve vedere la strada.
+import { NUOVI } from './personaggi.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { vernice, cromo, plastica, gomma, vetro, fanale, guscio, tra, curva, cassa, palla, Pezzi } from './officina.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Y = V(0, 1, 0);
 const pelle = () => new THREE.MeshStandardMaterial({ color: '#c99371', roughness: 0.6 });
-const manica = color => new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+// chi guida è il protagonista: le maniche sono quelle del suo maglione
+const manica = color => new THREE.MeshStandardMaterial({ color: NUOVI ? '#c4b7a2' : color, roughness: 0.9 });
 const tubo = (punti, r, lati = 8, seg = 32) => curva(punti, r, lati, seg);
 
 // una mano chiusa sull’impugnatura: dorso, quattro dita che girano attorno e il pollice

@@ -19,3 +19,13 @@ Fonte: https://sketchfab.com/3d-models/spy-hypersport-158b48d550144451a59731720f
 
 Modificato per Xplore (`tools/veicoli/moto.mjs`): raddrizzata, ruote e sterzo separati, tolti
 cavalletto e scritte di marca, colore rosso, maglia e immagini alleggerite.
+
+## cross.glb e cross-telefono.glb
+
+"2 stroke dirt-bike" di moto man 135, licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+Fonte: https://sketchfab.com/3d-models/2-stroke-dirt-bike-703c2391f70c47bea4f86412c8b4738b
+(file preso dall'archivio Objaverse, che riporta la stessa licenza).
+
+Modificato per Xplore (`tools/veicoli/cross.mjs`): portata in metri, ruote e sterzo separati,
+colore arancione e materiali nuovi, maglia alleggerita.

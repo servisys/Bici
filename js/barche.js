@@ -92,6 +92,13 @@ export function acquaCitta(city) {
   return f;
 }
 
+// ---- il peso sull'acqua: lo scafo non sta incollato alle onde, le insegue come su una molla
+// smorzata [alzarsi e scendere, beccheggio, rollio (rapidità, 1/s), smorzamento]
+const MOLLE = {
+  motoscafo: [8, 7, 6.5, 0.55], acquascooter: [9, 8, 7, 0.55], offshore: [7, 5.5, 6, 0.6],
+  remi: [5.5, 5, 4.5, 0.6], vela: [4.5, 3.5, 3, 0.6], battello: [2.8, 2.2, 2, 0.8],
+};
+
 // ---- come vanno: spinta, resistenza dell'acqua [fissa, col quadrato della velocità] in m/s²,
 // motore indietro [spinta in m/s², velocità massima], virata, deriva
 const TIPI = {
@@ -121,7 +128,7 @@ export class Barca extends Ride {
     this.mare = mareAlto(scene);
     luciDiBordo(this.model.root, T, tipo);
     Object.assign(this, { skids: !!T.sbanda, drift: 0, loose: 0, scivolata: 0 });
-    Object.assign(this, { volo: null, visto: null, salita: 0, picco: 0, becco: 0, rollio: 0, su: 0, botto: 0, cresta: 0, corsa: 0, prossimo: 12 });
+    Object.assign(this, { volo: null, visto: null, salita: 0, picco: 0, becco: 0, rollio: 0, su: 0, vsu: 0, vbecco: 0, vrollio: 0, freno: 0, cresta: 0, corsa: 0, prossimo: 12 });
   }
 
   // c'è acqua in questo punto?
@@ -197,7 +204,7 @@ export class Barca extends Ride {
     this.mare.nascondi();
     this.volo = null;
     this.visto = null;
-    this.picco = this.su = this.botto = 0;
+    this.picco = this.su = this.vsu = this.vbecco = this.vrollio = this.freno = 0;
   }
 
   // com'è l'acqua qui, per il mare in rilievo
@@ -314,6 +321,20 @@ export class Barca extends Ride {
     }
   }
 
+  // lo scafo insegue l'assetto voluto dall'acqua: ritarda un poco, passa oltre e torna
+  molleggia(q, dt) {
+    const [alza, beccheggia, rolla, smorza] = MOLLE[this.tipo];
+    const passi = Math.ceil(dt * 60), h = dt / passi;
+    for (let i = 0; i < passi; i++)
+      for (const [k, vk, meta, w] of [['su', 'vsu', q.y, alza], ['becco', 'vbecco', q.becco, beccheggia], ['rollio', 'vrollio', q.rollio, rolla]]) {
+        this[vk] += (w * w * (meta - this[k]) - 2 * smorza * w * this[vk]) * h;
+        this[k] += this[vk] * h;
+      }
+    // per quanto molleggi, lo scafo non sparisce sotto l'acqua e non resta per aria
+    const su = Math.max(q.y - 0.45, Math.min(q.y + 0.6, this.su));
+    if (su !== this.su) { this.su = su; this.vsu *= 0.5; }
+  }
+
   // Il galleggiamento: piano lo scafo segue l'acqua che ha sotto (prua, poppa e fianchi). Uno scafo
   // planante lanciato invece ha peso: sta sulle creste senza scendere in ogni cavo, taglia quelle
   // che gli vengono addosso, si stacca e ricade battendo. Quanto salta dipende da come le prende:
@@ -342,34 +363,36 @@ export class Barca extends Ride {
     let y = onda, ripido = becco, fianco = rollio;
     if (this.volo) {
       const q = this.volo;
-      // in cima al salto lo scafo resta appeso un attimo, poi il muso cade e la barca si pianta
+      // in cima al salto lo scafo resta appeso un attimo, poi il muso cade
       q.vy -= 9.81 * (Math.abs(q.vy) < 1.8 ? 0.5 : 1) * dt;
       q.y += q.vy * dt;
-      q.becco += dt * (q.vy < 0 ? 0.34 + Math.min(0.3, -q.vy * 0.08) : 0.12);   // x positiva = prua giù
+      // un'onda che sale sotto la carena la porta su: non la si attraversa
+      if (q.y < onda - 0.35) q.y = onda - 0.35;
+      q.becco += dt * (q.vy < 0 ? 0.24 + Math.min(0.18, -q.vy * 0.05) : 0.12);   // x positiva = prua giù
       q.rollio += q.giro * dt;
+      // allo stacco la prua si alza in un attimo, non di scatto
+      if (q.vy > 0 && q.prua !== undefined) q.becco += (q.prua - q.becco) * Math.min(1, 7 * dt);
       y = q.y; ripido = q.becco; fianco = q.rollio;
       if (q.vy < 0 && q.y <= onda) {
-        // lo scafo affonda un po' nel colpo e il muso si abbassa: la spinta dell'acqua lo rimette su
-
-        const urto = -q.vy, storto = Math.abs(q.becco - becco) + Math.abs(q.rollio - rollio);
-        // ricadendo storti o di piatto si perde velocità
-        // di muso: la prua entra nell'acqua, la barca frena di colpo e alza un muro di spruzzi
-        const muso = q.becco - becco > 0.09 && urto > 3.2;
-        if (urto > 2) this.speed *= 1 - Math.min(muso ? 0.55 : 0.4, (urto - 2) * 0.03 + storto * 0.25 + (muso ? 0.22 : 0));
-        this.botto = Math.min(muso ? 0.6 : 0.35, urto * (muso ? 0.11 : 0.06));
-        if (urto > 3.5) this.message = muso ? 'Piantata di muso!' : storto > 0.35 ? 'Ammaraggio storto!' : 'Bel salto!';
+        // l'acqua non è un muro: il colpo passa alle molle (lo scafo affonda, la prua si immerge,
+        // poi la spinta dell'acqua lo rimette su) e la velocità cala un poco alla volta
+        const urto = -q.vy, storto = Math.abs(q.rollio - rollio);
+        const muso = q.becco - becco > 0.09 && urto > 3.2;          // di muso: la prua entra per prima
+        if (urto > 2) {
+          const persa = Math.min(muso ? 0.28 : 0.22, (urto - 2) * 0.025 + storto * 0.18 + (muso ? 0.08 : 0));
+          this.freno += -Math.log(1 - persa);
+        }
+        Object.assign(this, { su: q.y, becco: q.becco, rollio: q.rollio, vsu: -urto * (muso ? 0.45 : 0.35), vbecco: urto * (muso ? 0.12 : 0.05), vrollio: q.giro * 0.5 });
+        if (urto > 3.5 && !muso) this.message = storto > 0.3 ? 'Ammaraggio storto!' : 'Bel salto!';
         if (urto > 0.9) this.scia.tonfo(x, onda + this.quota(x, z), z, Math.max(2, urto * 1.4));
         if (muso) {
           const px = x + fx * T.lungo * 0.4, pz = z + fz * T.lungo * 0.4;
-          this.scia.tonfo(px, mare.sopra(px, pz) + this.quota(px, pz) + 0.3, pz, urto * 2);
-          this.becco += Math.min(0.16, urto * 0.035);
+          this.scia.tonfo(px, mare.sopra(px, pz) + this.quota(px, pz) + 0.3, pz, urto * 1.5);
         }
         this.volo = null;
         this.ammarato = this.t;
         this.picco = this.salita = 0;
         this.visto = this.cresta = onda;
-        y = this.su = onda - Math.min(0.18, urto * 0.07);
-        this.becco += Math.min(0.1, urto * 0.03);
       }
     } else if (dt > 0 && T.salto) {
       // quanto in fretta sale l'acqua sotto lo scafo
@@ -380,10 +403,8 @@ export class Barca extends Ride {
       const lancio = Math.max(0, Math.min(1, (this.speed - 8) / 9));             // 0 piano, 1 in planata
       // il peso: lanciato, lo scafo resta all'altezza delle creste e risponde in ritardo all'acqua
       this.cresta = Math.max(onda, this.cresta - 0.3 * dt);
-      const voluto = onda + (this.cresta - onda) * 0.7 * lancio;
-      this.su += (voluto - this.su) * Math.min(1, (16 - 10 * lancio) * dt);
-      y = this.su = Math.max(onda - 0.22, Math.min(onda + 0.35, this.su));
-      ripido = becco * (1 - 0.55 * lancio);
+      y = onda + (this.cresta - onda) * 0.7 * lancio;
+      ripido = becco * (1 - 0.4 * lancio);
       fianco = rollio * (1 - 0.35 * lancio);
       // l'onda grande: passata la parte più ripida lo scafo tira dritto e l'acqua gli manca sotto
       const slancio = Math.min(3.6, this.picco * T.salto * 1.1 * lancio);
@@ -397,13 +418,24 @@ export class Barca extends Ride {
         this.prossimo = 11 + Math.random() * 19;
         if (lancio > 0.3 && this.alMare()) colpo = (1.2 + stato.forza.value) * lancio * (0.75 + Math.random() * 0.5) * this.sonda().riparo(x, z);
       }
-      if ((onda_presa || colpo > 0.8) && this.t - (this.ammarato ?? 0) > 0.22) {
+      // il colpo piccolo scuote lo scafo senza staccarlo: la prua si alza e ricade
+      if (colpo > 0 && colpo <= 2) {
+        this.vsu += colpo * 0.45;
+        this.vbecco -= colpo * 0.08;
+        this.vrollio += (Math.random() - 0.5) * colpo * 0.2;
+      }
+      if ((onda_presa || colpo > 2) && this.t - (this.ammarato ?? 0) > 0.22) {
         const vy = Math.max(onda_presa ? slancio : 0, colpo);
-        this.volo = { y: this.su, vy, becco: Math.min(-0.03 - vy * 0.035, becco * 1.3), rollio: fianco + (Math.random() - 0.5) * 0.06, giro: -rollio * 0.5 };
+        this.volo = { y: this.su, vy, becco: this.becco, prua: Math.min(-0.03 - vy * 0.035, becco * 1.3), rollio: this.rollio, giro: -rollio * 0.5 + (Math.random() - 0.5) * 0.12 };
         this.picco = 0;
       }
     }
     this.visto = onda;
+    if (!this.volo && this.freno > 0) {
+      const tolto = this.freno * Math.min(1, 2.2 * dt);
+      this.speed *= Math.exp(-tolto);
+      this.freno -= tolto;
+    }
     return { y, becco: ripido, rollio: fianco, v };
   }
 
@@ -412,16 +444,17 @@ export class Barca extends Ride {
     const T = this.T, t = this.t, grande = this.tipo === 'battello';
     const q = this.galleggia(dt), v = q.v;
     const calma = grande ? 0.01 : 0.02;          // appena un respiro: a muovere la barca è l'onda
-    this.botto *= Math.exp(-dt * 5);
-    const y = this.quota(this.x, this.z) + q.y - this.botto - (grande ? 0.2 : this.tipo === 'motoscafo' ? 0.12 : 0.07) + Math.sin(t * 1.7 + this.x * 0.11) * calma * 0.4;
+    // l'inclinazione pesa meno sulla barca grande
+    const pesa = grande ? 0.8 : 1, meta = { y: q.y, becco: q.becco * pesa, rollio: q.rollio * pesa };
+    const volo = this.volo;
+    if (volo) Object.assign(this, { su: volo.y, becco: volo.becco, rollio: volo.rollio, vsu: 0, vbecco: 0, vrollio: 0 });
+    else if (!dt) Object.assign(this, { su: meta.y, becco: meta.becco, rollio: meta.rollio });
+    else this.molleggia(meta, dt);
+    const y = this.quota(this.x, this.z) + this.su - (grande ? 0.2 : this.tipo === 'motoscafo' ? 0.12 : 0.07) + Math.sin(t * 1.7 + this.x * 0.11) * calma * 0.4;
     this.object.position.set(this.x, y, this.z);
     this.object.rotation.set(0, this.heading, 0);
     const piana = Math.min(1, v / 12);
     this.lean += (this.steer * T.piega * piana - this.lean) * Math.min(1, 3 * dt);
-    // l'inclinazione insegue l'acqua con un po' di peso: di più la barca grande
-    const molle = dt ? Math.min(1, dt * (grande ? 3 : 14)) : 1, pesa = grande ? 0.8 : 1;
-    this.becco += (q.becco * pesa - this.becco) * molle;
-    this.rollio += (q.rollio * pesa - this.rollio) * molle;
     this.model.root.rotation.set(
       -T.prua * Math.min(1, v / 8) * (1.2 - piana * 0.6) + this.becco + Math.sin(t * 1.3) * calma * 0.1, 0,
       this.lean + this.rollio + this.sbandamento + Math.sin(t * 1.9 + 1) * calma * (grande ? 0.08 : 0.3) * (1 - piana));

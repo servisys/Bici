@@ -11,8 +11,8 @@ import { quotaRampa } from './moto.js';
 import { peso } from './peso.js';
 import { urti } from './urti.js';
 import { appoggio } from './appoggio.js';
+import { G } from './sospensioni.js';          // gravità un po’ da videogioco: c’è il tempo di girarsi
 
-const G = 7;                                   // gravità un po’ da videogioco: c’è il tempo di girarsi
 const GIRO = Math.PI * 2;
 const TERRA = { bici: 'ruote', babbo: 'ruote', motostrada: 'ruote', motocross: 'ruote', auto: 'auto', corriera: 'bus', piedi: 'piedi' };
 const SALTO = { bici: 3.6, babbo: 3.4, motostrada: 4.2, motocross: 5.6, auto: 3.4, piedi: 3.4 };
@@ -135,7 +135,8 @@ function aTerra(ride, id, tipo, city) {
     const f = s.figura, metri = Math.hypot(ride.x - s.da[0], ride.z - s.da[1]);
     // le sospensioni incassano il colpo; se è duro si perde anche velocità
     const urto = Math.max(0, -s.vy);
-    s.vmolla = -Math.min(2.4, urto * (pesante ? 0.3 : 0.26));
+    if (piedi) s.vmolla = -Math.min(2.4, urto * 0.26);
+    else ride.toccata = s.vy;                          // i mezzi: sulle loro sospensioni (js/peso.js)
     ride.atterrato = true;                             // la velocità persa qui non è un incidente
     if (urto > 7) ride.speed *= Math.max(0.7, 1 - (urto - 7) * 0.05);
     const botta = piedi && urto > 8;                   // una caduta da più di tre metri: non si resta in piedi
@@ -218,13 +219,17 @@ function aTerra(ride, id, tipo, city) {
     if (!s.aria) {
       const prima = s.alto ?? g, segue = (g - prima) / Math.max(dt, 1e-3), v = Math.abs(ride.speed);
       const rampa = s.q > 0.6 && quota === 0 && v > 3;                 // finita la rampa: si vola
-      const dosso = !pesante && v > 9 && s.vy - segue > 3 && prima + s.vy * dt - G * dt * dt > g && !city.onRoad(ride.x, ride.z);
+      // dosso preso forte: le sospensioni dicono che le ruote non toccano più (js/sospensioni.js)
+      // si vola solo se fra un attimo il suolo sarà davvero più sotto: niente saltelli di un fotogramma
+      const T = 0.15, lancio = Math.max(0, ride.stacco ?? 0);
+      const dosso = !piedi && v > 8 && ride.stacco != null && ride.stacco > -0.5 &&
+        g + lancio * T - G * T * T / 2 > city.height(ride.x + Math.sin(ride.heading) * ride.speed * T, ride.z + Math.cos(ride.heading) * ride.speed * T) + 0.04;
       s.alto = g;
       if (premuto && !s.premuto) { stacca(Math.max(0, s.vy) + SALTO[id], input); s.tenuto = 0; }
       // a piedi, oltre un bordo alto si cade davvero invece di scendere di scatto
       else if (piedi && s.alto !== null && prima - g > 0.9 && prima - g < 30) stacca(0, input), s.alto = prima;
       else if (rampa) stacca(Math.min(bus ? 4.5 : 7.5, v * 0.3 + 2), input), s.alto = prima;
-      else if (dosso) stacca(s.vy, input), s.alto = prima;
+      else if (dosso) stacca(lancio, input), s.alto = g;
       else s.vy = Math.max(-6, Math.min(7, segue));
     }
     s.q = quota;

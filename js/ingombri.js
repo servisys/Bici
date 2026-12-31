@@ -104,7 +104,7 @@ export function cima(w, x, z) {
 // Misura il mondo disegnato: radice è la scena della città, suolo la quota di chi cammina
 export function misuraIngombri(city, radice, suolo) {
   const muri = [];
-  for (const lista of city.walls.map.values()) for (const w of lista) if (!w.cime && (!w.casa || w.casa.own) && !w.step && !w.pigro && w.level === undefined && !w.quota) { w.cime = true; muri.push(w); }
+  for (const lista of city.walls.map.values()) for (const w of lista) if (!w.cime && (!w.casa || w.casa.own) && (!w.step || w.salta) && !w.pigro && w.level === undefined && !w.quota) { w.cime = true; muri.push(w); }
   const m = misuratore(muri, suolo);
   radice.updateMatrixWorld(true);
   const da = radice.matrixWorld.clone().invert();

@@ -433,15 +433,19 @@ function avviso(testo) {
   clearTimeout(spegni);
   spegni = setTimeout(() => { $('toast').hidden = true; }, 2200);
 }
-// i posti della prova: la piazza, il colle, un viale dritto e due vie di tutti i giorni
-const POSTI = [['Piazza Libertà', 0, 0], ['Castello', 40, -190]];
-for (const nome of ['Viale', 'Via Aquileia', 'Via Gemona', 'Via Poscolle']) {
-  const lunghe = strade.filter(s => s.type >= 1 && s.type <= 2 && s.name.startsWith(nome))
+// i posti della prova: quelli che nel gioco di oggi vengono male, e un viale dritto
+const POSTI = [['Piazza Libertà', 0, 0]];
+for (const [etichetta, nome, quanto] of [['Piazza Primo Maggio', 'Piazza Primo Maggio', 0.5], ['Castello (salita)', 'Salita al Castello', 0.15],
+  ['Via Mercatovecchio', 'Via Mercatovecchio', 0.15], ['Via Manin', 'Via Daniele Manin', 0.2], ['Viale Trieste', 'Viale Trieste', 0.33]]) {
+  const lunghe = strade.filter(s => s.name === nome)
     .map(s => ({ s, l: s.p.reduce((t, p, i) => t + (i ? Math.hypot(p[0] - s.p[i - 1][0], p[1] - s.p[i - 1][1]) : 0), 0) }))
     .sort((a, b) => b.l - a.l);
   if (!lunghe.length) continue;
-  const { s } = lunghe[0];
-  POSTI.push([s.name, ...s.p[Math.floor(s.p.length / 3)]]);
+  const { p } = lunghe[0].s;
+  // il punto a quella frazione della via
+  let resto = lunghe[0].l * quanto, i = 1;
+  while (i < p.length - 1 && resto > Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])) { resto -= Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); i++; }
+  POSTI.push([etichetta, ...p[i - 1]]);
 }
 function vai(n) {
   const [, x, z] = POSTI[n % POSTI.length];

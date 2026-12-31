@@ -57,6 +57,10 @@ def direzione(a, lato):
     return math.atan2(q.y - p[0][1], q.x - p[0][0])
 
 
+def genere(c):
+    return 0 if CLASSI[c][0] <= 3 else 1 if CLASSI[c][0] == 4 else 2
+
+
 def vie(tutti):
     """Unisce gli archi in vie: a ogni incrocio si accoppiano i due che proseguono più dritti."""
     nodi = {}
@@ -69,7 +73,8 @@ def vie(tutti):
         for i, u in enumerate(capi):
             for v in capi[i + 1:]:
                 a, b = tutti[u[0]], tutti[v[0]]
-                if u[0] == v[0] or (CLASSI[a['c']][0] <= 3) != (CLASSI[b['c']][0] <= 3):
+                # si uniscono solo tratti dello stesso genere (auto, pedonale, vialetto) e della stessa via
+                if u[0] == v[0] or genere(a['c']) != genere(b['c']) or a['n'] and b['n'] and a['n'] != b['n']:
                     continue
                 piega = abs(math.remainder(direzione(a, u[1]) - direzione(b, v[1]) - math.pi, 2 * math.pi))
                 stesso = a['n'] and a['n'] == b['n']
@@ -97,9 +102,10 @@ def vie(tutti):
                     pesi[a['c']] = pesi.get(a['c'], 0) + LineString(p).length
                 nomi = {}
                 for i, _ in catena:
-                    nomi[tutti[i]['n']] = nomi.get(tutti[i]['n'], 0) + 1
+                    nomi[tutti[i]['n']] = nomi.get(tutti[i]['n'], 0) + LineString(tutti[i]['p']).length
+                nomi.pop('', None)
                 c = max(pesi, key=pesi.get)
-                fuori.append({'c': c, 'n': max(nomi, key=nomi.get), 'p': pts})
+                fuori.append({'c': c, 'n': max(nomi, key=nomi.get) if nomi else '', 'p': pts})
     return fuori
 
 

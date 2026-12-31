@@ -122,12 +122,17 @@ def build(raw):
 
     linee = []
     for s in raw['segments']:
-        flags = [v for x in (s.get('road_flags') or []) for v in (x.get('values') or [])]
-        if s['subtype'] != 'road' or s['class'] not in strade_osm.CLASSI or 'is_tunnel' in flags:
+        # galleria vera solo se copre quasi tutto il tratto: un arco o una porta (via Manin) resta strada
+        galleria = sum((x['between'][1] - x['between'][0]) if x.get('between') else 1
+                       for x in (s.get('road_flags') or []) if 'is_tunnel' in (x.get('values') or []))
+        if s['subtype'] != 'road' or s['class'] not in strade_osm.CLASSI or galleria > 0.6:
             continue
         for ln in b.lines(b.project(wkb.loads(s['geometry'])).intersection(zone)):
             if ln.length >= 1:
                 linee.append((s['class'], s.get('subclass'), (s['names'] or {}).get('primary') or '', ln))
+    piazze = unary_union([p for s in ('land_use', 'land') for f in raw[s] if f['class'] in ('pedestrian', 'plaza')
+                          for p in b.polygons(b.project(wkb.loads(f['geometry'])))])
+    linee = [l for l in linee if not (l[0] in ('pedestrian', 'footway') and l[3].length < 60 and l[3].intersection(piazze).length > 0.7 * l[3].length)]
     strade = strade_osm.raddrizza(strade_osm.vie(strade_osm.archi(strade_osm.ripulisci(linee))))
     for q in strade:
         strade_osm.raccorda(q)

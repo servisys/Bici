@@ -111,6 +111,28 @@ async function davantiAlTraffico(voglio) {
   return null;
 }
 
+// col disegno acceso arrivano i modelli veri dei mezzi di chi gioca: quello preso deve restare com'era
+async function resta(cosa) {
+  await disegno(true);
+  await page.waitForTimeout(25000);
+  const r = await gioco.evaluate(() => {
+    const r = window.gioco.ride, extra = [];
+    const giro = o => {
+      for (const c of o.children) {
+        if (c === r.vestito?.g || (r.wheels || r.model.wheels).includes(c) || c.userData.guidatore) continue;
+        let guida = false;
+        c.traverse(m => { guida ||= !!m.userData.guidatore; });
+        if (guida) giro(c); else if (c.visible) extra.push(c.name || c.type);
+      }
+    };
+    giro(r.model.root);
+    return { dentro: !!r.vestito?.g.parent, nome: r.vestito?.g.userData.nome, extra };
+  });
+  await disegno(false);
+  assert.ok(r.dentro && !r.extra.length, `${cosa} resta quello rubato (${JSON.stringify(r)})`);
+  dice(`${cosa}: resta ${r.nome}`);
+}
+
 async function rubaEGuida(nome, voglio, atteso) {
   const c = await davantiAlTraffico(voglio);
   assert.ok(c, `compare «Ruba» davanti a ${nome}: ${await bottoni()}`);
@@ -122,7 +144,8 @@ async function rubaEGuida(nome, voglio, atteso) {
   assert.ok(autista?.vivo && autista.fatta > 0.5, `chi guidava è sceso e si allontana (${JSON.stringify(autista)})`);
   const s = await stato();
   assert.equal(s.mezzo, atteso, `si guida (${JSON.stringify(s)})`);
-  if (c.tipo === 'auto' || c.tipo === 'furgone') assert.ok(s.rubato && s.coperte > 0, `con la carrozzeria presa (${JSON.stringify(s)})`);
+  assert.ok(s.rubato && s.coperte > 0, `con la carrozzeria presa (${JSON.stringify(s)})`);
+  await resta(nome);
   dice(`rubato dal traffico: ${c.tipo} -> ${s.mezzo}; chi guidava ha fatto ${autista.fatta.toFixed(1)} m`);
   await scatta(`rubato-${c.tipo}`);
   await tasto('KeyW', 3000);
@@ -144,7 +167,7 @@ async function scendiERisali() {
   await tasto('KeyE', 200);
   await page.waitForTimeout(6000);
   s = await stato();
-  assert.ok(s.mezzo !== 'piedi' && (s.mezzo !== 'auto' || s.rubato), `risalito sullo stesso (${JSON.stringify(s)})`);
+  assert.ok(s.mezzo !== 'piedi' && s.rubato, `risalito sullo stesso (${JSON.stringify(s)})`);
   dice(`sceso e risalito: ${s.mezzo}`);
 }
 
@@ -197,6 +220,42 @@ dice('rubata un’auto in sosta');
 await scendiERisali();
 await gioco.evaluate(() => window.gioco.choose('piedi'));
 await page.waitForTimeout(3000);
+
+// ---- un'auto di un parcheggio disegnato a mano (ospedale, Bearzi): si prende e il suo ingombro va via
+const ferma = await gioco.evaluate(async () => {
+  const THREE = await import('./vendor/three.module.min.js');
+  let s = window.gioco.ride.object; while (s.parent) s = s.parent;
+  s.updateMatrixWorld(true);
+  let m = null;
+  s.traverse(o => { if (!m && o.isInstancedMesh && o.userData.muri) m = o; });
+  if (!m) return null;
+  const M = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), t = new THREE.Vector3();
+  m.getMatrixAt(0, M); M.premultiply(m.matrixWorld).decompose(p, q, t);
+  const muso = new THREE.Vector3(0, 0, 1).applyQuaternion(q), { unica } = window.gioco;
+  window.__muro = m.userData.muri[0][0];
+  return { x: p.x - unica.x(0), z: p.z - unica.z(0), h: Math.atan2(muso.x, muso.z) };
+});
+assert.ok(ferma, 'ci sono le auto dei parcheggi');
+await gioco.evaluate(p => window.gioco.ride.place(p.x + Math.cos(p.h) * 1.4, p.z - Math.sin(p.h) * 1.4, p.h - Math.PI / 2), ferma);
+await page.waitForTimeout(8000);
+assert.ok((await bottoni()).some(t => t === 'Ruba l’auto'), `compare «Ruba» al parcheggio: ${await bottoni()}`);
+await scatta('parcheggio-prima');
+await tasto('KeyE', 200);
+await page.waitForTimeout(8000);
+s = await stato();
+assert.ok(s.mezzo === 'auto' && s.rubato, `si guida l’auto del parcheggio (${JSON.stringify(s)})`);
+assert.ok(await gioco.evaluate(() => window.__muro[0] === 1e7), 'il suo ingombro non c’è più');
+await resta('l’auto del parcheggio');
+await scatta('parcheggio-presa');
+await gioco.evaluate(() => window.gioco.choose('piedi'));
+await page.waitForTimeout(3000);
+
+// ---- l'auto di Nadia è un'auto ferma: ci si sale anche prima della missione
+const nadia = await gioco.evaluate(() => { const a = window.gioco.vivo.punti.auto; return { x: a.x, z: a.z, h: a.h }; });
+await gioco.evaluate(p => window.gioco.ride.place(p.x + Math.cos(p.h) * 1.9, p.z - Math.sin(p.h) * 1.9, p.h - Math.PI / 2), nadia);
+await page.waitForTimeout(5000);
+assert.ok((await bottoni()).some(t => t === 'Sali in auto'), `si sale sull’auto ferma in piazza: ${await bottoni()}`);
+dice('auto di Nadia: si sale senza missione');
 
 // ---- un'altra città, senza missioni
 await gioco.evaluate(() => { const g = window.gioco, l = document.getElementById('place'); l.value = [...l.options].find(o => o.text === 'Gorizia').value; l.dispatchEvent(new Event('change')); document.getElementById('free').click(); });

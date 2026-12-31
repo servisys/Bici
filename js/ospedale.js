@@ -4,7 +4,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, rgb, box, roof, oriented, lathe } from './geom.js';
 import { segmentDistance } from './data.js';
-import { carShape } from './carshape.js';
+import { autoFerme } from './carshape.js';
 
 const H = 4.6, HALF = 3.5, FRONT = 24.5, A0 = 5, A1 = 92;         // quota e misure del piano alto
 // coordinate di facciata: "a" lungo il prospetto, "n" verso il parcheggio
@@ -86,6 +86,7 @@ export function ospedale(city, M, scene) {
     const seg = [p[0], p[1], q[0], q[1]];
     Object.assign(seg, { open: [], solid: true, keep: true }, extra);
     city.walls.add(...seg, seg);
+    return seg;
   };
   const both = (mesh, pts, color) => mesh.quad(...pts, color);      // "plain" si vede dai due lati
   const at3 = (p, y) => [p[0], y, p[1]];
@@ -225,12 +226,11 @@ export function ospedale(city, M, scene) {
     const w = a0 === a1 ? [0.06, 0] : [0, 0.06];
     both(M.plain, [yard(a0 - w[0], n0 - w[1], 0.11), yard(a1 - w[0], n1 - w[1], 0.11), yard(a1 + w[0], n1 + w[1], 0.11), yard(a0 + w[0], n0 + w[1], 0.11)], BLUE);
   };
-  const paint = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const cars = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78'].map(c => { const m = new Mesh(); carShape(m, rgb(c)); return m.build(paint).geometry; });
+  const colori = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78'];
   let seed = 3;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const heading = Math.atan2(NX[0], NX[1]);
-  const posti = cars.map(() => []), auto = new THREE.Object3D();
+  const posti = [];
   for (const n of [30, 41, 47, 58, 64]) {
     for (let a = 2; a <= 84; a += 2.6) {
       if (Math.abs(a - 40) < 4) continue;                    // il corsello centrale
@@ -238,23 +238,13 @@ export function ospedale(city, M, scene) {
       stripe(a - 1.3, n - 2.5, a + 1.3, n - 2.5);
       if (rnd() < 0.7) {
         const [x, z] = P(a, n), colore = Math.floor(rnd() * 5);
-        auto.position.set(x, g0(x, z) + 0.02, z);
-        auto.rotation.y = heading + (n === 47 || n === 64 ? Math.PI : 0);
-        auto.updateMatrix();
-        posti[colore].push(auto.matrix.clone());
-        solid(P(a, n - 1.8), P(a, n + 1.8));
+        posti.push({ x, y: g0(x, z) + 0.02, z, h: heading + (n === 47 || n === 64 ? Math.PI : 0), colore: colori[colore],
+          muri: [solid(P(a, n - 1.8), P(a, n + 1.8))] });
       }
     }
   }
-  // un disegno per colore, non uno per auto; volando alti si spengono come le altre auto ferme
-  posti.forEach((dove, c) => {
-    if (!dove.length) return;
-    const mesh = new THREE.InstancedMesh(cars[c], paint, dove.length);
-    dove.forEach((m, i) => mesh.setMatrixAt(i, m));
-    mesh.castShadow = true;
-    mesh.userData.minuto = true;
-    scene.add(mesh);
-  });
+  // volando alti si spengono come le altre auto ferme
+  for (const mesh of autoFerme(scene, posti)) mesh.userData.minuto = true;
   // alberelli e cartelli di settore
   const label = (text, bg, fg, w, h, size) => new THREE.MeshBasicMaterial({ map: canvasTexture(w, h, (g) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h);

@@ -1,12 +1,31 @@
-// La forma di un'auto ferma (parcheggi): è una delle carrozzerie del traffico, copiata
-// triangolo per triangolo con il colore scelto. "paint" è il colore della carrozzeria.
-import { formaAuto } from './traffico-modelli.js';
+// Le auto ferme nei parcheggi disegnati a mano (Bearzi, Lauzacco, ospedale): le stesse carrozzerie del
+// traffico e della sosta, con il loro modello da vicino, e si possono prendere come le altre.
+import * as THREE from '../vendor/three.module.min.js';
+import { formaAuto, verniceTraffico } from './traffico-modelli.js';
+import { AUTO, forma, sosta } from './traffico-veri.js';
 
-const forme = {};
-export function carShape(mesh, paint, tipo = 'compatta') {
-  const g = forme[tipo] ||= formaAuto(tipo);
-  const P = g.attributes.position.array, C = g.attributes.color.array, T = g.attributes.tinta.array;
-  const punto = i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
-  for (let i = 0; i < T.length; i += 3)
-    mesh.tri(punto(i), punto(i + 1), punto(i + 2), T[i] ? paint : { r: C[i * 3], g: C[i * 3 + 1], b: C[i * 3 + 2] });
+let vernice = null;
+
+// "posti": [{ x, y, z, h, colore, muri }] (muri: i tratti d'ingombro di quell'auto, da togliere se la si prende)
+export function autoFerme(scene, posti) {
+  vernice ||= verniceTraffico();
+  const uno = new THREE.Object3D(), tinta = new THREE.Color();
+  return AUTO.flatMap((nome, k) => {
+    const miei = posti.filter((_, i) => i % AUTO.length === k);
+    if (!miei.length) return [];
+    const mesh = new THREE.InstancedMesh(forma(nome, () => formaAuto(['compatta', 'berlina', 'familiare'][k % 3])), vernice, miei.length);
+    miei.forEach((p, i) => {
+      uno.position.set(p.x, p.y, p.z);
+      uno.rotation.y = p.h;
+      uno.updateMatrix();
+      mesh.setMatrixAt(i, uno.matrix);
+      mesh.setColorAt(i, tinta.set(p.colore));
+    });
+    mesh.castShadow = true;
+    mesh.userData.shared = true;
+    mesh.userData.muri = miei.map(p => p.muri);
+    scene.add(mesh);
+    sosta(mesh, nome);
+    return [mesh];
+  });
 }

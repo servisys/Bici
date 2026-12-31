@@ -333,7 +333,7 @@ export class Moto extends Ride {
     else next = Math.abs(v) < 0.3 && Math.abs(slope) < 0.05 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.moto + 0.001 * v * v) * dt - slope * G * 0.3 * dt;
     if (!this.air && !strada && v > 1) next -= T.fuori * 0.25 * dt;         // fuori strada la gomma liscia affonda
     this.speed = Math.max(-1.4, Math.min(VELOCITA[this.tipo].vera[1], next));
-    this.steer += (input.steer - this.steer) * Math.min(1, dt * 6);
+    this.steer += (input.steer - this.steer) * Math.min(1, dt * (input.steer ? 4.8 : 6));
     const s = this.speed;
     let yaw = this.steer * Math.min(1.5, 9 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 2) * Math.sign(s);
     if (this.air) yaw *= 0.3;

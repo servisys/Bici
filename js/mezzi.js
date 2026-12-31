@@ -266,7 +266,7 @@ export class Car extends Ride {
     else if (input.aria) next = v;                 // in salto le ruote non toccano: niente freno motore
     else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.auto + 0.0009 * v * v) * dt - Math.max(-0.15, Math.min(0.15, slope)) * 3 * dt;
     this.speed = Math.max(-4, Math.min(VELOCITA.auto.vera[1], next));
-    this.steer = ease(this.steer, input.steer, 8, dt);
+    this.steer = ease(this.steer, input.steer, input.steer ? 5.5 : 8, dt);
     const s = this.speed;
     let yaw = this.steer * Math.min(1.3, 9 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 3) * Math.sign(s);
     const ax = (s - v) / dt;

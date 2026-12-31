@@ -10,15 +10,33 @@ Uso:  pip install pyarrow shapely numpy pillow
 """
 import json, math, os, re, sys
 from shapely import wkb, constrained_delaunay_triangles
-from shapely.geometry import Polygon, Point, box
+from shapely.geometry import Polygon, Point, LineString
+from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_udine as b
+import strade_osm
+import numpy as np
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 R = 1300                       # raggio della zona attorno a Piazza Libertà, metri
-AREA = 'theme=divisions/type=division_area/'
+LATO = 400                     # celle per lato della griglia del terreno
+
+
+def quota_lidar(T, C, x, z):
+    def bilineare(h, nx, ny, gx, gz):
+        gx, gz = max(0, min(nx - 1.001, gx)), max(0, min(ny - 1.001, gz))
+        i, j = int(gx), int(gz)
+        fx, fz, k = gx - i, gz - j, j * nx + i
+        return (h(k) * (1 - fx) + h(k + 1) * fx) * (1 - fz) + (h(k + nx) * (1 - fx) + h(k + nx + 1) * fx) * fz
+    base = bilineare(lambda k: T['h'][k] / 10, T['nx'], T['nz'], (x - T['x0']) / T['cell'], (z - T['z0']) / T['cell'])
+    x1, z1 = C['x0'] + (C['nx'] - 1) * C['passo'], C['z0'] + (C['nz'] - 1) * C['passo']
+    if not (C['x0'] < x < x1 and C['z0'] < z < z1):
+        return base
+    fine = bilineare(lambda k: -3.9 if C['q'][k] < -5 else C['q'][k], C['nx'], C['nz'], (x - C['x0']) / C['passo'], (z - C['z0']) / C['passo'])
+    peso = max(0, min(x - C['x0'], x1 - x, z - C['z0'], z1 - z, 20)) / 20
+    return base * (1 - peso) + fine * peso
 
 
 def download():
@@ -26,7 +44,7 @@ def download():
     x, y = R / b.KX, R / b.KZ
     bb = (b.LON0 - x, b.LAT0 - y, b.LON0 + x, b.LAT0 + y)
     out = {'buildings': query('theme=buildings/type=building/', ['names', 'height', 'num_floors', 'class', 'geometry'], bb),
-           'segments': query('theme=transportation/type=segment/', ['names', 'subtype', 'class', 'road_flags', 'geometry'], bb)}
+           'segments': query('theme=transportation/type=segment/', ['names', 'subtype', 'class', 'subclass', 'road_flags', 'geometry'], bb)}
     for key in ('water', 'land_use', 'land'):
         out[key] = query(f'theme=base/type={key}/', ['subtype', 'class', 'geometry'], bb)
     return out
@@ -100,21 +118,60 @@ def build(raw):
                 continue
             q = p.representative_point()
             lidar = next((high[i] for i in tree.query(q) if polys[i].contains(q) and abs(polys[i].area - p.area) < 0.35 * p.area), 0)
-            d, inner, slopes = roof(p, p.area, kind)
-            rise = 0 if inner is None else min(3.0, d * 0.48)
-            buildings.append({'h': round(h * 10), 'l': round(lidar * 10), 'k': kind, 'n': name,
-                              'r': [ring(r) for r in [p.exterior, *p.interiors]],
-                              't': triangles(slopes, inner, rise), 's': round(rise * 10)})
+            buildings.append({'g': p, 'h': round(h * 10), 'l': round(lidar * 10), 'k': kind, 'n': name})
 
-    roads = []
+    linee = []
     for s in raw['segments']:
         flags = [v for x in (s.get('road_flags') or []) for v in (x.get('values') or [])]
-        if s['subtype'] != 'road' or s['class'] not in b.ROADS or 'is_tunnel' in flags:
+        if s['subtype'] != 'road' or s['class'] not in strade_osm.CLASSI or 'is_tunnel' in flags:
             continue
-        t, w = b.ROADS[s['class']]
-        for ln in b.lines(b.project(wkb.loads(s['geometry'])).intersection(zone).simplify(0.3)):
+        for ln in b.lines(b.project(wkb.loads(s['geometry'])).intersection(zone)):
             if ln.length >= 1:
-                roads.append([t, round(w * 10), (s['names'] or {}).get('primary') or '', ring_line(ln)])
+                linee.append((s['class'], s.get('subclass'), (s['names'] or {}).get('primary') or '', ln))
+    strade = strade_osm.raddrizza(strade_osm.vie(strade_osm.archi(strade_osm.ripulisci(linee))))
+    for q in strade:
+        strade_osm.raccorda(q)
+    # le case non stanno sulla carreggiata: si ritagliano; se ne resterebbe meno di metà è un passaggio
+    carreggiata = [LineString(q['p']).buffer(strade_osm.CLASSI[q['c']][1] / 2 + 0.3, cap_style='flat', join_style='round')
+                   for q in strade if strade_osm.CLASSI[q['c']][0] <= 4 and len(q['p']) > 1]
+    vicine = STRtree(carreggiata)
+    ritagliate = passaggi = 0
+    for q in buildings:
+        g = q.pop('g')
+        sopra = [carreggiata[i] for i in vicine.query(g, predicate='intersects')]
+        if sopra:
+            resto = g.difference(unary_union(sopra))
+            if resto.area > 0.55 * g.area:
+                ritagliate += resto.area < g.area - 1
+                g = resto
+            else:
+                passaggi += 1
+        q['pezzi'] = [p for p in b.polygons(g.simplify(0.3)) if p.area >= 10 and p.is_valid]
+    case = []
+    for q in buildings:
+        for p in q.pop('pezzi'):
+            d, inner, slopes = roof(p, p.area, q['k'])
+            rise = 0 if inner is None else min(3.0, d * 0.48)
+            case.append({**q, 'r': [ring(r) for r in [p.exterior, *p.interiors]], 't': triangles(slopes, inner, rise), 's': round(rise * 10)})
+
+    # terreno LiDAR: la griglia di 25 m del gioco e quella di 5 m sul colle, poi spianato sotto le strade
+    T = game['terrain']
+    with open(os.path.join(ROOT, 'js', 'colle-udine.js'), encoding='utf-8') as f:
+        testo = f.read()
+    colle = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
+    passo = 2 * R / LATO
+    griglia = np.array([[quota_lidar(T, colle, -R + i * passo, -R + j * passo) for i in range(LATO + 1)] for j in range(LATO + 1)])
+    def quota(x, z):
+        gx, gz = min(max((x + R) / passo, 0), LATO - 0.001), min(max((z + R) / passo, 0), LATO - 0.001)
+        i, j = int(gx), int(gz)
+        fx, fz = gx - i, gz - j
+        return float((griglia[j, i] * (1 - fx) + griglia[j, i + 1] * fx) * (1 - fz) + (griglia[j + 1, i] * (1 - fx) + griglia[j + 1, i + 1] * fx) * fz)
+    strade_osm.profili(strade, quota)
+    piana = strade_osm.spiana(griglia, -R, passo, strade)
+    roads = [[strade_osm.CLASSI[q['c']][0], round(strade_osm.CLASSI[q['c']][1] * 10), q['n'],
+              [v for x, z in q['p'] for v in (round(x * 10), round(z * 10))]] for q in strade if len(q['p']) > 1]
+    print(f'case ritagliate {ritagliate}, attraversate da un passaggio {passaggi}')
+    buildings = case
 
     areas, water, trees = {k: [] for k in ('water', 'green', 'paved', 'pitch')}, [], []
     groups = {'green': {'park', 'grass', 'garden', 'grassland', 'meadow', 'village_green', 'recreation_ground', 'flowerbed', 'playground', 'cemetery', 'green', 'wood', 'forest', 'scrub'},
@@ -145,17 +202,10 @@ def build(raw):
                 if p.area > 15:
                     areas[key].append([ring(r) for r in [p.exterior, *p.interiors]])
 
-    ground = {k: game['terrain'][k] for k in ('x0', 'z0', 'cell', 'nx', 'nz', 'h')}
-    # del terreno basta il riquadro della zona
-    c, x0, z0 = ground['cell'], ground['x0'], ground['z0']
-    i0, j0 = int((-R - 200 - x0) // c), int((-R - 200 - z0) // c)
-    n = int((2 * R + 400) // c) + 2
-    ground = {'x0': x0 + i0 * c, 'z0': z0 + j0 * c, 'cell': c, 'nx': n, 'nz': n,
-              'h': [game['terrain']['h'][(j0 + j) * game['terrain']['nx'] + i0 + i] for j in range(n) for i in range(n)]}
     print(f'edifici {len(buildings)} (senza altezza {missing}, con confronto LiDAR {sum(1 for q in buildings if q["l"])}) '
           f'strade {len(roads)} alberi {len(trees)}')
     return {'r': R, 'buildings': buildings, 'roads': roads, 'areas': areas, 'water': water,
-            'trees': [round(v * 10) for p in trees for v in p], 'ground': ground}
+            'trees': [round(v * 10) for p in trees for v in p], 'quote': [int(v) for v in np.round(piana * 10).ravel()]}
 
 
 def ring_line(ln):
@@ -163,7 +213,17 @@ def ring_line(ln):
 
 
 if __name__ == '__main__':
-    data = build(download())
+    import pickle
+    cache = os.environ.get('CACHE_OSM')
+    if cache and os.path.exists(cache):
+        with open(cache, 'rb') as f:
+            raw = pickle.load(f)
+    else:
+        raw = download()
+        if cache:
+            with open(cache, 'wb') as f:
+                pickle.dump(raw, f)
+    data = build(raw)
     path = os.path.join(ROOT, 'data', 'prova-osm.json')
     with open(path + '.tmp', 'w', encoding='utf-8') as f:
         json.dump(data, f, separators=(',', ':'), ensure_ascii=False)

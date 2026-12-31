@@ -6,7 +6,6 @@ import { Bike } from './bike.js';
 import { Walker, Car, Helicopter } from './mezzi.js';
 import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
-import colle from './colle-udine.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -38,27 +37,10 @@ const R = dati.r;
 
 const coppie = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push([a[i] / 10, a[i + 1] / 10]); return p; };
 
-// ---- terreno: solo il rilievo LiDAR (griglia di 25 m, e quella fitta di 5 m sul colle)
-const G = dati.ground;
-function base(x, z) {
-  const gx = Math.max(0, Math.min(G.nx - 1.001, (x - G.x0) / G.cell)), gz = Math.max(0, Math.min(G.nz - 1.001, (z - G.z0) / G.cell));
-  const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * G.nx + i;
-  return ((G.h[k] * (1 - fx) + G.h[k + 1] * fx) * (1 - fz) + (G.h[k + G.nx] * (1 - fx) + G.h[k + G.nx + 1] * fx) * fz) / 10;
-}
-function rilievo(x, z) {
-  const C = colle, x1 = C.x0 + (C.nx - 1) * C.passo, z1 = C.z0 + (C.nz - 1) * C.passo;
-  if (x <= C.x0 || x >= x1 || z <= C.z0 || z >= z1) return base(x, z);
-  const gx = (x - C.x0) / C.passo, gz = (z - C.z0) / C.passo;
-  const i = Math.min(C.nx - 2, Math.floor(gx)), j = Math.min(C.nz - 2, Math.floor(gz)), fx = gx - i, fz = gz - j, k = j * C.nx + i;
-  const q = n => C.q[n] < -5 ? -3.9 : C.q[n];
-  const v = (q(k) * (1 - fx) + q(k + 1) * fx) * (1 - fz) + (q(k + C.nx) * (1 - fx) + q(k + C.nx + 1) * fx) * fz;
-  const peso = Math.max(0, Math.min(x - C.x0, x1 - x, z - C.z0, z1 - z, 20)) / 20;
-  return base(x, z) * (1 - peso) + v * peso;
-}
-// la stessa griglia per disegnare e per camminarci: niente ruote sotto il prato
+// ---- terreno: il rilievo LiDAR, spianato sotto le strade (tools/strade_osm.py). La stessa griglia
+// serve per disegnare e per camminarci: niente ruote sotto il prato
 const LATO = 400, PASSO = 2 * R / LATO;
-const quote = new Float32Array((LATO + 1) ** 2);
-for (let j = 0; j <= LATO; j++) for (let i = 0; i <= LATO; i++) quote[j * (LATO + 1) + i] = rilievo(-R + i * PASSO, -R + j * PASSO);
+const quote = Float32Array.from(dati.quote, v => v / 10);
 function suolo(x, z) {
   const gx = Math.max(0, Math.min(LATO - 0.001, (x + R) / PASSO)), gz = Math.max(0, Math.min(LATO - 0.001, (z + R) / PASSO));
   const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * (LATO + 1) + i;
@@ -451,9 +433,18 @@ function avviso(testo) {
   clearTimeout(spegni);
   spegni = setTimeout(() => { $('toast').hidden = true; }, 2200);
 }
-const PARTENZE = { liberta: [0, 0], castello: [40, -190] };
-function vai(nome) {
-  const [x, z] = PARTENZE[nome];
+// i posti della prova: la piazza, il colle, un viale dritto e due vie di tutti i giorni
+const POSTI = [['Piazza Libertà', 0, 0], ['Castello', 40, -190]];
+for (const nome of ['Viale', 'Via Aquileia', 'Via Gemona', 'Via Poscolle']) {
+  const lunghe = strade.filter(s => s.type >= 1 && s.type <= 2 && s.name.startsWith(nome))
+    .map(s => ({ s, l: s.p.reduce((t, p, i) => t + (i ? Math.hypot(p[0] - s.p[i - 1][0], p[1] - s.p[i - 1][1]) : 0), 0) }))
+    .sort((a, b) => b.l - a.l);
+  if (!lunghe.length) continue;
+  const { s } = lunghe[0];
+  POSTI.push([s.name, ...s.p[Math.floor(s.p.length / 3)]]);
+}
+function vai(n) {
+  const [, x, z] = POSTI[n % POSTI.length];
   const r = city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);
   if (ride.flies) ride.place(x, z + 180, Math.PI);
   else if (r) ride.place(r.x, r.z, r.heading);
@@ -463,8 +454,10 @@ $('btn-ride').onclick = () => { const id = Object.keys(MEZZI); scegli(id[(id.ind
 $('btn-cam').onclick = cambiaVista;
 $('btn-road').onclick = tornaInStrada;
 $('btn-luce').onclick = () => luce(stile === 'sera' ? 'giorno' : 'sera');
-let aCastello = false;
-$('btn-vai').onclick = () => { aCastello = !aCastello; vai(aCastello ? 'castello' : 'liberta'); $('btn-vai').textContent = aCastello ? '📍 Vai in piazza Libertà' : '📍 Vai al Castello'; };
+let posto = 0;
+const prossimo = () => POSTI[(posto + 1) % POSTI.length][0];
+$('btn-vai').textContent = `📍 Vai: ${prossimo()}`;
+$('btn-vai').onclick = () => { posto = (posto + 1) % POSTI.length; vai(posto); $('btn-vai').textContent = `📍 Vai: ${prossimo()}`; };
 $('btn-altezze').onclick = () => {
   lidar = !lidar;
   $('btn-altezze').textContent = lidar ? '📏 Altezze: LiDAR' : '📏 Altezze: OpenStreetMap';
@@ -548,12 +541,12 @@ costruisci();
 luce(stile);
 for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
 ride.x = ride.z = 0;
-vai('liberta');
+vai(0);
 comandi.mezzo(mezzo, ride);
 $('attesa').remove();
 
 // per le prove automatiche
-window.zona = { city, camera, renderer, scegli, luce, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { POSTI, city, camera, renderer, scegli, luce, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {

@@ -90,3 +90,21 @@ e https://sketchfab.com/3d-models/train-mark-4-carriage-std-swallow-livery-2d3b5
 
 Modificati per Xplore (`tools/veicoli/treno.mjs`): tolti scritte, loghi e targa col nome, colori
 rossi e bianchi, maglia molto alleggerita.
+
+## traffico/ (auto e furgone in giro e in sosta)
+
+Modelli di Daniel Zhabotinsky, licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode), presi dall'archivio Objaverse che
+riporta la stessa licenza:
+
+- "Milano '95 - Low poly model": https://sketchfab.com/3d-models/milano-95-low-poly-model-122a22d210234596ad23623588d0d166
+- "Ace '11 - Low Poly model": https://sketchfab.com/3d-models/ace-11-low-poly-model-055ff8a21b8d4d279debca089e2fafcd
+- "Compact '07 - Low poly model": https://sketchfab.com/3d-models/compact-07-low-poly-model-25c6874d173a4f6ca63e150bbd505686
+- "Kiri '10 - Low poly model": https://sketchfab.com/3d-models/kiri-10-low-poly-model-7fd6e15785fa4aa9bfd6e31eb7c97ba6
+- "Urban '10 - Low poly model": https://sketchfab.com/3d-models/urban-10-low-poly-model-2866efdfa943484391ef8313768e074d
+- "Sigil '07 - Low poly model": https://sketchfab.com/3d-models/sigil-07-low-poly-model-22abe5284d4c4b55920b8462eb24a8c1
+- "LCT 3000 '07- Low poly model": https://sketchfab.com/3d-models/lct-3000-07-low-poly-model-3be03b6a43aa41898c9ca806b8787052
+
+Modificati per Xplore (`tools/veicoli/traffico.mjs`): ruote separate, immagini riunite e ridotte,
+vernice colorabile, una versione leggera per la distanza. In `lontano.glb` ci sono anche le versioni
+leggere di corriera.glb e bici.glb (crediti sopra).

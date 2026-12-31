@@ -5,6 +5,7 @@ import { LEGGERA } from './leggera.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
+import { AUTO, forma, avvicina, libera } from './traffico-veri.js';
 import { Folla } from './folla.js';
 import { scansa, passo, fermata, gesto, parlano, gira, riparo, bloccato, caduta } from './passanti.js';
 import { quotaPiedi } from './piedi.js';
@@ -164,10 +165,11 @@ export class Traffico {
       return m;
     };
     const disegni = {
-      auto: ['compatta', 'berlina', 'familiare'].map(t => sagoma(formaAuto(t), Math.ceil(QUANTI.auto / 3))),
-      furgone: [sagoma(formaFurgone(), QUANTI.furgone)],
-      corriera: [sagoma(formaCorriera(), QUANTI.corriera)],
-      bici: [sagoma(formaBici(), QUANTI.bici)],
+      // le forme disegnate fanno da segnaposto finché non arrivano i modelli (js/traffico-veri.js)
+      auto: AUTO.map((t, i) => sagoma(forma(t, () => formaAuto(['compatta', 'berlina', 'familiare'][i % 3])), Math.ceil(QUANTI.auto / AUTO.length))),
+      furgone: [sagoma(forma('lct', formaFurgone), QUANTI.furgone)],
+      corriera: [sagoma(forma('corriera', formaCorriera), QUANTI.corriera)],
+      bici: [sagoma(forma('bici', formaBici), QUANTI.bici)],
     };
     this.sagome = Object.values(disegni).flat();
     // i ciclisti stanno in fondo all'elenco delle persone, dopo i pedoni
@@ -181,13 +183,16 @@ export class Traffico {
         mesh.setColorAt(n, tinta.set(tipo === 'auto' ? uno(COLORI) : uno(TINTE[tipo])));
         mesh.setMatrixAt(n, this.zero);
         const chi = tipo === 'bici' ? QUANTI.pedoni + i : -1;
-        this.mezzi.push({ tipo, obj: new THREE.Object3D(), mesh, n, chi, ...TIPI[tipo], vivo: false });
+        const nome = tipo === 'auto' ? AUTO[i % AUTO.length] : tipo === 'furgone' ? 'lct' : tipo, colore = new THREE.Color();
+        mesh.getColorAt(n, colore);
+        this.mezzi.push({ tipo, nome, colore, obj: new THREE.Object3D(), mesh, n, chi, ...TIPI[tipo], vivo: false });
       }
     this.pedoni = Array.from({ length: QUANTI.pedoni }, () => ({ vivo: false }));
   }
 
   attiva(si) {
     this.acceso = si;
+    if (!si) libera();
     if (!si) { this.root.visible = false; this.centro = null; }
     else for (const m of this.sagome) m.visible = true;
   }
@@ -205,6 +210,7 @@ export class Traffico {
 
   // traffico spento dal menu: i personaggi delle missioni restano
   soloOspiti(camera) {
+    libera();
     this.root.visible = this.ospiti.length > 0;
     if (!this.root.visible) return;
     for (const m of this.sagome) m.visible = false;
@@ -305,6 +311,7 @@ export class Traffico {
     this.muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera, tipo);
     this.mettiOspiti();
     this.persone.finito(camera);
+    avvicina(dt, camera, this.mezzi, this.root);
     return avviso;
   }
 
@@ -423,7 +430,7 @@ export class Traffico {
     for (const c of this.mezzi) {
       const si = c.vivo && c.obj.visible;
       if (si) c.obj.updateMatrix();
-      c.mesh.setMatrixAt(c.n, si ? c.obj.matrix : this.zero);
+      c.mesh.setMatrixAt(c.n, si && !c.vicino ? c.obj.matrix : this.zero);      // da vicino c'è il modello completo
       if (c.chi < 0) continue;
       if (si) this.persone.pedala(c.chi, c.obj.position.x, c.obj.position.y, c.obj.position.z, c.obj.rotation.y, c.ruota || 0);
       else this.persone.nascondi(c.chi);

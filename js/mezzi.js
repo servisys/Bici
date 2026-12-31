@@ -9,6 +9,7 @@ import { segmentDistance } from './data.js';
 import { VELOCITA, FRENO_MOTORE, daManetta, daCollettivo } from './velocita.js';
 import { slide, Skid } from './derapata.js';
 import { GUIDA, Assetto, limita, scivola, fondo } from './guida.js';
+import { carattere, pesoInCurva } from './tenuta.js';
 import { Mesh, rgb } from './geom.js';
 import { modelloAuto } from './auto.js';
 import { Folla } from './folla.js';
@@ -239,7 +240,7 @@ export class Car extends Ride {
   }
 
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, speed: 0, steer: 0, drift: 0, loose: 0, slip: 0, becco: 0, rollio: 0 });
+    Object.assign(this, { x, z, heading, speed: 0, steer: 0, drift: 0, loose: 0, slip: 0, yawv: 0, becco: 0, rollio: 0 });
     this.assetto?.fermo();
     this.marks.lift();
     this.sync();
@@ -258,9 +259,11 @@ export class Car extends Ride {
     let next = v;
     if (input.hand) next = v;                      // ruote dietro bloccate: gas e freno non contano
     else if (input.pedal) {
-      const top = VELOCITA.auto[input.slow ? 'piano' : 'vera'][input.sprint ? 1 : 0] * (input.sprint ? 1 : input.gas ?? 1);
+      // ogni auto ha il suo passo, e da ammaccata ne perde
+      const C = carattere(this), sano = 1 - 0.35 * Math.min(1, this.danno || 0);
+      const top = VELOCITA.auto[input.slow ? 'piano' : 'vera'][input.sprint ? 1 : 0] * (input.sprint ? 1 : input.gas ?? 1) * C.punta * sano;
       next = v < 0 ? Math.min(0, v + 9 * dt) : v > top ? Math.max(top, v - 4 * dt)
-        : Math.min(top, v + (input.sprint ? 6 : 3.2) * (1 - v / (top * 1.1)) * dt);
+        : Math.min(top, v + (input.sprint ? 6 : 3.2) * C.spunto * sano * (0.4 + 0.6 * fondo.k) * (1 - v / (top * 1.1)) * dt);
     }
     else if (input.brake) next = v > 0.1 ? Math.max(0, v - 9 * fondo.k * dt) : Math.max(-4, v - 3 * dt);
     else if (input.aria) next = v;                 // in salto le ruote non toccano: niente freno motore
@@ -270,7 +273,7 @@ export class Car extends Ride {
     const s = this.speed;
     let yaw = this.steer * Math.min(1.3, 9 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 3) * Math.sign(s);
     const ax = (s - v) / dt;
-    if (this.assetto) yaw = limita(yaw, s, ax);
+    if (this.assetto) yaw = pesoInCurva(this, carattere(this), input, limita(yaw, s, ax), s, dt);
     let travel = slide(this, dt, input, yaw, DERAPATA);
     if (this.assetto) {
       travel = scivola(this, dt, yaw, travel, ax);

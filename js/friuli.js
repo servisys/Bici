@@ -16,7 +16,6 @@ import { condivisione, sigla } from './condividi.js';
 import { creaNavigatore } from './navigatore.js';
 import { cittaUnica, unicaPermessa } from './unica.js';
 import { creaVivo } from './vivo/gioco.js';
-import { PROVA_VIVO } from './vivo/prova.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial, tagli } from './regione.js';
 import { segmentDistance } from './data.js';
@@ -765,11 +764,11 @@ async function start() {
   }
 
   // ---- il mondo vivo: missioni, interazioni, salire e scendere (js/vivo). Si spegne con ?vivo=no
-  // o dal menu; vale nelle città dentro la carta. In prova: esiste solo con ?prova=vivo
+  // o dal menu; vale nelle città dentro la carta
   const chiestoVivo = new URLSearchParams(location.search).get('vivo');
   let conVivo = chiestoVivo !== 'no';
   try { if (localStorage.getItem('vivo') === '0' && chiestoVivo === null) conVivo = false; } catch { /* navigazione privata */ }
-  const vivo = PROVA_VIVO && unica ? creaVivo({ unica, mezzo: () => mezzo, ride: () => ride, monta, avviso: t => toast(t) }) : null;
+  const vivo = unica ? creaVivo({ unica, mezzo: () => mezzo, ride: () => ride, monta, avviso: t => toast(t) }) : null;
   if (vivo) {
     vivo.attiva(conVivo);
     const stileBottone = 'background:#eef0f3;font-size:14px';

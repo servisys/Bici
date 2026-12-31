@@ -1,8 +1,31 @@
 // I modelli della corriera e del treno di chi gioca.
+import { quandoServe } from './quando-serve.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { Pezzi, guscio, tra, curva, cassa, palla, anello, disco, giunto, targa, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
-import { ruota } from './auto.js';
-import { omino } from './omino.js';
+import { Pezzi, guscio, tra, curva, cassa, palla, anello, disco, pneumatico, giunto, targa, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
+
+import { guidatore } from './guidatore.js';
+
+const mozzoScarico = () => cromo('#6c6660', 0.5);
+
+// cerchio d'acciaio da autocarro: a tazza, coi fori, i dadi in cerchio e il mozzo sporgente
+function ruotaGrande(R, lato, pneus, acciaio, mozzo) {
+  const g = new THREE.Group(), p = new Pezzi(), r = R * 0.66;
+  p.add(pneus, pneumatico(R, 0.34, r, 48));
+  for (const d of [-0.07, 0, 0.07]) p.add(gomma('#08090a'), anello(R - 0.004, 0.007, d, 48));      // scolpiture
+  const tazza = [[0.09, 0.1], [0.19, 0.1], [0.23, 0.05], [r * 0.82, 0.06], [r * 0.93, 0.15], [r, 0.16]];
+  const coppa = new THREE.LatheGeometry(tazza.map(q => new THREE.Vector2(...q)), 40).rotateZ(-lato * Math.PI / 2);
+  p.add(acciaio, coppa, anello(r, 0.016, lato * 0.16, 48));
+  p.add(mozzo, disco(r, 0.02, -lato * 0.02, 32), disco(0.092, 0.08, lato * 0.12, 20));
+  p.add(acciaio, palla(lato * 0.17, 0, 0, 0.035, 0.065, 0.065));
+  for (let k = 0; k < 10; k++) {
+    const a = k * Math.PI / 5, c = Math.cos(a), s = Math.sin(a);
+    p.add(mozzo, disco(0.018, 0.035, lato * 0.115, 8).translate(0, c * 0.14, s * 0.14));
+    if (k % 2 === 0) p.add(pneus, disco(0.043, 0.012, lato * 0.066, 14).translate(0, c * 0.262, s * 0.262));
+  }
+  p.in(g);
+  g.rotation.order = 'YXZ';
+  return g;
+}
 
 export function modelloCorriera() {
   const blu = vernice('#12508f'), bianco = vernice('#e9ebee', { metalness: 0.1 }), scuro = vernice('#0b1722', { metalness: 0.75, roughness: 0.06 });
@@ -46,6 +69,19 @@ export function modelloCorriera() {
   for (const y of [1.2, 1.3, 1.4]) p.add(lucido, cassa(0, y, 5.535, 0.62, 0.02, 0.012));
   for (const x of [0.55, -0.35]) p.add(nero, tra([x, 1.7, 5.52], [x - 0.5, 2.3, 5.49], 0.014));
   for (let y = 0.95; y < 1.6; y += 0.11) p.add(nero, cassa(0, y, -5.51, 1.3, 0.05, 0.03));
+  // sul tetto le luci d'ingombro, le botole; sotto lo scarico e i paraspruzzi
+  for (const x of [-0.95, -0.55, 0.55, 0.95]) {
+    p.add(fanale('#ffa514', 0.45), palla(x, 3.17, 5.2, 0.05, 0.028, 0.035));
+    p.add(fanale('#c4120c', 0.45), palla(x, 3.17, -5.3, 0.05, 0.028, 0.035));
+  }
+  for (const z of [1.3, 3.2]) p.add(nero, cassa(0, 3.225, z, 0.86, 0.04, 0.86)), p.add(alu, cassa(0, 3.255, z, 0.72, 0.035, 0.72));
+  p.add(mozzoScarico(), tra([0.8, 0.45, -4.9], [0.8, 0.43, -5.62], 0.075, 0.075, 16));
+  for (const s of [-1, 1]) p.add(nero, cassa(s * 1.08, 0.36, assi[1] - 0.68, 0.34, 0.42, 0.025), cassa(s * 1.08, 0.36, assi[0] - 0.68, 0.34, 0.42, 0.025));
+  // guarnizioni e finestrini apribili
+  for (const s of [-1, 1]) {
+    p.add(nero, cassa(s * 1.256, 2.3, -0.4, 0.01, 0.045, 9.7), cassa(s * 1.256, 1.74, -0.4, 0.01, 0.05, 9.8));
+    for (let z = -4.4; z <= 3.6; z += 1.6) p.add(alu, cassa(s * 1.263, 2.6, z, 0.008, 0.022, 1.2), cassa(s * 1.265, 2.66, z + 0.1, 0.012, 0.09, 0.025));
+  }
   // dentro: il posto di guida e le prime file
   p.add(nero, cassa(0.0, 1.72, 5.22, 2.2, 0.12, 0.3), cassa(0.72, 1.82, 5.12, 0.6, 0.1, 0.14));
   p.add(sedile, cassa(0.72, 1.48, 4.55, 0.55, 0.16, 0.5), cassa(0.72, 1.9, 4.28, 0.52, 0.8, 0.14, -0.1));
@@ -54,7 +90,7 @@ export function modelloCorriera() {
   new Pezzi().add(nero, new THREE.TorusGeometry(0.24, 0.028, 8, 32), cassa(0, 0, 0, 0.46, 0.05, 0.03)).in(volante);
   volante.position.set(0.72, 1.86, 5.02); volante.rotation.x = -1.0;
   root.add(volante);
-  const guida = omino({ tuta: '#cfd6de', fascia: '#cfd6de', guanto: '#d9a183', scarpa: '#1b1c20' }, { imbrago: false, casco: 'no' });
+  const guida = guidatore({ tuta: '#cfd6de', fascia: '#cfd6de', guanto: '#d9a183', scarpa: '#1b1c20' }, { imbrago: false, casco: 'no' });
   root.add(guida.root);
   const bacino = [0.72, 1.6, 4.55];
   guida.posa({
@@ -74,15 +110,20 @@ export function modelloCorriera() {
     nome.position.set(s * 1.272, 1.22, -2.0 + s * 0.2); nome.rotation.y = s * Math.PI / 2;
     root.add(nome);
   }
-  const lega = cromo('#c9ced3', 0.35), pneus = gomma(), disc = metallo('#4c5156'), wheels = [];
+  const pneus = gomma(), acciaio = metallo('#aeb4ba'), mozzo = metallo('#4c5156'), wheels = [];
   for (const x of [-1.1, 1.1]) for (const z of assi) {
-    const w = ruota(lega, pneus, disc);
-    w.scale.set(1.55, R / 0.34, R / 0.34);
+    const w = ruotaGrande(R, Math.sign(x), pneus, acciaio, mozzo);
     w.position.set(x, R, z);
     root.add(w);
     wheels.push(w);
   }
-  return { root, wheels, volante };
+  // la cassa è tutto meno le ruote: dondola sulle molle (js/peso.js)
+  const scocca = new THREE.Group();
+  scocca.add(...root.children.filter(o => !wheels.includes(o)));
+  root.add(scocca);
+  // il modello vero (js/corriera-vera.js) sostituisce quella disegnata quando arriva; sennò resta questa
+  quandoServe(root, () => import('./corriera-vera.js').then(m => m.monta({ root: scocca, wheels, guida })).catch(e => console.warn('corriera', e)));
+  return { root, scocca, wheels, volante };
 }
 
 let M = null;
@@ -112,7 +153,14 @@ export function carrozza(lunga, locomotiva) {
     }
     const da = -h + 2.2, a = locomotiva ? h - 4.6 : h - 2.2, n = Math.floor((a - da) / 1.75), passo = (a - da) / n;
     p.add(m.nero, cassa(x - s * 0.001, 2.82, (da + a) / 2, 0.01, 1.04, a - da + 0.1));
-    for (let i = 0; i < n; i++) p.add(m.vetri, cassa(x + s * 0.006, 2.82, da + passo * (i + 0.5), 0.012, 0.92, passo - 0.14));
+    for (let i = 0; i < n; i++) {
+      const z = da + passo * (i + 0.5), w = passo - 0.14;
+      p.add(m.vetri, cassa(x + s * 0.006, 2.82, z, 0.012, 0.92, w));
+      for (const y of [2.355, 3.285]) p.add(m.lucido, cassa(x + s * 0.012, y, z, 0.008, 0.022, w + 0.03));           // cornici
+      for (const d of [-w / 2, w / 2]) p.add(m.lucido, cassa(x + s * 0.012, 2.82, z + d, 0.008, 0.95, 0.022));
+      p.add(m.lucido, cassa(x + s * 0.014, 3.05, z, 0.006, 0.016, w));                                                // il vasistas
+    }
+    for (const y of [1.45, 3.62]) p.add(m.grigio, cassa(x - s * 0.002, y, (da + a) / 2, 0.012, 0.018, a - da + 0.6));   // giunte della lamiera
     p.add(locomotiva ? m.bianco : m.rosso, cassa(x, 1.92, (da + a) / 2, 0.014, 0.2, a - da + 0.1));
     if (locomotiva) {
       for (let y = 2.3; y < 3.4; y += 0.12) p.add(m.nero, cassa(x, y, h - 4.1, 0.012, 0.05, 0.75));          // griglie
@@ -122,6 +170,12 @@ export function carrozza(lunga, locomotiva) {
     p.add(m.ferro, cassa(s * 0.95, 0.78, -lunga * 0.13, 0.75, 0.52, lunga * 0.18), cassa(s * 0.95, 0.82, lunga * 0.14, 0.75, 0.42, lunga * 0.13));
   }
   p.add(m.ferro, cassa(0, 1.02, 0, 2.4, 0.2, lunga - (locomotiva ? 1.6 : 0.6)));
+  // sul tetto: le nervature e le casse dell'aria, con le grate tonde
+  for (let z = -h + 1.6; z < fine - 1; z += 1.1) p.add(m.grigio, cassa(0, 4.165, z, 2.2, 0.025, 0.06));
+  for (const z of locomotiva ? [0.5] : [-lunga * 0.22, lunga * 0.22]) {
+    p.add(m.lucido, cassa(0, 4.24, z, 1.5, 0.16, 2.0));
+    for (const d of [-0.5, 0.5]) p.add(m.nero, disco(0.38, 0.03, 0, 24).rotateZ(Math.PI / 2).translate(0, 4.33, z + d));
+  }
   // i carrelli: telaio, molle, due sale per carrello
   for (const c of [-h + 3, h - 3.2]) {
     p.add(m.nero, cassa(0, 0.62, c, 1.6, 0.18, 0.4));

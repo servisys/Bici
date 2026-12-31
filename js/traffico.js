@@ -6,13 +6,15 @@ import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
 import { Folla } from './folla.js';
-import { scansa, passo, fermata, gesto, parlano, gira } from './passanti.js';
-import { giacomoRise } from './sangiacomo.js';
+import { scansa, passo, fermata, gesto, parlano, gira, riparo, bloccato, caduta } from './passanti.js';
+import { quotaPiedi } from './piedi.js';
+import { oggi } from './meteo.js';
 
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const VICINO = 230, LONTANO = 280;        // metri: dove compaiono e oltre quanto spariscono
 const QUANTI = MOBILE ? { auto: 10, furgone: 2, corriera: 1, bici: 3, pedoni: 24 }
   : { auto: 20, furgone: 4, corriera: 2, bici: 5, pedoni: 44 };
+const OSPITI = 3;                         // personaggi delle missioni: stesse figure, stesso limite di dettaglio
 // meta: distanza dal centro dei due cerchi d'ingombro di testa e coda; r: loro raggio
 const TIPI = {
   auto: { meta: 1.2, r: 0.95, v: [8, 13] },
@@ -150,12 +152,15 @@ export class Traffico {
     this.centro = null;
     this.tempo = 0;
 
+    this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
     // un disegno per tipo, ripetuto: le carrozzerie delle auto sono tre, a turno
     const vernice = verniceTraffico(), tinta = new THREE.Color();
     const sagoma = (geometria, n) => {
       const m = new THREE.InstancedMesh(geometria, vernice, n);
       m.castShadow = true;
       m.frustumCulled = false;
+      // anche i posti che nessun mezzo userà: un posto non scritto disegna un'auto al centro della città
+      for (let i = 0; i < n; i++) m.setMatrixAt(i, this.zero);
       this.root.add(m);
       return m;
     };
@@ -167,9 +172,10 @@ export class Traffico {
     };
     this.sagome = Object.values(disegni).flat();
     // i ciclisti stanno in fondo all'elenco delle persone, dopo i pedoni
-    this.persone = new Folla(this.root, QUANTI.pedoni + QUANTI.bici, QUANTI.bici);
+    this.persone = new Folla(this.root, QUANTI.pedoni + QUANTI.bici + OSPITI, QUANTI.bici);
+    this.ospiti = [];           // personaggi fermi messi da fuori: { x, y, z, h, figura, parla }
+    this.fermi = [];            // mezzi e persone ferme che auto e pedoni evitano: { x, z, r, mezzo }
     this.mezzi = [];
-    this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const tipo of Object.keys(TIPI))
       for (let i = 0; i < QUANTI[tipo]; i++) {
         const d = disegni[tipo], mesh = d[i % d.length], n = Math.floor(i / d.length);
@@ -185,9 +191,31 @@ export class Traffico {
     this.acceso = si;
     // in modalità gioco cambiare mezzo non deve rimescolare la gente attorno
     if (!si) { this.root.visible = false; if (!this.fisica) this.centro = null; }
+    else for (const m of this.sagome) m.visible = true;
   }
 
-  suolo(x, z) { return this.city.raised?.(x, z) ?? this.city.height(x, z) + giacomoRise(x, z); }
+  mettiOspiti() {
+    const base = QUANTI.pedoni + QUANTI.bici, t = performance.now() / 6000;
+    for (let k = 0; k < OSPITI; k++) {
+      const o = this.ospiti[k], i = base + k;
+      if (!o) { this.persone.nascondi(i); continue; }
+      this.persone.aspetto(i, { figura: o.figura });
+      this.persone.metti(i, o.x, o.y, o.z, o.h, 'fermo', t + k * 0.37);
+      if (o.parla && this.persone.figure.length && this.persone.di(i).info.clip.parla) this.persone.busto(i, 'parla', t * 2);
+    }
+  }
+
+  // traffico spento dal menu: i personaggi delle missioni restano
+  soloOspiti(camera) {
+    this.root.visible = this.ospiti.length > 0;
+    if (!this.root.visible) return;
+    for (const m of this.sagome) m.visible = false;
+    for (let i = 0; i < QUANTI.pedoni + QUANTI.bici; i++) this.persone.nascondi(i);
+    this.mettiOspiti();
+    this.persone.finito(camera);
+  }
+
+  suolo(x, z) { return quotaPiedi(this.city, x, z); }
 
   // ---- far comparire: lontano dagli occhi (all'inizio anche più vicino)
   nasceMezzo(c, x, z, vicino) {
@@ -243,6 +271,15 @@ export class Traffico {
 
   marciapiede(e) { return e.road.type <= 2 ? e.road.w / 2 + 0.9 : Math.min(1.2, e.road.w / 3); }
 
+  // c'è un mezzo in arrivo vicino a chi vuole attraversare?
+  arriva(o, ride, va) {
+    const punta = (x, z, h, v) => {
+      const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
+      return d < 6 + v * 3 && v > 1 && dx * Math.sin(h) + dz * Math.cos(h) > 0;
+    };
+    return !ride.flies && punta(ride.x, ride.z, ride.heading, Math.abs(va)) || this.mezzi.some(c => c.vivo && punta(c.x, c.z, c.h, c.vel));
+  }
+
   dentro(x, z) {
     for (const w of this.city.walls.near(x, z, 0.4))
       if (!w.step && segmentDistance(x, z, ...w).d < 0.35) return true;
@@ -269,6 +306,7 @@ export class Traffico {
     const va = ride.speed || 0, avviso = this.muoviMezzi(dt, ride, tipo, cerchi, raggio, va, nuovo);
     this.muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera, tipo);
     const detto = this.fisica?.passo(dt, ride, tipo, cerchi, raggio);
+    this.mettiOspiti();
     this.persone.finito(camera);
     return detto || avviso;
   }
@@ -293,6 +331,7 @@ export class Traffico {
         if (d < libero) { libero = d; chi = cosa; }
       };
       for (const [px, pz] of cerchi) guarda(px, pz, c.r + raggio + 0.2, raggio, 'gioco');
+      for (const o of this.fermi) guarda(o.x, o.z, c.r + o.r, o.r, 'fermo');
       for (const o of this.pedoni) if (o.vivo) guarda(o.x, o.z, c.r + 0.5, 0.4, 'pedone');
       for (const o of this.mezzi) {
         if (o === c || !o.vivo) continue;
@@ -412,6 +451,17 @@ export class Traffico {
       }
       if (!o.vivo) return this.persone.nascondi(i);
       if (this.fisica?.pedone(o, i, dt, ride, cerchi, raggio, va)) return;
+      // caduto per un urto (lo decide il mondo vivo): resta dov'è finché non si rialza
+      if (o.cade !== undefined) {
+        const angolo = caduta(o.cade += dt);
+        if (angolo !== null) {
+          this.persone.inclina = angolo;
+          this.persone.metti(i, o.x, this.suolo(o.x, o.z) + 0.12 * Math.sin(-angolo), o.z, o.h, 'fermo', 0);
+          this.persone.inclina = 0;
+          return;
+        }
+        o.cade = undefined; o.att = null; o.guarda = 1.6;
+      }
       // sul ponte girevole: chi è sopra si sbriga, chi arriva si ferma prima del varco
       const g = this.city.girevole;
       let andatura = o.passo;
@@ -426,8 +476,12 @@ export class Traffico {
           if ([0.5, 1.5, 2.5].some(k => g.dentro(o.x + via.ux * k, o.z + via.uz * k))) andatura = 0;
         }
       }
-      // ogni tanto uno attraversa la strada
-      if (!alVarco && !o.att && o.m.e.road.type <= 2 && o.meta === o.lato && Math.random() < dt / 60) o.meta = -o.lato;
+      // ogni tanto uno attraversa la strada, ma solo se non arrivano mezzi: sennò aspetta
+      if (!alVarco && !o.att && o.m.e.road.type <= 2 && o.meta === o.lato && (o.aspetta > 0 || Math.random() < dt / 60)) {
+        if (this.arriva(o, ride, va)) o.aspetta = (o.aspetta || 8) - dt;
+        else o.meta = -o.lato, o.aspetta = 0;
+      }
+      if (o.aspetta > 0) andatura = 0; else o.aspetta = 0;
       const attraversa = Math.abs(o.meta - o.lato) > 0.05 && !o.att;
       if (attraversa) o.lato += Math.sign(o.meta - o.lato) * Math.min(Math.abs(o.meta - o.lato), o.passo * o.rall * dt);
       // in fondo a un vicolo cieco si torna indietro, restando dallo stesso lato
@@ -443,7 +497,12 @@ export class Traffico {
       o.cx = p.x; o.cz = p.z;
       const sulPonte = this.city.impalcato?.(p.x, p.z);              // dal ponte non si va giù
       const libero = (dx, dz) => !this.dentro(p.x + dx, p.z + dz) && (!sulPonte || this.city.impalcato(p.x + dx, p.z + dz));
-      const vicino = !(this.fisica && o.distratto) && scansa(o, dt, cerchi, raggio, ride, va, libero);
+      riparo(o, oggi.pioggia > 0.2, p, (u, v) => !!this.city.inPortico?.(u, v), libero);
+      // un mezzo parcheggiato o qualcuno fermo davanti: gli si gira attorno
+      const fermoQui = this.fermi.find(q => Math.hypot(q.x - o.x, q.z - o.z) < q.r + 1.8);
+      const lontanoDaMe = Math.hypot(x - o.x, z - o.z) > 4;
+      const vicino = this.fisica && o.distratto ? false : fermoQui && lontanoDaMe ? (scansa(o, dt, [[fermoQui.x, fermoQui.z]], fermoQui.r, { heading: o.h }, 0, libero), false)
+        : scansa(o, dt, cerchi, raggio, ride, va, libero, !!this.urtabili && tipo !== 'piedi');   // lo dice il mondo vivo, dove fa cadere
       const scappa = o.salto > 0;
       if (scappa) { o.salto -= dt; o.guarda = 1.4; }          // due passi di corsa fuori dalla traiettoria
       const fermo = !scappa && fermata(o, dt, this.pedoni, ride, tipo, vicino, !alVarco && !attraversa && !(o.guarda > 0));
@@ -455,6 +514,8 @@ export class Traffico {
       }
       if (o.coperto) return this.persone.nascondi(i);
       const v = passo(o, dt);
+      // chi resta incastrato ricompare altrove (quando non è sotto gli occhi)
+      if (bloccato(o, dt, !o.att && !(o.aspetta > 0) && andatura > 0) && Math.hypot(o.x - x, o.z - z) > 25) o.vivo = false;
       // chi è fermo dopo essere scappato si volta a guardare
       if (o.guarda > 0 && !scappa) {
         o.guarda -= dt;

@@ -1,5 +1,6 @@
 // I due mezzi grandi: la corriera e il treno. La corriera gira dove ci sta (è lunga 11 m);
 // il treno segue i binari veri, prende gli scambi con lo sterzo e si ferma dove finiscono.
+import { quandoServe } from './quando-serve.js';
 import { postoCorriera, postoTreno } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
@@ -24,6 +25,7 @@ export class Corriera extends Ride {
     const c = modelloCorriera();
     root.add(c.root);
     this.wheels = c.wheels;
+    this.scocca = c.scocca;
     this.guida = c.volante;
     const posto = postoCorriera(this);
     this.cabin = posto.root;
@@ -50,7 +52,7 @@ export class Corriera extends Ride {
     else if (input.aria) next = v;
     else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.corriera + 0.0006 * v * v) * dt;
     this.speed = next;
-    this.steer += (input.steer - this.steer) * Math.min(1, dt * 5);
+    this.steer += (input.steer - this.steer) * Math.min(1, dt * (input.steer ? 3.4 : 5));      // il volante pesa
     const yaw = this.steer * Math.min(0.75, 5.5 / Math.max(Math.abs(next), 0.1)) * Math.min(1, Math.abs(next) / 2.5) * Math.sign(next);
     const prima = this.heading, px = this.x, pz = this.z;
     this.heading -= yaw * dt;
@@ -74,7 +76,7 @@ export class Corriera extends Ride {
         const cx = this.x + Math.sin(this.heading) * capo, cz = this.z + Math.cos(this.heading) * capo;
         for (const w of city.walls.near(cx, cz, R)) {
           const q = segmentDistance(cx, cz, ...w);
-          if (q.d >= R || q.d < 1e-4 || city.inOpening(w, q.x, q.z)) continue;
+          if (q.d >= R || q.d < 1e-4 || city.inOpening(w, q.x, q.z) || this.scavalca?.(w, q.x, q.z)) continue;
           const k = (R - q.d) / q.d;
           this.x += (cx - q.x) * k;
           this.z += (cz - q.z) * k;
@@ -148,7 +150,7 @@ function rete(rails) {
   return nodi;
 }
 
-const CARRI = [15, 19, 19], STACCO = 0.9, LUNGO = CARRI.reduce((a, b) => a + b + STACCO, 0);
+const CARRI = [20.6, 24, 24], STACCO = 0.2, LUNGO = CARRI.reduce((a, b) => a + b + STACCO, 0);
 
 export class Treno extends Ride {
   get sulBinario() { return true; }          // va dove dicono i binari: non si appoggia alle strade
@@ -157,6 +159,8 @@ export class Treno extends Ride {
     Object.assign(this, { eye: 3.3, muso: 0.3, chase: { dist: 70, height: 16 }, lontana: true, drives: true, dietro: true, message: null });
     this.carri = CARRI.map((l, i) => carrozza(l, i === 0));
     this.model.root.add(...this.carri);
+    // il modello vero (js/treno-vero.js) sostituisce quello disegnato quando arriva; sennò resta questo
+    quandoServe(this.carri[0], () => import('./treno-vero.js').then(m => m.monta(this.carri)).catch(e => console.warn('treno', e)));
     this.cabin = postoTreno(this);
   }
 

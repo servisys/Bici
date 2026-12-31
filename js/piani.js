@@ -158,6 +158,7 @@ export function creaPiani(city, dati) {
       s.quota = [da, a];
       s.opera = chi;
       s.solid = true; s.open = [];
+      s.pigro = true;
       walls.add(...s, s);
     };
     // una strada che arriva di traverso (un incrocio sulla rampa) resta aperta

@@ -1,9 +1,12 @@
 // La bicicletta: modello 3D, fisica e collisioni.
+import { quandoServe } from './quando-serve.js';
+import { fondo } from './guida.js';
+import { cima } from './ingombri.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { slide, Skid } from './derapata.js';
 import { Pezzi, vernice, cromo, metallo, plastica, gomma, fanale, tra, curva, cassa, palla, pneumatico, anello, disco, giunto, targa } from './officina.js';
-import { omino } from './omino.js';
+import { guidatore } from './guidatore.js';
 
 const MASS = 85, G = 9.81;
 const CRAWL = 2.5;      // velocità minima pedalando (9 km/h): in salita si rallenta, non ci si ferma
@@ -25,12 +28,13 @@ function tube(mat, radius) {
 
 // la bici di chi gioca: telaio a tubi, ruote a raggi, trasmissione, freni, luci e ciclista
 export function modelloBici() {
-  const rosso = vernice('#b5121f'), nero = plastica('#15161a'), pelle = gomma('#1d1b1a'), acciaio = metallo('#9aa1a8'), lucido = cromo(), pneus = gomma(), cerchio = metallo('#2b2e33');
+  const rosso = vernice('#b5121f'), nero = plastica('#15161a'), pelle = gomma('#1d1b1a'), acciaio = metallo('#9aa1a8'), lucido = cromo(), pneus = gomma(), cerchio = metallo('#2b2e33'), fianco = gomma('#a07a4c');
   const root = new THREE.Group();
   const ruota = z => {
     const mozzo = new THREE.Group(), p = new Pezzi();
     p.add(pneus, pneumatico(0.345, 0.046, 0.31, 56));
-    p.add(cerchio, anello(0.308, 0.012, 0, 56));
+    p.add(fianco, anello(0.327, 0.0075, 0.018, 56), anello(0.327, 0.0075, -0.018, 56));      // gomme col fianco chiaro
+    p.add(cerchio, anello(0.308, 0.012, 0, 56), anello(0.298, 0.009, 0, 56));
     p.add(lucido, anello(0.317, 0.0045, 0.012, 56), anello(0.317, 0.0045, -0.012, 56), disco(0.022, 0.11), disco(0.033, 0.012, 0.045), disco(0.033, 0.012, -0.045));
     for (let i = 0; i < 24; i++) {                                    // raggi incrociati, dai due lati del mozzo
       const a = i * Math.PI / 12, b = a + (i % 4 < 2 ? 0.9 : -0.9), x = i % 2 ? 0.045 : -0.045;
@@ -83,10 +87,10 @@ export function modelloBici() {
   p.add(acciaio, disco(0.042, 0.01, -0.05).translate(...rear));
   p.add(metallo('#4a4f55'), tra([-0.05, 0.395, -0.08], [-0.05, 0.392, -0.55], 0.006), tra([-0.05, 0.205, -0.08], [-0.05, 0.31, -0.55], 0.006));
   p.in(root);
-  const bollo = targa('XPLORE', 0.19, 0.035, '#b5121f', '#ffffff');
+  const bollo = targa('XPLORE', 0.19, 0.033, '#b5121f', '#ffffff');
   for (const s of [-1, 1]) {
     const t = s < 0 ? bollo : bollo.clone();
-    t.position.set(s * 0.029, 0.49, 0.16); t.rotation.set(-s * Math.atan2(0.38, 0.48), s * Math.PI / 2, 0, 'YXZ');
+    t.position.set(s * 0.021, 0.82, 0.07); t.rotation.set(0, s * Math.PI / 2, s * Math.atan2(0.04, 0.58), 'YXZ');        // sul tubo alto
     root.add(t);
   }
 
@@ -101,7 +105,7 @@ export function modelloBici() {
     root.add(g, piede);
     return { s, g, piede };
   });
-  const ciclista = omino({ tuta: '#1f5fae', fascia: '#f2f2f2', casco: '#eceee8', scarpa: '#22252b', guanto: '#1a1b1e' }, { corto: true, imbrago: false, casco: 'bici' });
+  const ciclista = guidatore({ tuta: '#1f5fae', fascia: '#f2f2f2', casco: '#eceee8', scarpa: '#22252b', guanto: '#1a1b1e' }, { corto: true, imbrago: false, casco: 'bici' });
   root.add(ciclista.root);
   const bacino = [0, 0.99, -0.22], busto = 0.72;
   const spalla = s => [s * 0.19, bacino[1] + Math.cos(busto) * 0.47, bacino[2] + Math.sin(busto) * 0.47];
@@ -122,7 +126,15 @@ export function modelloBici() {
     });
   };
   pedal(0);
-  return { root, wheels, pedal };
+  const bici = { root, wheels, pedal };
+  // il modello vero (js/bici-vera.js) sostituisce la bici disegnata quando arriva; sennò resta questa
+  let angolo = 0, vera = null;
+  bici.pedal = a => { angolo = a; (vera ?? pedal)(a); };
+  quandoServe(root, () => import('./bici-vera.js').then(async m => {
+    vera = await m.monta({ root, wheels, ciclista });
+    vera(angolo);
+  }).catch(e => console.warn('bici', e)));
+  return bici;
 }
 
 export class Bike {
@@ -164,7 +176,7 @@ export class Bike {
     a -= 0.24 * v * Math.abs(v) / MASS;                          // aria
     const rolling = (road ? 0.006 : 0.035) * G;                  // fuori strada si fatica
     if (Math.abs(v) > 0.05) a -= rolling * Math.sign(v);
-    if (input.brake && !input.hand && v > 0.1) a -= 5;
+    if (input.brake && !input.hand && v > 0.1) a -= 5 * fondo.k;
     let next = v + a * dt;
     if (!input.pedal && Math.abs(v) < 0.4 && Math.abs(slope) < 0.03) next = 0;
     if (input.brake && !input.hand && v <= 0.1) next = Math.max(-1.4, Math.min(v, 0) - 2.5 * dt); // retromarcia a piedi, graduale
@@ -176,7 +188,7 @@ export class Bike {
     if (input.pedal && !input.brake && !input.hand && next < crawl) next = Math.min(crawl, Math.max(v, 0) + 2 * dt);
     this.speed = Math.max(-1.4, Math.min(16.7, next));
 
-    this.steer += (input.steer - this.steer) * Math.min(1, dt * 7);
+    this.steer += (input.steer - this.steer) * Math.min(1, dt * (input.steer ? 5.5 : 7));
     const s = this.speed;
     // sterzata limitata dalla velocità, come in bici
     const yaw = this.steer * Math.min(1.7, 6 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 2) * Math.sign(s);
@@ -209,6 +221,9 @@ export class Bike {
       for (const w of this.city.walls.near(this.x, this.z, R)) {
         const q = segmentDistance(this.x, this.z, ...w);
         if (q.d >= R || q.d < 1e-4 || this.city.inOpening(w, q.x, q.z)) continue;
+        // in salto si passa sopra quello che è più basso delle ruote; dove non si vede niente si passa sempre
+        const alto = cima(w, q.x, q.z);
+        if (alto === -Infinity || this.air && alto <= this.alto + 0.15 || this.scavalca?.(w, q.x, q.z)) continue;
         const nx = (this.x - q.x) / q.d, nz = (this.z - q.z) / q.d;
         this.x = q.x + nx * R;
         this.z = q.z + nz * R;

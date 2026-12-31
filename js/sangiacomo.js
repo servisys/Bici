@@ -36,9 +36,9 @@ const PIETRA = rgb('#cfc7b6'), CHIARA = rgb('#ddd7c8'), BIANCO = rgb('#e9e4d8'),
 
 export function giacomoPiazza(city, M, figure) {
   const at = (x, z) => city.height(x, z);
-  const solid = (p, q, step) => {
+  const solid = (p, q, step, salta) => {
     const seg = [p[0], p[1], q[0], q[1]];
-    seg.open = []; seg.solid = true; seg.step = step;
+    seg.open = []; seg.solid = true; seg.step = step; seg.salta = salta; seg.gradino = step;   // gradino: ci salgono anche i mezzi
     city.walls.add(...seg, seg);
   };
   // ripiano: il quadrilatero diviso in riquadri che seguono il terreno
@@ -83,7 +83,11 @@ export function giacomoPiazza(city, M, figure) {
   lathe(M.plain, x, z, y + 2.98, [[0.08, 0], [0.24, 0.16], [0.2, 0.36], [0.01, 0.56]], PIGNA, 9);
   for (let k = 0; k < 16; k++) {
     const t = k / 16 * Math.PI * 2, u = (k + 1) / 16 * Math.PI * 2;
-    solid([x + Math.cos(t) * 3.7, z + Math.sin(t) * 3.7], [x + Math.cos(u) * 3.7, z + Math.sin(u) * 3.7]);
+    // al piede i mezzi salgono con le ruote; a piedi i quattro gradini si salgono fino alla vasca
+    solid([x + Math.cos(t) * 3.7, z + Math.sin(t) * 3.7], [x + Math.cos(u) * 3.7, z + Math.sin(u) * 3.7], true, true);      // saltando si passa
+    solid([x + Math.cos(t) * 2.08, z + Math.sin(t) * 2.08], [x + Math.cos(u) * 2.08, z + Math.sin(u) * 2.08]);
+    // e il balaustro al centro: chi salta il bordo non lo attraversa
+    solid([x + Math.cos(t) * 0.6, z + Math.sin(t) * 0.6], [x + Math.cos(u) * 0.6, z + Math.sin(u) * 0.6]);
   }
 
   // colonna con la Vergine sul basamento a gradini

@@ -6,7 +6,7 @@
   const luogo = new URLSearchParams(location.search).get('luogo') || 'udine';
   // byte dei dati di ogni posto (solo per la percentuale: se cambiano un po’ non succede niente)
   const PESI = {
-    'data/udine.json': 3457621, 'data/friuli.json': 4257904, 'data/costiera.json': 2544411, 'data/lignano.json': 1016529,
+    'data/udine.json': 3457621, 'data/friuli.json': 4260682, 'data/costiera.json': 2544411, 'data/lignano.json': 1016529,
     'data/talmassons.json': 975771, 'data/tarvisio.json': 1771147, 'data/gorizia.json': 602570, 'data/pordenone.json': 587776,
     'data/palmanova.json': 261528, 'data/aquileia.json': 218850, 'data/gemona.json': 460880, 'data/trieste.json': 411562, 'data/cividale.json': 351454, 'data/grado.json': 319152,
     'data/tolmezzo.json': 292994, 'data/lauzacco.json': 145442,

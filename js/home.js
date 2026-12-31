@@ -11,7 +11,7 @@ function segna() {
 // i mezzi sono tanti: a gruppi si trovano meglio anche sul telefono
 const GRUPPI = [
   ['Su strada e rotaia', ['bici', 'piedi', 'auto', 'motostrada', 'motocross', 'babbo', 'corriera', 'treno']],
-  ['In acqua', ['motoscafo', 'acquascooter', 'remi', 'battello']],
+  ['In acqua', ['motoscafo', 'offshore', 'acquascooter', 'vela', 'remi', 'battello']],
   ['In volo', ['aereo', 'elicottero', 'frecce', 'deltaplano', 'parapendio', 'paracadute']],
   ['Nello spazio', ['navicella', 'corvo']],
 ];
@@ -51,9 +51,13 @@ const STRADA = {
 };
 const CLOCHE_PC = lato => [['W ↑', 'scendi'], ['S ↓', 'sali'], ['A D ← →', lato], ['E', 'accelera'], ['Q', 'rallenta'], ['Maiusc', 'velocità massima, anche da solo'], PIANO_PC];
 const CLOCHE_TOCCO = lato => [['Levetta', `cloche: avanti scendi, indietro sali, di lato ${lato}`], ['GAS', 'accelera'], ['TURBO', 'velocità massima, anche da solo'], PIANO_TOCCO];
-// salti e acrobazie dei mezzi di terra (l'auto no: derapa e basta)
-const SALTI_PC = [['J', 'salta'], ['K in aria', 'acrobazia: A o D avvitamento, S indietro, W avanti, da sola table top'], ['K a terra', 'tenuto, impennata']];
-const SALTI_TOCCO = [['SALTA', 'salta'], ['ACRO in aria', 'con la levetta di lato avvitamento, indietro o avanti salto mortale, ferma table top'], ['ACRO a terra', 'tenuto, impennata']];
+// salti e acrobazie dei mezzi di terra
+const SALTI_PC = [['J', 'salta (tenuto, più in alto)'], ['K in aria', 'acrobazia: A o D avvitamento, S indietro, W avanti, da sola table top; tenuto, di fila'], ['K a terra', 'impennata (tenuto); frenando, sulla ruota davanti'], ['Spazio + W', 'sterzando quasi da fermo: ciambella']];
+const SALTI_TOCCO = [['SALTA', 'salta (tenuto, più in alto)'], ['ACRO in aria', 'con la levetta di lato avvitamento, indietro o avanti salto mortale, ferma table top; tenuto, di fila'], ['ACRO a terra', 'impennata (tenuto); frenando, sulla ruota davanti'], ['DERAPA + gas', 'sterzando quasi da fermo: ciambella']];
+const AUTO_PC = [['K', 'su due ruote (tenuto); in volo dalle rampe: giro di botte, con A o D avvitamento'], ['Spazio + W', 'sterzando quasi da fermo: ciambella']];
+const AUTO_TOCCO = [['ACRO', 'su due ruote (tenuto); in volo dalle rampe: giro di botte, di lato avvitamento'], ['DERAPA + gas', 'sterzando quasi da fermo: ciambella']];
+const VELA_PC = ['K', 'acrobazia: looping, con A o D spirale'];
+const VELA_TOCCO = ['ACRO', 'looping, con la levetta di lato la spirale'];
 const ARIA_PC = ['K', 'acrobazia: giro della morte, tenendo A o D il tonneau'];
 const ARIA_TOCCO = ['ACRO', 'giro della morte, con la levetta di lato il tonneau'];
 
@@ -63,19 +67,28 @@ const ACQUA = (avanti, scatto, nota) => ({
   tocco: [['Levetta', 'timone'], ['GAS', avanti], ['INDIETRO', 'rallenta, poi indietro'], ['TURBO', scatto], PIANO_TOCCO], nota,
 });
 
+// motoscafo e battello hanno la leva: resta dove la si mette, anche su PC
+const conLeva = c => ({ ...c, pc: [['W ↑', 'alza la leva a destra: la velocità resta lì'], ['S ↓', 'la abbassa: allo scatto il folle, poi indietro'], ['A D ← →', 'timone'], ['Maiusc', 'leva tutta avanti'], ['Mouse', 'la leva si trascina anche con il mouse'], PIANO_PC] });
+const conDerapa = c => ({ ...c, pc: [...c.pc, ['Spazio', 'derapata: sterzando, la poppa parte di lato']], tocco: [...c.tocco, ['DERAPA', 'sterzando, la poppa parte di lato']] });
+
+const conSalto = (c, figura) => ({ ...c, pc: [...c.pc, ['J', 'salta, se corri'], ['K in aria', figura]], tocco: [...c.tocco, ['SALTA', 'salta, se corri'], ['ACRO in aria', figura]] });
+
 const COMANDI = {
-  motoscafo: ACQUA('accelera', 'tutta manetta', 'Sull’acqua si scivola: per fermarti rallenta per tempo.'),
-  acquascooter: ACQUA('accelera', 'tutta manetta', 'Vira stretto e si piega in curva.'),
-  battello: ACQUA('avanti', 'avanti tutta', 'La motonave è lunga 19 metri: parte, frena e vira con calma.'),
+  motoscafo: conDerapa(conSalto(conLeva(ACQUA('accelera', 'tutta manetta', 'Sull’acqua si scivola: per fermarti rallenta per tempo.')), 'giro di botte, con la levetta o A e D avvitamento')),
+  acquascooter: conDerapa(conSalto(ACQUA('accelera', 'tutta manetta', 'Vira stretto e si piega in curva.'), 'salto mortale indietro, con la levetta o A e D avvitamento')),
+  offshore: conDerapa(conSalto(conLeva(ACQUA('accelera', 'tutta manetta', 'Da corsa: fino a 150 km/h, vira largo e sulle onde decolla.')), 'giro di botte, con la levetta o A e D avvitamento')),
+  vela: { pc: [['W ↑', 'alza la leva: più vele'], ['S ↓', 'ammaina; sotto lo scatto, motorino indietro'], ['A D ← →', 'timone'], ['Maiusc', 'tutte le vele'], ['Mouse', 'la leva si trascina anche con il mouse']],
+    tocco: [['Levetta', 'timone'], ['GAS', 'più vele'], ['INDIETRO', 'ammaina']], nota: 'Va col vento vero del meteo: di lato o col vento in poppa corre, contro vento le vele non portano.' },
+  battello: conLeva(ACQUA('avanti', 'avanti tutta', 'La motonave è lunga 19 metri: parte, frena e vira con calma.')),
   remi: {
     pc: [['W ↑', 'rema'], ['A D ← →', 'vira'], ['S ↓', 'ferma e voga indietro'], ['Maiusc', 'remate più forti']],
     tocco: [['Levetta', 'vira'], ['REMA', 'rema'], ['INDIETRO', 'voga indietro'], ['FORZA', 'remate più forti']],
   },
   bici: { pc: [...STRADA.pc('pedala'), ...SALTI_PC], tocco: [...STRADA.tocco('PEDALA', 'SCATTO'), ...SALTI_TOCCO] },
-  auto: { pc: [...STRADA.pc('accelera'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), PIANO_TOCCO] },
+  auto: { pc: [...STRADA.pc('accelera'), ...AUTO_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...AUTO_TOCCO, PIANO_TOCCO] },
   babbo: { pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO] },
   corriera: {
-    pc: [...STRADA.pc('accelera').filter(c => c[0] !== 'Spazio'), PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT').filter(c => c[0] !== 'DERAPA'), PIANO_TOCCO],
+    pc: [...STRADA.pc('accelera').filter(c => c[0] !== 'Spazio'), ['K', 'su due ruote (tenuto)'], PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT').filter(c => c[0] !== 'DERAPA'), ['ACRO', 'su due ruote (tenuto)'], PIANO_TOCCO],
     nota: 'È lunga 11 metri: nelle curve allarga, nei vicoli non passa.',
   },
   treno: {
@@ -84,18 +97,18 @@ const COMANDI = {
     nota: 'Parte dal binario più vicino. Dove non ci sono ferrovie il treno non c’è.',
   },
   deltaplano: {
-    pc: [['W ↑', 'picchia e corri'], ['S ↓', 'rallenta e sali un attimo'], ['A D ← →', 'vira'], ['Spazio', 'decolla di nuovo dopo l’atterraggio']],
-    tocco: [['Levetta', 'avanti scendi, indietro sali, di lato viri'], ['DECOLLA', 'riparti dopo l’atterraggio']],
+    pc: [['W ↑', 'picchia e corri'], ['S ↓', 'rallenta e sali un attimo'], ['A D ← →', 'vira'], ['Spazio', 'decolla di nuovo dopo l’atterraggio'], VELA_PC],
+    tocco: [['Levetta', 'avanti scendi, indietro sali, di lato viri'], ['DECOLLA', 'riparti dopo l’atterraggio'], VELA_TOCCO],
     nota: 'Senza motore: dentro i fiocchi bianchi l’aria sale.',
   },
   parapendio: {
-    pc: [['W ↑', 'accelera e scendi'], ['S ↓', 'frena'], ['A D ← →', 'vira'], ['Spazio', 'decolla di nuovo dopo l’atterraggio']],
-    tocco: [['Levetta', 'avanti scendi, indietro freni, di lato viri'], ['DECOLLA', 'riparti dopo l’atterraggio']],
+    pc: [['W ↑', 'accelera e scendi'], ['S ↓', 'frena'], ['A D ← →', 'vira'], ['Spazio', 'decolla di nuovo dopo l’atterraggio'], VELA_PC],
+    tocco: [['Levetta', 'avanti scendi, indietro freni, di lato viri'], ['DECOLLA', 'riparti dopo l’atterraggio'], VELA_TOCCO],
     nota: 'Lento e tranquillo: dentro i fiocchi bianchi si sale.',
   },
   paracadute: {
-    pc: [['Spazio', 'apri il paracadute'], ['W S ↑ ↓', 'in caduta ti sposti; aperto, tira (S) per frenare'], ['A D ← →', 'gira'], ['K', 'in caduta libera: capriole e avvitamento']],
-    tocco: [['APRI', 'apri il paracadute'], ['ACRO', 'in caduta libera: capriole e, di lato, avvitamento'], ['Levetta', 'guida; prima di toccare terra tirala indietro']],
+    pc: [['Spazio', 'apri il paracadute'], ['W S ↑ ↓', 'in caduta ti sposti; aperto, tira (S) per frenare'], ['A D ← →', 'gira'], ['K', 'in caduta libera: capriole e avvitamento; aperto, con A o D la spirale']],
+    tocco: [['APRI', 'apri il paracadute'], ['ACRO', 'in caduta libera: capriole e, di lato, avvitamento; aperto, di lato la spirale'], ['Levetta', 'guida; prima di toccare terra tirala indietro']],
     nota: 'Si parte in caduta libera da 1400 m; a 200 m si apre da solo.',
   },
   motostrada: { pc: [...STRADA.pc('accelera'), ...SALTI_PC, PIANO_PC], tocco: [...STRADA.tocco('GAS', 'SPRINT'), ...SALTI_TOCCO, PIANO_TOCCO] },
@@ -115,8 +128,8 @@ const COMANDI = {
     nota: 'Tieni la cloche indietro per il giro della morte.',
   },
   elicottero: {
-    pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Spazio E', 'sali'], ['Q', 'scendi'], ['Maiusc', 'velocità massima, anche da solo'], PIANO_PC],
-    tocco: [['Levetta', 'gira'], ['AVANTI', 'avanti'], ['INDIETRO', 'indietro'], ['SU', 'sali'], ['GIÙ', 'scendi'], ['TURBO', 'velocità massima, anche da solo'], PIANO_TOCCO],
+    pc: [['W ↑', 'avanti'], ['S ↓', 'indietro'], ['A D ← →', 'gira'], ['Spazio E', 'sali'], ['Q', 'scendi'], ['Maiusc', 'velocità massima, anche da solo'], ARIA_PC, PIANO_PC],
+    tocco: [['Levetta', 'gira'], ['AVANTI', 'avanti'], ['INDIETRO', 'indietro'], ['SU', 'sali'], ['GIÙ', 'scendi'], ['TURBO', 'velocità massima, anche da solo'], ARIA_TOCCO, PIANO_TOCCO],
   },  navicella: {
     pc: [...CLOCHE_PC('rolli'), ['F', 'raggi']],
     tocco: [...CLOCHE_TOCCO('rolli'), ['RAGGI', 'spara i raggi'], ARIA_TOCCO],
@@ -157,8 +170,10 @@ function nuoviTocco(id, righe) {
     return [['Levetta', 'cloche: avanti scendi, indietro sali, di lato rolli o viri'], ['Manetta a destra', 'la velocità resta dove la lasci; il numero sono i km/h'], ...resto];
   if (id === 'elicottero')
     return [['Levetta', 'avanti sali, indietro scendi, di lato gira'], ['Manetta a destra', 'velocità: resta dove la lasci, allo scatto sei fermo, sotto vai indietro'], ...resto];
-  if (id === 'motoscafo' || id === 'battello')
-    return [['Manetta a destra', 'l’unico comando della velocità: resta dove la lasci, allo scatto è il folle, sotto vai indietro'], ['Levetta di lato', 'timone'], ...resto];
+  if (id === 'vela')
+    return [['Leva a destra', 'quanta vela: resta dove la lasci, allo scatto sono ammainate, sotto il motorino va indietro'], ['Levetta di lato', 'timone'], ...resto];
+  if (id === 'motoscafo' || id === 'offshore' || id === 'battello')
+    return [['Leva a destra', 'l’unico comando della velocità: resta dove la lasci, allo scatto è il folle, sotto vai indietro'], ['Levetta di lato', 'timone'], ...resto];
   if (id === 'remi')
     return [['Levetta in avanti', 'rema; oltre il cerchio, remate più forti'], ['Levetta indietro', 'ferma e voga indietro'], ['Levetta di lato', 'vira'], ...resto];
   if (id === 'treno')

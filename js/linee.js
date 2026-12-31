@@ -139,7 +139,7 @@ export function prepare(city, chunk) {
       const px = at[0] - uz * side * item.half, pz = at[1] + ux * side * item.half;
       const seg = [px - ux * item.len / 2, pz - uz * item.len / 2, px + ux * item.len / 2, pz + uz * item.len / 2];
       if (onRoad((seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2, -0.1)) continue;    // un'altra strada passa di lì
-      Object.assign(seg, { open: [], solid: true, keep: true });
+      Object.assign(seg, { open: [], solid: true, keep: true, pigro: true });
       city.walls.add(...seg.slice(0, 4), seg);
     }
   };
@@ -158,7 +158,7 @@ export function prepare(city, chunk) {
       if (w.w >= 2.5) for (const side of [-1, 1]) {
         const o = side * (w.w / 2 + 0.3), seg = [a.x + a.nx * o, a.z + a.nz * o, b.x + b.nx * o, b.z + b.nz * o];
         if (onRoad(seg[0], seg[1], 0.3) || onRoad(seg[2], seg[3], 0.3)) continue;
-        Object.assign(seg, { open: [], solid: true, keep: true });
+        Object.assign(seg, { open: [], solid: true, keep: true, pigro: true });
         city.walls.add(...seg.slice(0, 4), seg);
       }
     });
@@ -455,7 +455,7 @@ export class Lines {
     }
     let risacca;
     if (t.riva.length) {                       // la risacca, tre metri e mezzo dalla riva
-      const schiuma = new Mesh(), pos = (x, z) => [x, h(x, z) + 0.15, z];
+      const schiuma = new Mesh(), pos = (x, z) => [x, 0.15 - this.city.terrain.base, z];   // a pelo del mare: non risale il terreno
       for (const { p, q, nx, nz, s } of t.riva) {
         const fine = s + Math.hypot(q.x - p.x, q.z - p.z);
         schiuma.quad(pos(p.x, p.z), pos(q.x, q.z), pos(q.x + nx * 3.5, q.z + nz * 3.5), pos(p.x + nx * 3.5, p.z + nz * 3.5),

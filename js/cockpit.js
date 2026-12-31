@@ -1,4 +1,5 @@
 // Visuale in prima persona: manubrio, mani guantate, braccia e computerino.
+import { NUOVI } from './personaggi.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { vernice, cromo, metallo, plastica } from './officina.js';
 
@@ -22,7 +23,7 @@ export class Cockpit {
   constructor() {
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
     const white = vernice('#dfe2e6', { metalness: 0.2 }), black = plastica('#1b1d21'), metal = cromo('#c3c9cf', 0.24), glove = plastica('#24211f');
-    const skin = new THREE.MeshStandardMaterial({ color: '#c99371', roughness: 0.6 }), sleeve = new THREE.MeshStandardMaterial({ color: '#2a2f38', roughness: 0.9 }), brass = cromo('#d9ab45', 0.2);
+    const skin = new THREE.MeshStandardMaterial({ color: '#c99371', roughness: 0.6 }), sleeve = new THREE.MeshStandardMaterial({ color: NUOVI ? '#c4b7a2' : '#2a2f38', roughness: 0.9 }), brass = cromo('#d9ab45', 0.2);
     // coordinate relative all'occhio: x a destra, y in alto, z negativo in avanti
     this.root = new THREE.Group();
     this.bars = new THREE.Group();       // ruota con lo sterzo

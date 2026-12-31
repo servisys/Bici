@@ -1,4 +1,6 @@
 import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
+import { misuraIngombri } from './ingombri.js';
+import { giacomoRise } from './sangiacomo.js';
 import { streetLife } from './vita.js';
 import { LATO, DIVISE, chiave } from './maglia.js';
 import { passo, scavato, cuci } from './suolo.js';
@@ -30,6 +32,7 @@ import { addPhotos, covered } from './photos.js';
 import { addChiosco } from './chiosco.js';
 import { ortoGLSL, ortoUniforms, ortoKey, ortoRoof } from './orto.js';
 import { ondeggia } from './mare.js';
+import { segniMare } from './segni.js';
 import * as grafica from './grafica.js';
 import { FACCIATE, VICINO, Facciate } from './facciate.js';
 import { creaTetti, forma } from './tetti.js';
@@ -317,6 +320,7 @@ export class World {
     this.addBuildings(fixed, this.scene, !udine ? conPonti(c, c.luogo === 'cividale' ? M => cividale(c, M, this.scene) : c.luogo === 'gemona' ? M => gemona(c, M, this.scene) : c.luogo === 'trieste' ? M => trieste(c, M, this.scene) : c.luogo === 'grado' ? M => grado(c, M) : M => monumenti(c, M, this.scene)) : M => { pecile(c, M); piazza(c, M); roggia(c, M, this.scene); bearzi(c, M, this.scene); ospedale(c, M, this.scene); stadio(c, this.scene); if (c.luogo === 'udine') spazio35(c, this.scene); photoPortici(c, flatPhotos, M, this.scene); if (loggia) loggiaSanGiovanni(c, loggia, M, this.scene); });
     if (tardi.length) this.tetti.grandi.then(() => this.addBuildings(tardi, this.scene));
     if (c.girevoleModello) this.scene.add(c.girevoleModello);
+    if (c.mare) segniMare(c, this.scene);          // fari, boe, pali e scogli veri
     for (const s of c.sheets || []) s.add(this.scene);
     addPhotos(flatPhotos, c, this.scene);
     if (udine) {
@@ -327,6 +331,8 @@ export class World {
     for (const a of c.reali ?? []) put(a.box, 1, 'reali', a);
     for (const r of c.roads) put(r.box, 8, 'roads', r);
     this.lines = new Lines(c, CHUNK, this.textures.ground.gravel?.img);
+    // con tutto il mondo fisso disegnato: quanto sono alti gli ostacoli, dove si può salire
+    misuraIngombri(c, this.scene, (x, z) => c.raised?.(x, z) ?? c.height(x, z) + giacomoRise(x, z));
     for (const w of c.waterways) put(w.box, 8, 'water', w);
     for (const r of c.rails) put(r.box, 3, 'rails', r);
     for (let i = 0; i < c.trees.length; i += 2)
@@ -397,6 +403,15 @@ export class World {
       g.fill('evenodd'); h.fill('evenodd');
       if (a.kind === 'wood') { g.fillStyle = 'rgba(30,60,20,.35)'; g.fill('evenodd'); }
     }
+    g.lineJoin = g.lineCap = h.lineJoin = h.lineCap = 'round';
+    const stroke = (pts, width, style) => {
+      g.strokeStyle = style; g.lineWidth = width;
+      h.strokeStyle = code(style); h.lineWidth = width;
+      g.beginPath(); h.beginPath(); trace(pts); g.stroke(); h.stroke();
+    };
+    // dove la riva è ripida (Costiera, Trieste) un orlo in pietra divide il mare dalla terra: senza,
+    // l'azzurro dipinto saliva sul pendio
+    if (this.city.riva) for (const a of data.areas) if (a.kind === 'water') for (const r of a.rings) stroke([...r, r[0], r[1]], 6, '#80786a');
     if (this.city.stadio) {                        // il piazzale dello stadio è in cemento chiaro
       g.fillStyle = '#aaa9a2'; h.fillStyle = '#000';
       g.beginPath(); h.beginPath(); trace(PIAZZALE, true); g.fill(); h.fill();
@@ -407,12 +422,6 @@ export class World {
         g.beginPath(); h.beginPath(); for (const r of a.rings) trace(r, true); g.fill('evenodd'); h.fill('evenodd');
       }
     }
-    g.lineJoin = g.lineCap = h.lineJoin = h.lineCap = 'round';
-    const stroke = (pts, width, style) => {
-      g.strokeStyle = style; g.lineWidth = width;
-      h.strokeStyle = code(style); h.lineWidth = width;
-      g.beginPath(); h.beginPath(); trace(pts); g.stroke(); h.stroke();
-    };
     for (const w of data.water) { stroke(w.pts, w.w + 1.6, '#7f7a62'); stroke(w.pts, w.w, '#2f4a40'); }
 
     const centre = r => Math.hypot((r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2);
@@ -585,7 +594,7 @@ export class World {
     const material = new THREE.MeshLambertMaterial();
     material.userData.mask = { value: null };
     if (this.textures.detail) groundShader(material, this.textures.detail, material.userData.mask, this.textures.orto);
-    if (this.city.mare) ondeggia(material, false, this.city.luogo === 'grado' ? -900 : null);
+    if (this.city.mare) ondeggia(material, false, this.city.luogo === 'grado' ? -900 : null, true);
     if (this.textures.detail) grafica.terreno(material);
     const m = new THREE.Mesh(g, material);
     m.receiveShadow = true;
@@ -989,7 +998,9 @@ export class World {
 
   // Crea/elimina i tasselli attorno a (x, z). "budget" limita il lavoro per fotogramma.
   // ---- lontano, visto dall'alto: case semplici (muri con le finestre e tetto) e un suolo unico
-  farCell(cell) {
+  // "suolo": le case lontane della mappa unica, senza il terreno della città sotto, si posano su quello
+  // che si vede (la carta del Friuli), sennò restano per aria
+  farCell(cell, suolo) {
     // un solo tipo di facciata per tassello: i disegni restano due, come coi muri lisci
     const M = { muri: new Mesh(), flat: new Mesh() };
     // lo stesso per i quattro tasselli che da lontano si disegnano insieme: avvicinandosi non cambia
@@ -999,6 +1010,10 @@ export class World {
       const ring = oriented(b.rings[0], false), seed = hash(b.rings[0][0], b.rings[0][1]);
       let lo = Infinity, hi = -Infinity;
       for (const p of ring) { lo = Math.min(lo, this.city.ground(p.x, p.y)); hi = Math.max(hi, this.city.roofBase(p.x, p.y)); }
+      if (suolo) {
+        const giu = Math.min(...ring.map(p => suolo(p.x, p.y)));
+        hi += giu - lo; lo = giu;
+      }
       const top = hi + Math.max(2.6, b.h - 1), nuova = this.facciate?.di(b), proprio = nuova?.muro ?? b.style?.color ?? b.tinta ?? (this.city.redHouse === b ? '#b86a50' : b.colore),
         color = proprio ? rgb(proprio) : WALL_COLORS[seed % WALL_COLORS.length];
       const piani = Math.max(1, Math.round((top - lo) / 3.1));

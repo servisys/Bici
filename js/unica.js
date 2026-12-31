@@ -103,8 +103,10 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
       ` + shader.fragmentShader.replace('#include <normal_fragment_begin>', `{
           float orlo = min(min(vCarta.x - uConfini.x, uConfini.z - vCarta.x), min(vCarta.y - uConfini.y, uConfini.w - vCarta.y));
           if (orlo < 0.0) discard;                 // più in là c'è la carta
-          float m = max(1.0 - smoothstep(30.0, ${SFUMA.toFixed(1)}, orlo),
-                        texture2D(uFuori, (vCarta - uQuadrato.xy) / uQuadrato.zw).r);   // oltre il confine comunale
+          vec4 fuori = texture2D(uFuori, (vCarta - uQuadrato.xy) / uQuadrato.zw);
+          // il blu (senza rosso) segna spiaggia e acqua di una città di mare: lì non si sfuma nemmeno al bordo dei dati
+          float m = max((1.0 - smoothstep(30.0, ${SFUMA.toFixed(1)}, orlo)) * (1.0 - clamp(fuori.b - fuori.r, 0.0, 1.0)),
+                        fuori.r);                                                        // oltre il confine comunale
           // l'asfalto (scuro e senza colore) resta: è la strada che continua quella della carta
           vec3 c = diffuseColor.rgb;
           float tinta = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
@@ -213,6 +215,22 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
         g.beginPath(); g.arc(p[0], p[1], 60, 0, 7); g.fill();
       }
       g.restore();
+      // sul mare il confine comunale (e a volte il bordo dei dati) corre lungo la riva: spiaggia e
+      // acqua della città restano le sue, sennò la sfumatura le copriva col mare sgranato della carta
+      if (c.mare) {
+        g.fillStyle = g.strokeStyle = '#00f';
+        g.lineWidth = 120;
+        for (const area of c.areas) {
+          if (area.kind !== 'sand' && area.kind !== 'water') continue;
+          const riva = new Path2D();
+          for (const r of area.rings) {
+            for (let i = 0; i < r.length; i += 2) if (i) riva.lineTo(r[i], r[i + 1]); else riva.moveTo(r[i], r[i + 1]);
+            riva.closePath();
+          }
+          g.fill(riva, 'evenodd');
+          if (area.kind === 'sand') g.stroke(riva);
+        }
+      }
     }
     const t = new THREE.CanvasTexture(tela);
     t.flipY = false;
@@ -229,6 +247,8 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
 
   // Il rilievo della città (LiDAR) e quello della carta (a maglie larghe) non coincidono: al
   // bordo resterebbe un gradino. Lì il terreno della città si porta alla quota della carta.
+  const posato = (x, z) => R.ground(ox + k * x, oz + z) - oy;
+
   function raccordaRilievo(c) {
     const T = c.terrain;
     for (let j = 0; j < T.nz; j++)
@@ -362,7 +382,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
       L.celle.push([chiave, cella]);
     }
     for (const L of lontane.values()) coda.push(() => {
-      L.insieme = world.farCell({ i: L.celle[0][1].i, j: L.celle[0][1].j, buildings: L.celle.flatMap(([, c]) => c.buildings) });
+      L.insieme = world.farCell({ i: L.celle[0][1].i, j: L.celle[0][1].j, buildings: L.celle.flatMap(([, c]) => c.buildings) }, posato);
       L.insieme.visible = false;
       gruppo.add(L.insieme);
       return L.celle.length;
@@ -423,6 +443,8 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
 
   return {
     abbassa, disco, ovunque,
+    get traffico() { return traffico; },
+    camera: null,
     get id() { return id; },
     get dentro() { return dentro; },
     get pronta() { return !!citta; },
@@ -481,6 +503,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
     },
     // a ogni fotogramma; se il riferimento è cambiato restituisce come riportarci un punto
     aggiorna(ride, { dt, mezzo, camera }) {
+      this.camera = camera;
       const x = this.x(ride.x), z = this.z(ride.z);
       // le distanze dai contorni non servono a ogni fotogramma
       if (!scelta || performance.now() - scelteDa > 500) { scelta = vicina(x, z); scelteDa = performance.now(); }
@@ -518,7 +541,7 @@ export function cittaUnica({ ids, R, xy, scene, quadro, mondo, regione, avviso, 
         if (caricato && !L.singole) {
           L.singole = new Map();
           for (const [chiave, cella] of L.celle)
-            coda.unshift(() => { const g = world.farCell(cella); g.visible = false; L.singole.set(chiave, g); gruppo.add(g); return 1; });
+            coda.unshift(() => { const g = world.farCell(cella, posato); g.visible = false; L.singole.set(chiave, g); gruppo.add(g); return 1; });
         }
         const pronte = L.singole?.size === L.celle.length;
         if (L.insieme) L.insieme.visible = vicino && !(caricato && pronte);

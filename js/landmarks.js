@@ -7,6 +7,7 @@ import { giacomoPiazza, RISE } from './sangiacomo.js';
 import { PARAPET, nearBelvedere } from './data.js';
 import { terrace, TOP as PIAZZA } from './liberta.js';
 import { sheet } from './sheet.js';
+import { infittisci, tratti, liscia, fili, muroContinuo } from './muretti.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, oriented, roof, lathe, box, rgb } from './geom.js';
 
@@ -442,9 +443,16 @@ function portico(city, M) {
   const FRONT = 3.5, BACK = 7.4, BRICK = rgb('#e9c4a8'), PIETRA = rgb('#cfcabd'), CALCE = rgb('#f3ead2'), ROSSO = rgb('#8e2f28');
   const TRATTI = 5, L = total / TRATTI;
   const V = (p, y) => [p[0], y, p[1]];
-  const wall = (p, q) => {
-    const seg = [p[0], p[1], q[0], q[1]];
+  // muri pieni che valgono anche accanto ai gradini (keep)
+  const wall = (p, q, extra) => {
+    const seg = Object.assign([p[0], p[1], q[0], q[1]], { open: [], solid: true, keep: true }, extra);
     city.walls.add(...seg, seg);
+  };
+  // dove a piedi si cammina sopra il terreno: rettangolo da a verso b, largo quanto il portico
+  const piano = (a, b, ya, yb) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    (city.stairs ||= []).push({ a: [a[0] - u[0] * 0.15, a[1] - u[1] * 0.15], u, out: [-u[1], u[0]], len: l + 0.3, reach: BACK - FRONT,
+      y: s => ya + (yb - ya) * Math.max(0, Math.min(1, (s - 0.15) / l)) });
   };
   for (let k = 0; k < TRATTI; k++) {
     const s0 = k * L, s1 = s0 + L, road = s => city.height(...at(s, 0));
@@ -455,6 +463,7 @@ function portico(city, M) {
       const a = s0 + j * L / steps, b = s0 + (j + 1) * L / steps;
       const fa = at(a, FRONT), fb = at(b, FRONT), ba = at(a, BACK), bb = at(b, BACK);
       const ya = floor(a), yb = floor(b);
+      piano(fa, fb, ya, yb);
       M.stone.quad(V(fa, city.height(...fa) - 0.5), V(fb, city.height(...fb) - 0.5), V(fb, yb), V(fa, ya), rgb('#8f897c'));
       M.stone.quad(V(fa, ya), V(fb, yb), V(bb, yb), V(ba, ya), PIETRA);
       M.plaster.quad(V(ba, city.height(...ba) - 0.5), V(bb, city.height(...bb) - 0.5), V(bb, yb + H), V(ba, ya + H), CALCE);
@@ -499,7 +508,28 @@ function portico(city, M) {
     wall(at(s0, FRONT), at((s0 + s1) / 2, FRONT)); wall(at((s0 + s1) / 2, FRONT), at(s1, FRONT));
     wall(at(s0, BACK), at((s0 + s1) / 2, BACK)); wall(at((s0 + s1) / 2, BACK), at(s1, BACK));
   }
-  wall(at(0, FRONT), at(0, BACK)); wall(at(total, FRONT), at(total, BACK));
+  // in fondo, verso Piazza Libertà, i gradini per salire: senza, il pavimento restava sospeso sul vuoto.
+  // Il bordo in cima ferma bici e mezzi, a piedi si passa
+  {
+    const y1 = city.height(...at(0, 0)) + 1.1, mezzo = (FRONT + BACK) / 2;
+    let n = 7;
+    for (let giro = 0; giro < 2; giro++) n = Math.max(1, Math.ceil((y1 - city.height(...at(-n * 0.32, mezzo))) / 0.17));
+    const D = n * 0.32, y0 = city.height(...at(-D, mezzo)), alzata = (y1 - y0) / n;
+    const turn = Math.atan2(line[1][1] - line[0][1], line[1][0] - line[0][0]);
+    for (let j = 0; j < n; j++) {
+      const [x, z] = at(-D + (j + 0.5) * 0.32, mezzo), top = y0 + (j + 1) * alzata;
+      box(M.stone, x, y0 - 0.6, z, 0.32, top - y0 + 0.54, BACK - FRONT, rgb('#8f897c'), turn);
+      box(M.plain, x, top - 0.06, z, 0.36, 0.06, BACK - FRONT, PIETRA, turn);
+    }
+    piano(at(-D, FRONT), at(0, FRONT), y0, y1);
+    wall(at(-D, FRONT), at(0, FRONT)); wall(at(-D, BACK), at(0, BACK));
+    wall(at(0, FRONT), at(0, BACK), { step: true, keep: false });
+    // in cima al portico il pavimento si chiude fino a terra
+    const a = at(total, FRONT), b = at(total, BACK), y = city.height(...at(total, 0)) + 1.1;
+    M.stone.quad(V(a, city.height(...a) - 0.5), V(b, city.height(...b) - 0.5), V(b, y), V(a, y), rgb('#8f897c'));
+    M.stone.quad(V(a, y), V(b, y), V(b, city.height(...b) - 0.5), V(a, city.height(...a) - 0.5), rgb('#8f897c'));
+    wall(a, b);
+  }
   // in cima, il corpo in mattoni con l'arco acuto e lo stemma
   const p = at(total, FRONT), q = at(total + 3.6, FRONT), turn = Math.atan2(q[1] - p[1], q[0] - p[0]);
   const c = at(total + 1.8, FRONT + 1.6), y = city.height(...at(total, 0)) - 0.3;
@@ -535,30 +565,55 @@ function portico(city, M) {
 function salita(city, M) {
   let seed = 7;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const linee = [];
   for (const r of city.roads) {
     if (city.names[r.name] !== 'Salita al Castello') continue;
     const p = r.pts;
+    let linea = [];
     for (let i = 0; i + 3 < p.length; i += 2) {
       const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], len = Math.hypot(bx - ax, bz - az);
-      if (len < 1.5 || Math.hypot((ax + bx) / 2 - 55, (az + bz) / 2 + 110) > 70) continue;
+      if (len < 1.5) continue;
+      if (Math.hypot((ax + bx) / 2 - 55, (az + bz) / 2 + 110) > 70) { if (linea.length) linee.push(linea); linea = []; continue; }
       let nx = -(bz - az) / len, nz = (bx - ax) / len;
       if (nx * (48 - ax) + nz * (-146 - az) < 0) { nx = -nx; nz = -nz; }      // verso il Castello
-      const off = r.w / 2 + 0.7, steps = Math.ceil(len / 3);
-      for (let k = 0; k < steps; k++) {
-        const at = t => [ax + (bx - ax) * t + nx * off, az + (bz - az) * t + nz * off];
-        const [x0, z0] = at(k / steps), [x1, z1] = at((k + 1) / steps);
-        const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-        if (city.onRoad(x, z) || inScala(x, z, 0.9) || inSlargo(x, z)) continue;          // lascia liberi gli incroci e la scalinata
-        const y = city.height(x, z) - 0.3, turn = Math.atan2(z1 - z0, x1 - x0), l = Math.hypot(x1 - x0, z1 - z0) + 0.1;
-        // il muro regge il colle: alto quanto il terreno subito dietro
-        const alto = Math.max(1.7, Math.min(4.5, city.slope0(x + nx * 2.5, z + nz * 2.5) - y + 0.3));
-        box(M.stone, x, y - 0.3, z, l, alto + 0.3, 0.5, rgb('#9a9384'), turn);
-        box(M.lawn, x, y + alto, z, l, 0.25, 0.8, rgb('#ffffff'), turn);        // erba in cima
-        if (k % 2 === 0) foliage(M.plain, x0, z0, x1, z1, y + alto - 0.25, rnd);
+      const off = r.w / 2 + 0.7, q = [ax + nx * off, az + nz * off], fine = [bx + nx * off, bz + nz * off];
+      // in curva i due tratti si incontrano in un punto solo
+      const prima = linea[linea.length - 1];
+      if (prima && Math.hypot(prima[0] - q[0], prima[1] - q[1]) < 3) linea[linea.length - 1] = [(prima[0] + q[0]) / 2, (prima[1] + q[1]) / 2];
+      else { if (linea.length) linee.push(linea); linea = [q]; }
+      linea.push(fine);
+    }
+    if (linea.length) linee.push(linea);
+  }
+  // le strade della salita sono più d'una: i muri che si toccano diventano uno solo
+  const vicini = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 3;
+  for (let i = 0; i < linee.length; i++)
+    for (let j = 0; j < linee.length; j++) {
+      const a = linee[i], b = linee[j];
+      if (i === j || !vicini(a[a.length - 1], b[0])) continue;
+      const [u, v] = [a[a.length - 1], b[0]];
+      a.splice(a.length - 1, 1, [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2], ...b.slice(1));
+      linee.splice(j, 1); i = -1; break;
+    }
+  // lascia liberi gli incroci e la scalinata
+  const libero = (x, z) => !city.onRoad(x, z) && !inScala(x, z, 0.9) && !inSlargo(x, z);
+  for (const linea of linee)
+    for (const t of tratti(infittisci(linea), libero)) {
+      const lati = fili(t, 0.5);
+      const basso = t.map((p, i) => Math.min(city.height(...p), city.height(...lati[i][0]), city.height(...lati[i][1])) - 0.6);
+      // il muro regge il colle: alto quanto il terreno subito dietro
+      const alto = liscia(t.map(([x, z]) => {
+        const nx = 48 - x, nz = -146 - z, l = Math.hypot(nx, nz), y = city.height(x, z) - 0.3;
+        return y + Math.max(1.7, Math.min(4.5, city.slope0(x + nx / l * 2.5, z + nz / l * 2.5) - y + 0.3));
+      }), 8);
+      muroContinuo(M.stone, t, 0.5, basso, alto, rgb('#9a9384'));
+      muroContinuo(M.lawn, t, 0.8, alto, alto.map(y => y + 0.25), rgb('#ffffff'));   // erba in cima
+      for (let k = 0; k + 1 < t.length; k++) {
+        const [x0, z0] = t[k], [x1, z1] = t[k + 1];
+        if (k % 4 < 2) foliage(M.plain, x0, z0, x1, z1, (alto[k] + alto[k + 1]) / 2 - 0.25, rnd);
         city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);
       }
     }
-  }
 }
 
 // fogliame: tanti piccoli rombi di verdi diversi, visibili da entrambi i lati
@@ -654,12 +709,57 @@ function lionello(M, city, ring, lo) {
   corners.forEach(([u, v], i) => {
     const [u1, v1] = corners[(i + 1) % 4], a = at(u, v), b = at(u1, v1);
     M.stone.wall(a, b, lo - 1.2, floor, STONE);
-    city.walls.add(a.x, a.y, b.x, b.y, [a.x, a.y, b.x, b.y]);
   });
+  gradinataLionello(M, city, at, floor, lo);
   walls(M.stripes, [A, B], floor, top, rgb('#e8e2d6'), 4, 4);
   const roofAt = p => [p.x, top, p.y];
   M.stone.quad(roofAt(at(0, 0)), roofAt(at(1, 0)), roofAt(at(1, 1)), roofAt(at(0, 1)), STONE);
   return inner;
+}
+
+// La scalinata centrale della Loggia del Lionello, quella che nella foto della fronte è dipinta:
+// si sale fra le due arcate di mezzo e si gira sotto il portico
+function gradinataLionello(M, city, at, floor, lo) {
+  // lungo la fronte: u va da 0 a 1, la gradinata sta al centro, fra le colonne
+  const lunga = at(1, 1).distanceTo(at(0, 1)), meta = 3.25 / lunga, C = 0.489, u0 = C - meta, u1 = C + meta;
+  const P = at(u0, 1), Q = at(u1, 1), dentro = at(C, 0.5), fronte = at(C, 1);
+  const larga = P.distanceTo(Q), u = [(Q.x - P.x) / larga, (Q.y - P.y) / larga];
+  let out = [-u[1], u[0]];
+  if ((fronte.x - dentro.x) * out[0] + (fronte.y - dentro.y) * out[1] < 0) out = [u[1], -u[0]];
+  const PASSI = 10, PEDATA = 0.3, REACH = PASSI * PEDATA, alzata = (floor - lo) / PASSI;
+  const fuori = (p, d) => new THREE.Vector2(p.x + out[0] * d, p.y + out[1] * d), turn = Math.atan2(u[1], u[0]);
+  const m = at(C, 1);
+  // ogni gradino sporge anche ai lati: si sale di fronte e di fianco, e la quota la dà quel che si vede
+  for (let k = 0; k < PASSI; k++) {
+    const fondo = REACH - k * PEDATA, c = fuori(m, fondo / 2), y = lo + (k + 1) * alzata;
+    box(M.stone, c.x, lo - 0.4, c.y, larga + 2 * (fondo - PEDATA), y - lo + 0.4, fondo, k % 2 ? STONE : rgb('#c9c1b2'), turn);
+  }
+  // muri: nessuno si salta (dentro si cammina in alto, di là c'è il vuoto). "step" = a piedi si passa
+  const muro = (a, b, step) => {
+    const seg = [a.x, a.y, b.x, b.y];
+    Object.assign(seg, { open: [], solid: true, keep: !step, step, gradino: step, pigro: true });   // gradino: ci salgono anche i mezzi
+    city.walls.add(...seg, seg);
+  };
+  muro(at(0, 0), at(1, 0));
+  muro(at(1, 0), at(1, 1));
+  muro(at(0, 0), at(0, 1));
+  muro(at(0, 1), P);
+  muro(Q, at(1, 1));
+  muro(at(0, 0.11), at(1, 0.11));                               // il muro di fondo, a fasce
+  for (let k = 1; k < 10; k++) {                                // le colonne non si attraversano
+    const c = at(k / 10, 0.52), R = 0.27;
+    const q = [[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, z]) => new THREE.Vector2(c.x + x, c.y + z));
+    q.forEach((p, i) => muro(p, q[(i + 1) % 4]));
+  }
+  // attorno al piede: a piedi e coi mezzi si sale
+  const fianco = (p, s) => new THREE.Vector2(p.x + u[0] * s * REACH, p.y + u[1] * s * REACH);
+  const S = fianco(P, -1), T = fianco(Q, 1);
+  muro(S, fuori(S, REACH), true);
+  muro(fuori(S, REACH), fuori(T, REACH), true);
+  muro(fuori(T, REACH), T, true);
+  // la quota dei piedi sul pavimento della loggia
+  const D = at(0, 1), lato = at(1, 1), v = [(lato.x - D.x) / lunga, (lato.y - D.y) / lunga];
+  (city.stairs ||= []).push({ a: [D.x, D.y], u: v, out, len: lunga, reach: 0.01, deep: at(0.5, 1).distanceTo(at(0.5, 0.11)), top: floor, low: floor });
 }
 
 // La torre d'angolo di Palazzo D'Aronco, dietro la foto, con la campana
@@ -965,16 +1065,22 @@ function colle(city, M) {
     && !city.buildings.some(b => !b.skip && x > b.box[0] - m && x < b.box[2] + m && z > b.box[1] - m && z < b.box[3] + m);
   // punto a distanza r dall'asse del piazzale, angolo a (lato città: a tra 0 e PI)
   const around = (a, r) => [55 + Math.cos(a) * (r + 20), -159 + Math.sin(a) * r];
-  for (const r of [42, 58])                                              // terrazze
-    for (let k = 0; k < 70; k++) {
-      const [x0, z0] = around(-0.3 + k * 0.053, r), [x1, z1] = around(-0.3 + (k + 1) * 0.053, r);
-      const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-      if (!free(x, z, 2.5) || city.height(x, z) > 29.5) continue;         // non sul piazzale
-      const y = Math.min(city.height(x0, z0), city.height(x1, z1)) - 0.8;
-      box(M.stone, x, y, z, Math.hypot(x1 - x0, z1 - z0) + 0.15, 3.2, 0.7, rgb('#b9b2a2'), Math.atan2(z1 - z0, x1 - x0));
-      if (k % 3 === 0) foliage(M.plain, x0, z0, x1, z1, y + 2.6, rnd);
-      city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);
+  for (const r of [42, 58]) {                                            // terrazze
+    const linea = infittisci(Array.from({ length: 71 }, (_, k) => around(-0.3 + k * 0.053, r)));
+    for (const t of tratti(linea, (x, z) => free(x, z, 2.5) && city.height(x, z) <= 29.5)) {      // non sul piazzale
+      const lati = fili(t, 0.7);
+      const suolo = t.map((p, i) => [city.height(...p), city.height(...lati[i][0]), city.height(...lati[i][1])]);
+      const basso = suolo.map(h => Math.min(...h) - 0.8);
+      const alto = liscia(suolo.map(h => h[0] + 2.4), 8);
+      muroContinuo(M.stone, t, 0.7, basso, alto, rgb('#b9b2a2'));
+      for (let k = 0; k + 1 < t.length; k++) {
+        const [x0, z0] = t[k], [x1, z1] = t[k + 1];
+        if (k % 6 < 2) foliage(M.plain, x0, z0, x1, z1, (alto[k] + alto[k + 1]) / 2 - 0.6, rnd);
+        city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);
+      }
     }
+  }
+  seed = 181178090;      // il punto della sequenza di sempre: alberi dove sono sempre stati
   for (let k = 0; k < 55; k++) {                                         // cipressi e cedri
     const [x, z] = around(-0.4 + rnd() * 3.9, 45 + rnd() * 28);
     if (!free(x, z, 2.5) || nearBelvedere(x, z) || city.height(x, z) > 29.5) continue;

@@ -3,9 +3,12 @@
 // riflessi quando piove, di notte la luce dei lampioni e delle lanterne, foschia (le ombre sono in js/ombre.js),
 // alone sulle luci e colore curato. Tutto calcolato dalla scheda grafica: nessuna immagine nuova.
 // Senza il parametro non cambia nulla. Per provare un effetto alla volta: &senza=riflessi,alone,
-// colore,rilievo,luci,ombre,lanterne,foschia
+// colore,rilievo,luci,ombre,lanterne,foschia,mare,specchio,angoli,grana
+// Su PC, ombreggiatura negli angoli, sotto i cornicioni e al piede delle cose (dalle profondità).
+// Dove c'è il mare: cielo nell'acqua, strada del sole e, su PC, lo specchio vero del posto (js/mare.js).
 import * as THREE from '../vendor/three.module.min.js';
-import { cielo } from './mare.js';
+import { cielo, riflesso as acquaRicca } from './mare.js';
+import { acquaCitta } from './barche.js';
 import { oggi } from './meteo.js';
 import * as aria from './aria.js';
 
@@ -26,14 +29,17 @@ export const U = {
   gOrizzonte: cielo.orizzonte, gZenit: cielo.zenit,
   gPioggia: { value: 0 }, gNeve: { value: 0 },
   ...aria.C,                                   // la foto del cielo
-  gRiflesso: { value: null }, gRiflessoM: { value: new THREE.Matrix4() }, gPiano: { value: -1e5 }, gConRiflesso: { value: 0 },
+  gRiflesso: acquaRicca.gRiflesso, gRiflessoM: { value: new THREE.Matrix4() }, gPiano: { value: -1e5 }, gConRiflesso: { value: 0 },
 };
 
 const DICHIARA = `
 uniform vec4 gLuci[${LUCI}];
 uniform float gNotte, gBagnato, gTempo, gPiano, gConRiflesso, gPioggia, gNeve;
 uniform vec3 gOrizzonte, gZenit;
+#ifndef G_RIFLESSO
+#define G_RIFLESSO
 uniform sampler2D gRiflesso;
+#endif
 uniform mat4 gRiflessoM;
 varying vec3 gMondo;
 float gHash(vec2 p) { p = fract(p * vec2(0.3183, 0.3678)) + dot(p, p.yx * 0.0012); return fract(sin(dot(p, vec2(12.99, 78.23))) * 437.58); }
@@ -345,10 +351,32 @@ function scegliLuci(world, camera, gruppo) {
 }
 
 // il riflesso vero degli edifici: la scena ridisegnata da sotto terra, a risoluzione ridotta
-function rifletti(camera, piano) {
+// c'è mare vicino a chi guarda? (lo specchio costa un disegno in più: lontano dall'acqua non serve)
+let alMare = false, cercaTra = 0;
+function vicinoAlMare(dt, city, gruppo) {
+  if ((cercaTra -= dt) > 0) return alMare;
+  cercaTra = 0.5;
+  camera0.copy(centro);
+  if (gruppo) camera0.sub(gruppo.position).x /= gruppo.scale.x;
+  const acqua = acquaCitta(city);
+  alMare = [0, 40, 120, 350].some(r => [0, 1, 2, 3, 4, 5, 6, 7].some(k => acqua(camera0.x + r * Math.sin(k * 0.785), camera0.z + r * Math.cos(k * 0.785))));
+  return alMare;
+}
+const camera0 = new THREE.Vector3(), tintaPrima = new THREE.Color();
+
+// per il mare la proiezione si taglia sul pelo dell'acqua, così il fondale non copre lo specchio
+function tagliaSotto(camera, piano) {
+  const p = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(piano + 0.3)).applyMatrix4(camera.matrixWorldInverse);
+  const c = new THREE.Vector4(p.normal.x, p.normal.y, p.normal.z, p.constant), m = camera.projectionMatrix.elements;
+  const q = new THREE.Vector4((Math.sign(c.x) + m[8]) / m[0], (Math.sign(c.y) + m[9]) / m[5], -1, (1 + m[10]) / m[14]);
+  c.multiplyScalar(2 / c.dot(q));
+  m[2] = c.x; m[6] = c.y; m[10] = c.z + 1; m[14] = c.w;
+}
+
+function rifletti(camera, piano, mare = false) {
   const misura = renderer.getDrawingBufferSize(new THREE.Vector2());
   const w = Math.round(misura.x / 2), h = Math.round(misura.y / 2);
-  if (!specchio) specchio = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+  if (!specchio) specchio = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, stencilBuffer: true });
   else if (specchio.width !== w || specchio.height !== h) specchio.setSize(w, h);
   occhio ||= new THREE.PerspectiveCamera();
   camera.updateMatrixWorld();
@@ -362,16 +390,33 @@ function rifletti(camera, piano) {
   occhio.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
   occhio.far = camera.far;
   occhio.near = camera.near;
-  occhio.layers.set(SPECCHIO);
+  if (mare) occhio.layers.enableAll();
+  else occhio.layers.set(SPECCHIO);
   occhio.updateMatrixWorld();
   U.gRiflessoM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(occhio.projectionMatrix).multiply(occhio.matrixWorldInverse);
   U.gConRiflesso.value = 0;
   U.gRiflesso.value = null;                    // non si può leggere il quadro mentre lo si disegna
+  acquaRicca.uSpecchioSi.value = 0;
   const ombre = renderer.shadowMap.autoUpdate;
   renderer.shadowMap.autoUpdate = false;
+  // del cielo nel mare si occupa la foto: nello specchio resta trasparente
+  const volta = mare && scena.children.find(o => o.material?.uniforms?.zenith);
+  const alfa = renderer.getClearAlpha();
+  if (mare) {
+    renderer.getClearColor(tintaPrima);
+    renderer.setClearColor(0x000000, 0);
+    if (volta) volta.visible = false;
+    tagliaSotto(occhio, piano);
+  }
   renderer.setRenderTarget(specchio);
   renderer.render(scena, occhio);
   renderer.setRenderTarget(null);
+  if (mare) {
+    renderer.setClearColor(tintaPrima, alfa);
+    if (volta) volta.visible = true;
+    acquaRicca.uSpecchioM.value.copy(U.gRiflessoM.value);
+    acquaRicca.uSpecchioSi.value = 0.86;
+  }
   renderer.shadowMap.autoUpdate = ombre;
   U.gRiflesso.value = specchio.texture;
   U.gConRiflesso.value = 1;
@@ -385,6 +430,14 @@ function rifletti(camera, piano) {
 export function prima(dt, { camera, world, gruppo, giocatore, suolo }) {
   if (!GRAFICA || !renderer) return;
   U.gTempo.value = (U.gTempo.value + dt) % 100;
+  vista = camera;
+  // dall'alto gli angoli non si vedono: si risparmia il disegno
+  daVicino = !!world && camera.getWorldPosition(centro).y - suolo < 60;
+  if (daVicino && world.city.mare && giocatore) {
+    camera0.set(giocatore.x, giocatore.y, giocatore.z);
+    if (gruppo) camera0.sub(gruppo.position).x /= gruppo.scale.x;
+    daVicino = !acquaCitta(world.city)(camera0.x, camera0.z);
+  }
   U.gNotte.value = oggi.notte;
   U.gBagnato.value = world ? Math.max(oggi.bagnato, oggi.neve * 0.3) : 0;
   U.gPioggia.value = oggi.pioggia;
@@ -398,10 +451,62 @@ export function prima(dt, { camera, world, gruppo, giocatore, suolo }) {
   const lampioni = world ? U.gLuci.value.filter(v => v.w > 0).map(v => ({ x: v.x * scala + (da?.x || 0), y: v.y * (gruppo ? gruppo.scale.y : 1) + (da?.y || 0), z: v.z * scala + (da?.z || 0), forza: v.w })) : [];
   aria.muovi(dt, { camera, suolo, lampioni });
   camera.getWorldPosition(centro);
-  if (world && U.gBagnato.value > 0 && !TELEFONO && con('riflessi') && centro.y - suolo < 45) {
+  const mare = !!world?.city.mare && con('mare');
+  acquaRicca.uRicco.value = mare ? 1 : 0;
+  acquaRicca.uSpecchioSi.value = 0;
+  let pelo = 0;
+  if (mare) {
+    pelo = (gruppo?.position.y || 0) - world.city.terrain.base * (gruppo?.scale.y || 1);
+    acquaRicca.uPelo.value = pelo;
+    acquaRicca.uFotoGiro.value = aria.C.gHdrGiroA.value;
+    acquaRicca.uFotoForza.value = aria.C.gHdrA.value?.image ? aria.C.gHdrForza.value : 0;
+    acquaRicca.uFotoTinta.value.copy(aria.C.gHdrTinta.value);
+  }
+  if (mare && !TELEFONO && con('specchio') && centro.y - pelo < 150 && vicinoAlMare(dt, world.city, gruppo)) {
+    U.gPiano.value = pelo;
+    rifletti(camera, pelo, true);
+  } else if (world && U.gBagnato.value > 0 && !TELEFONO && con('riflessi') && centro.y - suolo < 45) {
     U.gPiano.value = suolo;
     rifletti(camera, suolo);
   } else U.gConRiflesso.value = 0;
+}
+
+// ---- le profondità della scena, per scurire angoli e sottogronda: un disegno a metà risoluzione
+// (solo PC). Con la profondità logaritmica da ogni valore si risale ai metri di distanza
+let fondo = null, vista = null, daVicino = false;
+function profondita() {
+  const misura = renderer.getDrawingBufferSize(new THREE.Vector2()), w = misura.x >> 1, h = misura.y >> 1;
+  if (!fondo || fondo.width !== w || fondo.height !== h) {
+    fondo?.depthTexture.dispose();
+    fondo?.dispose();
+    fondo = new THREE.WebGLRenderTarget(w, h, { stencilBuffer: true });
+    fondo.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type);
+    fondo.depthTexture.format = THREE.DepthStencilFormat;
+  }
+  const ombre = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(fondo);
+  renderer.render(scena, vista);
+  renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate = ombre;
+}
+
+let grezzo = null, liscio = null;
+function angoliDalleProfondita() {
+  const w = fondo.width, h = fondo.height, { incavo, liscia } = quadro;
+  if (!grezzo || grezzo.width !== w || grezzo.height !== h) {
+    grezzo?.dispose();
+    liscio?.dispose();
+    [grezzo, liscio] = [0, 1].map(() => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }));
+  }
+  incavo.uniforms.zeta.value = fondo.depthTexture;
+  incavo.uniforms.punti.value.set(w, h);
+  incavo.uniforms.lontano.value = vista.far;
+  incavo.uniforms.fuoco.value = vista.projectionMatrix.elements[5] / 2;
+  passa(incavo, grezzo);
+  liscia.uniforms.t.value = grezzo.texture;
+  liscia.uniforms.punti.value.set(w, h);
+  passa(liscia, liscio);
 }
 
 // ---- l'ultimo passaggio sull'immagine finita: alone attorno alle luci e colore
@@ -447,16 +552,19 @@ function prepQuadro(w, h) {
         }
         gl_FragColor = vec4(vec3(somma / float(N) * 2.6), 1.0);
       }`, { t: { value: null }, sole: { value: new THREE.Vector2() }, forma: { value: new THREE.Vector2(1, 1) } });
-    const unione = passata(`varying vec2 v; uniform sampler2D t, alone, fasci; uniform vec3 tintaSole; uniform float forza, notte, bagnato, colore, alba, obiettivo; uniform vec2 punto;
+    const unione = passata(`varying vec2 v; uniform sampler2D t, alone, fasci; uniform vec3 tintaSole; uniform float forza, notte, bagnato, colore, alba, obiettivo, grana, seme; uniform vec2 punto;
+      uniform sampler2D ao; uniform float angoli;
       void main() {
         vec3 c = texture2D(t, v).rgb;
         // i bordi dell'obiettivo sono un po' morbidi (non è una vera profondità di campo)
         vec2 fuori = v - 0.5;
         float morbido = obiettivo * smoothstep(0.16, 0.45, dot(fuori, fuori));
         if (morbido > 0.0) {
-          vec2 p = punto * 2.5 * morbido;
+          vec2 p = punto * 4.0 * morbido;
           c = (c + texture2D(t, v + p).rgb + texture2D(t, v - p).rgb + texture2D(t, v + vec2(p.x, -p.y)).rgb + texture2D(t, v - vec2(p.x, -p.y)).rgb) * 0.2;
         }
+        // l'ombra degli angoli pesa meno dove c'è luce piena (lampioni, cielo)
+        if (angoli > 0.0) c *= 1.0 - angoli * texture2D(ao, v).r * (1.0 - 0.6 * smoothstep(0.75, 1.0, dot(c, vec3(0.299, 0.587, 0.114))));
         vec3 a = texture2D(alone, v).rgb * forza;
         c = c + a * (1.0 - c);
         c += texture2D(fasci, v).r * tintaSole * (1.0 - c);
@@ -471,9 +579,50 @@ function prepQuadro(w, h) {
           vec2 d = v - 0.5;
           c *= 1.0 - 0.32 * smoothstep(0.12, 0.55, dot(d, d));
         }
+        // la grana della pellicola: cambia a ogni fotogramma, si vede di più nei toni scuri e medi
+        if (grana > 0.0) {
+          float g = fract(sin(dot(floor(gl_FragCoord.xy / 1.5) + seme, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+          c += g * grana * (1.0 - 0.6 * dot(c, vec3(0.299, 0.587, 0.114)));
+        }
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: null }, alone: { value: null }, fasci: { value: null }, tintaSole: { value: new THREE.Vector3() }, forza: { value: 0 }, notte: { value: 0 }, bagnato: { value: 0 }, colore: { value: 1 }, alba: { value: 0 }, obiettivo: { value: 0 }, punto: { value: new THREE.Vector2() } });
-    quadro = { s, piano, chiare, sfoca, luce, unione, occhio: new THREE.OrthographicCamera() };
+      }`, { t: { value: null }, alone: { value: null }, fasci: { value: null }, tintaSole: { value: new THREE.Vector3() }, forza: { value: 0 }, notte: { value: 0 }, bagnato: { value: 0 }, colore: { value: 1 }, alba: { value: 0 }, obiettivo: { value: 0 }, punto: { value: new THREE.Vector2() }, ao: { value: null }, angoli: { value: 0 }, grana: { value: 0 }, seme: { value: 0 } });
+    // quanto ogni punto è in un incavo: per ogni coppia di punti opposti si guarda se in media stanno
+    // davanti a lui. Sui piani, anche visti di taglio, l'inverso della distanza è lineare e torna zero,
+    // purché si leggano punti esatti della griglia delle profondità
+    const incavo = passata(`varying vec2 v; uniform sampler2D zeta; uniform vec2 punti; uniform float lontano, fuoco;
+      float metri(vec2 p) { return exp2(texture2D(zeta, p).x * log2(lontano + 1.0)) - 1.0; }
+      void main() {
+        float z = metri(v), somma = 0.0;
+        if (z < 140.0) {
+          // un raggio di circa 60 cm, contato in punti della griglia
+          float r = clamp(0.6 * fuoco / z * punti.y, 3.0, 0.045 * punti.y);
+          // otto versi ruotati secondo un disegno di 4x4 punti, che la sfumatura dopo cancella
+          vec2 cella = mod(floor(gl_FragCoord.xy), 4.0);
+          float giro = (cella.x * 4.0 + cella.y) / 16.0 * 0.3927;
+          for (int i = 0; i < 8; i++) {
+            float a = float(i) * 0.3927 + giro, l = r * (0.3 + 0.7 * fract(float(i) * 0.618 + 0.25));
+            vec2 o = floor(vec2(cos(a), sin(a)) * l + 0.5) / punti;
+            float z1 = metri(v + o), z2 = metri(v - o);
+            // chi sta molto più avanti o più indietro è un altro oggetto, non un angolo
+            if (abs(z1 - z) > 1.6 || abs(z2 - z) > 1.6) continue;
+            float dentro = (0.5 / z1 + 0.5 / z2 - 1.0 / z) * z * z;
+            // su una superficie vista di striscio una piega da nulla sembra profonda: si riporta
+            // alla misura vera secondo quanto il piano sfugge via
+            float largo = length(o * punti) / punti.y / fuoco * z, pendenza = 0.5 * (z1 - z2) / max(largo, 0.001);
+            dentro /= sqrt(1.0 + pendenza * pendenza);
+            // chi sporge molto più di un cornicione non tocca: niente alone attorno a barche, pali e figure
+            somma += smoothstep(0.02 + 0.0008 * z, 0.25, dentro) * (1.0 - smoothstep(0.45, 0.9, dentro));
+          }
+        }
+        gl_FragColor = vec4(vec3(min(somma / 8.0 * 2.2, 1.0) * (1.0 - smoothstep(70.0, 140.0, z))), 1.0);
+      }`, { zeta: { value: null }, punti: { value: new THREE.Vector2() }, lontano: { value: 1 }, fuoco: { value: 1 } });
+    const liscia = passata(`varying vec2 v; uniform sampler2D t; uniform vec2 punti;
+      void main() {
+        float somma = 0.0;
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) somma += texture2D(t, v + (vec2(float(i), float(j)) - 1.5) / punti).r;
+        gl_FragColor = vec4(vec3(somma / 16.0), 1.0);
+      }`, { t: { value: null }, punti: { value: new THREE.Vector2() } });
+    quadro = { s, piano, chiare, sfoca, luce, unione, incavo, liscia, occhio: new THREE.OrthographicCamera() };
   }
   if (!foto || foto.image.width !== w || foto.image.height !== h) {
     foto?.dispose();
@@ -496,10 +645,12 @@ function passa(materiale, dove) {
 export function dopo() {
   if (!GRAFICA || !renderer) return;
   const alone = con('alone'), colore = con('colore'), fasci = aria.raggi.forza > 0.02;
-  if (!alone && !colore && !fasci) return;
+  const angoli = daVicino && con('angoli') && !TELEFONO && renderer.capabilities.logarithmicDepthBuffer;
+  if (!alone && !colore && !fasci && !angoli && !con('grana')) return;
   const misura = renderer.getDrawingBufferSize(new THREE.Vector2()), w = misura.x, h = misura.y;
   prepQuadro(w, h);
   renderer.copyFramebufferToTexture(foto);
+  if (angoli) profondita();
   const { chiare, sfoca, luce, unione } = quadro, notte = oggi.notte, bagnato = oggi.bagnato;
   if (alone) {
     const [a, b] = quarti;
@@ -534,5 +685,12 @@ export function dopo() {
   unione.uniforms.alba.value = oggi.alba;
   unione.uniforms.obiettivo.value = TELEFONO ? 0 : 1;
   unione.uniforms.punto.value.set(1 / w, 1 / h);
+  unione.uniforms.grana.value = con('grana') ? 0.045 + 0.025 * notte : 0;
+  unione.uniforms.seme.value = performance.now() % 1000;
+  unione.uniforms.angoli.value = angoli ? 0.65 : 0;
+  if (angoli) {
+    angoliDalleProfondita();
+    unione.uniforms.ao.value = liscio.texture;
+  }
   passa(unione, null);
 }

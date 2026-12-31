@@ -8,7 +8,7 @@ import { gemonaTerrain } from './gemona.js';
 import { triestePrima } from './trieste.js';
 import { gradoPrima } from './grado.js';
 import { pontiPrima, acquaSottoPonte } from './ponti.js';
-import { monumentiPrima, terrenoFine } from './monumenti.js';
+import { monumentiPrima, terrenoFine, spianaStrade } from './monumenti.js';
 import colleUdine from './colle-udine.js';
 import stadioUdine from './terreno-stadio.js';
 import { inSanGiacomo, spegniSanGiacomo } from './sangiacomo.js';
@@ -254,6 +254,8 @@ export async function loadCity(url, luogo = 'udine') {
       const r = rings.map(unpack);
       city.areas.push({ kind, rings: r, box: bbox(r[0]) });
     }
+  // dove il mare incontra i versanti: la riva va netta (js/maglia.js la segue a 3 m)
+  if (luogo === 'costiera' || luogo === 'trieste') mareInPiano(city);
   // il pelo dell'acqua dei laghi è piano: js/linee.js non lo appoggia al terreno
   const acque = city.areas.filter(a => a.kind === 'water');
   for (const l of raw.laghi ?? []) acque[l.a].livello = l.q / 10;
@@ -277,7 +279,9 @@ export async function loadCity(url, luogo = 'udine') {
   };
   if (udine) {
     // rilievo fitto del colle del Castello; lo scavo di cantiere a nord di Piazza I Maggio va spianato
-    terrenoFine(city, { ...colleUdine, q: colleUdine.q.map(q => q < -5 ? -3.9 : q) });
+    // il vialetto ai piedi del colle, lato Piazza I Maggio, pendeva di traverso: in piano, solo lui
+    const vialetto = city.roads.filter(r => r.type === 3 && r.pts.some((v, i) => !(i % 2) && i + 3 < r.pts.length && segmentDistance(31, -357, v, r.pts[i + 1], r.pts[i + 2], r.pts[i + 3]).d < 1.5));
+    terrenoFine(city, spianaStrade({ roads: vialetto }, { ...colleUdine, q: colleUdine.q.map(q => q < -5 ? -3.9 : q) }));
     setTerrace(city);                          // Piazza Libertà rialzata
     setSalita(city);                           // la salita al Castello in piano di traverso
     setStadio(city, stadioUdine);              // stadio: terreno dal rilievo, campo in piano
@@ -340,7 +344,7 @@ export async function loadCity(url, luogo = 'udine') {
       for (let i = 0; i < r.length; i += 2) {
         const j = (i + 2) % r.length;
         const s = [r[i], r[i + 1], r[j], r[j + 1]];
-        s.casa = true;
+        s.casa = b;                 // di quale casa: quelle disegnate a parte (own) si misurano
         walls.add(...s, s);
       }
   const streets = new Grid(40);
@@ -440,4 +444,52 @@ export async function loadCity(url, luogo = 'udine') {
     (raw.origin[1] - lat) * 111132,
   ];
   return city;
+}
+
+// Il modello di quota (25 m) alza il terreno anche sotto il mare vicino alla riva, e l'acqua pareva
+// risalire il versante. Al largo i nodi vanno a quota mare; sulla linea di costa ci pensa
+// js/maglia.js, con city.riva.
+function mareInPiano(city) {
+  const T = city.terrain, mare = -T.base, piano = Math.round(mare * 10);
+  const acque = city.areas.filter(a => a.kind === 'water');
+  // contano anche i buchi (moli e isolotti): dentro un numero dispari di anelli si è in acqua.
+  // I lati stanno in fasce di 25 m: il mare ha migliaia di vertici e la prova si fa di continuo
+  const fasce = acque.map(a => {
+    const righe = new Map();
+    for (const r of a.rings)
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+        for (let f = Math.floor(Math.min(r[i + 1], r[j + 1]) / 25); f <= Math.floor(Math.max(r[i + 1], r[j + 1]) / 25); f++) {
+          if (!righe.has(f)) righe.set(f, []);
+          righe.get(f).push(r[i], r[i + 1], r[j], r[j + 1]);
+        }
+    return righe;
+  });
+  const bagnato = (x, z) => acque.some((a, n) => {
+    if (x <= a.box[0] || x >= a.box[2] || z <= a.box[1] || z >= a.box[3]) return false;
+    const l = fasce[n].get(Math.floor(z / 25)) ?? [];
+    let dentro = false;
+    for (let i = 0; i < l.length; i += 4)
+      if ((l[i + 1] > z) !== (l[i + 3] > z) && x < (l[i + 2] - l[i]) * (z - l[i + 1]) / (l[i + 3] - l[i + 1]) + l[i]) dentro = !dentro;
+    return dentro;
+  });
+  // i nodi accanto a una via restano: la strada in riva non deve scendere
+  const vie = new Set();
+  for (const r of city.roads)
+    for (let n = 0; n + 3 < r.pts.length; n += 2) {
+      const [ax, az, bx, bz] = r.pts.slice(n, n + 4), passi = Math.ceil(Math.hypot(bx - ax, bz - az) / 8) || 1;
+      for (let t = 0; t <= passi; t++) {
+        const gx = (ax + (bx - ax) * t / passi - T.x0) / T.cell, gz = (az + (bz - az) * t / passi - T.z0) / T.cell;
+        for (const i of [Math.floor(gx), Math.ceil(gx)]) for (const j of [Math.floor(gz), Math.ceil(gz)]) vie.add(j * T.nx + i);
+      }
+    }
+  for (const b of city.buildings ?? [])                     // e quelli sotto le case
+    for (let i = Math.floor((b.box[0] - T.x0) / T.cell); i <= Math.ceil((b.box[2] - T.x0) / T.cell); i++)
+      for (let j = Math.floor((b.box[1] - T.z0) / T.cell); j <= Math.ceil((b.box[3] - T.z0) / T.cell); j++) vie.add(j * T.nx + i);
+  for (let j = 0, k = 0; j < T.nz; j++)
+    for (let i = 0; i < T.nx; i++, k++) {
+      if (T.h[k] <= piano) continue;
+      const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell;
+      if (bagnato(x, z) && (!vie.has(k) || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => bagnato(x + a * 22, z + b * 22)))) T.h[k] = piano;
+    }
+  city.riva = { mare, bagnato, acque };
 }

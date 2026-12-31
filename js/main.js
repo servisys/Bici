@@ -37,7 +37,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 274;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 312;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -153,7 +153,7 @@ async function start() {
   if (!city.rails.length) delete MEZZI.treno;          // senza binari il treno non si propone
   // le barche solo dove c'è uno specchio d'acqua vero (vedi APPRODI)
   const barche = APPRODI[LUOGO] ? BARCHE : [];
-  for (const [id, name, go] of [['motoscafo', '🚤 Motoscafo', 'GAS'], ['acquascooter', '🌊 Moto d’acqua', 'GAS'], ['remi', '🚣 Barca a remi', 'REMA'], ['battello', '⛴️ Battello', 'GAS']])
+  for (const [id, name, go] of [['motoscafo', '🚤 Motoscafo', 'GAS'], ['offshore', '🚤 Offshore', 'GAS'], ['vela', '⛵ Barca a vela', 'GAS'], ['acquascooter', '🌊 Moto d’acqua', 'GAS'], ['remi', '🚣 Barca a remi', 'REMA'], ['battello', '⛴️ Battello', 'GAS']])
     if (barche.length) MEZZI[id] = { name, ride: new Barca(city, scene, id), pad: [go, 'INDIETRO', id === 'remi' ? 'FORZA' : 'TURBO'] };
   for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
   let mezzo = 'bici', ride = bike;
@@ -518,7 +518,7 @@ async function start() {
       const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6 : y + Math.max(-2, Math.min(2, city.height(ride.x + fx * 12, ride.z + fz * 12) - city.height(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), ride.z + fz * (12 + (ride.muso || 0)));
       // in barca (e in auto con l'assetto) l'orizzonte sale, scende e rolla
-      if (ride.barca || ride.assetto) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
+      if (ride.barca || ride.assetto || ride.dondola) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;
@@ -533,15 +533,24 @@ async function start() {
       if (w.step || Math.abs(den) < 1e-6) continue;
       const t = ((ax - ride.x) * (cz - az) - (az - ride.z) * (cx - ax)) / den;
       const u = ((ax - ride.x) * bz - (az - ride.z) * bx) / den;
-      if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(1.6, t * full - 0.4));
+      // a piedi la telecamera resta sempre di qua dal muro, anche vicinissima: sennò si vede solo pietra
+      if (t > 0 && t < 1 && u >= 0 && u <= 1) dist = Math.min(dist, Math.max(ride.walks ? 0.35 : 1.6, t * full - (ride.walks ? 0.25 : 0.4)));
     }
     const x = ride.x - fx * dist, z = ride.z - fz * dist;
     const floor = ride.flies ? ride.surface(x, z) - ride.chase.height + 1 : (ride.barca ? city.sottoPontili ?? city.height : city.height)(x, z);
-    const want = new THREE.Vector3(x, Math.max(y, floor) + ride.chase.height + (full - dist) * 0.35, z);
+    const want = new THREE.Vector3(x, Math.max(y, floor) + ride.chase.height + (full - dist) * (ride.walks ? 0.05 : 0.35), z);
     if (!camPos) camPos = want.clone();
     camPos.lerp(want, 1 - Math.exp(-dt * 6));
+    // l'inseguimento morbido non deve lasciarla indietro, oltre il muro
+    const lontana = Math.hypot(camPos.x - ride.x, camPos.z - ride.z);
+    if (ride.walks && dist < full && lontana > dist) {
+      camPos.x = ride.x + (camPos.x - ride.x) * dist / lontana;
+      camPos.z = ride.z + (camPos.z - ride.z) * dist / lontana;
+    }
     camera.position.copy(camPos);
-    camTarget.set(ride.x + fx * 4, y + 1.2, ride.z + fz * 4);
+    // da molto vicino si guarda la persona, non quattro metri più avanti
+    const avanti = ride.walks ? 1.2 + 2.8 * Math.min(1, Math.max(0, dist - 0.6) / 2) : 4;
+    camTarget.set(ride.x + fx * avanti, y + 1.2, ride.z + fz * avanti);
     camera.lookAt(camTarget);
   }
 
@@ -626,6 +635,7 @@ async function start() {
     const foot = ride.flies ? city.height(ride.x, ride.z) : ride.y;
     sun.position.set(ride.x, foot, ride.z).addScaledVector(SUN, 250);
     sun.target.position.set(ride.x, foot, ride.z);
+    if (ride.scossa) camera.rotateZ((Math.random() - 0.5) * 0.06 * ride.scossa), camera.rotateX((Math.random() - 0.5) * 0.05 * ride.scossa);   // lo scossone di un urto
     if (!monti?.render(renderer, camera)) renderer.render(scene, camera);
     if ((hudTime += dt) > 0.1) {
       hudTime = 0;

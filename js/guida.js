@@ -13,8 +13,12 @@ const ADERENZA = 9.5;      // m/s², quello che le gomme danno in tutto
 const MINIMA = 4.5;        // anche frenando a fondo un po' di sterzo resta
 const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 
+// quanto tiene il fondo sotto le ruote rispetto all'asfalto asciutto. Vale 1 (nessun effetto)
+// finché non lo cambia il mondo vivo (js/vivo/superfici.js), per ora solo in prova
+export const fondo = { k: 1 };
+
 // quanto resta per la curva mentre si accelera o si frena con "ax"
-export const laterale = ax => Math.max(MINIMA, Math.sqrt(Math.max(0, ADERENZA ** 2 - ax ** 2)));
+export const laterale = ax => Math.max(MINIMA * fondo.k, Math.sqrt(Math.max(0, (ADERENZA * fondo.k) ** 2 - ax ** 2)));
 
 // la rotazione non può chiedere alle gomme più di quello che resta
 export const limita = (yaw, v, ax) => clamp(yaw, laterale(ax) / Math.max(2, Math.abs(v)));
@@ -45,10 +49,10 @@ export class Assetto {
   }
   // ax: m/s² in avanti; ay: m/s² verso destra. Becco positivo = muso giù
   muovi(dt, ax, ay) {
-    this.vBecco += ((-clamp(ax, 10) * 0.0035 - this.becco) * 68 - this.vBecco * 11.2) * dt;
-    this.vRollio += ((-clamp(ay, 10) * 0.006 - this.rollio) * 68 - this.vRollio * 11.2) * dt;
-    this.becco = clamp(this.becco + this.vBecco * dt, 0.045);
-    this.rollio = clamp(this.rollio + this.vRollio * dt, 0.065);
+    this.vBecco += ((-clamp(ax, 10) * 0.0065 - this.becco) * 52 - this.vBecco * 6.6) * dt;
+    this.vRollio += ((-clamp(ay, 10) * 0.01 - this.rollio) * 46 - this.vRollio * 5.8) * dt;
+    this.becco = clamp(this.becco + this.vBecco * dt, 0.07);
+    this.rollio = clamp(this.rollio + this.vRollio * dt, 0.095);
     this.scocca.rotation.set(this.becco, 0, this.rollio);
   }
 }

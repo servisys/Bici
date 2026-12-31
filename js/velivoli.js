@@ -1,11 +1,13 @@
 // L’aereo da turismo e l’elicottero: disegni nostri, con carlinghe curve, vetri, pilota e meccanica.
+import { quandoServe } from './quando-serve.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Pezzi, guscio, tra, curva, cassa, palla, anello, disco, giunto, targa, pneumatico, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
-import { omino } from './omino.js';
+import { guidatore } from './guidatore.js';
+import { NUOVI } from './personaggi.js';
 import { compatta } from './geom.js';
 
 // un profilo alare: sezioni [x lungo l’apertura, mezza corda, y sotto, y sopra, z del centro]
-function ala(sezioni, n = 2.2) {
+export function ala(sezioni, n = 2.2) {
   const g = guscio(sezioni.map(([x, c, y0, y1]) => [x, c, y0, y1, n]), { passi: 3, giro: 28 }).rotateY(Math.PI / 2);
   const p = g.attributes.position, xs = sezioni.map(s => s[0]);
   for (let i = 0; i < p.count; i++) {                      // freccia: ogni sezione ha il suo centro
@@ -19,11 +21,11 @@ function ala(sezioni, n = 2.2) {
   return g;
 }
 // una deriva: sezioni [y, mezza corda, mezzo spessore, z del centro]
-const deriva = sezioni => ala(sezioni.map(([y, c, s, z]) => [y, c, -s, s, z])).rotateZ(Math.PI / 2);
+export const deriva = sezioni => ala(sezioni.map(([y, c, s, z]) => [y, c, -s, s, z])).rotateZ(Math.PI / 2);
 const disco3 = (colore, o) => new THREE.MeshBasicMaterial({ color: colore, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false });
 
 function pilota(root, x, y, z, colori) {
-  const o = omino(colori, { imbrago: false, casco: 'volo' });
+  const o = guidatore(colori, { imbrago: false, casco: 'volo' });
   root.add(o.root);
   o.paracadute(false);
   o.posa({
@@ -33,7 +35,7 @@ function pilota(root, x, y, z, colori) {
       return { mano, gomito: giunto([x + s * 0.19, y + 0.47, z - 0.02], mano, 0.29, 0.27, [s, -1, 0]), piede, ginocchio: giunto([x + s * 0.09, y, z], piede, 0.44, 0.43, [0, 1, 0.3]) };
     }),
   });
-  compatta(o.root);                 // seduto non si muove più
+  if (!NUOVI) compatta(o.root);     // seduto non si muove più (il protagonista è già un pezzo solo)
 }
 
 export function modelloAereo(root) {
@@ -94,6 +96,8 @@ export function modelloAereo(root) {
   elica.add(new THREE.Mesh(new THREE.CircleGeometry(1.02, 40), disco3('#c8ced4', 0.1)));
   elica.position.set(0, 1.21, 3.52);
   root.add(elica);
+  // il modello vero (js/aereo-vero.js) sostituisce quello disegnato quando arriva; sennò resta questo
+  quandoServe(root, () => import('./aereo-vero.js').then(m => m.monta({ root, elica })).catch(e => console.warn('aereo', e)));
   return elica;
 }
 

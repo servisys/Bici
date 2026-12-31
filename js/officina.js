@@ -25,8 +25,18 @@ export function riflessi(renderer) {
     m.lookAt(0, 0, 0);
     scena.add(m);
   }
+  // tutto intorno case e alberi: senza un profilo netto la vernice sembra plastica
+  let seme = 7;
+  const caso = () => (seme = seme * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 44; i++) {
+    const a = (i + caso() * 0.6) / 44 * Math.PI * 2, alta = 1 + caso() * 3.6, verde = caso() < 0.3;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4 + caso() * 2, alta), new THREE.MeshBasicMaterial({ color: verde ? '#3d4a2c' : ['#c9b79c', '#8b7563', '#e1d8c6', '#77695f', '#a9674f'][Math.floor(caso() * 5)], side: THREE.DoubleSide }));
+    m.position.set(Math.sin(a) * 18, alta / 2 - 0.4, Math.cos(a) * 18);
+    m.lookAt(0, m.position.y, 0);
+    scena.add(m);
+  }
   const pm = new THREE.PMREMGenerator(renderer);
-  cielo = pm.fromScene(scena, 0.02).texture;
+  cielo = pm.fromScene(scena, 0.008).texture;
   pm.dispose();
 }
 // il cielo del momento (js/aria.js) al posto di quello disegnato
@@ -39,7 +49,8 @@ export function nuovoCielo(texture) {
 export function luceRiflessi(k) {
   for (const [m, base] of tutti) m.envMapIntensity = base * Math.max(0.12, Math.min(1, k));
 }
-function con(m, forza = 1) {
+// un materiale venuto da fuori (modelli .glb) che deve specchiare il cielo come gli altri
+export function con(m, forza = 1) {
   m.envMap = cielo;
   m.envMapIntensity = forza;
   tutti.push([m, forza]);

@@ -188,7 +188,7 @@ export class Bike {
     if (input.pedal && !input.brake && !input.hand && next < crawl) next = Math.min(crawl, Math.max(v, 0) + 2 * dt);
     this.speed = Math.max(-1.4, Math.min(16.7, next));
 
-    this.steer += (input.steer - this.steer) * Math.min(1, dt * 7);
+    this.steer += (input.steer - this.steer) * Math.min(1, dt * (input.steer ? 5.5 : 7));
     const s = this.speed;
     // sterzata limitata dalla velocità, come in bici
     const yaw = this.steer * Math.min(1.7, 6 / Math.max(Math.abs(s), 0.1)) * Math.min(1, Math.abs(s) / 2) * Math.sign(s);

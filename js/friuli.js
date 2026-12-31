@@ -1137,7 +1137,7 @@ async function start() {
         : y + Math.max(-2, Math.min(2, city.ground(ride.x + fx * 12, ride.z + fz * 12) - city.ground(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.7, ride.z + fz * (12 + (ride.muso || 0)));
       // in barca (e in auto con l'assetto) l'orizzonte sale, scende e rolla
-      if (ride.barca || ride.assetto) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
+      if (ride.barca || ride.assetto || ride.dondola) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;
@@ -1258,6 +1258,7 @@ async function start() {
       punto: { x: gx, y: unica ? unica.y(ride.y) : ride.y, z: gz }, avanti: ride.heading, velocita: Math.abs(ride.speed),
       world: unica?.pronta ? unica.stato.world : null, gruppo: unica?.stato.gruppo, dentro: !!unica?.dentro,
     });
+    if (ride.scossa) camera.rotateZ((Math.random() - 0.5) * 0.06 * ride.scossa), camera.rotateX((Math.random() - 0.5) * 0.05 * ride.scossa);   // lo scossone di un urto
     const primaDelDisegno = performance.now();
     renderer.render(scene, camera);
     const disegno = performance.now() - primaDelDisegno;

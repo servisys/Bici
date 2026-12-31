@@ -117,9 +117,13 @@ export function modelloCorriera() {
     root.add(w);
     wheels.push(w);
   }
+  // la cassa è tutto meno le ruote: dondola sulle molle (js/peso.js)
+  const scocca = new THREE.Group();
+  scocca.add(...root.children.filter(o => !wheels.includes(o)));
+  root.add(scocca);
   // il modello vero (js/corriera-vera.js) sostituisce quella disegnata quando arriva; sennò resta questa
-  quandoServe(root, () => import('./corriera-vera.js').then(m => m.monta({ root, wheels, guida })).catch(e => console.warn('corriera', e)));
-  return { root, wheels, volante };
+  quandoServe(root, () => import('./corriera-vera.js').then(m => m.monta({ root: scocca, wheels, guida })).catch(e => console.warn('corriera', e)));
+  return { root, scocca, wheels, volante };
 }
 
 let M = null;

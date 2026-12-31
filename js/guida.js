@@ -49,10 +49,10 @@ export class Assetto {
   }
   // ax: m/s² in avanti; ay: m/s² verso destra. Becco positivo = muso giù
   muovi(dt, ax, ay) {
-    this.vBecco += ((-clamp(ax, 10) * 0.0035 - this.becco) * 68 - this.vBecco * 11.2) * dt;
-    this.vRollio += ((-clamp(ay, 10) * 0.006 - this.rollio) * 68 - this.vRollio * 11.2) * dt;
-    this.becco = clamp(this.becco + this.vBecco * dt, 0.045);
-    this.rollio = clamp(this.rollio + this.vRollio * dt, 0.065);
+    this.vBecco += ((-clamp(ax, 10) * 0.0065 - this.becco) * 52 - this.vBecco * 6.6) * dt;
+    this.vRollio += ((-clamp(ay, 10) * 0.01 - this.rollio) * 46 - this.vRollio * 5.8) * dt;
+    this.becco = clamp(this.becco + this.vBecco * dt, 0.07);
+    this.rollio = clamp(this.rollio + this.vRollio * dt, 0.095);
     this.scocca.rotation.set(this.becco, 0, this.rollio);
   }
 }

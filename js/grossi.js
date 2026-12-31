@@ -25,6 +25,7 @@ export class Corriera extends Ride {
     const c = modelloCorriera();
     root.add(c.root);
     this.wheels = c.wheels;
+    this.scocca = c.scocca;
     this.guida = c.volante;
     const posto = postoCorriera(this);
     this.cabin = posto.root;
@@ -51,7 +52,7 @@ export class Corriera extends Ride {
     else if (input.aria) next = v;
     else next = Math.abs(v) < 0.3 ? 0 : v - Math.sign(v) * (FRENO_MOTORE.corriera + 0.0006 * v * v) * dt;
     this.speed = next;
-    this.steer += (input.steer - this.steer) * Math.min(1, dt * 5);
+    this.steer += (input.steer - this.steer) * Math.min(1, dt * (input.steer ? 3.4 : 5));      // il volante pesa
     const yaw = this.steer * Math.min(0.75, 5.5 / Math.max(Math.abs(next), 0.1)) * Math.min(1, Math.abs(next) / 2.5) * Math.sign(next);
     const prima = this.heading, px = this.x, pz = this.z;
     this.heading -= yaw * dt;

@@ -2,6 +2,7 @@
 // piazzale e una sorpresa nel cielo. Modellata guardando delle fotografie, usate
 // solo come riferimento. Gli indici degli edifici valgono per il
 // data/lauzacco.json attuale (la sede è il 370, il 369 il suo balcone): se si rigenera, vanno ricontrollati.
+import { APP } from './app.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, lathe, box, rgb } from './geom.js';
 import { autoFerme } from './carshape.js';
@@ -20,7 +21,7 @@ export function lauzacco(city, M, scene) {
   palazzo(city, M, punti, g);
   piazzale(city, M, scene);
   insegna(scene, g);
-  stazione(scene, g);
+  if (!APP) stazione(scene, g);
   selvuzzis(city, M);
 }
 

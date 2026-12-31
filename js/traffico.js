@@ -230,6 +230,27 @@ export class Traffico {
     }
   }
 
+  // ---- furto (js/furto.js): il mezzo esce dal traffico, ne nascerà un altro lontano
+  ruba(c) {
+    const via = { x: c.x, z: c.z, h: c.h, m: { e: c.m.e, verso: c.m.verso, s: c.m.s } };
+    c.vivo = false;
+    c.obj.visible = false;
+    c.mesh.setMatrixAt(c.n, this.zero);
+    c.mesh.instanceMatrix.needsUpdate = true;
+    if (c.chi >= 0) this.persone.nascondi(c.chi);
+    return via;
+  }
+
+  // chi guidava resta in strada, a piedi: prende il posto del passante più lontano
+  scende({ x, z, h, m }) {
+    const lontano = o => o.vivo ? Math.hypot(o.x - x, o.z - z) : Infinity;
+    const o = this.pedoni.reduce((a, b) => lontano(b) > lontano(a) ? b : a);
+    const lato = this.marciapiede(m.e), px = x - Math.cos(h) * 1.9, pz = z + Math.sin(h) * 1.9;
+    Object.assign(o, { vivo: true, m, x: px, z: pz, h, lato, meta: lato, passo: caso(1.2, 1.6), fase: 0,
+      salto: 0, vx: 0, vz: 0, dx: 0, dz: 0, mx: 0, mz: 0, tieni: 0, parte: 0, rall: 1, sx: 0, sz: 0, ux: px, uz: pz, cx: px, cz: pz, att: null, guarda: 2, cade: undefined, coperto: false });
+    return o;
+  }
+
   nascePedone(o, x, z, vicino) {
     const archi = this.marcia.attorno(x, z, 150);
     for (let prova = 0; prova < 6 && archi.length; prova++) {

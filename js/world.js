@@ -895,7 +895,7 @@ export class World {
           const libero = (x, z, r) => ![...city.walls.near(x, z, r)].some(w => segmentDistance(x, z, ...w).d < r);
           // parcheggio sul lato destro, ai margini della carreggiata (non in centro storico)
           const x = bx - uz * (r.w / 2 + 0.55), z = bz + ux * (r.w / 2 + 0.55);
-          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z) && !city.piani?.vicino(x, z, 2) && libero(x, z, 1.1))
+          if (h % 9 < 3 && !city.rubate?.has(`${Math.round(x)},${Math.round(z)}`) && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z) && !city.piani?.vicino(x, z, 2) && libero(x, z, 1.1))
             cars.push([x, z, heading, 1, CAR_COLORS[h % CAR_COLORS.length]]);
           const lx = bx + uz * (r.w / 2 + 1), lz = bz - ux * (r.w / 2 + 1);
           if (h % 5 === 0 && !city.onRoad(lx, lz) && !city.piani?.vicino(lx, lz, 1) && libero(lx, lz, 0.3)) lamps.push([lx, lz, heading, 1]);

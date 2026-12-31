@@ -14,7 +14,9 @@ export const STATI = ['idle', 'walk', 'run', 'sprint', 'jump', 'fall', 'land', '
 const AZIONI = {
   jump: { clip: { '': 'jump' } },
   climb: { clip: { '': 'climb' } },
-  vault: { clip: { '': 'vault' } },                    // nessuna ripresa libera trovata: resta mancante
+  // non c'è una ripresa libera dello scavalcamento: lo stacco del salto, con la mano portata sul
+  // muro da chi muove il personaggio (js/salti.js)
+  vault: { clip: { '': 'jump' }, durata: { jump: 0.75 } },
   enterVehicle: { clip: { '': 'sitDown' } },
   exitVehicle: { clip: { '': 'standUp' } },
   pickup: { clip: { '': 'kneel', tavolo: 'pickup' }, durata: { kneel: 2.2 } },

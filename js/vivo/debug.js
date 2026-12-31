@@ -2,6 +2,9 @@
 // di muri, percorsi pedonali e delle auto, passanti con il loro stato (rossi se incastrati),
 // personaggi, punti interattivi e zone delle missioni.
 import { statoPassante } from '../passanti.js';
+import { cima } from '../ingombri.js';
+import { ALTO } from '../scavalca.js';
+import { fondoIn } from './superfici.js';
 
 export function creaDebug() {
   const tela = Object.assign(document.createElement('canvas'), { width: 640, height: 640, id: 'vivo-debug' });
@@ -34,11 +37,21 @@ export function creaDebug() {
         tondo(p.x, p.z, c.raggio, '#ffd34d', false);
         scritta(p.x, p.z, c.id, '#ffd34d');
       }
+      // dove si sale e si scavalca: i muri bassi abbastanza, in verde chiaro
+      const piedi = ride.piedi ?? citta.height(ride.x, ride.z);
+      for (const w of citta.walls.near(ride.x, ride.z, 25)) {
+        const h = cima(w, (w[0] + w[2]) / 2, (w[1] + w[3]) / 2) - piedi;
+        if (h > 0.25 && h <= ALTO) linea(w, '#c8ff6a', 2);
+      }
       const sosta = vivo.punti?.sosta;
       if (sosta) tondo(sosta.x, sosta.z, sosta.raggio, '#ff7ad1', false);
       // corpi fisici: collider, massa, velocità (grigi se dormono) e porte con il loro cardine
+      let errori = 0;
       for (const c of oggetti?.fisica.corpi.values() ?? []) {
-        tondo(c.x, c.z, c.r, c.statico ? '#8a6d4b' : c.dorme ? '#999' : '#ff9a3c', false);
+        // errore fisico: un corpo sotto il suolo, o con numeri che non sono numeri
+        const guasto = !Number.isFinite(c.x + c.y + c.z) || !c.portato && c.y < oggetti.fisica.suolo(c.x, c.z) - 0.05;
+        if (guasto) errori++;
+        tondo(c.x, c.z, c.r, guasto ? '#ff4040' : c.statico ? '#8a6d4b' : c.dorme ? '#999' : '#ff9a3c', false);
         const v = Math.hypot(c.vx, c.vy, c.vz);
         scritta(c.x, c.z, `${c.id} ${c.massa} kg${v > 0.01 ? ` ${v.toFixed(1)} m/s` : ''}`, '#ffb070');
       }
@@ -47,7 +60,8 @@ export function creaDebug() {
         tondo(p.x, p.z, 0.1, '#ff4040');
       }
       tondo(ride.x, ride.z, 0.6, '#fff');
-      g.fillStyle = '#fff'; g.font = '16px system-ui';
+      g.fillStyle = errori ? '#ff4040' : '#fff'; g.font = '16px system-ui';
+      g.fillText(`errori fisici: ${errori} · fondo: ${fondoIn(citta, ride.x, ride.z)}`, 10, 40);
       g.fillText(`missione: ${vivo.missioni.stato('giro-udine')} · obiettivo: ${vivo.missioni.obiettivo()?.id ?? '-'}`, 10, 20);
     },
   };

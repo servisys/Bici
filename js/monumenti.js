@@ -129,6 +129,7 @@ export function wallSeg(city, a, b) {
   const s = [a.x, a.y, b.x, b.y];
   s.open = []; s.solid = true;
   city.walls.add(...s, s);
+  return s;
 }
 
 // parete da a a b vista da fuori (a a sinistra): u lungo la parete, y in quota

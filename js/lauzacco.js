@@ -4,7 +4,7 @@
 // data/lauzacco.json attuale (la sede è il 370, il 369 il suo balcone): se si rigenera, vanno ricontrollati.
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, lathe, box, rgb } from './geom.js';
-import { carShape } from './carshape.js';
+import { autoFerme } from './carshape.js';
 import { sheet, wallSeg } from './monumenti.js';
 import { selvuzzis } from './selvuzzis.js';
 
@@ -103,18 +103,12 @@ function piazzale(city, M, scene) {
     const y = city.height(x, z);
     lathe(M.plain, x, z, y, [[0.1, 0], [r * 0.8, r * 0.4], [r, r], [r * 0.7, r * 1.7], [0.05, r * 2]], rgb('#55732f'), 9);
   }
-  const vernice = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   // auto in mezzo allo stallo: fila, numero, colore
-  for (const [fila, n, colore] of [[0, 4, '#e9e9e6'], [0, 8, '#3b4048'], [0, 22, '#b9bec4'], [1, 6, '#1f2937'], [1, 21, '#a3252c']]) {
+  autoFerme(scene, [[0, 4, '#e9e9e6'], [0, 8, '#3b4048'], [0, 22, '#b9bec4'], [1, 6, '#1f2937'], [1, 21, '#a3252c']].map(([fila, n, colore]) => {
     const x = fila ? -327 : -338.5, z = PRIMO + (n + 0.5) * STALLO;
-    const A = new Mesh();
-    carShape(A, rgb(colore));
-    const auto = A.build(vernice);
-    auto.position.set(x, city.height(x, z) + 0.05, z);
-    auto.rotation.y = fila ? Math.PI / 2 : -Math.PI / 2;     // il muso verso il bordo, non la corsia
-    scene.add(auto);
-    for (const dz of [-0.8, 0.8]) wallSeg(city, P2(x - 2, z + dz), P2(x + 2, z + dz));
-  }
+    return { x, y: city.height(x, z) + 0.05, z, h: fila ? Math.PI / 2 : -Math.PI / 2, colore,       // il muso verso il bordo, non la corsia
+      muri: [-0.8, 0.8].map(dz => wallSeg(city, P2(x - 2, z + dz), P2(x + 2, z + dz))) };
+  }));
 }
 
 function tela(w, h, disegna) {

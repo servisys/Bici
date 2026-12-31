@@ -47,7 +47,7 @@ export function pesoInCurva(ride, C, input, yaw, s, dt) {
 export function tenuta(ride, city) {
   if (!GUIDA) return;
   const guida = ride.update.bind(ride);
-  let fra = 0, k = 1;
+  let fra = 0, k = 1, filo = 0;
   ride.update = (dt, input) => {
     if ((fra -= dt) <= 0) {
       fra = 0.2;
@@ -55,6 +55,10 @@ export function tenuta(ride, city) {
     }
     fondo.k = k;
     guida(dt, input);
+    // in piega tutta, veloci, su bagnato, erba o terra: dopo un attimo si va per terra
+    if (ride.scivolata && !ride.caduto && k < 0.75 && Math.abs(ride.speed) > 13 && Math.abs(input.steer || 0) > 0.9) {
+      if ((filo += dt) > 0.7) { filo = 0; ride.scivolata(Math.sign(input.steer)); }
+    } else filo = 0;
     fondo.k = 1;
   };
 }

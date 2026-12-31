@@ -53,7 +53,7 @@ export function tenuta(ride, city) {
       fra = 0.2;
       k = aderenza(fondoIn(city, ride.x, ride.z), Math.max(oggi.bagnato, oggi.neve));
     }
-    fondo.k = k;
+    fondo.k = k * (0.35 + 0.65 * (ride.contatto ?? 1));          // leggeri sul dosso, le gomme tengono meno
     guida(dt, input);
     // in piega tutta, veloci, su bagnato, erba o terra: dopo un attimo si va per terra
     if (ride.scivolata && !ride.caduto && k < 0.75 && Math.abs(ride.speed) > 13 && Math.abs(input.steer || 0) > 0.9) {

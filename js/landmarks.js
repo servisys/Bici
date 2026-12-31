@@ -718,7 +718,7 @@ function lionello(M, city, ring, lo) {
 }
 
 // La scalinata centrale della Loggia del Lionello, quella che nella foto della fronte è dipinta:
-// a piedi si sale fra le due arcate di mezzo e si gira sotto il portico. Bici e mezzi si fermano
+// si sale fra le due arcate di mezzo e si gira sotto il portico
 function gradinataLionello(M, city, at, floor, lo) {
   // lungo la fronte: u va da 0 a 1, la gradinata sta al centro, fra le colonne
   const lunga = at(1, 1).distanceTo(at(0, 1)), meta = 3.25 / lunga, C = 0.489, u0 = C - meta, u1 = C + meta;
@@ -737,7 +737,7 @@ function gradinataLionello(M, city, at, floor, lo) {
   // muri: nessuno si salta (dentro si cammina in alto, di là c'è il vuoto). "step" = a piedi si passa
   const muro = (a, b, step) => {
     const seg = [a.x, a.y, b.x, b.y];
-    Object.assign(seg, { open: [], solid: true, keep: !step, step, pigro: true });
+    Object.assign(seg, { open: [], solid: true, keep: !step, step, gradino: step, pigro: true });   // gradino: ci salgono anche i mezzi
     city.walls.add(...seg, seg);
   };
   muro(at(0, 0), at(1, 0));
@@ -746,7 +746,12 @@ function gradinataLionello(M, city, at, floor, lo) {
   muro(at(0, 1), P);
   muro(Q, at(1, 1));
   muro(at(0, 0.11), at(1, 0.11));                               // il muro di fondo, a fasce
-  // attorno al piede: bici e mezzi si fermano
+  for (let k = 1; k < 10; k++) {                                // le colonne non si attraversano
+    const c = at(k / 10, 0.52), R = 0.27;
+    const q = [[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, z]) => new THREE.Vector2(c.x + x, c.y + z));
+    q.forEach((p, i) => muro(p, q[(i + 1) % 4]));
+  }
+  // attorno al piede: a piedi e coi mezzi si sale
   const fianco = (p, s) => new THREE.Vector2(p.x + u[0] * s * REACH, p.y + u[1] * s * REACH);
   const S = fianco(P, -1), T = fianco(Q, 1);
   muro(S, fuori(S, REACH), true);

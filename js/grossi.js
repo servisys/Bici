@@ -76,7 +76,7 @@ export class Corriera extends Ride {
         const cx = this.x + Math.sin(this.heading) * capo, cz = this.z + Math.cos(this.heading) * capo;
         for (const w of city.walls.near(cx, cz, R)) {
           const q = segmentDistance(cx, cz, ...w);
-          if (q.d >= R || q.d < 1e-4 || city.inOpening(w, q.x, q.z)) continue;
+          if (q.d >= R || q.d < 1e-4 || city.inOpening(w, q.x, q.z) || this.scavalca?.(w, q.x, q.z)) continue;
           const k = (R - q.d) / q.d;
           this.x += (cx - q.x) * k;
           this.z += (cz - q.z) * k;

@@ -300,7 +300,7 @@ export class Car extends Ride {
         for (const w of city.walls.near(this.x + ox, this.z + oz, R)) {
           const cx = this.x + ox, cz = this.z + oz, q = segmentDistance(cx, cz, ...w);
           if (q.d >= R || q.d < 1e-4 || (w.solid ? city.inOpening(w, q.x, q.z) : roadOpening(city, w, q.x, q.z))) continue;
-          if (cima(w, q.x, q.z) === -Infinity) continue;       // non c'è disegnato niente
+          if (cima(w, q.x, q.z) === -Infinity || this.scavalca?.(w, q.x, q.z)) continue;       // non c'è disegnato niente
           const nx = (cx - q.x) / q.d, nz = (cz - q.z) / q.d;
           this.x += nx * (R - q.d);
           this.z += nz * (R - q.d);

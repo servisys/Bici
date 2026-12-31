@@ -9,6 +9,7 @@ import { segmentDistance } from './data.js';
 import { quotaRampa } from './moto.js';
 import { peso } from './peso.js';
 import { urti } from './urti.js';
+import { appoggio } from './appoggio.js';
 
 const G = 7;                                   // gravità un po’ da videogioco: c’è il tempo di girarsi
 const GIRO = Math.PI * 2;
@@ -52,8 +53,10 @@ function aTerra(ride, id, tipo, city) {
   const guida = ride.update.bind(ride), mettiGiu = ride.place.bind(ride), via = ride.lascia?.bind(ride);
   const root = ride.model.root, centro = tipo === 'auto' ? 0.8 : tipo === 'bus' ? 1.6 : 0.9;
   const base = () => ride.floor ? ride.floor(ride.x, ride.z) : city.height(ride.x, ride.z);
+  const ruote = appoggio(ride, id, city), qp = new THREE.Quaternion(), ep = new THREE.Euler();
   let s;
   const azzera = () => {
+    ruote?.azzera();
     s = { aria: false, alto: null, vy: 0, figure: [], figura: null, caduta: 0, ruote: 0, muso: 0, prima: 0, q: 0,
       molla: 0, vmolla: 0, tenuto: 9, scia: 0, giri: 0, contati: 0, rotta: null };
     ride.air = ride.esterna = false;
@@ -209,7 +212,7 @@ function aTerra(ride, id, tipo, city) {
     const segni = ride.marks?.last.slice();
     guida(dt, s.aria ? { steer: 0, slow: input.slow, aria: true, ...tipo === 'piedi' ? s.marcia : {} } : input);
     if (!s.aria && ride.skids) sbandate(dt, input, segni);
-    const quota = quotaRampa(city, ride.x, ride.z), g = base() + quota;
+    const quota = quotaRampa(city, ride.x, ride.z), g = base() + quota + (s.aria ? ruote?.medio ?? 0 : 0);
     if (!s.aria) {
       const prima = s.alto ?? g, segue = (g - prima) / Math.max(dt, 1e-3), v = Math.abs(ride.speed);
       const rampa = s.q > 0.6 && quota === 0 && v > 3;                 // finita la rampa: si vola
@@ -270,6 +273,14 @@ function aTerra(ride, id, tipo, city) {
     }
     ruota(root, x, y, z, rx, ry, rz);
     if (s.aria || quota) ride.object.position.y = s.alto;
+    // gradini e dislivelli sotto le singole ruote: il mezzo sale e si storce (js/appoggio.js)
+    const su = ruote?.passo(dt);
+    if (su && !s.aria && !quota) {
+      ride.object.position.y += su.y;
+      qp.setFromEuler(ep.set(su.rx, 0, su.rz));
+      root.quaternion.premultiply(qp);
+      root.position.applyQuaternion(qp);
+    }
     ride.alto = s.aria || quota ? s.alto : ride.alto;
     // la molla delle sospensioni, smorzata
     if (s.molla || s.vmolla) {

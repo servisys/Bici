@@ -4,7 +4,7 @@
 // come riferimento.
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesh, rgb, box, roof, oriented, lathe } from './geom.js';
-import { carShape } from './carshape.js';
+import { autoFerme } from './carshape.js';
 
 const W = rgb('#ffffff'), ROOF = rgb('#c4704c'), EAVE = rgb('#efe9da'), WHITEWALL = rgb('#ffffff'), COLUMN = rgb('#ded6c4'), OCHRE = rgb('#e0a850');
 const METAL = rgb('#d8dadc'), POST = rgb('#6f757b'), GREEN = rgb('#2f7d4a'), COPPER = rgb('#6fa596'), DARK = rgb('#3a3f47'), LINE = rgb('#f4f4f0');
@@ -92,6 +92,7 @@ export function bearzi(city, M, scene) {
     const seg = [p.x, p.y, q.x, q.y];
     Object.assign(seg, { open: [], solid: true, keep: true });
     city.walls.add(...seg, seg);
+    return seg;
   };
   // muro visibile da fuori e da dentro, con una campata ogni "bay" metri
   const skin = (mesh, p, q, y0, y1, storey, bay = 3.2) => {
@@ -581,9 +582,7 @@ export function bearzi(city, M, scene) {
   [[1068, -1815], [1073, -1812], [1070, -1808]].forEach(([x, z]) => tree(x, z, 'leaf', 10));
 
   // ---- auto nel parcheggio davanti all'ingresso
-  const colors = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78'].map(rgb);
-  const paint = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const cars = colors.map(color => { const mesh = new Mesh(); carShape(mesh, color); return mesh.build(paint).geometry; });
+  const colors = ['#e8e9ea', '#1d2127', '#9aa0a6', '#7b1f24', '#214a78'];
   const spots = [];
   for (const [a, b, n] of [[v(1094, -1644.5), v(1115, -1656), 9], [v(1128.5, -1654), v(1123.5, -1633), 7], [v(1096, -1628.5), v(1112, -1637), 6]]) {
     const d = b.clone().sub(a), angle = Math.atan2(-d.y, d.x);             // muso perpendicolare alla fila
@@ -592,14 +591,8 @@ export function bearzi(city, M, scene) {
       if (!city.onRoad(p.x, p.y) && (k * 5 + n) % 7) spots.push([p.x, p.y, angle, (k * 3 + n) % 5]);
     }
   }
-  for (const [x, z, angle, k] of spots) {
-    const mesh = new THREE.Mesh(cars[k], paint);
-    mesh.position.set(x, floor(x, z), z);
-    mesh.rotation.y = angle;
-    mesh.castShadow = true;
-    scene.add(mesh);
-    wallSeg(v(x - Math.sin(angle) * 1.8, z - Math.cos(angle) * 1.8), v(x + Math.sin(angle) * 1.8, z + Math.cos(angle) * 1.8));
-  }
+  autoFerme(scene, spots.map(([x, z, angle, k]) => ({ x, y: floor(x, z), z, h: angle, colore: colors[k],
+    muri: [wallSeg(v(x - Math.sin(angle) * 1.8, z - Math.cos(angle) * 1.8), v(x + Math.sin(angle) * 1.8, z + Math.cos(angle) * 1.8))] })));
 
   for (const [mesh, material] of Object.values(own)) if (!mesh.empty) {
     const built = mesh.build(material);

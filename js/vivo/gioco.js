@@ -175,10 +175,6 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   };
   const inSosta = a => Math.hypot(a.x - punti.sosta.x, a.z - punti.sosta.z) <= punti.sosta.raggio;
   const passo = () => missioni.attiva ? missioni.scheda(missioni.attiva.id).passo : -1;
-  const autoAperta = () => {
-    const st = missioni.stato('giro-udine');
-    return st === 'COMPLETED' || st === 'ACTIVE';
-  };
 
   // ---- salire e scendere: un passo fino alla portiera, la posa, poi si cambia mezzo
   const figura = () => ride().figura;
@@ -280,7 +276,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     });
     cose.aggiungi({
       id: 'auto', tipo: 'veicolo', dove: posaAuto, raggio: 3.2, priorita: 1, missione: da.id,
-      disponibile: () => aPiedi() && autoAperta(), etichetta: () => 'Sali in auto', animazione: 'enterVehicle',
+      disponibile: aPiedi, etichetta: () => 'Sali in auto', animazione: 'enterVehicle',      // anche prima della missione: è un'auto ferma come le altre
       azione: () => salita('auto', posaAuto(), 'missione'),
     });
     cose.aggiungi({
@@ -435,7 +431,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
 
   missioni.ascolta = (cosa, m) => {
     if (cosa === 'avviata') ui.premio('Missione accettata', m.titolo, 2500);
-    else if (cosa === 'completata') ui.premio('Missione completata', missioni.scheda(m.id).rifatta ? 'Il premio l’avevi già preso la prima volta' : `+${m.premio.xp} punti esperienza · +${m.premio.crediti} crediti · in tutto ${missioni.dati.xp} punti e ${missioni.dati.crediti} crediti`, 7000);
+    else if (cosa === 'completata') ui.premio(missioni.scheda(m.id).rifatta ? 'Consegna rifatta' : 'Missione completata', missioni.scheda(m.id).rifatta ? 'Bruno ha il pacco, è andata bene. Punti e crediti si prendono solo la prima volta' : `+${m.premio.xp} punti esperienza · +${m.premio.crediti} crediti · in tutto ${missioni.dati.xp} punti e ${missioni.dati.crediti} crediti`, 7000);
     else if (cosa === 'fallita') ui.premio('Missione interrotta', 'Torna da Nadia in Piazza Libertà per riprovare', 4000);
     if (cosa === 'fallita' || cosa === 'avviata') {
       oggetti?.togli('pacco');              // quello della volta prima

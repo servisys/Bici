@@ -2,7 +2,7 @@
 // in sosta. Il mezzo preso esce dalla strada e chi gioca guida proprio quello che vedeva: stesso
 // modello e stesso colore (js/traffico-veri.js). La fisica è quella del suo mezzo (auto, bici,
 // corriera).
-import { sostaVicina, vesti as metti, svesti } from './traffico-veri.js';
+import { sostaVicina, vesti as metti, svesti, coperto, modello, accuccia } from './traffico-veri.js';
 
 const PRESA = 1.8;                         // m dalla carrozzeria
 const FERMO = 3;                           // m/s: più forte non si apre la portiera
@@ -39,26 +39,40 @@ export function prendi(preda, traffico, citta) {
     const s = preda.sosta;
     s.togli();
     (citta.rubate ||= new Set()).add(chiave(preda.x, preda.z));      // non ricompare se il tassello si rifà
-    return { come: 'auto', x: preda.x, z: preda.z, h: s.h, vestito: { nome: s.nome, colore: s.colore }, chi: null };
+    return { come: 'auto', x: preda.x, z: preda.z, h: s.h, vestito: { nome: s.nome, colore: s.colore, sagoma: sagoma(s.mesh) }, chi: null };
   }
   const c = preda.c;
   if (!c.vivo) return null;
-  // corriera e bici restano quelle di chi gioca: le guida e le pedala davvero
-  const vestito = preda.tipo === 'auto' || preda.tipo === 'furgone' ? { nome: c.nome, colore: c.colore.clone() } : null;
+  // corriera e bici non hanno il modello da vicino: restano com'erano in strada
+  const intero = preda.tipo === 'auto' || preda.tipo === 'furgone';
+  const vestito = { nome: intero ? c.nome : null, colore: c.colore.clone(), sagoma: sagoma(c.mesh) };
   const via = traffico.ruba(c);
   return { come: COME[preda.tipo], x: via.x, z: via.z, h: via.h, vestito, chi: via };
 }
 
-// il mezzo di chi gioca prende l'aspetto di quello rubato. Il modello può essere ancora in arrivo:
-// si richiama prova() finché non torna vero. togli() lo fa tornare com'era.
+const sagoma = mesh => mesh && { geometria: mesh.geometry, materiale: mesh.material };
+
+// il mezzo di chi gioca prende l'aspetto di quello rubato e lo tiene. prova() si richiama a ogni
+// fotogramma: mette il modello completo quando arriva, e lo rimette se il modello vero del mezzo di
+// chi gioca, caricandosi in ritardo, gli si è messo sopra. togli() lo fa tornare com'era.
 export function vesti(ride, vestito) {
+  const mettilo = () => metti(ride, vestito.nome, vestito.colore, vestito.sagoma);
   let messo = false;
   return {
-    prova: () => messo ||= metti(ride, vestito.nome, vestito.colore),
+    prova: () => {
+      const pronto = () => ride.vestito?.provvisorio && modello(vestito.nome, vestito.colore);
+      if (messo && coperto(ride)) messo = false;
+      const g = messo && pronto();
+      if (g) messo = false;
+      messo ||= mettilo();
+      if (messo) accuccia(ride);
+      return messo;
+    },
     togli: () => {
       if (!messo) return;
       ride.ripara?.();                     // le ammaccature restano al mezzo lasciato
       svesti(ride);
+      messo = false;
     },
   };
 }

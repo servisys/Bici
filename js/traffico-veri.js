@@ -225,24 +225,28 @@ export function sostaVicina(x, z, raggio = 3) {
     lascia(`${mesh.id}:${i}`);
     mesh.setMatrixAt(i, ZERO);
     mesh.instanceMatrix.needsUpdate = true;
+    for (const s of mesh.userData.muri?.[i] || []) s[0] = s[1] = s[2] = s[3] = 1e7;     // e il suo ingombro
   };
   return meglio;
 }
 
 /** mette al posto dell'auto di chi gioca il mezzo preso; svesti() la fa tornare com'era.
  *  Torna false se il modello sta ancora arrivando: riprovare poco dopo. */
-export function vesti(ride, nome, colore) {
-  const g = modello(nome, colore);
+export function vesti(ride, nome, colore, sagoma) {
+  // finché il modello completo non c'è (o per i mezzi che non l'hanno) si usa la forma vista in strada
+  let g = nome ? modello(nome, colore) : null;
+  if (!g && sagoma) g = daSola(nome, colore, sagoma);
   if (!g) return false;
   g.position.set(0, 0, 0);
   g.quaternion.identity();
   g.scale.set(1, 1, 1);
   svesti(ride);
   const scocca = ride.assetto?.scocca || ride.model.root, nascosti = [], ruote = [];
+  const sue = ride.wheels || ride.model.wheels || [];      // la bici le tiene nel modello
   // si nasconde tutta l'auto di prima; restano le ruote (cambiate sotto) e chi guida
   const spoglia = o => {
     for (const c of o.children) {
-      if (ride.wheels.includes(c) || c.userData.guidatore) continue;
+      if (sue.includes(c) || c.userData.guidatore) continue;
       let guida = false;
       c.traverse(m => { guida ||= !!m.userData.guidatore; });
       if (guida) spoglia(c);
@@ -250,7 +254,9 @@ export function vesti(ride, nome, colore) {
     }
   };
   spoglia(ride.model.root);
-  for (const w of ride.wheels) {
+  // la forma da lontano ha già le sue ruote: quelle di prima si nascondono
+  if (g.userData.sagoma) for (const w of sue) if (w.visible) w.visible = false, nascosti.push(w);
+  for (const w of g.userData.sagoma ? [] : sue) {
     const lato = Math.sign(w.position.x) > 0 ? 's' : 'd', asse = w.position.z > 0 ? 'a' : 'p';
     const nuova = g.getObjectByName(`ruota_${asse}${lato}`);
     if (!nuova) continue;
@@ -260,21 +266,63 @@ export function vesti(ride, nome, colore) {
     nuova.position.set(0, 0, 0);
     w.add(nuova);
   }
+  g.updateMatrixWorld(true);
+  const tetto = new THREE.Box3().setFromObject(g).max.y;      // l'altezza del mezzo, preso da solo
   scocca.add(g);
-  ride.vestito = { g, nascosti, ruote };
+  ride.vestito = { tetto, g, nascosti, ruote, provvisorio: !!nome && !!g.userData.sagoma };
   return true;
 }
 export function svesti(ride) {
   const v = ride.vestito;
   if (!v) return;
   ride.vestito = null;
+  if (v.guida) v.guida.o.position.y = v.guida.y;
   for (const o of v.nascosti) o.visible = true;
   for (const r of v.ruote) {
-    r.w.clear();
-    r.w.add(...r.prima);
-    r.w.position.copy(r.posto);
+    // se intanto è arrivato il modello vero del mezzo, le sue ruote non si toccano
+    if (r.nuova.parent === r.w) {
+      r.w.clear();
+      r.w.add(...r.prima);
+      r.w.position.copy(r.posto);
+    }
     r.nuova.position.copy(r.da);
     v.g.add(r.nuova);
   }
-  rendi(v.g);
+  if (v.g.userData.sagoma) v.g.removeFromParent();
+  else rendi(v.g);
+}
+
+/** chi guida è seduto com'era nel mezzo suo: in uno più basso la testa bucherebbe il tetto, si abbassa */
+export function accuccia(ride) {
+  const v = ride.vestito;
+  if (!v || v.tetto < 1.3) return;                     // bici: sta all'aperto
+  let guida = null, testa = null;
+  ride.model.root.traverse(o => { if (!guida && o.userData.guidatore) guida = o; });
+  guida?.traverse(o => { if (o.isBone && o.name === 'Head') testa = o; });
+  if (!testa) return;                                  // il protagonista sta ancora arrivando
+  ride.model.root.updateWorldMatrix(true, true);
+  const alta = ride.model.root.worldToLocal(testa.getWorldPosition(P)).y + 0.2;      // cima dei capelli
+  const troppo = alta - (v.tetto - 0.08);
+  if (troppo < 0.01) return;
+  v.guida ||= { o: guida, y: guida.position.y };
+  guida.position.y -= troppo;
+}
+
+/** il modello vero del mezzo di chi gioca, arrivando, si è messo al posto (o sopra) quello preso */
+export function coperto(ride) {
+  const v = ride.vestito;
+  return !!v && (!v.g.parent || v.ruote.some(r => r.nuova.parent !== r.w));
+}
+
+// la stessa forma e lo stesso colore di un mezzo che si vedeva in strada, da solo
+function daSola(nome, colore, { geometria, materiale }) {
+  const mesh = new THREE.InstancedMesh(geometria, materiale, 1);
+  mesh.setMatrixAt(0, new THREE.Matrix4());
+  mesh.setColorAt(0, colore);
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  const g = new THREE.Group();
+  g.add(mesh);
+  g.userData = { nome: nome || 'sagoma', sagoma: true, ruote: [], vetri: [] };
+  return g;
 }

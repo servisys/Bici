@@ -1,5 +1,6 @@
 // Le due moto: da strada (veloce, carenata, pieghe lunghe) e da cross (alta, leggera, salta).
 // Si staccano da terra sulle rampe, sui dossi presi di slancio e col pulsante SALTA.
+import { quandoServe } from './quando-serve.js';
 import { fondo } from './guida.js';
 import { postoMoto } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
@@ -281,7 +282,7 @@ function modello(tipo) {
     }),
   });
   // il modello vero (js/moto-vera.js) sostituisce la moto qui sopra quando arriva; sennò resta questa
-  import('./moto-vera.js').then(m => m.monta({ tipo, root, sterzo, wheels: [dietro, davanti], pilota })).catch(e => console.warn('moto', e));
+  quandoServe(root, () => import('./moto-vera.js').then(m => m.monta({ tipo, root, sterzo, wheels: [dietro, davanti], pilota })).catch(e => console.warn('moto', e)));
   return { root, sterzo, wheels: [dietro, davanti] };
 }
 

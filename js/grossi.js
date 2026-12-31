@@ -1,5 +1,6 @@
 // I due mezzi grandi: la corriera e il treno. La corriera gira dove ci sta (è lunga 11 m);
 // il treno segue i binari veri, prende gli scambi con lo sterzo e si ferma dove finiscono.
+import { quandoServe } from './quando-serve.js';
 import { postoCorriera, postoTreno } from './posto.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Ride } from './mezzi.js';
@@ -158,7 +159,7 @@ export class Treno extends Ride {
     this.carri = CARRI.map((l, i) => carrozza(l, i === 0));
     this.model.root.add(...this.carri);
     // il modello vero (js/treno-vero.js) sostituisce quello disegnato quando arriva; sennò resta questo
-    import('./treno-vero.js').then(m => m.monta(this.carri)).catch(e => console.warn('treno', e));
+    quandoServe(this.carri[0], () => import('./treno-vero.js').then(m => m.monta(this.carri)).catch(e => console.warn('treno', e)));
     this.cabin = postoTreno(this);
   }
 

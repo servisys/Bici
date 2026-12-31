@@ -4,6 +4,7 @@
 import { quotaPiedi } from '../piedi.js';
 import * as THREE from '../../vendor/three.module.min.js';
 import { modelloAuto } from '../auto.js';
+import { salitaInizia, salitaFase, salitaRiuscita, salitaInterrotta } from './scatola-nera.js';
 import { saluta } from '../passanti.js';
 import { fondo } from '../guida.js';
 import { oggi } from '../meteo.js';
@@ -31,7 +32,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   let auto = null, oggetti = null, botta = 0, cerchio = null, faro = null, segni = {};
   let passaggio = null;                  // salita o discesa in corso
   let scelta = null, sosta = 0, ultimo = null, ultimoMezzo = null, ora = 0, debug = null;
-  let acceso = true;
+  let acceso = true, saliti = null, interrotta = salitaInterrotta();
 
   const suolo = (x, z) => quotaPiedi(citta, x, z);
 
@@ -137,6 +138,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     const porta = portiera(citta, dove.x, dove.z, dove.h) || da;
     const h = Math.atan2(dove.x - porta.x, dove.z - porta.z);
     let seduto = false;
+    salitaInizia();
     passaggio = {
       t: 0, dura: 1.5,
       muovi(t) {
@@ -148,8 +150,11 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       fine() {
         const f = figura();
         if (f?.stati) f.stati.seduto = false, f.stati.azione = null;
+        salitaFase('cambio mezzo');
         monta(tipo, dove.x, dove.z, dove.h);
         guida = quale;
+        salitaFase('appena salito');
+        saliti = 0;
         if (quale !== 'missione' && lasciato) lasciato.obj.removeFromParent(), lasciato = null;
         if (quale === 'missione') missioni.evento('sali', 'auto');
       },
@@ -486,6 +491,8 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       if (!radice) { costruisci(); if (!punti) return; ultimo = null; }
       const r = ride(), tipo = mezzo();
       ora += dt;
+      // qualche secondo di gioco dopo essere saliti: è andata
+      if (saliti !== null && (saliti += dt) > 8) saliti = null, salitaRiuscita();
 
       // chi è stato spostato (mappa, menu, "torna in strada") o ha cambiato mezzo dal menu lascia
       // l'auto dove l'aveva parcheggiata
@@ -581,6 +588,11 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
         // freccia rispetto a dove si va: in su = dritto davanti
         angolo: Math.round((qui.heading - Math.atan2(dest.x - qui.x, dest.z - qui.z)) * 10) / 10,
       } : null);
+      // la volta prima la pagina si è ricaricata salendo: lo si dice, per poterlo correggere
+      if (interrotta && !passaggio && !ui.aperto) {
+        ui.dialogo('La pagina si era ricaricata', `Stavi salendo in auto. ${interrotta} Fai una foto a questo messaggio.`, [{ testo: 'Chiudi', si: true }]);
+        interrotta = null;
+      }
       // la prima volta si spiega come funziona
       if (!missioni.dati.aiutoVisto && !passaggio && !ui.aperto && mezzo() === 'piedi' && inArea()) aiuto();
       debug?.disegna({ vivo, citta, ride: qui, traffico: t, oggetti });

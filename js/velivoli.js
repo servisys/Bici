@@ -1,4 +1,5 @@
 // L’aereo da turismo e l’elicottero: disegni nostri, con carlinghe curve, vetri, pilota e meccanica.
+import { quandoServe } from './quando-serve.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Pezzi, guscio, tra, curva, cassa, palla, anello, disco, giunto, targa, pneumatico, vernice, cromo, metallo, plastica, gomma, vetro, fanale } from './officina.js';
 import { guidatore } from './guidatore.js';
@@ -96,7 +97,7 @@ export function modelloAereo(root) {
   elica.position.set(0, 1.21, 3.52);
   root.add(elica);
   // il modello vero (js/aereo-vero.js) sostituisce quello disegnato quando arriva; sennò resta questo
-  import('./aereo-vero.js').then(m => m.monta({ root, elica })).catch(e => console.warn('aereo', e));
+  quandoServe(root, () => import('./aereo-vero.js').then(m => m.monta({ root, elica })).catch(e => console.warn('aereo', e)));
   return elica;
 }
 

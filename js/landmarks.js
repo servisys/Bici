@@ -709,12 +709,52 @@ function lionello(M, city, ring, lo) {
   corners.forEach(([u, v], i) => {
     const [u1, v1] = corners[(i + 1) % 4], a = at(u, v), b = at(u1, v1);
     M.stone.wall(a, b, lo - 1.2, floor, STONE);
-    city.walls.add(a.x, a.y, b.x, b.y, [a.x, a.y, b.x, b.y]);
   });
+  gradinataLionello(M, city, at, floor, lo);
   walls(M.stripes, [A, B], floor, top, rgb('#e8e2d6'), 4, 4);
   const roofAt = p => [p.x, top, p.y];
   M.stone.quad(roofAt(at(0, 0)), roofAt(at(1, 0)), roofAt(at(1, 1)), roofAt(at(0, 1)), STONE);
   return inner;
+}
+
+// La scalinata centrale della Loggia del Lionello, quella che nella foto della fronte è dipinta:
+// a piedi si sale fra le due arcate di mezzo e si gira sotto il portico. Bici e mezzi si fermano
+function gradinataLionello(M, city, at, floor, lo) {
+  // lungo la fronte: u va da 0 a 1, la gradinata sta al centro, fra le colonne
+  const lunga = at(1, 1).distanceTo(at(0, 1)), meta = 3.25 / lunga, C = 0.489, u0 = C - meta, u1 = C + meta;
+  const P = at(u0, 1), Q = at(u1, 1), dentro = at(C, 0.5), fronte = at(C, 1);
+  const larga = P.distanceTo(Q), u = [(Q.x - P.x) / larga, (Q.y - P.y) / larga];
+  let out = [-u[1], u[0]];
+  if ((fronte.x - dentro.x) * out[0] + (fronte.y - dentro.y) * out[1] < 0) out = [u[1], -u[0]];
+  const PASSI = 10, PEDATA = 0.3, REACH = PASSI * PEDATA, alzata = (floor - lo) / PASSI;
+  const fuori = (p, d) => new THREE.Vector2(p.x + out[0] * d, p.y + out[1] * d), turn = Math.atan2(u[1], u[0]);
+  const m = at(C, 1);
+  // ogni gradino sporge anche ai lati: si sale di fronte e di fianco, e la quota la dà quel che si vede
+  for (let k = 0; k < PASSI; k++) {
+    const fondo = REACH - k * PEDATA, c = fuori(m, fondo / 2), y = lo + (k + 1) * alzata;
+    box(M.stone, c.x, lo - 0.4, c.y, larga + 2 * (fondo - PEDATA), y - lo + 0.4, fondo, k % 2 ? STONE : rgb('#c9c1b2'), turn);
+  }
+  // muri: nessuno si salta (dentro si cammina in alto, di là c'è il vuoto). "step" = a piedi si passa
+  const muro = (a, b, step) => {
+    const seg = [a.x, a.y, b.x, b.y];
+    Object.assign(seg, { open: [], solid: true, keep: !step, step, pigro: true });
+    city.walls.add(...seg, seg);
+  };
+  muro(at(0, 0), at(1, 0));
+  muro(at(1, 0), at(1, 1));
+  muro(at(0, 0), at(0, 1));
+  muro(at(0, 1), P);
+  muro(Q, at(1, 1));
+  muro(at(0, 0.11), at(1, 0.11));                               // il muro di fondo, a fasce
+  // attorno al piede: bici e mezzi si fermano
+  const fianco = (p, s) => new THREE.Vector2(p.x + u[0] * s * REACH, p.y + u[1] * s * REACH);
+  const S = fianco(P, -1), T = fianco(Q, 1);
+  muro(S, fuori(S, REACH), true);
+  muro(fuori(S, REACH), fuori(T, REACH), true);
+  muro(fuori(T, REACH), T, true);
+  // la quota dei piedi sul pavimento della loggia
+  const D = at(0, 1), lato = at(1, 1), v = [(lato.x - D.x) / lunga, (lato.y - D.y) / lunga];
+  (city.stairs ||= []).push({ a: [D.x, D.y], u: v, out, len: lunga, reach: 0.01, deep: at(0.5, 1).distanceTo(at(0.5, 0.11)), top: floor, low: floor });
 }
 
 // La torre d'angolo di Palazzo D'Aronco, dietro la foto, con la campana

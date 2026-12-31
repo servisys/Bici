@@ -31,7 +31,7 @@ const page = await contesto.newPage();
 const errori = [];
 page.on('pageerror', e => errori.push(e.message));
 page.on('console', m => { if (m.type() === 'warning' && /mondo vivo/.test(m.text())) errori.push(m.text()); });
-const url = `http://127.0.0.1:${server.address().port}/friuli.html?cielo=sereno&prova=vivo`;
+const url = `http://127.0.0.1:${server.address().port}/friuli.html?cielo=sereno`;
 if (foto) await mkdir(foto, { recursive: true });
 // senza scheda grafica il disegno è lentissimo: fra una foto e l'altra si salta (la logica gira tutta)
 const disegno = si => gioco.evaluate(si => {
@@ -371,7 +371,7 @@ dice('missione rigiocata da Nadia');
 
 // una ricarica a metà salita viene raccontata alla riapertura
 await gioco.evaluate(() => localStorage.setItem('xplore-salita', JSON.stringify({ t: Date.now(), fase: 'cambio mezzo', grafica: true })));
-await apri(() => page.reload({ waitUntil: 'commit' }));
+await apri(() => page.goto(`${url}&prova=vivo`, { waitUntil: 'commit' }));
 await gioco.evaluate(() => { const l = document.getElementById('place'); l.value = [...l.options].find(o => o.text === 'Udine').value; l.dispatchEvent(new Event('change')); });
 await gioco.click('#free');
 await gioco.waitForFunction(() => /cambio mezzo. Grafica persa: sì/.test(document.getElementById('vivo-velo')?.innerText), null, { timeout: 400000 });

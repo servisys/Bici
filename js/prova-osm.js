@@ -447,10 +447,23 @@ for (const [etichetta, nome, quanto] of [['Piazza Primo Maggio', 'Piazza Primo M
   while (i < p.length - 1 && resto > Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])) { resto -= Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); i++; }
   POSTI.push([etichetta, ...p[i - 1]]);
 }
+// in piazza si parte dal punto più largo vicino alla loggia, guardando dove si vede più lontano
+const muroA = (x, z, r) => [...muri.near(x, z, r)].reduce((d, w) => Math.min(d, segmentDistance(x, z, ...w).d), r);
+let largo = [0, 0, 0];
+for (let x = -30; x <= 30; x += 5) for (let z = -30; z <= 30; z += 5) { const d = muroA(x, z, 25) - Math.hypot(x, z) * 0.1; if (d > largo[2]) largo = [x, z, d]; }
+let guarda = [0, 0];
+for (let k = 0; k < 24; k++) {
+  const h = k * Math.PI / 12;
+  let d = 3;
+  while (d < 150 && muroA(largo[0] + Math.sin(h) * d, largo[1] + Math.cos(h) * d, 3) > 1.5) d += 2;
+  if (d > guarda[1]) guarda = [h, d];
+}
+POSTI[0] = ['Piazza Libertà', largo[0], largo[1], guarda[0]];
 function vai(n) {
-  const [, x, z] = POSTI[n % POSTI.length];
+  const [, x, z, verso] = POSTI[n % POSTI.length];
   const r = city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);
   if (ride.flies) ride.place(x, z + 180, Math.PI);
+  else if (verso !== undefined) ride.place(x, z, verso);
   else if (r) ride.place(r.x, r.z, r.heading);
   camPos = null;
 }

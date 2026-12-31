@@ -1,6 +1,7 @@
 // Salti e acrobazie. Si aggiungono ai mezzi senza toccarne la guida: si avvolge update(), e quello
 // che gira è solo il modello (model.root), attorno al suo baricentro.
 // input.trick è il pulsante ACRO (tasto K); la direzione la danno la levetta o le frecce.
+import { tenuta } from './tenuta.js';
 import { ostacolo, DURA } from './scavalca.js';
 import { quotaPiedi } from './piedi.js';
 import { GRADINO } from './ingombri.js';
@@ -38,6 +39,7 @@ export function acrobazie(ride, id, city) {
   peso(ride, id, city);                                // molle e inerzia, per chi sta a terra
   urti(ride, id, city);                                // incidenti, ammaccature, cadute
   if (tipo) aTerra(ride, id, tipo, city);
+  if (tipo && tipo !== 'piedi') tenuta(ride, city);      // fondo e pioggia (js/tenuta.js)
   else if (id === 'aereo') aereo(ride);
   else if (id === 'elicottero') aereo(ride, 16, 3.8, 1.7);
   else if (ride.aim) acrobatico(ride);                 // Frecce e caccia

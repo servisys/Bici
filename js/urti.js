@@ -139,6 +139,7 @@ export function urti(ride, id, city) {
     for (const [o, g] of piegati) { o.geometry.dispose(); o.geometry = g; }
     piegati.clear();
     s.danno = s.fumo = 0;
+    ride.danno = ride.tira = 0;
   }
   ride.ripara = ripara;
   ride.place = (...a) => { alzati(); ripara(); mettiGiu(...a); azzera(); };
@@ -213,6 +214,8 @@ export function urti(ride, id, city) {
       const ruote = new Set((ride.wheels || ride.model.wheels || ride.moto?.wheels || []).map(w => w.isObject3D ? w : w.object || w.root));
       try { ammacca(ride.model.root, ruote, piegati, lx, lz, forza, T); } catch (e) { console.warn('ammaccatura', e); }
       s.danno += forza;
+      ride.danno = s.danno;
+      if (Math.abs(lx) > 0.2) ride.tira = -Math.sign(lx);
     }
     if (!T.cade && muso > 0 && (c > 11 || s.danno > 0.45)) s.fumo = 7;
     if (T.cade && c > T.cade && !s.caduta) cadi(c, lato, -muso);

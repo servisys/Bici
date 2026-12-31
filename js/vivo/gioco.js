@@ -5,6 +5,7 @@ import { quotaPiedi } from '../piedi.js';
 import * as THREE from '../../vendor/three.module.min.js';
 import { modelloAuto } from '../auto.js';
 import { PROVA_VIVO } from './prova.js';
+import { daRubare, prendi, vesti, NOMI } from '../furto.js';
 import { salitaInizia, salitaFase, salitaRiuscita, salitaInterrotta } from './scatola-nera.js';
 import { saluta } from '../passanti.js';
 import { fondo } from '../guida.js';
@@ -19,7 +20,8 @@ import { posa, portiera } from './mondo.js';
 import { creaUI } from './ui.js';
 
 // i mezzi che si possono lasciare per strada, con il loro ingombro (centri lungo il mezzo, raggio)
-const LASCIABILI = { auto: [[1.1, -1.1], 0.95], motostrada: [[0.5, -0.5], 0.45], motocross: [[0.5, -0.5], 0.45], bici: [[0.4, -0.4], 0.35], babbo: [[0.4, -0.4], 0.55] };
+const COME_SALE = { auto: 'auto', furgone: 'auto', corriera: 'corriera', bici: 'bici' };
+const LASCIABILI = { corriera: [[4, 0, -4], 1.2], auto: [[1.1, -1.1], 0.95], motostrada: [[0.5, -0.5], 0.45], motocross: [[0.5, -0.5], 0.45], bici: [[0.4, -0.4], 0.35], babbo: [[0.4, -0.4], 0.55] };
 const FERMO = 0.6;                       // m/s: sotto, si può scendere
 const MASSE = { piedi: 75, bici: 90, babbo: 190, motocross: 190, motostrada: 260, auto: 1300, corriera: 11000 };
 
@@ -32,6 +34,9 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   let lasciato = null;                   // il mezzo proprio rimasto per strada: { tipo, x, z, h, obj }
   let auto = null, oggetti = null, botta = 0, cerchio = null, faro = null, segni = {};
   let passaggio = null;                  // salita o discesa in corso
+  let addosso = null;                    // l'aspetto del mezzo rubato: { ride, vestito, prova, togli }
+  const spoglia = () => { addosso?.togli(); addosso = null; };
+  const indossa = vestito => { spoglia(); if (vestito) addosso = { ride: ride(), vestito, ...vesti(ride(), vestito) }; addosso?.prova(); };
   let scelta = null, sosta = 0, ultimo = null, ultimoMezzo = null, ora = 0, debug = null;
   let acceso = true, saliti = null, interrotta = PROVA_VIVO ? salitaInterrotta() : null;
 
@@ -87,8 +92,49 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       new THREE.MeshBasicMaterial({ color: '#ffd34d', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
     radice.add(faro);
     segni = { nadia: cartello('Nadia', '!'), bruno: cartello('Bruno', '?') };
+    interazioniMezzi();
     interazioni();
     oggettiInterazioni();
+  }
+
+  // salire, scendere e rubare: ovunque, anche nelle città senza missioni
+  function interazioniMezzi() {
+    const aPiedi = () => mezzo() === 'piedi';
+    cose.aggiungi({
+      id: 'mio', tipo: 'veicolo', dove: () => lasciato, raggio: 2.8, priorita: 1,
+      disponibile: () => aPiedi() && !!lasciato,
+      etichetta: () => lasciato.tipo === 'bici' ? 'Risali in bici' : lasciato.tipo === 'corriera' ? 'Risali sulla corriera' : 'Risali sul tuo mezzo',
+      azione: () => salita(lasciato.tipo, { x: lasciato.x, z: lasciato.z, h: lasciato.h }, lasciato.tipo, lasciato.vestito),
+    });
+    cose.aggiungi({
+      id: 'scendi', tipo: 'veicolo', dove: ride, raggio: 1, priorita: 0, animazione: 'exitVehicle',
+      disponibile: () => !!LASCIABILI[mezzo()] && Math.abs(ride().speed) < FERMO && !ride().air,
+      etichetta: () => mezzo() === 'bici' ? 'Scendi dalla bici' : 'Scendi', azione: discesa,
+    });
+    cose.fornitore(function* (ctx) {
+      if (!aPiedi()) return;
+      const p = daRubare(unica.traffico, unica, ctx.x, ctx.z);
+      if (!p) return;
+      yield { id: 'ruba', tipo: 'veicolo', x: ctx.x, z: ctx.z, raggio: 1, priorita: 0.5,
+        etichetta: () => `Ruba ${NOMI[p.tipo]}`, animazione: 'enterVehicle', azione: () => ruba(p) };
+    });
+  }
+
+  function ruba(preda) {
+    if (oggetti?.portato) return avviso('Con le mani occupate non si ruba: prima posa quello che hai');
+    const t = unica.traffico;
+    if (preda.c) preda.c.preso = 2.5;                  // chi guida non riparte mentre si arriva alla portiera
+    const dove = preda.c ? { x: preda.c.x, z: preda.c.z, h: preda.c.h } : { x: preda.x, z: preda.z, h: preda.sosta.h };
+    let via = null;
+    salita(preda.c ? COME_SALE[preda.tipo] : 'auto', dove, 'rubato', null, {
+      // il mezzo esce dalla strada nel momento in cui ci si siede
+      prima: () => (via = prendi(preda, t, citta)),
+      dopo: () => {
+        indossa(via.vestito);
+        if (via.chi) t?.scende(via.chi);
+        avviso(via.chi ? 'Ehi! Il mio mezzo!' : 'Auto presa dalla sosta');
+      },
+    });
   }
 
   function senzaGuidatore(mezzo) {
@@ -101,13 +147,15 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     ui.nascondi();
     if (unica.traffico) unica.traffico.urtabili = false;
     cose.svuota();
+    spoglia();
+    base = false;
     fondo.k = 1;
     ride()?.figura?.afferra?.('sinistra', null);
     ride()?.figura?.afferra?.('destra', null);
     if (oggetti) oggetti.lascia(), salvaOggetti();
+    lasciato?.obj.removeFromParent();             // la copia del mezzo divide geometrie con l'originale: non si buttano
     if (radice) {
       radice.removeFromParent();
-      lasciato?.obj.removeFromParent();           // la copia del mezzo divide geometrie con l'originale: non si buttano
       radice.traverse(o => {
         o.geometry?.dispose();
         for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); }
@@ -134,8 +182,8 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
 
   // ---- salire e scendere: un passo fino alla portiera, la posa, poi si cambia mezzo
   const figura = () => ride().figura;
-  function salita(tipo, dove, quale) {
-    if (oggetti.portato && tipo !== 'auto') return avviso('Qui sopra non si porta niente: prima posa quello che hai in mano');
+  function salita(tipo, dove, quale, vestito = null, furto = null) {
+    if (oggetti?.portato && tipo !== 'auto') return avviso('Qui sopra non si porta niente: prima posa quello che hai in mano');
     const r = ride(), da = { x: r.x, z: r.z };
     const porta = portiera(citta, dove.x, dove.z, dove.h) || da;
     const h = Math.atan2(dove.x - porta.x, dove.z - porta.z);
@@ -153,7 +201,11 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
         const f = figura();
         if (f?.stati) f.stati.seduto = false, f.stati.azione = null;
         salitaFase('cambio mezzo');
+        spoglia();
+        if (furto && !furto.prima()) return;             // nel frattempo è sparito
         monta(tipo, dove.x, dove.z, dove.h);
+        indossa(vestito);
+        furto?.dopo();
         guida = quale;
         salitaFase('appena salito');
         saliti = 0;
@@ -165,21 +217,26 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
 
   function discesa() {
     const r = ride(), tipo = mezzo(), dove = { x: r.x, z: r.z, h: r.heading };
-    const porta = portiera(citta, dove.x, dove.z, dove.h, tipo === 'auto' ? 1.75 : 0.9);
+    const porta = portiera(citta, dove.x, dove.z, dove.h, tipo === 'auto' ? 1.75 : tipo === 'corriera' ? 2.2 : 0.9);
     if (!porta) return avviso('Qui non si riesce a scendere: spostati un poco');
     const quale = guida === 'missione' ? 'missione' : tipo;
     if (quale === 'missione') {
       missioni.dati.mondo.auto = dove;
     } else {
       lasciato?.obj.removeFromParent();
+      // la carrozzeria rubata si copia con quello che si vede: le parti coperte restano coperte
+      const coperte = new Set(r.vestito?.nascosti);
+      for (const o of coperte) o.userData.coperto = true;
       const obj = r.object.clone(true);
-      obj.traverse(o => { o.visible = true; });
+      for (const o of coperte) delete o.userData.coperto;
+      obj.traverse(o => { o.visible = !o.userData.coperto; });
       senzaGuidatore(obj);                    // si è scesi: il mezzo resta vuoto
       gruppo.add(obj);
-      lasciato = { tipo, ...dove, obj };
+      lasciato = { tipo, ...dove, obj, vestito: addosso?.ride === r ? addosso.vestito : null };
     }
     guida = null;
     const verso = Math.atan2(porta.x - dove.x, porta.z - dove.z);
+    spoglia();
     monta('piedi', dove.x, dove.z, verso);
     let alzato = false;
     passaggio = {
@@ -225,16 +282,6 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       id: 'auto', tipo: 'veicolo', dove: posaAuto, raggio: 3.2, priorita: 1, missione: da.id,
       disponibile: () => aPiedi() && autoAperta(), etichetta: () => 'Sali in auto', animazione: 'enterVehicle',
       azione: () => salita('auto', posaAuto(), 'missione'),
-    });
-    cose.aggiungi({
-      id: 'mio', tipo: 'veicolo', dove: () => lasciato, raggio: 2.8, priorita: 1,
-      disponibile: () => aPiedi() && !!lasciato, etichetta: () => lasciato.tipo === 'bici' ? 'Risali in bici' : 'Risali sul tuo mezzo',
-      azione: () => salita(lasciato.tipo, { x: lasciato.x, z: lasciato.z, h: lasciato.h }, lasciato.tipo),
-    });
-    cose.aggiungi({
-      id: 'scendi', tipo: 'veicolo', dove: ride, raggio: 1, priorita: 0, animazione: 'exitVehicle',
-      disponibile: () => !!LASCIABILI[mezzo()] && Math.abs(ride().speed) < FERMO && !ride().air && inArea(),
-      etichetta: () => mezzo() === 'bici' ? 'Scendi dalla bici' : 'Scendi', azione: discesa,
     });
     cose.aggiungi({
       id: 'bruno', tipo: 'missione', dove: () => punti.bruno, raggio: 2.6, priorita: 3, missione: da.id,
@@ -431,10 +478,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   // ---- chi non si attraversa: personaggi e mezzi fermi
   function ostacoli() {
     const out = [];
-    const veicolo = (p, tipo) => {
-      const [capi, r] = LASCIABILI[tipo];
-      for (const k of capi) out.push({ x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k, r, mezzo: true });
-    };
+    const veicolo = (p, tipo) => out.push(...sagome(p, tipo));
     if (guida !== 'missione') veicolo(posaAuto(), 'auto');
     if (lasciato) veicolo(lasciato, lasciato.tipo);
     for (const nome of ['nadia', 'bruno']) out.push({ ...punti[nome], r: 0.35 });
@@ -457,6 +501,40 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     if (!spinto) return;
     r.collide?.();                                   // mai spinti dentro i muri
     r.object.position.x = r.x; r.object.position.z = r.z;
+  }
+
+  // l'aspetto preso in prestito segue il mezzo: cambiandolo dal menu si toglie
+  const controllaVestito = () => {
+    if (!addosso) return;
+    if (ride() !== addosso.ride) spoglia(); else addosso.prova();
+  };
+
+  function passa(dt) {
+    if (!passaggio) return;
+    passaggio.t += dt;
+    passaggio.muovi(passaggio.t);
+    if (passaggio.t >= passaggio.dura) { const p = passaggio; passaggio = null; p.fine(); }
+  }
+
+  let base = false;
+  function mezzi(dt) {
+    if (!base) interazioniMezzi(), base = true, ultimo = null;
+    const saltato = ultimo && Math.hypot(ride().x - ultimo.x, ride().z - ultimo.z) > 60;
+    if (saltato) passaggio = null;
+    passa(dt);
+    ultimo = { x: ride().x, z: ride().z };
+    if (lasciato?.tipo === mezzo() && !passaggio) lasciato.obj.removeFromParent(), lasciato = null;
+    controllaVestito();
+    if (!passaggio) urta(ride(), lasciato ? sagome(lasciato, lasciato.tipo) : []);
+    if (unica.traffico) unica.traffico.fermi = lasciato ? sagome(lasciato, lasciato.tipo) : [];
+    scelta = passaggio ? null : cose.migliore({ x: ride().x, z: ride().z });
+    ui.azione(scelta ? scelta.etichetta() : null);
+  }
+
+  // i cerchi d'ingombro di un mezzo fermo
+  function sagome(p, tipo) {
+    const [capi, r] = LASCIABILI[tipo];
+    return capi.map(k => ({ x: p.x + Math.sin(p.h) * k, z: p.z + Math.cos(p.h) * k, r, mezzo: true }));
   }
 
   const vivo = {
@@ -489,10 +567,10 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       if (!nuova) return ui.nascondi();
       if (!citta) {
         area = areaDi(unica.id);
-        if (!area) return ui.nascondi();
         citta = nuova; gruppo = unica.stato.gruppo;
       }
       if (!stato || !gioco) return ui.nascondi();    // fuori città, menu aperto o giro a tempo
+      if (!area) return mezzi(dt);                   // senza missioni: si ruba, si scende e si risale
       if (!radice) { costruisci(); if (!punti) return; ultimo = null; }
       const r = ride(), tipo = mezzo();
       ora += dt;
@@ -509,11 +587,8 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
           if (lasciato?.tipo === tipo) lasciato.obj.removeFromParent(), lasciato = null;      // è di nuovo sotto: niente doppioni
         }
       }
-      if (passaggio) {
-        passaggio.t += dt;
-        passaggio.muovi(passaggio.t);
-        if (passaggio.t >= passaggio.dura) { const p = passaggio; passaggio = null; p.fine(); }
-      }
+      passa(dt);
+      controllaVestito();
       ultimo = { x: ride().x, z: ride().z };
       ultimoMezzo = mezzo();
 

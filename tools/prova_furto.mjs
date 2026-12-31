@@ -82,7 +82,7 @@ await disegno(false);
 const stato = () => gioco.evaluate(() => {
   const { ride, unica } = window.gioco, b = document.querySelector('.vivo-azione, #vivo-azione');
   return { mezzo: document.getElementById('vehicle').value, x: ride.x, z: ride.z, v: ride.speed,
-    rubato: !!ride.model?.root.getObjectByName('rubato'), coperte: ride.model?.root.children.filter(o => o.userData.nascosto).length };
+    rubato: !!ride.vestito, coperte: ride.vestito?.nascosti.length || 0 };
 });
 const bottoni = () => gioco.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => b.textContent));
 
@@ -93,20 +93,20 @@ async function davantiAlTraffico(voglio) {
       const { unica, ride } = window.gioco;
       const c = unica.traffico.mezzi.filter(c => c.vivo && voglio.includes(c.tipo)).sort((a, b) => Math.hypot(a.x - ride.x, a.z - ride.z) - Math.hypot(b.x - ride.x, b.z - ride.z))[0];
       if (!c) return null;
-      c.vel = 0;
+      c.vel = 0; c.preso = 30;
       const d = c.meta + c.r + 0.8;
       ride.place(c.x + Math.sin(c.h) * d, c.z + Math.cos(c.h) * d, c.h + Math.PI);
       return { tipo: c.tipo, i: unica.traffico.mezzi.indexOf(c) };
     }, voglio);
     if (!c) { await page.waitForTimeout(3000); continue; }
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(2000);
     if ((await bottoni()).some(t => t === ({ auto: 'Ruba l’auto', furgone: 'Ruba il furgone', corriera: 'Ruba la corriera', bici: 'Ruba la bici' })[c.tipo])) return c;
   }
   console.log('niente Ruba', JSON.stringify(await gioco.evaluate(async () => {
     const { daRubare } = await import('./js/furto.js');
     const { unica, ride, vivo } = window.gioco;
-    const p = daRubare(unica.traffico, unica.stato.world, ride.x, ride.z);
-    return { p: p && [p.tipo, p.distanza], m: vivo.cose.migliore({ x: ride.x, z: ride.z })?.id, blocca: vivo.blocca, sel: document.getElementById('vehicle').value, n: unica.traffico.mezzi.filter(c => c.vivo).map(c => c.tipo).join() };
+    const p = daRubare(unica.traffico, unica, ride.x, ride.z);
+    return { dove: unica.traffico.mezzi.filter(c => c.vivo && (c.tipo === 'furgone')).map(c => [Math.round(c.x - ride.x), Math.round(c.z - ride.z), c.vel.toFixed(1)].join(' ')), p: p && [p.tipo, p.distanza], m: vivo.cose.migliore({ x: ride.x, z: ride.z })?.id, blocca: vivo.blocca, sel: document.getElementById('vehicle').value, n: unica.traffico.mezzi.filter(c => c.vivo).map(c => c.tipo).join() };
   })));
   return null;
 }
@@ -114,13 +114,16 @@ async function davantiAlTraffico(voglio) {
 async function rubaEGuida(nome, voglio, atteso) {
   const c = await davantiAlTraffico(voglio);
   assert.ok(c, `compare «Ruba» davanti a ${nome}: ${await bottoni()}`);
-  const pedoniPrima = await gioco.evaluate(() => window.gioco.unica.traffico.pedoni.filter(o => o.vivo).length);
+  await gioco.evaluate(() => { const t = window.gioco.unica.traffico, u = t.scende; t.scende = v => { window.__sceso = u.call(t, v); window.__via = { x: window.__sceso.x, z: window.__sceso.z }; return window.__sceso; }; window.__sceso = null; window.__toglie = () => { t.scende = u; }; });
   await tasto('KeyE', 200);
-  await page.waitForTimeout(6000);
+  await page.waitForTimeout(8000);
+  await gioco.waitForFunction(() => !!window.__sceso && Math.hypot(window.__sceso.x - window.__via.x, window.__sceso.z - window.__via.z) > 1, null, { timeout: 30000 }).catch(() => {});
+  const autista = await gioco.evaluate(() => { window.__toglie(); const o = window.__sceso; return o && { vivo: o.vivo, fatta: Math.hypot(o.x - window.__via.x, o.z - window.__via.z) }; });
+  assert.ok(autista?.vivo && autista.fatta > 0.5, `chi guidava è sceso e si allontana (${JSON.stringify(autista)})`);
   const s = await stato();
   assert.equal(s.mezzo, atteso, `si guida (${JSON.stringify(s)})`);
-  if (c.tipo !== 'bici') assert.ok(s.rubato && s.coperte > 0, `con la carrozzeria presa (${JSON.stringify(s)})`);
-  dice(`rubato dal traffico: ${c.tipo} -> ${s.mezzo}; pedoni ${pedoniPrima}`);
+  if (c.tipo === 'auto' || c.tipo === 'furgone') assert.ok(s.rubato && s.coperte > 0, `con la carrozzeria presa (${JSON.stringify(s)})`);
+  dice(`rubato dal traffico: ${c.tipo} -> ${s.mezzo}; chi guidava ha fatto ${autista.fatta.toFixed(1)} m`);
   await scatta(`rubato-${c.tipo}`);
   await tasto('KeyW', 3000);
   const dopo = await stato();
@@ -141,7 +144,7 @@ async function scendiERisali() {
   await tasto('KeyE', 200);
   await page.waitForTimeout(6000);
   s = await stato();
-  assert.ok(s.mezzo !== 'piedi' && (s.mezzo === 'bici' || s.rubato), `risalito sullo stesso (${JSON.stringify(s)})`);
+  assert.ok(s.mezzo !== 'piedi' && (s.mezzo !== 'auto' || s.rubato), `risalito sullo stesso (${JSON.stringify(s)})`);
   dice(`sceso e risalito: ${s.mezzo}`);
 }
 
@@ -169,22 +172,17 @@ await page.waitForTimeout(3000);
 
 // ---- un'auto in sosta (fuori dal centro storico, dove ci sono)
 const sosta = await gioco.evaluate(async () => {
-  const { unica, ride } = window.gioco;
+  const { unica, ride } = window.gioco, { sostaVicina } = await import('./js/traffico-veri.js');
   for (const [dx, dz] of [[0, 0], [600, 0], [-600, 0], [0, 600], [0, -600], [700, 700]]) {
-    const w = unica.stato.world, forma = w.props.car[0];
-    for (const t of w.chunks.values())
-      for (const m of t.arredo) {
-        if (m.geometry !== forma) continue;
-        const a = m.instanceMatrix.array;
-        for (let i = 0; i < m.count; i++) if (a[i * 16 + 5]) return { x: a[i * 16 + 12], z: a[i * 16 + 14], fx: a[i * 16 + 8], fz: a[i * 16 + 10] };
-      }
+    const q = sostaVicina(unica.x(ride.x), unica.z(ride.z), 120);
+    if (q) { const x = ride.x + q.x - unica.x(ride.x), z = ride.z + q.z - unica.z(ride.z); return { x, z, h: q.h }; }
     ride.place(dx, dz, 0);
     await new Promise(r => setTimeout(r, 4000));
   }
   return null;
 });
 assert.ok(sosta, 'c’è un’auto in sosta');
-await gioco.evaluate(p => window.gioco.ride.place(p.x - p.fz * 1.8, p.z + p.fx * 1.8, 0), sosta);
+await gioco.evaluate(p => window.gioco.ride.place(p.x + Math.cos(p.h) * 1.9, p.z - Math.sin(p.h) * 1.9, 0), sosta);
 await page.waitForTimeout(5000);
 assert.ok((await bottoni()).some(t => t === 'Ruba l’auto'), `compare «Ruba l’auto»: ${await bottoni()}`);
 await scatta('sosta-prima');

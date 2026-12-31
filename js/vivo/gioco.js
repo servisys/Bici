@@ -6,7 +6,6 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { modelloAuto } from '../auto.js';
 import { PROVA_VIVO } from './prova.js';
 import { daRubare, prendi, vesti, NOMI } from '../furto.js';
-import { verniceTraffico } from '../traffico-modelli.js';
 import { salitaInizia, salitaFase, salitaRiuscita, salitaInterrotta } from './scatola-nera.js';
 import { saluta } from '../passanti.js';
 import { fondo } from '../guida.js';
@@ -21,6 +20,7 @@ import { posa, portiera } from './mondo.js';
 import { creaUI } from './ui.js';
 
 // i mezzi che si possono lasciare per strada, con il loro ingombro (centri lungo il mezzo, raggio)
+const COME_SALE = { auto: 'auto', furgone: 'auto', corriera: 'corriera', bici: 'bici' };
 const LASCIABILI = { corriera: [[4, 0, -4], 1.2], auto: [[1.1, -1.1], 0.95], motostrada: [[0.5, -0.5], 0.45], motocross: [[0.5, -0.5], 0.45], bici: [[0.4, -0.4], 0.35], babbo: [[0.4, -0.4], 0.55] };
 const FERMO = 0.6;                       // m/s: sotto, si può scendere
 const MASSE = { piedi: 75, bici: 90, babbo: 190, motocross: 190, motostrada: 260, auto: 1300, corriera: 11000 };
@@ -34,9 +34,9 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   let lasciato = null;                   // il mezzo proprio rimasto per strada: { tipo, x, z, h, obj }
   let auto = null, oggetti = null, botta = 0, cerchio = null, faro = null, segni = {};
   let passaggio = null;                  // salita o discesa in corso
-  let addosso = null;                    // l'aspetto del mezzo rubato: { ride, vestito, togli }
+  let addosso = null;                    // l'aspetto del mezzo rubato: { ride, vestito, prova, togli }
   const spoglia = () => { addosso?.togli(); addosso = null; };
-  const indossa = vestito => { spoglia(); if (vestito) addosso = { ride: ride(), vestito, togli: vesti(ride(), vestito) }; };
+  const indossa = vestito => { spoglia(); if (vestito) addosso = { ride: ride(), vestito, ...vesti(ride(), vestito) }; addosso?.prova(); };
   let scelta = null, sosta = 0, ultimo = null, ultimoMezzo = null, ora = 0, debug = null;
   let acceso = true, saliti = null, interrotta = PROVA_VIVO ? salitaInterrotta() : null;
 
@@ -113,7 +113,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
     });
     cose.fornitore(function* (ctx) {
       if (!aPiedi()) return;
-      const p = daRubare(unica.traffico, unica.stato?.world, ctx.x, ctx.z);
+      const p = daRubare(unica.traffico, unica, ctx.x, ctx.z);
       if (!p) return;
       yield { id: 'ruba', tipo: 'veicolo', x: ctx.x, z: ctx.z, raggio: 1, priorita: 0.5,
         etichetta: () => `Ruba ${NOMI[p.tipo]}`, animazione: 'enterVehicle', azione: () => ruba(p) };
@@ -122,24 +122,19 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
 
   function ruba(preda) {
     if (oggetti?.portato) return avviso('Con le mani occupate non si ruba: prima posa quello che hai');
-    const t = unica.traffico, via = prendi(preda, t, citta);
-    if (!via) return;
-    // fino alla presa il mezzo resta lì, fermo, con il suo aspetto
-    const sagoma = via.vestito ? carrozzeriaFerma(via) : null;
-    if (sagoma) gruppo.add(sagoma.obj);
-    salita(via.come, via, 'rubato', via.vestito, () => {
-      sagoma?.via();
-      if (via.chi) t?.scende(via.chi);
-      avviso(via.chi ? 'Ehi! Il mio mezzo!' : 'Auto presa dalla sosta');
+    const t = unica.traffico;
+    if (preda.c) preda.c.preso = 2.5;                  // chi guida non riparte mentre si arriva alla portiera
+    const dove = preda.c ? { x: preda.c.x, z: preda.c.z, h: preda.c.h } : { x: preda.x, z: preda.z, h: preda.sosta.h };
+    let via = null;
+    salita(preda.c ? COME_SALE[preda.tipo] : 'auto', dove, 'rubato', null, {
+      // il mezzo esce dalla strada nel momento in cui ci si siede
+      prima: () => (via = prendi(preda, t, citta)),
+      dopo: () => {
+        indossa(via.vestito);
+        if (via.chi) t?.scende(via.chi);
+        avviso(via.chi ? 'Ehi! Il mio mezzo!' : 'Auto presa dalla sosta');
+      },
     });
-  }
-
-  function carrozzeriaFerma(via) {
-    const obj = new THREE.Group(), finto = { model: { root: obj } };
-    const togli = vesti(finto, via.vestito);
-    obj.position.set(via.x, citta.height(via.x, via.z), via.z);
-    obj.rotation.y = via.h;
-    return { obj, via: () => { togli(); obj.removeFromParent(); } };
   }
 
   function senzaGuidatore(mezzo) {
@@ -187,7 +182,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
 
   // ---- salire e scendere: un passo fino alla portiera, la posa, poi si cambia mezzo
   const figura = () => ride().figura;
-  function salita(tipo, dove, quale, vestito = null, poi = null) {
+  function salita(tipo, dove, quale, vestito = null, furto = null) {
     if (oggetti?.portato && tipo !== 'auto') return avviso('Qui sopra non si porta niente: prima posa quello che hai in mano');
     const r = ride(), da = { x: r.x, z: r.z };
     const porta = portiera(citta, dove.x, dove.z, dove.h) || da;
@@ -207,9 +202,10 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
         if (f?.stati) f.stati.seduto = false, f.stati.azione = null;
         salitaFase('cambio mezzo');
         spoglia();
+        if (furto && !furto.prima()) return;             // nel frattempo è sparito
         monta(tipo, dove.x, dove.z, dove.h);
         indossa(vestito);
-        poi?.();
+        furto?.dopo();
         guida = quale;
         salitaFase('appena salito');
         saliti = 0;
@@ -228,19 +224,18 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       missioni.dati.mondo.auto = dove;
     } else {
       lasciato?.obj.removeFromParent();
+      // la carrozzeria rubata si copia con quello che si vede: le parti coperte restano coperte
+      const coperte = new Set(r.vestito?.nascosti);
+      for (const o of coperte) o.userData.coperto = true;
       const obj = r.object.clone(true);
-      obj.traverse(o => { o.visible = !o.userData.nascosto; });
+      for (const o of coperte) delete o.userData.coperto;
+      obj.traverse(o => { o.visible = !o.userData.coperto; });
       senzaGuidatore(obj);                    // si è scesi: il mezzo resta vuoto
       gruppo.add(obj);
       lasciato = { tipo, ...dove, obj, vestito: addosso?.ride === r ? addosso.vestito : null };
     }
     guida = null;
     const verso = Math.atan2(porta.x - dove.x, porta.z - dove.z);
-    // la copia lasciata in strada tiene la carrozzeria: la geometria resta sua, al mezzo si toglie
-    if (lasciato && addosso?.ride === r) {
-      const originale = lasciato.obj.getObjectByName('rubato'), mia = r.model.root.getObjectByName('rubato');
-      if (originale && mia) originale.geometry = mia.geometry.clone(), originale.material = verniceTraffico();
-    }
     spoglia();
     monta('piedi', dove.x, dove.z, verso);
     let alzato = false;
@@ -509,7 +504,10 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   }
 
   // l'aspetto preso in prestito segue il mezzo: cambiandolo dal menu si toglie
-  const controllaVestito = () => { if (addosso && ride() !== addosso.ride) spoglia(); };
+  const controllaVestito = () => {
+    if (!addosso) return;
+    if (ride() !== addosso.ride) spoglia(); else addosso.prova();
+  };
 
   function passa(dt) {
     if (!passaggio) return;

@@ -231,14 +231,14 @@ export class Traffico {
       const lato = c.tipo === 'bici' ? e.road.w / 2 - 0.7 : Math.min(2.2, e.road.w / 4);
       const p = posto(this.strade, m, lato), d = Math.hypot(p.x - x, p.z - z);
       if (d < vicino || d > VICINO || this.varco(p.x, p.z, 8) || this.mezzi.some(o => o.vivo && Math.hypot(o.x - p.x, o.z - p.z) < 14)) continue;
-      Object.assign(c, { vivo: true, m, x: p.x, z: p.z, h: p.h, vel: 0, crociera: caso(...c.v), lato, scarto: 0, attesa: 0, passa: 0, sx: 0, sz: 0, giro: 0 });
+      Object.assign(c, { vivo: true, m, x: p.x, z: p.z, h: p.h, vel: 0, crociera: caso(...c.v), lato, scarto: 0, attesa: 0, passa: 0, sx: 0, sz: 0, giro: 0, preso: 0 });
       return;
     }
   }
 
   // ---- furto (js/furto.js): il mezzo esce dal traffico, ne nascerà un altro lontano
   ruba(c) {
-    const via = { x: c.x, z: c.z, h: c.h, m: { e: c.m.e, verso: c.m.verso, s: c.m.s } };
+    const via = { x: c.x, z: c.z, h: c.h, r: c.r, m: { e: c.m.e, verso: c.m.verso, s: c.m.s } };
     c.vivo = false;
     c.obj.visible = false;
     c.mesh.setMatrixAt(c.n, this.zero);
@@ -247,13 +247,28 @@ export class Traffico {
     return via;
   }
 
-  // chi guidava resta in strada, a piedi: prende il posto del passante più lontano
-  scende({ x, z, h, m }) {
+  // chi guidava resta a piedi: esce dalla portiera e va sul marciapiede camminando. Prende il posto
+  // del passante più lontano
+  scende({ x, z, h, r = 1 }) {
     const lontano = o => o.vivo ? Math.hypot(o.x - x, o.z - z) : Infinity;
     const o = this.pedoni.reduce((a, b) => lontano(b) > lontano(a) ? b : a);
-    const lato = this.marciapiede(m.e), px = x - Math.cos(h) * 1.9, pz = z + Math.sin(h) * 1.9;
-    Object.assign(o, { vivo: true, m, x: px, z: pz, h, lato, meta: lato, passo: caso(1.2, 1.6), fase: 0,
-      salto: 0, vx: 0, vz: 0, dx: 0, dz: 0, mx: 0, mz: 0, tieni: 0, parte: 0, rall: 1, sx: 0, sz: 0, ux: px, uz: pz, cx: px, cz: pz, att: null, guarda: 2, cade: undefined, coperto: false });
+    const sx = x + Math.cos(h) * (r + 0.9), sz = z - Math.sin(h) * (r + 0.9);     // alla portiera di guida
+    let e = null, s = 0, vicino = Infinity;
+    for (const arco of this.marcia.attorno(x, z, 100)) {
+      const A = this.marcia.nodi[arco.a], B = this.marcia.nodi[arco.b], dx = B.x - A.x, dz = B.z - A.z;
+      const t = Math.max(0, Math.min(1, ((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz || 1)));
+      const d = Math.hypot(x - A.x - dx * t, z - A.z - dz * t);
+      if (d < vicino) vicino = d, e = arco, s = t * arco.l;
+    }
+    if (!e) return null;
+    const m = { e, verso: true, s }, largo = this.marciapiede(e);
+    // il marciapiede dalla sua parte
+    const due = [largo, -largo].map(lato => ({ lato, p: this.postoPedone(m, lato) }))
+      .sort((a, b) => Math.hypot(a.p.x - sx, a.p.z - sz) - Math.hypot(b.p.x - sx, b.p.z - sz));
+    const { lato, p } = due[0];
+    Object.assign(o, { vivo: true, m, x: sx, z: sz, h: p.h, lato, meta: lato, passo: caso(1.2, 1.6), fase: 0,
+      salto: 0, vx: 0, vz: 0, dx: sx - p.x, dz: sz - p.z, mx: 0, mz: 0, tieni: 0, parte: 0, rall: 1, sx: 0, sz: 0,
+      ux: sx, uz: sz, cx: p.x, cz: p.z, att: null, guarda: 0, cade: undefined, coperto: false, aspetta: 0 });
     return o;
   }
 
@@ -386,6 +401,7 @@ export class Traffico {
             break;
           }
       }
+      if (c.preso > 0) { c.preso -= dt; libero = 0; c.vel = 0; }      // qualcuno sta aprendo la portiera
       const voluta = Math.max(0, Math.min(c.crociera, (libero - 1.5) * 0.9));
       const prima = c.vel;
       c.vel += Math.max(-9 * dt, Math.min(2.5 * dt, voluta - c.vel));

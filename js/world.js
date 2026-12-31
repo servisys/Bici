@@ -20,6 +20,7 @@ import { pecile, STRISCE } from './pecile.js';
 import { spazio35 } from './spazio35.js';
 import { stadio, PIAZZALE, PARCHEGGI } from './stadio.js';
 import { formaAuto, verniceTraffico } from './traffico-modelli.js';
+import { AUTO, forma as formaMezzo, sosta } from './traffico-veri.js';
 import { loggiaSanGiovanni } from './sangiovanni.js';
 import { weather, contactMaterial, contact, sills } from './patina.js';
 // Disegno della città a "tasselli" di 250 m, creati solo attorno al giocatore.
@@ -261,12 +262,13 @@ export class World {
     if (textures.orto) for (const k of ['tiles', 'flat']) ortoRoof(this.mats[k], textures.orto);
     this.patterns = null;
     const solid = o => new THREE.MeshLambertMaterial(o);
+    const vernice = verniceTraffico();
     this.props = {
       trunk: [new THREE.CylinderGeometry(0.16, 0.26, 3, 6).translate(0, 1.5, 0), solid({ color: '#5d4633' })],
       crown: [crownGeometry(), solid({ vertexColors: true })],
       plane: [planeGeometry(), solid({ vertexColors: true, side: THREE.DoubleSide })],
       cypress: [new THREE.ConeGeometry(1.1, 9, 8).translate(0, 5.5, 0), solid({ color: '#2f4f2c', flatShading: true })],
-      car: [formaAuto('compatta'), verniceTraffico()],
+      ...Object.fromEntries(AUTO.map((t, i) => ['car' + i, [formaMezzo(t, () => formaAuto(['compatta', 'berlina', 'familiare'][i % 3])), vernice]])),
       pole: [new THREE.CylinderGeometry(0.06, 0.1, 5.4, 6).translate(0, 2.7, 0), solid({ color: '#2f3438' })],
       lamp: [new THREE.BoxGeometry(0.3, 0.45, 0.3).translate(0, 5.6, 0), solid({ color: '#3b3f44', emissive: '#4a3d18' })],
     };
@@ -870,6 +872,7 @@ export class World {
     mesh.castShadow = shadows;
     mesh.userData.shared = true;
     group.add(mesh);
+    return mesh;
   }
 
   furniture(data, group) {
@@ -895,7 +898,7 @@ export class World {
           const libero = (x, z, r) => ![...city.walls.near(x, z, r)].some(w => segmentDistance(x, z, ...w).d < r);
           // parcheggio sul lato destro, ai margini della carreggiata (non in centro storico)
           const x = bx - uz * (r.w / 2 + 0.55), z = bz + ux * (r.w / 2 + 0.55);
-          if (h % 9 < 3 && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z) && !city.piani?.vicino(x, z, 2) && libero(x, z, 1.1))
+          if (h % 9 < 3 && !city.rubate?.has(`${Math.round(x)},${Math.round(z)}`) && Math.hypot(bx, bz) > 450 && !city.onRoad(x, z) && city.raised?.(x + 3, z) == null && !this.lines.busy(x, z) && !city.piani?.vicino(x, z, 2) && libero(x, z, 1.1))
             cars.push([x, z, heading, 1, CAR_COLORS[h % CAR_COLORS.length]]);
           const lx = bx + uz * (r.w / 2 + 1), lz = bz - ux * (r.w / 2 + 1);
           if (h % 5 === 0 && !city.onRoad(lx, lz) && !city.piani?.vicino(lx, lz, 1) && libero(lx, lz, 0.3)) lamps.push([lx, lz, heading, 1]);
@@ -906,7 +909,10 @@ export class World {
     this.instances(group, 'crown', crowns);
     this.instances(group, 'cypress', cypresses);
     this.instances(group, 'plane', planes);
-    this.instances(group, 'car', cars);
+    AUTO.forEach((t, i) => {
+      const mesh = this.instances(group, 'car' + i, cars.filter((_, k) => k % AUTO.length === i));
+      if (mesh) sosta(mesh, t);
+    });
     this.instances(group, 'pole', lamps, false);
     this.instances(group, 'lamp', lamps, false);
     this.instances(group, 'glow', lamps, false);
@@ -990,7 +996,7 @@ export class World {
         if (chunk.semplici) chunk.semplici.visible = lontano;
       }
       for (const o of chunk.arredo) {
-        const g = o.geometry, piccolo = g === this.props.car[0] || g === this.props.pole[0] || g === this.props.lamp[0];
+        const g = o.geometry, piccolo = AUTO.some((_, i) => g === this.props['car' + i][0]) || g === this.props.pole[0] || g === this.props.lamp[0];
         o.visible = !lontano && !(minuti && piccolo);
       }
     }

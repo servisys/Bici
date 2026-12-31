@@ -3,6 +3,7 @@
 // rimbalza e si gira, la cassa sobbalza, volano schegge, la carrozzeria si ammacca dove ha preso,
 // e da moto e bici si cade.
 import * as THREE from '../vendor/three.module.min.js';
+import { danni } from './danni.js';
 
 // meta: metà lunghezza e metà larghezza; raggio e fondo dell'ammaccatura; cade: m/s oltre i quali si va per terra
 const MEZZI = {
@@ -95,6 +96,7 @@ function pezzi() {
   const tutte = {
     schegge: serie(new THREE.BoxGeometry(0.1, 0.02, 0.07), new THREE.MeshLambertMaterial({ color: '#30343a' }), 40, 9.8, 0),
     scintille: serie(new THREE.BoxGeometry(0.025, 0.025, 0.12), new THREE.MeshBasicMaterial({ color: '#ffd27a' }), 30, 9.8, 0),
+    vetro: serie(new THREE.TetrahedronGeometry(0.035), new THREE.MeshBasicMaterial({ color: '#cfe6ee' }), 90, 9.8, 0),
     fumo: serie(new THREE.IcosahedronGeometry(0.3, 1), new THREE.MeshLambertMaterial({ color: '#c9cbce', transparent: true, opacity: 0.35, depthWrite: false }), 24, -0.6, 2.2),
   };
   return {
@@ -132,6 +134,7 @@ export function urti(ride, id, city) {
   const guida = ride.update.bind(ride), mettiGiu = ride.place.bind(ride);
   const piegati = new Map();
   let fx = null, s;
+  const rotture = T.cade ? null : danni(ride);                 // vetri e specchietti (js/danni.js)
   const azzera = () => { s = { x: null, z: 0, v: 0, da: 9, giro: 0, stordito: 0, caduta: null, fumo: 0, calma: 0, danno: 0, attesa: null }; ride.scossa = 0; };
   azzera();
 
@@ -139,8 +142,12 @@ export function urti(ride, id, city) {
     for (const [o, g] of piegati) { o.geometry.dispose(); o.geometry = g; }
     piegati.clear();
     s.danno = s.fumo = 0;
+    ride.danno = ride.tira = 0;
+    rotture?.ripara();
   }
   ride.ripara = ripara;
+  // moto e bici: la ruota davanti che parte di lato sul viscido (js/tenuta.js)
+  if (T.cade) ride.scivolata = lato => { if (!s.caduta) cadi(T.cade + 1, lato, 1); };
   ride.place = (...a) => { alzati(); ripara(); mettiGiu(...a); azzera(); };
 
   // ---- la caduta: il mezzo va su un fianco, chi guida vola via e poi si rialza
@@ -213,7 +220,10 @@ export function urti(ride, id, city) {
       const ruote = new Set((ride.wheels || ride.model.wheels || ride.moto?.wheels || []).map(w => w.isObject3D ? w : w.object || w.root));
       try { ammacca(ride.model.root, ruote, piegati, lx, lz, forza, T); } catch (e) { console.warn('ammaccatura', e); }
       s.danno += forza;
+      ride.danno = s.danno;
+      if (Math.abs(lx) > 0.2) ride.tira = -Math.sign(lx);
     }
+    try { rotture?.botta(c, lx, lz, fx); } catch (e) { console.warn('danni', e); }
     if (!T.cade && muso > 0 && (c > 11 || s.danno > 0.45)) s.fumo = 7;
     if (T.cade && c > T.cade && !s.caduta) cadi(c, lato, -muso);
   }
@@ -273,7 +283,7 @@ export function urti(ride, id, city) {
 
     ride.scossa = ride.scossa > 0.02 ? ride.scossa * Math.exp(-dt * 6) : 0;
     s.calma += dt;
-    if (piegati.size && s.calma > 60) ripara();                        // dopo un minuto tranquillo torna nuovo
+    if ((piegati.size || rotture?.quanti) && s.calma > 60) ripara();                        // dopo un minuto tranquillo torna nuovo
     if (s.fumo > 0) {
       s.fumo -= dt;
       if (Math.random() < dt * 9) {
@@ -282,6 +292,7 @@ export function urti(ride, id, city) {
       }
     }
     fx?.passo(dt);
+    rotture?.passo(dt);
     s.v = ride.speed;
     s.x = ride.x;
     s.z = ride.z;

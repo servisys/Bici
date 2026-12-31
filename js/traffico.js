@@ -5,6 +5,7 @@ import { LEGGERA } from './leggera.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { formaAuto, formaFurgone, formaCorriera, formaBici, verniceTraffico } from './traffico-modelli.js';
+import { AUTO, forma, avvicina, libera } from './traffico-veri.js';
 import { Folla } from './folla.js';
 import { scansa, passo, fermata, gesto, parlano, gira, riparo, bloccato, caduta } from './passanti.js';
 import { quotaPiedi } from './piedi.js';
@@ -165,10 +166,11 @@ export class Traffico {
       return m;
     };
     const disegni = {
-      auto: ['compatta', 'berlina', 'familiare'].map(t => sagoma(formaAuto(t), Math.ceil(QUANTI.auto / 3))),
-      furgone: [sagoma(formaFurgone(), QUANTI.furgone)],
-      corriera: [sagoma(formaCorriera(), QUANTI.corriera)],
-      bici: [sagoma(formaBici(), QUANTI.bici)],
+      // le forme disegnate fanno da segnaposto finché non arrivano i modelli (js/traffico-veri.js)
+      auto: AUTO.map((t, i) => sagoma(forma(t, () => formaAuto(['compatta', 'berlina', 'familiare'][i % 3])), Math.ceil(QUANTI.auto / AUTO.length))),
+      furgone: [sagoma(forma('lct', formaFurgone), QUANTI.furgone)],
+      corriera: [sagoma(forma('corriera', formaCorriera), QUANTI.corriera)],
+      bici: [sagoma(forma('bici', formaBici), QUANTI.bici)],
     };
     this.sagome = Object.values(disegni).flat();
     // i ciclisti stanno in fondo all'elenco delle persone, dopo i pedoni
@@ -182,7 +184,9 @@ export class Traffico {
         mesh.setColorAt(n, tinta.set(tipo === 'auto' ? uno(COLORI) : uno(TINTE[tipo])));
         mesh.setMatrixAt(n, this.zero);
         const chi = tipo === 'bici' ? QUANTI.pedoni + i : -1;
-        this.mezzi.push({ tipo, obj: new THREE.Object3D(), mesh, n, chi, ...TIPI[tipo], vivo: false });
+        const nome = tipo === 'auto' ? AUTO[i % AUTO.length] : tipo === 'furgone' ? 'lct' : tipo, colore = new THREE.Color();
+        mesh.getColorAt(n, colore);
+        this.mezzi.push({ tipo, nome, colore, obj: new THREE.Object3D(), mesh, n, chi, ...TIPI[tipo], vivo: false });
       }
     this.pedoni = Array.from({ length: QUANTI.pedoni }, () => ({ vivo: false }));
   }
@@ -190,7 +194,7 @@ export class Traffico {
   attiva(si) {
     this.acceso = si;
     // in modalità gioco cambiare mezzo non deve rimescolare la gente attorno
-    if (!si) { this.root.visible = false; if (!this.fisica) this.centro = null; }
+    if (!si) { libera(); this.root.visible = false; if (!this.fisica) this.centro = null; }
     else for (const m of this.sagome) m.visible = true;
   }
 
@@ -207,6 +211,7 @@ export class Traffico {
 
   // traffico spento dal menu: i personaggi delle missioni restano
   soloOspiti(camera) {
+    libera();
     this.root.visible = this.ospiti.length > 0;
     if (!this.root.visible) return;
     for (const m of this.sagome) m.visible = false;
@@ -227,9 +232,45 @@ export class Traffico {
       const lato = c.tipo === 'bici' ? e.road.w / 2 - 0.7 : Math.min(2.2, e.road.w / 4);
       const p = posto(this.strade, m, lato), d = Math.hypot(p.x - x, p.z - z);
       if (d < vicino || d > VICINO || this.varco(p.x, p.z, 8) || this.mezzi.some(o => o.vivo && Math.hypot(o.x - p.x, o.z - p.z) < 14)) continue;
-      Object.assign(c, { vivo: true, m, x: p.x, z: p.z, h: p.h, vel: 0, crociera: caso(...c.v), lato, scarto: 0, attesa: 0, passa: 0, sx: 0, sz: 0, giro: 0, fis: null, danno: 0 });
+      Object.assign(c, { vivo: true, m, x: p.x, z: p.z, h: p.h, vel: 0, crociera: caso(...c.v), lato, scarto: 0, attesa: 0, passa: 0, sx: 0, sz: 0, giro: 0, preso: 0, fis: null, danno: 0 });
       return;
     }
+  }
+
+  // ---- furto (js/furto.js): il mezzo esce dal traffico, ne nascerà un altro lontano
+  ruba(c) {
+    const via = { x: c.x, z: c.z, h: c.h, r: c.r, m: { e: c.m.e, verso: c.m.verso, s: c.m.s } };
+    c.vivo = false;
+    c.obj.visible = false;
+    c.mesh.setMatrixAt(c.n, this.zero);
+    c.mesh.instanceMatrix.needsUpdate = true;
+    if (c.chi >= 0) this.persone.nascondi(c.chi);
+    return via;
+  }
+
+  // chi guidava resta a piedi: esce dalla portiera e va sul marciapiede camminando. Prende il posto
+  // del passante più lontano
+  scende({ x, z, h, r = 1 }) {
+    const lontano = o => o.vivo ? Math.hypot(o.x - x, o.z - z) : Infinity;
+    const o = this.pedoni.reduce((a, b) => lontano(b) > lontano(a) ? b : a);
+    const sx = x + Math.cos(h) * (r + 0.9), sz = z - Math.sin(h) * (r + 0.9);     // alla portiera di guida
+    let e = null, s = 0, vicino = Infinity;
+    for (const arco of this.marcia.attorno(x, z, 100)) {
+      const A = this.marcia.nodi[arco.a], B = this.marcia.nodi[arco.b], dx = B.x - A.x, dz = B.z - A.z;
+      const t = Math.max(0, Math.min(1, ((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz || 1)));
+      const d = Math.hypot(x - A.x - dx * t, z - A.z - dz * t);
+      if (d < vicino) vicino = d, e = arco, s = t * arco.l;
+    }
+    if (!e) return null;
+    const m = { e, verso: true, s }, largo = this.marciapiede(e);
+    // il marciapiede dalla sua parte
+    const due = [largo, -largo].map(lato => ({ lato, p: this.postoPedone(m, lato) }))
+      .sort((a, b) => Math.hypot(a.p.x - sx, a.p.z - sz) - Math.hypot(b.p.x - sx, b.p.z - sz));
+    const { lato, p } = due[0];
+    Object.assign(o, { vivo: true, m, x: sx, z: sz, h: p.h, lato, meta: lato, passo: caso(1.2, 1.6), fase: 0,
+      salto: 0, vx: 0, vz: 0, dx: sx - p.x, dz: sz - p.z, mx: 0, mz: 0, tieni: 0, parte: 0, rall: 1, sx: 0, sz: 0,
+      ux: sx, uz: sz, cx: p.x, cz: p.z, att: null, guarda: 0, cade: undefined, coperto: false, aspetta: 0 });
+    return o;
   }
 
   nascePedone(o, x, z, vicino) {
@@ -308,6 +349,7 @@ export class Traffico {
     const detto = this.fisica?.passo(dt, ride, tipo, cerchi, raggio);
     this.mettiOspiti();
     this.persone.finito(camera);
+    avvicina(dt, camera, this.mezzi, this.root);
     return detto || avviso;
   }
 
@@ -362,6 +404,7 @@ export class Traffico {
             break;
           }
       }
+      if (c.preso > 0) { c.preso -= dt; libero = 0; c.vel = 0; }      // qualcuno sta aprendo la portiera
       const voluta = Math.max(0, Math.min(c.crociera, (libero - 1.5) * 0.9));
       const prima = c.vel;
       c.vel += Math.max(-9 * dt, Math.min(2.5 * dt, voluta - c.vel));
@@ -429,7 +472,7 @@ export class Traffico {
     for (const c of this.mezzi) {
       const si = c.vivo && c.obj.visible;
       if (si) c.obj.updateMatrix();
-      c.mesh.setMatrixAt(c.n, si ? c.obj.matrix : this.zero);
+      c.mesh.setMatrixAt(c.n, si && !c.vicino ? c.obj.matrix : this.zero);      // da vicino c'è il modello completo
       if (c.chi < 0) continue;
       if (si) this.persone.pedala(c.chi, c.obj.position.x, c.obj.position.y, c.obj.position.z, c.obj.rotation.y, c.ruota || 0);
       else this.persone.nascondi(c.chi);

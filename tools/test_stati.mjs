@@ -54,7 +54,8 @@ for (const sesso of ['m', 'f']) {
   assert.ok(s.richiedi('enterVehicle')); va(8); assert.equal(s.stato, 'enterVehicle'); assert.equal(clip(s.gambe), 'seated');
   assert.equal(s.richiedi('jump'), false, 'da seduti non si salta');
   assert.ok(s.richiedi('exitVehicle')); va(0.1); assert.equal(s.stato, 'exitVehicle'); va(8); assert.equal(s.stato, 'idle');
-  assert.equal(s.richiedi('vault'), false); assert.deepEqual(s.mancanti(), ['vault:vault'], 'manca solo lo scavalcamento');
-  assert.deepEqual(STATI.filter(x => !visti.has(x)), ['vault']);
+  assert.ok(s.richiedi('vault')); va(0.35); assert.equal(s.stato, 'vault'); assert.equal(clip(s.gambe), 'jump'); va(2);
+  assert.equal(s.stato, 'idle'); assert.deepEqual(s.mancanti(), []);
+  assert.deepEqual(STATI.filter(x => !visti.has(x)), []);
   console.log(sesso, 'bene:', visti.size, 'stati su', STATI.length);
 }

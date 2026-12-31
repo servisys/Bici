@@ -52,6 +52,7 @@ async function leggi() {
   scene.updateMatrixWorld(true);
   const parti = { corpo: [], volante: [] }, ruote = {}, visti = new Set();
   let perno = null;
+  const staccati = {};                        // vetri e specchietti a sé: negli urti si rompono (js/danni.js)
   scene.traverse(o => {
     let dove = parti.corpo;
     for (let p = o; p; p = p.parent) {
@@ -60,11 +61,20 @@ async function leggi() {
       if (/^InteriorSteeringCylinder/.test(p.name)) { perno ??= p; dove = parti.volante; break; }
     }
     if (!o.isMesh) return;
+    for (let p = o; p && dove === parti.corpo; p = p.parent) {
+      const r = /^BodyDoor([LR])Mirror|^BodyDoor([LR])Window$|^(BodyWindshield)$/.exec(p.name);
+      if (r) dove = staccati[r[1] ? `mirror${r[1]}` : r[2] ? `window${r[2]}` : 'windshield'] ??= [];
+    }
     dove.push(o);
     if (!visti.has(o.material)) { visti.add(o.material); materiale(o.material); }
   });
   const zero = new THREE.Vector3(0, 0, DIETRO);
   const corpo = fondi(parti.corpo, zero);
+  for (const [nome, lista] of Object.entries(staccati)) {
+    const g = fondi(lista, zero);
+    g.name = nome;
+    corpo.add(g);
+  }
   const centroVolante = new THREE.Box3();
   for (const m of parti.volante) centroVolante.expandByObject(m);
   const c = centroVolante.getCenter(new THREE.Vector3()), volante = fondi(parti.volante, c);

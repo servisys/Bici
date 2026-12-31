@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Mondo, PASSO, G } from '../js/vivo/fisica.js';
+import { ostacolo } from '../js/scavalca.js';
 import { fondoIn, aderenza, FONDI } from '../js/vivo/superfici.js';
 import { TIPI_OGGETTO, PORTABILE, OGGETTI } from '../js/vivo/oggetti-dati.js';
 import { caduta, statoPassante } from '../js/passanti.js';
@@ -131,4 +132,37 @@ test('passante urtato forte: cade, resta un momento, si rialza', () => {
   assert.ok(caduta(2.7) > -Math.PI / 2 && caduta(2.7) < 0);
   assert.equal(caduta(3.3), null);
   assert.equal(statoPassante({ cade: 0.5 }), 'REACT_TO_VEHICLE');
+});
+
+// ---- scavalcare: un muretto lungo l'asse x a z = 1
+const conMuri = (...muri) => ({ walls: { near: () => muri }, inOpening: () => false });
+const muro = (z, alto, altro) => Object.assign([-5, z, 5, z], { cime: [alto, alto] }, altro);
+const piatto = () => 0;
+
+test('scavalcamento: solo un ostacolo basso, con dove atterrare di là', () => {
+  const chi = { x: 0, z: 0.4, heading: 0 };
+  const o = ostacolo(conMuri(muro(1, 0.8), muro(1.3, 0.8)), chi, 0, piatto);
+  assert.ok(o && o.arrivo.z > 1.3 + 0.32, 'si atterra oltre tutte e due le facce');
+  assert.ok(Math.abs(o.mano.y - 0.8) < 1e-9 && Math.abs(o.mano.z - 1) < 1e-9, 'la mano va sul bordo');
+  assert.equal(ostacolo(conMuri(muro(1, 2.5)), chi, 0, piatto), null, 'un muro di casa no');
+  assert.equal(ostacolo(conMuri(muro(1, 0.3)), chi, 0, piatto), null, 'un gradino si sale camminando');
+  assert.equal(ostacolo(conMuri(muro(1, 0.8), muro(1.8, 3)), chi, 0, piatto), null, 'subito dietro c’è un muro');
+  assert.equal(ostacolo(conMuri(muro(1, 0.8)), chi, 0, () => -3), null, 'di là c’è il vuoto');
+  assert.equal(ostacolo(conMuri(muro(3, 0.8)), chi, 0, piatto), null, 'troppo lontano');
+  assert.equal(ostacolo(conMuri(muro(1, 0.8)), { ...chi, heading: Math.PI }, 0, piatto), null, 'alle spalle');
+});
+
+test('erba e sabbia vengono dalle aree della mappa', () => {
+  const quadro = { kind: 'green', box: [0, 0, 10, 10], rings: [[0, 0, 10, 0, 10, 10, 0, 10]] };
+  assert.equal(fondoIn({ areas: [quadro] }, 5, 5), 'erba');
+  assert.equal(fondoIn({ areas: [quadro] }, 15, 5), 'pave');
+  assert.equal(fondoIn({ areas: [{ ...quadro, kind: 'sand' }] }, 5, 5), 'sabbia');
+});
+
+test('una scatola lasciata sopra un’altra resta in pila', () => {
+  const m = new Mondo();
+  const sotto = scatola(m), sopra = m.aggiungi({ id: 'sopra', x: sotto.x, z: sotto.z, y: 1.5, r: 0.24, h: 0.34, massa: 6, materiale: 'cartone' });
+  for (let i = 0; i < 180; i++) m.aggiorna(1 / 60);
+  assert.ok(Math.abs(sopra.y - (sotto.y + sotto.h)) < 0.02, `in cima, a ${sopra.y}`);
+  assert.ok(sopra.dorme && sotto.dorme, 'ferme tutte e due');
 });

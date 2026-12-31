@@ -1,6 +1,9 @@
 // Salti e acrobazie. Si aggiungono ai mezzi senza toccarne la guida: si avvolge update(), e quello
 // che gira è solo il modello (model.root), attorno al suo baricentro.
 // input.trick è il pulsante ACRO (tasto K); la direzione la danno la levetta o le frecce.
+import { ostacolo, DURA } from './scavalca.js';
+import { quotaPiedi } from './piedi.js';
+import { GRADINO } from './ingombri.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { quotaRampa } from './moto.js';
@@ -64,8 +67,49 @@ function aTerra(ride, id, tipo, city) {
   const auto = tipo === 'auto', bus = tipo === 'bus', piedi = tipo === 'piedi', pesante = auto || bus;
   ride.jumps = !pesante;
   ride.acro = !piedi;
-  ride.place = (...a) => { mettiGiu(...a); azzera(); };
-  ride.lascia = () => { via?.(); azzera(); };
+  ride.place = (...a) => { molla(); mettiGiu(...a); azzera(); };
+  ride.lascia = () => { molla(); via?.(); azzera(); };
+  // lascia l'appoggio della mano, se si era a metà di uno scavalcamento
+  const molla = () => { if (s.scavalco?.presa) ride.figura?.afferra?.('destra', null); };
+  // a piedi: urtati forte o caduti dall'alto si va per terra e ci si rialza
+  if (piedi) ride.cadi = () => {
+    if (s.caduta > 0) return false;
+    molla();
+    Object.assign(s, { caduta: 1.6, scavalco: null, aria: false, alto: null, vy: 0 });
+    ride.air = false;
+    ride.speed = 0;
+    ride.message = 'A terra!';
+    return true;
+  };
+  // SALTA davanti a un ostacolo basso: lo si scavalca (js/scavalca.js). Con qualcosa in mano no.
+  const comincioScavalco = () => {
+    if (!piedi || ride.carico || !ride.floor) return false;
+    const da = { x: ride.x, y: ride.alto = ride.floor(ride.x, ride.z), z: ride.z };
+    const o = ostacolo(city, ride, da.y, (x, z, da) => Math.max(quotaPiedi(city, x, z), city.ingombri?.quota(x, z, da + GRADINO) ?? -Infinity));
+    if (!o) return false;
+    s.scavalco = { ...o, da, t: 0, presa: false };
+    ride.figura?.stato?.('vault');
+    return true;
+  };
+  const scavalca = dt => {
+    const v = s.scavalco, k = Math.min(1, (v.t += dt) / DURA), dolce = k * k * (3 - 2 * k);
+    ride.x = v.da.x + (v.arrivo.x - v.da.x) * dolce;
+    ride.z = v.da.z + (v.arrivo.z - v.da.z) * dolce;
+    ride.speed = 0;
+    ride.distance += Math.hypot(v.arrivo.x - v.da.x, v.arrivo.z - v.da.z) * dt / DURA;
+    const y = v.da.y + (v.arrivo.y - v.da.y) * dolce + Math.sin(Math.PI * k) * (v.alto * 0.8 + 0.1);
+    ride.object.position.set(ride.x, y, ride.z);
+    // la mano sta sull'ostacolo mentre ci si passa sopra
+    const presa = k > 0.2 && k < 0.65;
+    if (presa || v.presa) ride.figura?.afferra?.('destra', presa ? v.mano : null);
+    v.presa = presa;
+    ride.disegna();
+    if (k < 1) return;
+    s.scavalco = null;
+    ride.piedi = v.arrivo.y;
+    ride.alto = v.arrivo.y;
+    ride.speed = 1.2;
+  };
 
   const stacca = (vy, input) => {
     Object.assign(s, { aria: true, vy, figure: [], figura: null, da: [ride.x, ride.z], marcia: { pedal: input.pedal, sprint: input.sprint },
@@ -89,6 +133,7 @@ function aTerra(ride, id, tipo, city) {
     s.vmolla = -Math.min(2.4, urto * (pesante ? 0.3 : 0.26));
     ride.atterrato = true;                             // la velocità persa qui non è un incidente
     if (urto > 7) ride.speed *= Math.max(0.7, 1 - (urto - 7) * 0.05);
+    const botta = piedi && urto > 8;                   // una caduta da più di tre metri: non si resta in piedi
     s.aria = ride.air = false;
     s.vy = 0;
     // un giro rimasto a metà: si cade
@@ -110,6 +155,7 @@ function aTerra(ride, id, tipo, city) {
       ride.record = Math.max(tot, ride.record || 0);
       ride.message = `${s.figure.map(f => f.nome).join(' + ')}: ${Math.round(metri)} m, ${punti(tot)} punti${record ? ', il tuo migliore!' : ''}`;
     } else if (metri > 7) ride.message = `Salto di ${Math.round(metri)} metri`;
+    if (botta) s.caduta = 1.6, ride.speed = 0, ride.message = 'Atterraggio duro: a terra';
   };
 
   // derapate lunghe, testacoda e ciambelle (GAS + DERAPA + sterzo quasi da fermi)
@@ -143,6 +189,11 @@ function aTerra(ride, id, tipo, city) {
   ride.update = (dt, input) => {
     if (ride.caduto) input = { steer: 0 };                  // per terra dopo un incidente (js/urti.js)
     const premuto = !pesante && !!input.jump, trick = !piedi && !!input.trick;
+    if (s.scavalco || premuto && !s.premuto && !s.aria && !(s.caduta > 0) && comincioScavalco()) {
+      scavalca(dt);
+      s.premuto = premuto; s.trick = trick;
+      return;
+    }
     if (s.caduta > 0) {                                     // a terra, ci si rialza
       s.caduta -= dt;
       guida(dt, { steer: 0 });
@@ -165,6 +216,8 @@ function aTerra(ride, id, tipo, city) {
       const dosso = !pesante && v > 9 && s.vy - segue > 3 && prima + s.vy * dt - G * dt * dt > g && !city.onRoad(ride.x, ride.z);
       s.alto = g;
       if (premuto && !s.premuto) { stacca(Math.max(0, s.vy) + SALTO[id], input); s.tenuto = 0; }
+      // a piedi, oltre un bordo alto si cade davvero invece di scendere di scatto
+      else if (piedi && s.alto !== null && prima - g > 0.9 && prima - g < 30) stacca(0, input), s.alto = prima;
       else if (rampa) stacca(Math.min(bus ? 4.5 : 7.5, v * 0.3 + 2), input), s.alto = prima;
       else if (dosso) stacca(s.vy, input), s.alto = prima;
       else s.vy = Math.max(-6, Math.min(7, segue));

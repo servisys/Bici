@@ -368,10 +368,13 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
         o.guarda = 1.2;
       }
     }
-    // un mezzo del traffico addosso a chi è a piedi: si barcolla
+    // un mezzo del traffico addosso a chi è a piedi: se va piano si barcolla, se va forte si cade
     if (piedi && !botta)
       for (const c of t.mezzi)
         if (c.vivo && c.vel > 2.5 && Math.hypot(c.x + Math.sin(c.h) * c.meta - r.x, c.z + Math.cos(c.h) * c.meta - r.z) < c.r + 0.55) {
+          if (c.vel > 4.5 && ride().cadi?.()) {
+            if (oggetti?.portato) oggetti.lascia(Math.sin(c.h) * c.vel * 0.5, Math.cos(c.h) * c.vel * 0.5), salvaOggetti();   // di mano vola via
+          }
           figura()?.stato?.('hitReaction', 'forte');
           botta = 3;
           break;
@@ -524,6 +527,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       fondo.k = io.flies || mezzo() === 'piedi' ? 1 : aderenza(fondoIn(citta, io.x, io.z), Math.max(oggi.bagnato, oggi.neve));
       if (!passaggio) gente(unica.traffico, io, dt);
       io.inAuto = inAuto;
+      io.carico = !!oggetti.portato;             // con le mani occupate non si scavalca
       const spinta = oggetti.aggiorna(dt, io, passaggio ? [] : cerchi(io));
       if (spinta.x || spinta.z) {
         io.x += spinta.x; io.z += spinta.z;

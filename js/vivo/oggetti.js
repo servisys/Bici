@@ -190,8 +190,10 @@ export class Oggetti {
       g.rotation.y = p.chiusa;
     }
     // le mani vanno sui fianchi di quello che si porta
+    // (quando non si porta niente le mani non si toccano: può averle chi scavalca)
     const f = inAuto ? null : chi.figura;
-    if (f?.afferra) {
+    if (f?.afferra && (c || this.presa)) {
+      this.presa = !!c;
       const l = c ? c.r * 0.8 : 0;
       for (const [lato, s] of [['sinistra', 1], ['destra', -1]])
         f.afferra(lato, c ? chi.object.localToWorld(new THREE.Vector3(s * l, 0.95, 0.36)) : null);

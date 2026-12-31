@@ -4,6 +4,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { segmentDistance } from './data.js';
 import { quotaRampa } from './moto.js';
+import { peso } from './peso.js';
+import { urti } from './urti.js';
 
 const G = 7;                                   // gravità un po’ da videogioco: c’è il tempo di girarsi
 const GIRO = Math.PI * 2;
@@ -29,6 +31,8 @@ const punti = n => n.toLocaleString('it-IT');
 
 export function acrobazie(ride, id, city) {
   const tipo = TERRA[id];
+  peso(ride, id, city);                                // molle e inerzia, per chi sta a terra
+  urti(ride, id, city);                                // incidenti, ammaccature, cadute
   if (tipo) aTerra(ride, id, tipo, city);
   else if (id === 'aereo') aereo(ride);
   else if (id === 'elicottero') aereo(ride, 16, 3.8, 1.7);
@@ -83,6 +87,7 @@ function aTerra(ride, id, tipo, city) {
     // le sospensioni incassano il colpo; se è duro si perde anche velocità
     const urto = Math.max(0, -s.vy);
     s.vmolla = -Math.min(2.4, urto * (pesante ? 0.3 : 0.26));
+    ride.atterrato = true;                             // la velocità persa qui non è un incidente
     if (urto > 7) ride.speed *= Math.max(0.7, 1 - (urto - 7) * 0.05);
     s.aria = ride.air = false;
     s.vy = 0;
@@ -136,6 +141,7 @@ function aTerra(ride, id, tipo, city) {
   };
 
   ride.update = (dt, input) => {
+    if (ride.caduto) input = { steer: 0 };                  // per terra dopo un incidente (js/urti.js)
     const premuto = !pesante && !!input.jump, trick = !piedi && !!input.trick;
     if (s.caduta > 0) {                                     // a terra, ci si rialza
       s.caduta -= dt;

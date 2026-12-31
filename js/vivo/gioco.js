@@ -4,6 +4,7 @@
 import { quotaPiedi } from '../piedi.js';
 import * as THREE from '../../vendor/three.module.min.js';
 import { modelloAuto } from '../auto.js';
+import { PROVA_VIVO } from './prova.js';
 import { salitaInizia, salitaFase, salitaRiuscita, salitaInterrotta } from './scatola-nera.js';
 import { saluta } from '../passanti.js';
 import { fondo } from '../guida.js';
@@ -32,7 +33,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
   let auto = null, oggetti = null, botta = 0, cerchio = null, faro = null, segni = {};
   let passaggio = null;                  // salita o discesa in corso
   let scelta = null, sosta = 0, ultimo = null, ultimoMezzo = null, ora = 0, debug = null;
-  let acceso = true, saliti = null, interrotta = salitaInterrotta();
+  let acceso = true, saliti = null, interrotta = PROVA_VIVO ? salitaInterrotta() : null;
 
   const suolo = (x, z) => quotaPiedi(citta, x, z);
 
@@ -98,6 +99,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
 
   function smonta() {
     ui.nascondi();
+    if (unica.traffico) unica.traffico.urtabili = false;
     cose.svuota();
     fondo.k = 1;
     ride()?.figura?.afferra?.('sinistra', null);
@@ -558,6 +560,7 @@ export function creaVivo({ unica, mezzo, ride, monta, avviso = () => {}, deposit
       const t = unica.traffico;
       if (t) {
         t.fermi = elenco;
+        t.urtabili = true;
         t.ospiti = ['nadia', 'bruno'].map(nome => {
           const p = punti[nome], vicino = Math.hypot(p.x - ride().x, p.z - ride().z) < 5;
           if (vicino) p.h = Math.atan2(ride().x - p.x, ride().z - p.z);

@@ -37,7 +37,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 308;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 311;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -518,7 +518,7 @@ async function start() {
       const ahead = ride.yoke ? y - 1.2 + 12 * ride.vy / Math.max(20, ride.speed) : ride.flies ? y - 1.6 : y + Math.max(-2, Math.min(2, city.height(ride.x + fx * 12, ride.z + fz * 12) - city.height(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.45 + (camera.aspect < 1 ? 0 : 0.25), ride.z + fz * (12 + (ride.muso || 0)));
       // in barca (e in auto con l'assetto) l'orizzonte sale, scende e rolla
-      if (ride.barca || ride.assetto) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
+      if (ride.barca || ride.assetto || ride.dondola) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;
@@ -635,6 +635,7 @@ async function start() {
     const foot = ride.flies ? city.height(ride.x, ride.z) : ride.y;
     sun.position.set(ride.x, foot, ride.z).addScaledVector(SUN, 250);
     sun.target.position.set(ride.x, foot, ride.z);
+    if (ride.scossa) camera.rotateZ((Math.random() - 0.5) * 0.06 * ride.scossa), camera.rotateX((Math.random() - 0.5) * 0.05 * ride.scossa);   // lo scossone di un urto
     if (!monti?.render(renderer, camera)) renderer.render(scene, camera);
     if ((hudTime += dt) > 0.1) {
       hudTime = 0;

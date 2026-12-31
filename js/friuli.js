@@ -16,7 +16,6 @@ import { condivisione, sigla } from './condividi.js';
 import { creaNavigatore } from './navigatore.js';
 import { cittaUnica, unicaPermessa } from './unica.js';
 import { creaVivo } from './vivo/gioco.js';
-import { PROVA_VIVO } from './vivo/prova.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadRegione, tileGeometry, groundMaterial, tagli } from './regione.js';
 import { segmentDistance } from './data.js';
@@ -765,11 +764,11 @@ async function start() {
   }
 
   // ---- il mondo vivo: missioni, interazioni, salire e scendere (js/vivo). Si spegne con ?vivo=no
-  // o dal menu; vale nelle città dentro la carta. In prova: esiste solo con ?prova=vivo
+  // o dal menu; vale nelle città dentro la carta
   const chiestoVivo = new URLSearchParams(location.search).get('vivo');
   let conVivo = chiestoVivo !== 'no';
   try { if (localStorage.getItem('vivo') === '0' && chiestoVivo === null) conVivo = false; } catch { /* navigazione privata */ }
-  const vivo = PROVA_VIVO && unica ? creaVivo({ unica, mezzo: () => mezzo, ride: () => ride, monta, avviso: t => toast(t) }) : null;
+  const vivo = unica ? creaVivo({ unica, mezzo: () => mezzo, ride: () => ride, monta, avviso: t => toast(t) }) : null;
   if (vivo) {
     vivo.attiva(conVivo);
     const stileBottone = 'background:#eef0f3;font-size:14px';
@@ -1137,7 +1136,7 @@ async function start() {
         : y + Math.max(-2, Math.min(2, city.ground(ride.x + fx * 12, ride.z + fz * 12) - city.ground(ride.x, ride.z)));
       camera.lookAt(ride.x + fx * (12 + (ride.muso || 0)), ahead + 0.7, ride.z + fz * (12 + (ride.muso || 0)));
       // in barca (e in auto con l'assetto) l'orizzonte sale, scende e rolla
-      if (ride.barca || ride.assetto) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
+      if (ride.barca || ride.assetto || ride.dondola) camera.rotateX(-ride.becco * 0.5), camera.rotateZ(-ride.rollio * 0.5);
       camera.rotateZ(-ride.lean * 0.35);
       camPos = null;
       return;
@@ -1258,6 +1257,7 @@ async function start() {
       punto: { x: gx, y: unica ? unica.y(ride.y) : ride.y, z: gz }, avanti: ride.heading, velocita: Math.abs(ride.speed),
       world: unica?.pronta ? unica.stato.world : null, gruppo: unica?.stato.gruppo, dentro: !!unica?.dentro,
     });
+    if (ride.scossa) camera.rotateZ((Math.random() - 0.5) * 0.06 * ride.scossa), camera.rotateX((Math.random() - 0.5) * 0.05 * ride.scossa);   // lo scossone di un urto
     const primaDelDisegno = performance.now();
     renderer.render(scene, camera);
     const disegno = performance.now() - primaDelDisegno;

@@ -127,7 +127,7 @@ export class Barca extends Ride {
     this.collare = collare(scene, tipo, T);
     this.mare = mareAlto(scene);
     luciDiBordo(this.model.root, T, tipo);
-    Object.assign(this, { skids: !!T.sbanda, drift: 0, loose: 0, scivolata: 0 });
+    Object.assign(this, { skids: !!T.sbanda, drift: 0, loose: 0, scivolata: 0, ruota: null, rate: 0 });
     Object.assign(this, { volo: null, visto: null, salita: 0, picco: 0, becco: 0, rollio: 0, su: 0, vsu: 0, vbecco: 0, vrollio: 0, freno: 0, cresta: 0, corsa: 0, prossimo: 12 });
   }
 
@@ -191,7 +191,7 @@ export class Barca extends Ride {
   }
 
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, speed: 0, steer: 0, lean: 0, slip: 0, riprova: 0, drift: 0, loose: 0, scivolata: 0 });
+    Object.assign(this, { x, z, heading, speed: 0, steer: 0, lean: 0, slip: 0, riprova: 0, drift: 0, loose: 0, scivolata: 0, ruota: null, rate: 0 });
     this.assetta(70000);
     if (!heading) this.heading = this.rotta(0);        // partenza dal menu: la prua al largo
     this.lascia();
@@ -271,12 +271,33 @@ export class Barca extends Ride {
     let rotta = this.heading;
     if (T.sbanda && !this.volo) {
       // derapata (DERAPA o barra spaziatrice): la poppa parte di lato e la barca continua per inerzia
+      const da = this.heading;
       rotta = slide(this, dt, input, yaw, T.sbanda);
+      // in acqua la rotazione ha inerzia: in derapata (e finché non si è richiusa) parte e si ferma
+      // per gradi. La direzione in cui si va resta quella di slide()
+      if (dt > 0 && (this.loose || this.ruota !== null)) {
+        const voluta = (this.heading - da) / dt;
+        this.ruota ??= this.rate;
+        this.ruota += (voluta - this.ruota) * Math.min(1, 6 * dt);
+        const scarto = da + this.ruota * dt - this.heading;
+        this.heading += scarto;
+        if (this.loose) this.drift = Math.max(-T.sbanda.max, Math.min(T.sbanda.max, this.drift + scarto));
+        else if (Math.abs(voluta - this.ruota) < 0.02) this.ruota = null;
+      }
+      if (dt > 0) this.rate = (this.heading - da) / dt;
       const prima = this.scivolata;
       this.scivolata = this.loose && Math.abs(this.drift) > 0.25 && this.speed > 3 ? prima + this.speed * dt : 0;
       if (!this.scivolata && prima > 15) this.message = `Derapata di ${Math.round(prima)} metri, ${(Math.round(prima) * 10).toLocaleString('it-IT')} punti`;
+    } else if (this.volo && this.ruota !== null) {
+      // saltando in derapata lo scafo continua a girare per inerzia, la rotta non cambia
+      this.ruota *= Math.exp(-0.7 * dt);
+      this.heading += this.ruota * dt;
+      this.drift = Math.max(-T.sbanda.max, Math.min(T.sbanda.max, this.drift + this.ruota * dt));
+      this.rate = this.ruota;
+      rotta = this.heading - this.drift;
     } else {
       this.heading -= yaw * dt * (this.volo ? 0.2 : 1);
+      this.rate = -yaw * (this.volo ? 0.2 : 1);
       rotta = this.heading - this.drift;
     }
     // in virata lo scafo scarroda verso l'esterno

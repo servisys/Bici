@@ -95,7 +95,10 @@ async function davantiAlTraffico(voglio) {
       if (!c) return null;
       c.vel = 0; c.preso = 30;
       const d = c.meta + c.r + 0.8;
-      ride.place(c.x + Math.sin(c.h) * d, c.z + Math.cos(c.h) * d, c.h + Math.PI);
+      const x = c.x + Math.sin(c.h) * d, z = c.z + Math.cos(c.h) * d;
+      // saltando di oltre 90 m il traffico rinascerebbe tutto, e il mezzo scelto sparirebbe
+      unica.traffico.centro = [x, z];
+      ride.place(x, z, c.h + Math.PI);
       return { tipo: c.tipo, i: unica.traffico.mezzi.indexOf(c) };
     }, voglio);
     if (!c) { await page.waitForTimeout(3000); continue; }

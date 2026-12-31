@@ -19,6 +19,7 @@ import { Corriera, Treno } from './grossi.js';
 import { Barca, BARCHE } from './barche.js';
 import { Libero } from './libero.js';
 import { Navicella } from './navicella.js';
+import { APP, NON_IN_APP } from './app.js';
 import { Moto, disegnaRampe, RAMPE_UDINE } from './moto.js';
 import { acrobazie, postiRampe } from './salti.js';
 import { Traffico } from './traffico.js';
@@ -37,7 +38,7 @@ import { condivisione, sigla } from './condividi.js';
 
 import { ARRIVO, DISPONIBILE, profondita, passa, inPartenza, scopri, stato, riprendi, verso, IN_ANTICIPO, attesa, prepara, lascia, respiro, riscalda, controllaTele } from './passaggio.js';
 
-const VERSION = 319;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
+const VERSION = 321;      // mostrata nel menu: fa capire se il telefono ha ancora quella vecchia
 
 
 const udine = LUOGO === 'udine', luogo = LUOGHI[LUOGO];
@@ -138,7 +139,7 @@ async function start() {
     auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
     aereo: { name: '✈️ Aereo', ride: new Plane(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },     // la leva è una cloche, i pulsanti la manetta
     elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
-    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },
+    frecce: { name: APP ? '🛩️ Jet acrobatico' : '🛩️ Frecce Tricolori', ride: new Frecce(city, scene), pad: ['GAS', 'FRENA', 'TURBO'] },
     babbo: { name: '🎅 Babbo Natale', ride: new Babbo(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },     // in Lambretta
     motostrada: { name: '🏍️ Moto', ride: new Moto(city, scene, 'motostrada'), pad: ['GAS', 'FRENO', 'SPRINT'] },
     motocross: { name: '🏁 Cross', ride: new Moto(city, scene, 'motocross'), pad: ['GAS', 'FRENO', 'SPRINT'] },
@@ -155,7 +156,7 @@ async function start() {
   const barche = APPRODI[LUOGO] ? BARCHE : [];
   for (const [id, name, go] of [['motoscafo', '🚤 Motoscafo', 'GAS'], ['offshore', '🚤 Offshore', 'GAS'], ['vela', '⛵ Barca a vela', 'GAS'], ['acquascooter', '🌊 Moto d’acqua', 'GAS'], ['remi', '🚣 Barca a remi', 'REMA'], ['battello', '⛴️ Battello', 'GAS']])
     if (barche.length) MEZZI[id] = { name, ride: new Barca(city, scene, id), pad: [go, 'INDIETRO', id === 'remi' ? 'FORZA' : 'TURBO'] };
-  for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
+  for (const [id, m] of Object.entries(MEZZI)) if (!NON_IN_APP.includes(id)) $('vehicle').add(new Option(m.name, id));
   let mezzo = 'bici', ride = bike;
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   const abitacolo = new THREE.Group();

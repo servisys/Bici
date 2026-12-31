@@ -9,12 +9,13 @@ import { oggi } from './meteo.js';
 // accelerazione e velocità massima rispetto all'auto sportiva
 const SPORT = { trazione: 'post', agile: 11, spunto: 1, punta: 1 };
 const CARATTERI = {
-  milano: { trazione: 'ant', agile: 8, spunto: 0.7, punta: 0.75 },
-  ace: { trazione: 'ant', agile: 9, spunto: 0.8, punta: 0.82 },
-  kiri: { trazione: 'ant', agile: 8, spunto: 0.85, punta: 0.85 },
-  urban: { trazione: 'int', agile: 6, spunto: 0.75, punta: 0.8 },
-  compact: { trazione: 'post', agile: 12, spunto: 0.6, punta: 0.65 },
-  sigil: { trazione: 'post', agile: 8, spunto: 0.9, punta: 0.9 },
+  sedan: { trazione: 'post', agile: 10, spunto: 0.95, punta: 0.95 },
+  hatchback: { trazione: 'ant', agile: 9, spunto: 0.8, punta: 0.82 },
+  compact: { trazione: 'ant', agile: 12, spunto: 0.65, punta: 0.68 },
+  wagon: { trazione: 'ant', agile: 8, spunto: 0.8, punta: 0.85 },
+  suv: { trazione: 'int', agile: 6, spunto: 0.75, punta: 0.8 },
+  minivan: { trazione: 'ant', agile: 6, spunto: 0.65, punta: 0.72 },
+  coupe: { trazione: 'post', agile: 10, spunto: 0.95, punta: 0.95 },
   lct: { trazione: 'post', agile: 4, spunto: 0.5, punta: 0.55 },
 };
 export const carattere = ride => CARATTERI[ride.vestito?.g.userData.nome] || SPORT;

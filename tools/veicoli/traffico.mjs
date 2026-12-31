@@ -3,7 +3,7 @@
 // ruote staccate, interni, un'immagine sola) e una leggera da lontano (colori sui vertici).
 //   npm i @gltf-transform/core@4 @gltf-transform/functions@4 @gltf-transform/extensions@4 meshoptimizer sharp
 //   node tools/veicoli/traffico.mjs cartella_originali assets/veicoli/traffico
-// Nella cartella: milano.glb ace.glb kiri.glb urban.glb compact.glb sigil.glb lct.glb
+// Nella cartella: lct.glb e le auto ricavate con spezza.mjs dalla raccolta di comrade1280 (CC BY 4.0)
 import { NodeIO, Document } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
 import { quantize } from '@gltf-transform/functions';
@@ -14,18 +14,20 @@ import { mkdir } from 'node:fs/promises';
 const [da, a] = process.argv.slice(2);
 // lungo: metri; gira: quarti di giro per avere il muso verso +z; bianca: materiali che diventano vernice piena
 export const MODELLI = {
-  milano: { lungo: 3.8, gira: 2, bianca: /^body$/ },
-  ace: { lungo: 3.95, gira: 2, vernice: /_body$/ },
-  kiri: { lungo: 4.5, gira: 2, bianca: /solar_body/ },
-  urban: { lungo: 4.3, gira: 2, bianca: /dust_body/ },
-  compact: { lungo: 2.75, gira: 2, bianca: /w451_body/ },
-  sigil: { lungo: 4.35, gira: 0, bianca: /^body$/ },
+  // dalla raccolta "Generic passenger car pack" di comrade1280, un file per auto (tools/veicoli/spezza.mjs)
+  sedan: { lungo: 4.6, gira: 0, tingi: /^Body/ },
+  hatchback: { lungo: 4.25, gira: 0, tingi: /^Body/ },
+  compact: { lungo: 3.6, gira: 0, tingi: /^Body/ },
+  wagon: { lungo: 4.7, gira: 0, tingi: /^Body/ },
+  suv: { lungo: 4.35, gira: 0 },       // resta nero: la sua vernice nell'immagine non si separa dalle finiture
+  minivan: { lungo: 4.5, gira: 0, tingi: /^Body/ },
+  coupe: { lungo: 4.4, gira: 0, tingi: /^Body/ },
   lct: { lungo: 5.2, gira: 2, vernice: /^BODY$/ },
   // la corriera e la bici sono quelle di chi gioca (../corriera.glb, ../bici.glb): solo da lontano
   corriera: { lungo: 11.5, gira: 0, file: '../corriera.glb', soloLontano: true, maglia: 5000 },
   bici: { lungo: 1.68, gira: 0, file: '../bici.glb', soloLontano: true, maglia: 2600, bianca: /^rama$/ },
 };
-const VETRO = /glass(?!.*(light|rim))/i, LUCE = /light|lamp/i, RUOTA = /wheel|^tire|_tire|rimstock/i, VIA = /^(Engine|Suspension)/i;
+const VETRO = /glass(?!.*(light|rim))/i, LUCE = /light|lamp/i, RUOTA = /wheel|^tire|_tire|rimstock/i, VOLANTE = /steer/i, VIA = /^(Engine|Suspension)/i;
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 await MeshoptSimplifier.ready;
@@ -43,22 +45,47 @@ const lontani = [];
 for (const [nome, M] of Object.entries(MODELLI)) {
   const doc = await io.read(M.file ? `${a}/${M.file}` : `${da}/${nome}.glb`);
   // ---- l'immagine unica: una casella per materiale, la prima è bianca
-  const mats = doc.getRoot().listMaterials(), LATO = 768, C = 256, caselle = new Map(), pezzi = [];
+  const mats = doc.getRoot().listMaterials(), LATO = 768, C = LATO / 4,     // 4 x 4 caselle: le uv qui sotto contano su questo
+     caselle = new Map(), pezzi = [];
   const bianco = await sharp({ create: { width: C, height: C, channels: 3, background: '#ffffff' } }).png().toBuffer();
   pezzi.push({ input: bianco, left: 0, top: 0 });
   let n = 1;
   for (const m of mats) {
     const t = m.getBaseColorTexture();
     const f = m.getBaseColorFactor().slice(0, 3);
-    let casella = 0, media = [1, 1, 1];
+    let casella = 0, ruote = 0, media = [1, 1, 1];
     if (t && !M.bianca?.test(m.getName()) && n < 16) {
-      const img = await sharp(t.getImage()).removeAlpha().resize(C, C, { fit: 'fill' }).png().toBuffer();
+      let img = await sharp(t.getImage()).removeAlpha().resize(C, C, { fit: 'fill' }).png().toBuffer();
+      // "stira": la vernice chiara e grigia dell'immagine diventa uniforme, sennò colorata viene a chiazze
+      if (M.stira?.test(m.getName())) {
+        ruote = n++;                             // i cerchi stanno nella stessa immagine: per loro resta com'era
+        pezzi.push({ input: img, left: (ruote % 4) * C, top: Math.floor(ruote / 4) * C });
+        const px = await sharp(img).raw().toBuffer();
+        for (let i = 0; i < px.length; i += 3) {
+          const lo = Math.min(px[i], px[i + 1], px[i + 2]), hi = Math.max(px[i], px[i + 1], px[i + 2]);
+          if (lo > 95 && hi - lo < 40) px[i] = px[i + 1] = px[i + 2] = 235;
+        }
+        img = await sharp(px, { raw: { width: C, height: C, channels: 3 } }).png().toBuffer();
+      }
+      // "tingi": la vernice colorata dell'immagine diventa chiara (restano le ombre), così prende ogni colore
+      if (M.tingi?.test(m.getName())) {
+        const px = await sharp(img).raw().toBuffer(), chiari = [];
+        const colorato = i => {
+          const hi = Math.max(px[i], px[i + 1], px[i + 2]), d = hi - Math.min(px[i], px[i + 1], px[i + 2]);
+          return hi > 22 && d > hi * 0.3 ? hi : 0;
+        };
+        for (let i = 0; i < px.length; i += 3) { const v = colorato(i); if (v) chiari.push(v); }
+        const pieno = chiari.sort((x, y) => x - y)[Math.floor(chiari.length * 0.8)] || 255;
+        // le ombre dipinte si schiariscono quasi del tutto: la luce la fa già il gioco
+        for (let i = 0; i < px.length; i += 3) { const v = colorato(i); if (v) px[i] = px[i + 1] = px[i + 2] = 212 + 30 * Math.min(1, v / pieno); }
+        img = await sharp(px, { raw: { width: C, height: C, channels: 3 } }).png().toBuffer();
+      }
       const s = await sharp(img).stats();
       media = s.channels.slice(0, 3).map(c => c.mean / 255);
       casella = n++;
       pezzi.push({ input: img, left: (casella % 4) * C, top: Math.floor(casella / 4) * C });
     }
-    caselle.set(m, { casella, colore: M.bianca?.test(m.getName()) ? [1, 1, 1] : f, media });
+    caselle.set(m, { casella, ruote: ruote || casella, colore: M.bianca?.test(m.getName()) ? [1, 1, 1] : f, media });
   }
   const atlante = await sharp({ create: { width: LATO, height: LATO, channels: 3, background: '#808080' } }).composite(pezzi).webp({ quality: 85 }).toBuffer();
   const pixel = await sharp(atlante).raw().toBuffer();
@@ -76,8 +103,8 @@ for (const [nome, M] of Object.entries(MODELLI)) {
       // coordinate che escono dall'immagine (ripetute): si usa il colore medio
       let dentro = !!U && c.casella > 0;
       if (dentro) for (let i = 0; i < U.getCount(); i++) { U.getElement(i, u); if (u[0] < -0.02 || u[0] > 1.02 || u[1] < -0.02 || u[1] > 1.02) { dentro = false; break; } }
-      const vetro = VETRO.test(mn) && !LUCE.test(mn), ruota = RUOTA.test(nodo.getName()) || RUOTA.test(mn);
-      const tinta = M.bianca?.test(mn) ? 1 : M.vernice?.test(mn) && !ruota ? 1 : 0;
+      const vetro = VETRO.test(mn) && !LUCE.test(mn), ruota = !VOLANTE.test(nodo.getName()) && (RUOTA.test(nodo.getName()) || RUOTA.test(mn));
+      const tinta = M.bianca?.test(mn) ? 1 : (M.vernice?.test(mn) || M.tingi?.test(mn)) && !ruota ? 1 : 0;
       for (let t = 0; t < quanti; t += 3) {
         const T = { v: [], vetro, ruota, tinta };
         for (let k = 0; k < 3; k++) {
@@ -87,7 +114,8 @@ for (const [nome, M] of Object.entries(MODELLI)) {
           if (dentro) {
             U.getElement(i, u);
             const x = Math.min(0.99, Math.max(0.01, u[0])), y = Math.min(0.99, Math.max(0.01, u[1]));
-            uv = [((c.casella % 4) + x) / 4, (Math.floor(c.casella / 4) + y) / 4];
+            const q = ruota ? c.ruote : c.casella;
+            uv = [((q % 4) + x) / 4, (Math.floor(q / 4) + y) / 4];
           } else if (c.casella > 0) col = c.colore.map((x, j) => x * lineare(c.media[j]));
           T.v.push({ p, n: nn, uv, col });
         }
@@ -144,6 +172,8 @@ for (const [nome, M] of Object.entries(MODELLI)) {
     const l = ruote.filter(t => Math.sign(t.v[0].p[0] + t.v[1].p[0] + t.v[2].p[0]) === sx && Math.sign(t.v[0].p[2] + t.v[1].p[2] + t.v[2].p[2]) === sz);
     if (!l.length) continue;
     const c = [0, 1, 2].map(j => { const v = l.flatMap(t => t.v.map(x => x.p[j])); return (Math.min(...v) + Math.max(...v)) / 2; });
+    const alta = Math.max(...l.flatMap(t => t.v.map(x => x.p[1])));
+    if (alta > 0.8) throw new Error(`${nome}: nella ruota ${asse}${lato} c'è dell'altro (arriva a ${alta.toFixed(2)} m)`);
     pezzo(`ruota_${asse}${lato}`, l, vernice, c);
   }
   await io.write(`${a}/${nome}.glb`, out);

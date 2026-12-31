@@ -1,0 +1,20 @@
+{
+  "appId": "it.layertre.xplore",
+  "appName": "Xplore",
+  "webDir": "www",
+  "appendUserAgent": "XploreApp",
+  "backgroundColor": "#bcd9ee",
+  "server": {
+    "url": "https://xplore-prova.layertre.it/",
+    "errorPath": "senza-rete.html",
+    "allowNavigation": [
+      "xplore-prova.layertre.it",
+      "*.ciamlogin.com",
+      "login.microsoftonline.com",
+      "login.microsoft.com",
+      "login.live.com",
+      "appleid.apple.com"
+    ]
+  },
+  "ios": { "contentInset": "never", "scrollEnabled": false, "allowsLinkPreview": false }
+}

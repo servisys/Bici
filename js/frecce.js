@@ -3,6 +3,7 @@
 import { quandoServe } from './quando-serve.js';
 import { VELOCITA, daManetta } from './velocita.js';
 import { Cabina } from './cabina.js';
+import { APP } from './app.js';
 import { vernice, cromo, vetro, tra, anello, disco } from './officina.js';
 import { ala, deriva } from './velivoli.js';
 import * as THREE from '../vendor/three.module.min.js';
@@ -172,7 +173,7 @@ class Smoke {
     this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
     this.born = new THREE.BufferAttribute(new Float32Array(n).fill(-1e6), 1);
     const color = new Float32Array(n * 3);
-    [GREEN, WHITE, RED].forEach((hex, k) => {
+    (APP ? [WHITE, WHITE, WHITE] : [GREEN, WHITE, RED]).forEach((hex, k) => {
       const c = new THREE.Color(hex).convertLinearToSRGB();
       for (let i = 0; i < PUFFS; i++) color.set([c.r, c.g, c.b], (k * PUFFS + i) * 3);
     });
@@ -227,15 +228,22 @@ class Smoke {
   clear() { this.born.array.fill(-1e6); this.born.needsUpdate = true; }
 }
 
+// nell'app il jet non porta la livrea della pattuglia: tinta unita grigia, vetri com'erano
+function neutra(root) {
+  const grigio = new THREE.MeshStandardMaterial({ color: '#8f979f', metalness: 0.35, roughness: 0.45 });
+  root.traverse(o => { if (o.isMesh && o.name !== 'pilota' && o.parent?.name !== 'pilota' && ![o.material].flat().some(m => m.transparent)) o.material = grigio; });
+}
+
 export class Frecce extends Ride {
   constructor(city, scene) {
     super(city, scene);
     Object.assign(this, { eye: 2.35, chase: { dist: 22, height: 6.5 }, flies: true, yoke: true, acrobatic: true, smoke: false, vy: 0, warn: '' });
     this.surface = roofs(city);
     model(this.model.root);
+    if (APP && new.target === Frecce) neutra(this.model.root);
     // il modello vero (js/frecce-vera.js) sostituisce quello disegnato quando arriva; sennò resta questo
     // (non per i caccia, che partono dalla stessa classe ma ci mettono la loro nave)
-    if (new.target === Frecce) quandoServe(this.model.root, () => import('./frecce-vera.js').then(m => m.monta(this.model.root)).catch(e => console.warn('frecce', e)));
+    if (new.target === Frecce) quandoServe(this.model.root, () => import('./frecce-vera.js').then(m => m.monta(this.model.root)).then(() => APP && neutra(this.model.root)).catch(e => console.warn('frecce', e)));
     this.q = new THREE.Quaternion();
     this.trail = new Smoke(scene);
     this.since = 0;

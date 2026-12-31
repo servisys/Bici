@@ -6,7 +6,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { LEGGERA } from './leggera.js';
 import { con } from './officina.js';
 
-export const AUTO = ['milano', 'ace', 'kiri', 'urban', 'compact', 'sigil'];
+export const AUTO = ['sedan', 'hatchback', 'compact', 'wagon', 'suv', 'minivan', 'coupe'];
 const QUANTI = LEGGERA ? 4 : 10, ENTRO = LEGGERA ? 22 : 40;
 const indirizzo = nome => new URL(`../assets/veicoli/traffico/${nome}.glb`, import.meta.url).href;
 const forme = new Map(), modelli = new Map(), liberi = new Map(), soste = new Set(), vicini = new Map();

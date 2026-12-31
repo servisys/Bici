@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { con } from './officina.js';
+import { APP } from './app.js';
 
 /** mette l'aereo vero al posto di quello disegnato; restano i due piloti, seduti nel suo abitacolo */
 export async function monta(root) {
@@ -22,6 +23,7 @@ export async function monta(root) {
   piloti[1].position.set(0, 2.2, 1.55);
   root.add(scene);
 
+  if (APP) return;
   // il numero 7 giallo sulla deriva, appoggiato alla lamiera che c'è (misure prese fuori dalla scena)
   const solo = scene.clone();
   solo.updateMatrixWorld(true);

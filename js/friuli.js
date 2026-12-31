@@ -30,6 +30,7 @@ import { Corriera, Treno } from './grossi.js';
 import { Barca, cartaBagnata } from './barche.js';
 import { Libero } from './libero.js';
 import { Navicella } from './navicella.js';
+import { APP, NON_IN_APP } from './app.js';
 import { Moto } from './moto.js';
 import { acrobazie } from './salti.js';
 import { Cockpit } from './cockpit.js';
@@ -520,7 +521,7 @@ async function start() {
     auto: { name: '🚗 Auto', ride: new Car(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] },
     aereo: { name: '✈️ Aereo', ride: new Plane(city, quadro), pad: ['GAS', 'FRENA', 'TURBO'] },
     elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, quadro), pad: ['AVANTI', 'INDIETRO', 'TURBO'] },
-    frecce: { name: '🛩️ Frecce Tricolori', ride: new Frecce(city, quadro), pad: ['GAS', 'FRENA', 'TURBO'] },
+    frecce: { name: APP ? '🛩️ Jet acrobatico' : '🛩️ Frecce Tricolori', ride: new Frecce(city, quadro), pad: ['GAS', 'FRENA', 'TURBO'] },
     babbo: { name: '🎅 Babbo Natale', ride: new Babbo(city, quadro), pad: ['GAS', 'FRENO', 'SPRINT'] },     // in Lambretta
     motostrada: { name: '🏍️ Moto', ride: new Moto(city, quadro, 'motostrada'), pad: ['GAS', 'FRENO', 'SPRINT'] },
     motocross: { name: '🏁 Cross', ride: new Moto(city, quadro, 'motocross'), pad: ['GAS', 'FRENO', 'SPRINT'] },
@@ -550,7 +551,7 @@ async function start() {
   for (const [id, name, go] of [['motoscafo', '🚤 Motoscafo', 'GAS'], ['offshore', '🚤 Offshore', 'GAS'], ['vela', '⛵ Barca a vela', 'GAS'], ['acquascooter', '🌊 Moto d’acqua', 'GAS'], ['remi', '🚣 Barca a remi', 'REMA'], ['battello', '⛴️ Battello', 'GAS']])
     MEZZI[id] = { name, ride: new Barca(city, quadro, id, fuori), pad: [go, 'INDIETRO', id === 'remi' ? 'FORZA' : 'TURBO'] };
   const BARCHE_IDS = ['motoscafo', 'offshore', 'acquascooter', 'vela', 'remi', 'battello'];
-  for (const [id, m] of Object.entries(MEZZI)) $('vehicle').add(new Option(m.name, id));
+  for (const [id, m] of Object.entries(MEZZI)) if (!NON_IN_APP.includes(id)) $('vehicle').add(new Option(m.name, id));
   // manubrio e cruscotti stanno in un gruppo a parte: guardandosi attorno restano fermi nel mezzo
   abitacolo.add(MEZZI.auto.ride.cabin, MEZZI.aereo.ride.cabin, MEZZI.frecce.ride.cabin, MEZZI.babbo.ride.cabin, MEZZI.motostrada.ride.cabin, MEZZI.motocross.ride.cabin, MEZZI.navicella.ride.cabin, MEZZI.corvo.ride.cabin, MEZZI.corriera.ride.cabin, ...MEZZI.treno ? [MEZZI.treno.ride.cabin] : []);
   for (const id of ['deltaplano', 'parapendio', 'paracadute', ...BARCHE_IDS]) abitacolo.add(MEZZI[id].ride.cabin);

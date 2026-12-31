@@ -1,5 +1,6 @@
 // Link condivisibili: la scelta fatta nella schermata iniziale (luogo, mezzo, partenza) sta nell'indirizzo.
 // I nomi nel link devono restare stabili: se un luogo cambia nome, aggiungere qui quello vecchio.
+import { APP } from './app.js';
 import { TITOLO } from './marchio.js';
 
 const CORTI = {
@@ -16,7 +17,7 @@ export function sigla(nome) {
 
 const INVITO = {
   bici: 'Prova ad andare in bici', piedi: 'Prova a fare due passi', auto: 'Prova a guidare',
-  aereo: 'Prova a volare in aereo', elicottero: 'Prova a volare in elicottero', frecce: 'Prova a volare con le Frecce',
+  aereo: 'Prova a volare in aereo', elicottero: 'Prova a volare in elicottero', frecce: APP ? 'Prova a volare in jet' : 'Prova a volare con le Frecce',
   babbo: 'Prova a girare con Babbo Natale in Lambretta',
   motostrada: 'Prova a guidare in moto', motocross: 'Prova a saltare con la moto da cross',
   navicella: 'Prova a volare col caccia spaziale Airone', corvo: 'Prova a volare col caccia spaziale Corvo',

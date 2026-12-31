@@ -1,5 +1,7 @@
 // Schermata iniziale (index.html e friuli.html): mezzi a riquadri, comandi del solo mezzo scelto
 // e del solo dispositivo in uso, crediti e fonti in una pagina a parte.
+import { APP } from './app.js';
+
 const $ = id => document.getElementById(id);
 const tocco = matchMedia('(pointer: coarse)').matches;
 const select = $('vehicle'), tiles = $('tiles'), menu = $('menu');
@@ -123,8 +125,8 @@ const COMANDI = {
   },
   aereo: { pc: [...CLOCHE_PC('vira'), ARIA_PC], tocco: [...CLOCHE_TOCCO('viri'), ARIA_TOCCO] },
   frecce: {
-    pc: [...CLOCHE_PC('rollio'), ['F', 'fumo tricolore'], ARIA_PC],
-    tocco: [...CLOCHE_TOCCO('rolli'), ['FUMO', 'tricolore sì o no'], ARIA_TOCCO],
+    pc: [...CLOCHE_PC('rollio'), ['F', APP ? 'fumo' : 'fumo tricolore'], ARIA_PC],
+    tocco: [...CLOCHE_TOCCO('rolli'), ['FUMO', APP ? 'fumo sì o no' : 'tricolore sì o no'], ARIA_TOCCO],
     nota: 'Tieni la cloche indietro per il giro della morte.',
   },
   elicottero: {

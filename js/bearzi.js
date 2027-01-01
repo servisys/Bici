@@ -38,6 +38,30 @@ const facade = (wall, shutter, blind) => canvasTexture(128, 128, g => {
   g.fillStyle = '#c3bfb4'; g.fillRect(40, 98, 48, 6);
 });
 
+// l'immagine ridotta a quattro tinte, secondo la luce, con i trasparenti com'erano
+function piatta(img) {
+  const c = document.createElement('canvas'), k = Math.min(1, 256 / img.width);
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+  const luce = i => a[i] * 0.3 + a[i + 1] * 0.6 + a[i + 2] * 0.1;
+  const ordine = [];
+  for (let i = 0; i < a.length; i += 4) if (a[i + 3] > 127) ordine.push(luce(i));
+  ordine.sort((x, y) => x - y);
+  const soglie = [0.15, 0.35, 0.65].map(q => ordine[Math.floor(q * ordine.length)] ?? 0);
+  const banda = i => soglie.filter(s => luce(i) > s).length;
+  const somme = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+  for (let i = 0; i < a.length; i += 4) if (a[i + 3] > 127) { const s = somme[banda(i)]; s[0] += a[i]; s[1] += a[i + 1]; s[2] += a[i + 2]; s[3]++; }
+  for (let i = 0; i < a.length; i += 4) {
+    const s = somme[banda(i)];
+    if (!s[3]) continue;
+    for (let j = 0; j < 3; j++) a[i + j] = s[j] / s[3];
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+
 export function bearzi(city, M, scene) {
   const own = {};
   const mat = (name, map) => { own[name] = [new Mesh(), new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide })]; return own[name][0]; };
@@ -61,7 +85,8 @@ export function bearzi(city, M, scene) {
   // pareti vere, dalle foto del cortile (vedi assets/bearzi/README.md)
   const loader = new THREE.TextureLoader();
   const photo = (name, file, { Kind = THREE.MeshLambertMaterial, lift = '#555555', ...opts } = {}) => {
-    const map = loader.load(`assets/bearzi/${file}`);
+    // nella base nuova niente foto incollate: dalla foto restano solo le forme, a quattro tinte piatte
+    const map = loader.load(`assets/bearzi/${file}`, t => { if (city.prova) { t.image = piatta(t.image); t.needsUpdate = true; } });
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = THREE.RepeatWrapping;
     map.anisotropy = 8;

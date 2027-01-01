@@ -204,6 +204,7 @@ function sullaStrada(x, z, margine = 0.6) {
 }
 
 monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
+let intorno = null;                     // rogge, binari e monumenti sparsi (dopo costruisci)
 
 // ---- edifici: muri (per urtarli) e forme da disegnare, un mucchio per tassello
 let lidar = false;                     // altezze del confronto
@@ -656,9 +657,12 @@ function* monta(d) {
   t.case_ = new THREE.Group();
   t.case_.add(...caseDi(t));
   t.gruppo.add(t.case_);
+  const linee = intorno?.tassello(t.nome);
+  if (linee) t.gruppo.add(linee);
   yield;
   verdeELuci(t, t.gruppo);
   t.fatto = true;
+  intorno?.monumenti((x, z) => !!tasselloDi(x, z));
   fx?.nuovo(t);
 }
 function butta(t) {
@@ -723,6 +727,13 @@ const vie = [...new Set(carrabili.map(s => s.w))].map(w => ({
 }));
 await aspetta(0, 0, 450);              // il suolo del centro serve anche ai monumenti
 const disegnati = await monumenti?.costruisci(scene, vie).catch(e => { console.warn('monumenti', e); return null; });
+if (disegnati) {
+  intorno = monumenti.intorno(strade, (x, z) => suolo(x, z), TASSELLO, scene);
+  for (const t of pronti.values()) {         // i tasselli del centro, montati prima
+    const linee = intorno.tassello(t.nome);
+    if (linee) t.gruppo.add(linee);
+  }
+}
 if (disegnati) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
 
 // ---- ora blu o giorno

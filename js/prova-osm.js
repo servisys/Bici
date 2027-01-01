@@ -7,6 +7,7 @@ import { Walker, Car, Helicopter } from './mezzi.js';
 import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
 import { preparaMonumenti } from './prova-monumenti.js';
+import { tingiFoto } from './photos.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -530,6 +531,7 @@ function luce(nome) {
   acceso.value = s.acceso;
   terra.emissiveIntensity = s.acceso * 2.4;
   for (const m of disegnati?.finestre ?? []) { m.emissive.set('#ffd9a0'); m.emissiveIntensity = s.acceso * 0.9; }
+  tingiFoto(s.acceso ? '#a4a4b4' : '#ffffff');
   vetroLampione.color.set(s.acceso ? '#ffcb7a' : '#d9d6cc');
   $('btn-luce').textContent = stile === 'sera' ? '🌆 Ora blu' : '☀️ Giorno';
   try { localStorage.setItem('prova-osm-stile', stile); } catch { /* navigazione privata */ }

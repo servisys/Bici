@@ -1,6 +1,8 @@
+import { sulPavimento, FLOOR } from './sangiovanni.js';
 // Prova «solo OpenStreetMap e Overture» (prova-osm.html): il centro di Udine rifatto da zero con
 // uno stile unico, ora blu o giorno. Dal gioco vengono solo il terreno LiDAR, i mezzi e i comandi;
 // i dati li prepara tools/build_prova_osm.py.
+import { stradeLisce } from './prova-strade.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Bike } from './bike.js';
 import { Walker, Car, Helicopter } from './mezzi.js';
@@ -57,12 +59,17 @@ function grosso(x, z, q = quote) {
 // Attorno ai monumenti il suolo è quello del gioco, che cambia quota in pochi metri (gradinate,
 // terrapieno): con le maglie da 6,5 m venivano dei dossi. Dove serve, la maglia si divide in 5 (1,3 m)
 const FITTO = 5, fitte = new Map();
-if (monumenti) {
+// le vie senza gobbe: profilo LiDAR lungo l'asse, in piano da muro a muro (js/prova-strade.js)
+const lisce = stradeLisce(dati.roads.map(([type, w, , p]) => ({ type, w: w / 10, p: coppie(p) })),
+  (await fetch('data/profili/udine.json').then(r => r.json())).punti, (x, z) => grosso(x, z));
+{
+  // il colle non entra mai sotto la loggia di San Giovanni, che ha il suo pavimento piano
+  const asciutto = (x, z, y) => monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
   const celle = [];
   for (let j = 0; j <= LATO; j++)
     for (let i = 0; i <= LATO; i++) {
       const x = -R + i * PASSO, z = -R + j * PASSO;
-      if (monumenti.vicino(x, z, PASSO) && i < LATO && j < LATO) celle.push([i, j]);
+      if (i < LATO && j < LATO && (monumenti?.vicino(x, z, PASSO) || lisce.tocca(x + PASSO / 2, z + PASSO / 2, PASSO / 2))) celle.push([i, j]);
     }
   const punto = (i, j, a, b) => [-R + (i + a / FITTO) * PASSO, -R + (j + b / FITTO) * PASSO];
   // prima i nodi grossi
@@ -70,15 +77,15 @@ if (monumenti) {
   for (let j = 0; j <= LATO; j++)
     for (let i = 0; i <= LATO; i++) {
       const x = -R + i * PASSO, z = -R + j * PASSO, k = j * (LATO + 1) + i;
-      if (monumenti.vicino(x, z, PASSO)) quote[k] = monumenti.terreno(x, z, prima[k]);
+      quote[k] = asciutto(x, z, lisce.quota(x, z, monumenti?.vicino(x, z, PASSO) ? monumenti.terreno(x, z, prima[k]) : prima[k]));
     }
   // poi i nodi fini, dove la maglia grossa sbaglia di più di 3 cm
-  const vero = (x, z) => monumenti.terreno(x, z, grosso(x, z, prima));   // il suolo di prima, corretto una volta sola
+  const vero = (x, z) => asciutto(x, z, lisce.quota(x, z, monumenti ? monumenti.terreno(x, z, grosso(x, z, prima)) : grosso(x, z, prima)));   // il suolo di prima, corretto una volta sola
   const scarto = celle.filter(([i, j]) => {
     for (let b = 0; b <= FITTO; b++)
       for (let a = 0; a <= FITTO; a++) {
         const [x, z] = punto(i, j, a, b);
-        if (Math.abs(vero(x, z) - grosso(x, z)) > 0.03) return true;
+        if (Math.abs(vero(x, z) - grosso(x, z)) > (monumenti?.vicino(x, z, PASSO) ? 0.03 : 0.15)) return true;
       }
     return false;
   });
@@ -446,14 +453,25 @@ function costruisci() {
         if (l < 0.05) continue;
         const nx = dz / l, nz = -dx / l;
         const finestre = tipo === 2 || tipo === 3 || l < 2.2 ? 0 : Math.max(1, Math.round(l / (tipo === 1 ? 6 : 2.5)));
-        const giu = finestre ? (b.sotto - b.suolo) / alta * piani : -1, su = finestre ? piani : -1;
-        const u = finestre || 0;
-        vertice(p[0], b.sotto, p[1], nx, 0, nz, parete, 0, finestre ? giu : -1);
-        vertice(p[0], cima, p[1], nx, 0, nz, parete, 0, su);
-        vertice(q[0], b.sotto, q[1], nx, 0, nz, parete, u, finestre ? giu : -1);
-        vertice(q[0], b.sotto, q[1], nx, 0, nz, parete, u, finestre ? giu : -1);
-        vertice(p[0], cima, p[1], nx, 0, nz, parete, 0, su);
-        vertice(q[0], cima, q[1], nx, 0, nz, parete, u, su);
+        // porte e finestre partono dal suolo che hanno davanti: dove lungo il lato il suolo cambia, ogni
+        // campata ha la sua base, e sotto resta uno zoccolo di muro senza aperture
+        const davanti = t => suolo(p[0] + dx * t + nx * 0.35, p[1] + dz * t + nz * 0.35);
+        const quote = finestre ? Array.from({ length: finestre * 3 + 1 }, (_, k) => davanti(k / finestre / 3)) : [];
+        const piatto = !finestre || Math.max(...quote) - Math.min(...quote) < 0.25;
+        for (let k = 0; k < (piatto ? 1 : finestre); k++) {
+          const t0 = piatto ? 0 : k / finestre, t1 = piatto ? 1 : (k + 1) / finestre;
+          const a = [p[0] + dx * t0, p[1] + dz * t0], c = [p[0] + dx * t1, p[1] + dz * t1];
+          const u0 = finestre * t0, u1 = finestre * t1;
+          const base = finestre ? Math.max(...(piatto ? quote : quote.slice(k * 3, k * 3 + 4))) : b.suolo;
+          const alto = (cima - base) / (alta / piani), su = finestre && alto >= 0.9 ? Math.max(1, Math.round(alto)) : -1;
+          const giu = su > 0 ? (b.sotto - base) / Math.max(0.1, cima - base) * su : -1;
+          vertice(a[0], b.sotto, a[1], nx, 0, nz, parete, u0, giu);
+          vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su);
+          vertice(c[0], b.sotto, c[1], nx, 0, nz, parete, u1, giu);
+          vertice(c[0], b.sotto, c[1], nx, 0, nz, parete, u1, giu);
+          vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su);
+          vertice(c[0], cima, c[1], nx, 0, nz, parete, u1, su);
+        }
       }
     });
     const t = b.e.t;
@@ -773,7 +791,7 @@ comandi.mezzo(mezzo, ride);
 $('attesa').remove();
 
 // per le prove automatiche
-window.zona = { monumenti, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {

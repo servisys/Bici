@@ -57,7 +57,9 @@ export const continues = (city, o, atEnd) => {
 };
 
 // Sceglie quali tratti di facciata hanno il portico e prepara muri e passaggi
-export function planPortici(city, photos, isLandmark) {
+// `solo` (la prova): un portico esiste solo dove c'è una fonte, cioè nelle vie che dice lui e nelle
+// foto; il gioco lo mette anche su ogni lato delle case fatte a mano
+export function planPortici(city, photos, isLandmark, solo) {
   const list = city.porticos = [];
   // davanti a una foto col portico il modello non ne fa un secondo
   const photoZones = photos.filter(e => !e.portico?.base && passable(e).length)
@@ -79,7 +81,7 @@ export function planPortici(city, photos, isLandmark) {
       const mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2;
       const near = city.nearestRoad(mx, mz, 15, r => r.type <= 4 && r.name > 0);
       if (!near || (near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x) <= 0) return;
-      if (b.style ? !b.style.portico : !PORTICI.test(city.names[near.road.name])) return;
+      if (solo ? !solo(city.names[near.road.name]) : b.style ? !b.style.portico : !PORTICI.test(city.names[near.road.name])) return;
       if (doubled(mx, mz, q, p)) return;
       (b.portici ||= new Map()).set(i, list[list.push(zone(p, q, DEPTH, 0.8)) - 1]);
     });
@@ -155,6 +157,24 @@ export function photoPortici(city, photos, M, scene, senzaFoto) {
         const a = p.clone().lerp(q, t0), b = p.clone().lerp(q, t1), y = y0 + (y1 - y0) * (t0 + t1) / 2;
         M.shop.wall(a, b, y - 0.2, y + 3.6, rgb('#d8d0c4'), bays * t0, bays * t1, 0, 1);
         if (top > y + 3.6) M.plain.wall(a, b, y + 3.6, top, rgb('#a89c88'));
+      }
+      // sul filo della via i pilastri fra una luce e l'altra (nella foto c'erano, ed è lì che si urta) e
+      // l'architrave sopra ogni luce; le logge rialzate hanno le loro colonne
+      if (e.portico.base) continue;
+      const pietra = rgb('#d8d0c4'), suolo = a => y0 + (y1 - y0) * a / o.len;
+      const lastra = (mesh, a0, d0, a1, d1, b0, b1, t) => {      // nei due versi: si vede da dentro e da fuori
+        mesh.quad(P(a0, d0, b0), P(a1, d1, b1), P(a1, d1, t), P(a0, d0, t), pietra);
+        mesh.quad(P(a1, d1, b1), P(a0, d0, b0), P(a0, d0, t), P(a1, d1, t), pietra);
+      };
+      let da = 0;
+      for (const [s0, s1, h] of [...e.portico.luci.filter(l => l[2] >= 1.8), [o.len, o.len, 0]]) {
+        if (s0 - da > 0.05) {
+          for (const d of [0.02, 0.45]) lastra(M.stone, da, d, s0, d, suolo(da) - 0.3, suolo(s0) - 0.3, top);
+          for (const a of [da, s0]) lastra(M.stone, a, 0.02, a, 0.45, suolo(a) - 0.3, suolo(a) - 0.3, top);
+        }
+        const cima = Math.min(y0, y1) + h;
+        if (s1 > s0 && top > cima) for (const d of [0.02, 0.45]) lastra(M.plain, s0, d, s1, d, cima, cima, top);
+        da = s1;
       }
       continue;
     }

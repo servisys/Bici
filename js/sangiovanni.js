@@ -14,6 +14,12 @@ export const FLOOR = PIAZZA + 1.14;
 const FRONT = -0.6, BACK = 3.4, REACH = 1.92;                                          // distanze dalla linea p-q
 const at = (a, d) => [P0[0] + DX * a + NX * d, P0[1] + DZ * a + NZ * d];
 
+// il pavimento, fra le due testate, dalla linea delle colonne alla parete di fondo
+export function sulPavimento(x, z, margine = 0) {
+  const a = (x - P0[0]) * DX + (z - P0[1]) * DZ, d = (x - P0[0]) * NX + (z - P0[1]) * NZ;
+  return a > margine && a < LEN - margine && d > FRONT + margine && d < BACK - margine;
+}
+
 // l'ingombro, gradini compresi: lì il terreno del colle va spianato
 export function inLoggia(x, z) {
   const a = (x - P0[0]) * DX + (z - P0[1]) * DZ, d = (x - P0[0]) * NX + (z - P0[1]) * NZ;
@@ -55,7 +61,7 @@ export function loggiaSanGiovanni(city, e, M, scene, senzaFoto) {
     a: at(0, FRONT), u: [DX, DZ], out: [-NX, -NZ], len: LEN, reach: REACH, deep: BACK - FRONT, top: FLOOR, low: PIAZZA });
 
   // ---- volte a botte, una per arco, e fasce piane sopra le colonne
-  const front = FRONT + 0.08, spring = FLOOR + SPRING;
+  const front = FRONT + (senzaFoto ? 0.45 : 0.08), spring = FLOOR + SPRING;
   let from = 0;
   for (const [s0, s1] of luci) {
     const m = (s0 + s1) / 2, r = (s1 - s0) / 2;
@@ -80,7 +86,8 @@ export function loggiaSanGiovanni(city, e, M, scene, senzaFoto) {
   wall(0, BACK, LEN, BACK);
   for (const a of [0, LEN]) {
     wall(a, FRONT, a, BACK);
-    quad(inner, a, front, a, BACK, FLOOR - 0.1, FLOOR + 8.1, VAULT);
+    if (!senzaFoto) quad(inner, a, front, a, BACK, FLOOR - 0.1, FLOOR + 8.1, VAULT);
+    else for (const [d0, d1] of [[front, BACK], [BACK, front]]) quad(M.stone, a, d0, a, d1, low - 3, FLOOR + 8.1, STONE);
   }
 
   // ---- il volume dietro: la pianta vera, tagliata alla parete di fondo
@@ -112,7 +119,12 @@ export function loggiaSanGiovanni(city, e, M, scene, senzaFoto) {
   inner.add(scene);
   outer.add(scene);
 
-  if (senzaFoto) { fronte3d(M, V, luci); return; }
+  if (senzaFoto) {
+    // la parete di fondo: senza, sotto gli archi si vedeva il colle dietro
+    for (const [a0, a1] of [[0, LEN], [LEN, 0]]) quad(M.stone, a0, BACK, a1, BACK, low - 3, FLOOR + 8, STONE);
+    fronte3d(M, V, luci);
+    return;
+  }
 
   // ---- le due foto: facciata (con gli archi bucati) e parete di fondo
   const loader = new THREE.TextureLoader();

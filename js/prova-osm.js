@@ -10,7 +10,7 @@ import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
 import { distanzaTriangolo } from './ingombri.js';
 import { preparaMonumenti } from './prova-monumenti.js';
-import { preparaCividale, preparaGemona } from './prova-cividale.js';
+import { preparaCividale, preparaGemona, preparaGioco } from './prova-cividale.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
@@ -76,7 +76,7 @@ for (const r of quadrati) if (r.url.endsWith('udine-g_-3_2.jpg')) r.vuoti = true
 const riquadri = !quadrati.length ? RIQUADRI[CITTA] ?? [] : TOCCO ? quadrati : [RIQUADRI.udine[0], ...quadrati];
 const orto = loadOrto(CITTA, { elenco: riquadri, quante: TOCCO ? 3 : 4, vicino: 450 });
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
-const monumenti = await (UDINE ? preparaMonumenti(R, orto) : CITTA === 'cividale' ? preparaCividale() : CITTA === 'gemona' ? preparaGemona() : Promise.resolve(null)).catch(e => { console.warn('monumenti', e); return null; });
+const monumenti = await (UDINE ? preparaMonumenti(R, orto) : CITTA === 'cividale' ? preparaCividale() : CITTA === 'gemona' ? preparaGemona() : preparaGioco(CITTA)).catch(e => { console.warn('monumenti', e); return null; });
 const LONTANO = indice.lontano;
 const quoteLontane = Float32Array.from(LONTANO.q, v => v / 10);
 function triangolo(q, nx, gx, gz) {           // la quota sui due triangoli della cella, come si disegna
@@ -353,6 +353,7 @@ const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
     g.fillStyle = caso(i + seme, 3) > 0.5 ? '#ffffff0b' : '#0000000e';
     g.fillRect(x0 + caso(i + seme) * TASSELLO, z0 + caso(i + seme, 1) * TASSELLO, 3 + caso(i, 2) * 9, 3 + caso(i, 4) * 9);
   }
+  poligoni(g, t.areas.sand ?? [], '#c9b48a');              // spiagge
   poligoni(g, t.areas.green, '#55663f');
   poligoni(g, t.areas.paved, '#8f867a');
   poligoni(g, t.areas.pitch, '#8a5c48');
@@ -474,7 +475,8 @@ function vestiTerra(material, maschera) {
         q.x += 0.5 * mod(floor(q.y), 2.0);
         vec2 fq = fwidth(q), g = min(fract(q), 1.0 - fract(q));
         float fuga = max(1.0 - smoothstep(0.02, 0.02 + fq.x, g.x), 1.0 - smoothstep(0.03, 0.03 + fq.y, g.y));
-        float presso = (1.0 - smoothstep(14.0, 40.0, lontano)) * (1.0 - strada) * (1.0 - verde) * (1.0 - acqua);
+        float sabbia = step(0.3, diffuseColor.g) * step(diffuseColor.b * 1.4, diffuseColor.r);      // in spiaggia niente lastre
+        float presso = (1.0 - smoothstep(14.0, 40.0, lontano)) * (1.0 - strada) * (1.0 - verde) * (1.0 - acqua) * (1.0 - sabbia);
         c *= 1.0 - 0.22 * fuga * presso;
         c *= 1.0 + presso * 0.16 * (grana(floor(q) * 7.3) - 0.5);
         // il cordolo, di pietra chiara, dove finisce la carreggiata

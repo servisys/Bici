@@ -55,6 +55,8 @@ const indice = await leggiDati('indice').catch(e => { $('attesa').textContent = 
 const PASSO = indice.passo, CELLE = indice.celle, TASSELLO = PASSO * CELLE;
 // gli alberi visti nella foto aerea (tools/chiome.py): posizioni stimate, in aggiunta a quelle dei dati
 const conChiome = new Set(await leggiDati('chiome').catch(() => []));
+// gli attraversamenti pedonali di OpenStreetMap (tools/strisce.py)
+const attraversamenti = await leggiDati('strisce').catch(() => []);
 const R = 1300;                       // attorno a Piazza Libertà stanno i monumenti
 const esistono = new Set(indice.tasselli);
 const chiave = (i, j) => `${i}_${j}`;
@@ -516,6 +518,53 @@ function suoloDi(t) {
 }
 
 // le pedane: il piano ha lo stesso selciato dipinto, le alzate sono di pietra chiara
+// le strisce: barre da mezzo metro nel senso della strada, una al metro lungo il percorso a piedi, solo
+// dove quel percorso è sulla carreggiata
+const vernice = new THREE.MeshLambertMaterial({ color: '#cfccc2', polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+vernice.userData.suolo = true;
+let barre = null;                     // [x, z, ux, uz] di ogni barra, divise per tassello
+function barreDi(nome) {
+  if (!barre) {
+    barre = new Map();
+    for (const linea of attraversamenti) {
+      // il percorso a piedi spesso finisce prima del ciglio (le larghezze sono quelle della Regione):
+      // lo si prolunga di qualche metro, e le barre si mettono solo dove c'è carreggiata
+      const p = coppie(linea), oltre = (a, b) => {
+        const l = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+        return [a[0] + (a[0] - b[0]) / l * 4, a[1] + (a[1] - b[1]) / l * 4];
+      };
+      p.unshift(oltre(p[0], p[1]));
+      p.push(oltre(p.at(-1), p.at(-2)));
+      let resto = 0.5;
+      for (let i = 1; i < p.length; i++) {
+        const [ax, az] = p[i - 1], [bx, bz] = p[i], l = Math.hypot(bx - ax, bz - az);
+        for (; resto < l; resto += 1) {
+          const x = ax + (bx - ax) * resto / l, z = az + (bz - az) * resto / l;
+          if (!sullaCarreggiata(x, z, -0.2)) continue;
+          const k = chiave(Math.floor(x / TASSELLO), Math.floor(z / TASSELLO));
+          if (!barre.has(k)) barre.set(k, []);
+          barre.get(k).push([x, z, (bx - ax) / l, (bz - az) / l]);
+        }
+        resto -= l;
+      }
+    }
+  }
+  return barre.get(nome) ?? [];
+}
+function disegnaStrisce(t, gruppo) {
+  const pos = [], idx = [];
+  for (const [x, z, ux, uz] of barreDi(t.nome)) {
+    const primo = pos.length / 3;
+    for (let k = 0; k <= 2; k++)                      // lunga 2,6 m, in due pezzi per seguire il terreno
+      for (const lato of [-0.25, 0.25]) {
+        const lungo = (k - 1) * 1.3, px = x - uz * lungo + ux * lato, pz = z + ux * lungo + uz * lato;
+        pos.push(px, suolo(px, pz) + 0.025, pz);
+      }
+    for (const a of [primo, primo + 2]) idx.push(a, a + 2, a + 1, a + 2, a + 3, a + 1);
+  }
+  if (idx.length) gruppo.add(new THREE.Mesh(maglia(pos, null, idx), vernice));
+}
+
 const pietra = new THREE.MeshLambertMaterial({ color: '#ddd6c6' });
 const alzate = new THREE.MeshLambertMaterial({ color: '#8f887c', side: THREE.DoubleSide });
 function disegnaPedane(t, terra, gruppo) {
@@ -810,6 +859,7 @@ function* monta(d) {
   t.gruppo.add(new THREE.Mesh(suoloDi(t), terra));
   copre(t, true);
   disegnaPedane(t, terra, t.gruppo);
+  disegnaStrisce(t, t.gruppo);
   yield;
   t.case_ = new THREE.Group();
   t.case_.add(...caseDi(t));

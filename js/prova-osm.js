@@ -13,6 +13,7 @@ import { preparaMonumenti } from './prova-monumenti.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
+import { loadOrto, ortoGLSL, RIQUADRI } from './orto.js';
 import { mappa } from './prova-mappa.js';
 import { altriMezzi } from './prova-mezzi.js';
 
@@ -54,8 +55,11 @@ const coppie = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push
 
 // ---- terreno: il rilievo LiDAR, spianato sotto le strade (tools/strade_osm.py). La stessa griglia
 // serve per disegnare e per camminarci: niente ruote sotto il prato
+// l'ortofoto della Regione (js/orto.js, IODL 2.0) su tetti e terreno fuori dalla carreggiata; forme e
+// larghezze restano quelle di OpenStreetMap, Overture, LiDAR e Regione. Con ?orto=no non si carica
+const orto = loadOrto('udine');
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
-const monumenti = await preparaMonumenti(R).catch(e => { console.warn('monumenti', e); return null; });
+const monumenti = await preparaMonumenti(R, orto).catch(e => { console.warn('monumenti', e); return null; });
 const LONTANO = indice.lontano;
 const quoteLontane = Float32Array.from(LONTANO.q, v => v / 10);
 function triangolo(q, nx, gx, gz) {           // la quota sui due triangoli della cella, come si disegna
@@ -365,6 +369,37 @@ const maglia = (posizioni, uv, indici) => {
   g.computeVertexNormals();
   return g;
 };
+// dove sul terreno va la foto (bianco): ovunque tranne carreggiate e acqua, e solo nei tasselli che
+// toccano un riquadro fotografato
+const NIENTE = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+NIENTE.needsUpdate = true;
+function mascheraDi(t, sue) {
+  const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
+  if (!RIQUADRI.udine.some(r => r.x < x0 + TASSELLO && r.x + r.side > x0 && r.z < z0 + TASSELLO && r.z + (r.lato ?? r.side) > z0)) return NIENTE;
+  const m = dipinto(t, TOCCO ? 512 : 1024, g => {
+    g.fillStyle = '#fff';
+    g.fillRect(x0, z0, TASSELLO, TASSELLO);
+    g.strokeStyle = g.fillStyle = '#000';
+    for (const s of sue) if (s.type <= 3) { g.lineWidth = s.w + 0.4; g.beginPath(); traccia(g, s.p); g.stroke(); }
+    poligoni(g, t.areas.water, '#000');
+    for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
+  });
+  m.colorSpace = THREE.NoColorSpace;
+  return m;
+}
+function ortoTerra(material, maschera) {
+  material.onBeforeCompile = s => {
+    Object.assign(s.uniforms, orto.uniforms, { maschera: { value: maschera } });
+    s.vertexShader = 'varying vec2 vOrto;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOrto = position.xz;');
+    s.fragmentShader = 'varying vec2 vOrto;\nuniform sampler2D maschera;\n' + ortoGLSL(orto) + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec4 o = ortoSample(vOrto);
+        diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * texture2D(maschera, vMapUv).r);
+      }`);
+  };
+  material.customProgramCacheKey = () => 'terra-orto';
+}
+
 function suoloDi(t) {
   const pos = [], uv = [], idx = [], n = CELLE + 1;
   const punto = (gi, gj, y) => { const x = (t.i * CELLE + gi) * PASSO, z = (t.j * CELLE + gj) * PASSO; pos.push(x, y, z); uv.push(...uvDi(t, x, z)); };
@@ -430,6 +465,12 @@ scene.add(sfondo);
 // ---- le case: le finestre le calcola la scheda grafica, da lontano sfumano
 const intonaco = new THREE.MeshLambertMaterial({ vertexColors: true });
 intonaco.onBeforeCompile = s => {
+  if (orto) {                       // i tetti (le facce rivolte in su) prendono il colore dalla foto
+    Object.assign(s.uniforms, orto.uniforms);
+    s.vertexShader = 'varying vec3 vTetto;\n' + s.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vTetto = vec3(position.xz, normal.y);');
+    s.fragmentShader = 'varying vec3 vTetto;\n' + ortoGLSL(orto) + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if (vTetto.z > 0.25) { vec4 o = ortoSample(vTetto.xy); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a); }`);
+  }
   s.uniforms.acceso = acceso;
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec3 muro;\nvarying vec3 vMuro;')
@@ -598,6 +639,7 @@ function* monta(d) {
   const terra = new THREE.MeshLambertMaterial({ map: coloriDi(t, sue), emissiveMap: luciDi(t, sue), emissive: '#ffffff' });
   terra.emissiveIntensity = acceso.value * 2.4;
   terra.userData.suolo = true;
+  if (orto) ortoTerra(terra, t.maschera = mascheraDi(t, sue));
   yield;
   t.gruppo = new THREE.Group();
   t.terra = terra;
@@ -622,6 +664,7 @@ function butta(t) {
     if (o.isInstancedMesh) o.dispose();
     else if (o.isMesh) o.geometry.dispose();
   });
+  if (t.maschera && t.maschera !== NIENTE) t.maschera.dispose();
   t.terra.map.dispose(); t.terra.emissiveMap.dispose(); t.terra.dispose();
 }
 const distanza = (nome, x, z) => {
@@ -973,6 +1016,7 @@ renderer.setAnimationLoop(ora => {
   if (!altri.inquadra(dt, vista)) inquadra(dt, ora / 1000);
   altri.dopo(dt, vista);
   carta.aggiorna(dt);
+  orto?.update(ride.x, ride.z);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });
   renderer.render(scene, camera);

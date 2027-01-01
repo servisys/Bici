@@ -44,15 +44,74 @@ export function landmarkOf(b, name) {
   return null;
 }
 
+// Nella base nuova (prova-osm.html) colonne snelle e archi con lo spessore, che si vedono anche da sotto
+// il portico. Il centro della colonna sta ARRETRO metri dentro il filo della facciata, così la base non
+// sporge sulla via; js/portici.js mette lì anche l'urto
+const NUOVE = !!globalThis.XPLORE_GRAFICA, TELEFONO = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+export const ARRETRO = 0.27;
+function colonna(plain, x, z, y, alta, color, giro, pilastro) {
+  if (pilastro) {                    // pilastro quadrato di pietra a bugne
+    box(plain, x, y, z, 0.62, 0.16, 0.62, color, giro);
+    box(plain, x, y + 0.16, z, 0.52, alta - 0.32, 0.52, color, giro);
+    const giunto = color.clone().multiplyScalar(0.62);
+    for (let h = 0.55; h < alta - 0.3; h += 0.4) box(plain, x, y + h, z, 0.525, 0.025, 0.525, giunto, giro);
+    box(plain, x, y + alta - 0.16, z, 0.62, 0.16, 0.62, color, giro);
+    return;
+  }
+  const lati = TELEFONO ? 10 : 16;
+  box(plain, x, y, z, 0.48, 0.09, 0.48, color, giro);                                                   // plinto
+  lathe(plain, x, z, y + 0.09, [[0.23, 0], [0.23, 0.05], [0.18, 0.11]], color, lati);                     // toro
+  lathe(plain, x, z, y + 0.2, [[0.18, 0], [0.178, (alta - 0.5) * 0.35], [0.148, alta - 0.5]], color, lati);   // fusto
+  lathe(plain, x, z, y + alta - 0.3, [[0.148, 0], [0.178, 0.04], [0.16, 0.07], [0.235, 0.19]], color, lati);  // capitello
+  box(plain, x, y + alta - 0.11, z, 0.5, 0.11, 0.5, color, giro);                                       // abaco
+}
+function porticoNuovo(plain, stone, p, dir, len, n, y, height, colColor, archColor, pointed, pilastri) {
+  const dentro = new THREE.Vector2(dir.y, -dir.x), giro = Math.atan2(dir.y, dir.x), passo = len / n;
+  const alta = height * 0.63, imposta = y + alta, cima = y + height;
+  const mezzo = pilastri ? 0.31 : 0.2;                               // mezza larghezza di ciò che porta l'arco
+  const salita = Math.min(passo / 2 - mezzo, height * (pointed ? 0.32 : 0.3));
+  const SPESSO = 0.5, sotto = archColor.clone().multiplyScalar(0.82), chiaro = colColor.clone().multiplyScalar(1.06);
+  const P = (a, d) => new THREE.Vector2(p.x + dir.x * a + dentro.x * d, p.y + dir.y * a + dentro.y * d);
+  const v = (a, d, h) => { const q = P(a, d); return [q.x, h, q.y]; };
+  for (let k = 0; k <= n; k++) {
+    const c = P(k * passo, ARRETRO);
+    colonna(plain, c.x, c.y, y, alta, colColor, giro, pilastri);
+  }
+  for (let k = 0; k < n; k++) {
+    const inizio = k * passo;
+    // la curva dell'arco: dritta sopra i sostegni, poi tonda (o a sesto acuto)
+    const curva = a => {
+      const u = Math.abs((a - passo / 2) / (passo / 2 - mezzo));
+      if (u >= 1) return imposta;
+      return imposta + salita * (pointed ? Math.pow(1 - Math.pow(u, 1.6), 0.75) : Math.sqrt(1 - u * u));
+    };
+    const tagli = [0];
+    for (let i = 0; i <= 14; i++) tagli.push(passo / 2 - (passo / 2 - mezzo) * Math.cos(i / 14 * Math.PI));
+    tagli.push(passo);
+    for (let i = 0; i + 1 < tagli.length; i++) {
+      const s0 = tagli[i], s1 = tagli[i + 1], a0 = inizio + s0, a1 = inizio + s1, h0 = curva(s0), h1 = curva(s1);
+      const uv = [s0 / passo, (h0 - y) / height, s1 / passo, (h1 - y) / height, s1 / passo, 1, s0 / passo, 1];
+      stone.quad(v(a0, 0, h0), v(a1, 0, h1), v(a1, 0, cima), v(a0, 0, cima), archColor, uv);             // fronte
+      plain.quad(v(a1, SPESSO, h1), v(a0, SPESSO, h0), v(a0, SPESSO, cima), v(a1, SPESSO, cima), archColor);   // retro
+      plain.quad(v(a0, 0, h0), v(a0, SPESSO, h0), v(a1, SPESSO, h1), v(a1, 0, h1), sotto);               // intradosso, nei due versi
+      plain.quad(v(a1, 0, h1), v(a1, SPESSO, h1), v(a0, SPESSO, h0), v(a0, 0, h0), sotto);
+      // la ghiera in pietra che disegna l'arco
+      if (s0 >= mezzo - 1e-3 && s1 <= passo - mezzo + 1e-3)
+        plain.quad(v(a0, -0.025, h0), v(a1, -0.025, h1), v(a1, -0.025, Math.min(cima, h1 + 0.16)), v(a0, -0.025, Math.min(cima, h0 + 0.16)), chiaro);
+    }
+  }
+}
+
 // Loggiato: colonne e archi lungo tutto il perimetro
 function arcade(plain, stone, ring, y, height, bay, colColor, archColor, pointed) {
   for (let i = 0; i < ring.length; i++)
     arcadeRun(plain, stone, ring[i], ring[(i + 1) % ring.length], y, height, bay, colColor, archColor, pointed);
 }
 
-export function arcadeRun(plain, stone, p, q, y, height, bay, colColor, archColor, pointed) {
+export function arcadeRun(plain, stone, p, q, y, height, bay, colColor, archColor, pointed, pilastri) {
     const len = p.distanceTo(q);
     const n = Math.max(1, Math.round(len / bay)), dir = q.clone().sub(p).divideScalar(len);
+    if (NUOVE) return porticoNuovo(plain, stone, p, dir, len, n, y, height, colColor, archColor, pointed, pilastri);
     for (let k = 0; k < n; k++) {
       const a = p.clone().addScaledVector(dir, k * len / n), b = p.clone().addScaledVector(dir, (k + 1) * len / n);
       lathe(plain, a.x, a.y, y, [[0.42, 0], [0.42, 0.3], [0.24, 0.45], [0.2, height * 0.58], [0.4, height * 0.63]], colColor, 8);

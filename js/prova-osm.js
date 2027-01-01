@@ -22,6 +22,7 @@ import { mappa } from './prova-mappa.js';
 import { mondoVivo } from './prova-vivo.js';
 import { giroMonumenti, luoghiUdine } from './prova-giro.js';
 import { CITTA, UDINE, LUOGO } from './prova-citta.js';
+import { LUOGHI } from './luogo.js';
 import { segna, fase, preparaShader, riepilogo } from './prova-avvio.js';
 import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
@@ -1375,10 +1376,38 @@ $('btn-ride').onclick = () => { const id = Object.keys(MEZZI); scegli(id[(id.ind
 $('btn-cam').onclick = cambiaVista;
 $('btn-road').onclick = tornaInStrada;
 $('btn-luce').onclick = () => luce(stile === 'sera' ? 'giorno' : 'sera');
-let posto = 0;
-const prossimo = () => POSTI[(posto + 1) % POSTI.length][0];
-$('btn-vai').textContent = `📍 Vai: ${prossimo()}`;
-$('btn-vai').onclick = () => { posto = (posto + 1) % POSTI.length; vai(posto); $('btn-vai').textContent = `📍 Vai: ${prossimo()}`; };
+// «Vai»: i posti della città in cui si è. In quella raggiunta sono i suoi, con in fondo il ritorno
+let posto = 0, elenco = POSTI, quale = '';
+const prossimo = () => elenco[(posto + 1) % elenco.length][0];
+const scritta = () => { $('btn-vai').textContent = `📍 Vai: ${prossimo()}`; };
+function postiQui() {
+  const id = lontane?.ospite && fuoriCitta(ride.x, ride.z) && lontane.dove(ride.x, ride.z) ? lontane.ospite.id : '';
+  if (id === quale || !id && !fuoriCitta(ride.x, ride.z) && !quale) return;
+  if (!id && fuoriCitta(ride.x, ride.z)) return;                          // in campagna restano gli ultimi
+  quale = id;
+  elenco = !id ? POSTI : [...LUOGHI[id].luoghi.map(([nome, lon, lat]) =>
+    [nome, (lon - LUOGO.lon) * 111320 * Math.cos(LUOGO.lat * Math.PI / 180), (LUOGO.lat - lat) * 111132, undefined, true]),
+    [`${LUOGO.titolo}: ${POSTI[0][0]}`, ...POSTI[0].slice(1)]];
+  posto = id ? -1 : 0;
+  scritta();
+}
+// nella città raggiunta le case arrivano avvicinandosi: prima ci si porta lì, poi si cerca la strada
+async function vaiFuori([, x, z]) {
+  ride.place(x, ride.flies ? z + 180 : z, Math.PI);
+  for (let n = 0; n < 60 && lontane.quota(x, z) === undefined; n++) await new Promise(r => setTimeout(r, 200));
+  const r = !ride.flies && city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);
+  if (r) posa(r.x, r.z, r.heading, 0.8, 6);
+  camPos = null;
+}
+scritta();
+$('btn-vai').onclick = () => {
+  posto = (posto + 1) % elenco.length;
+  const p = elenco[posto];
+  if (p[4]) vaiFuori(p);
+  else if (elenco === POSTI) vai(posto);
+  else vai(0);
+  scritta();
+};
 // per confrontare i fotogrammi con e senza: la pagina si ricarica
 $('btn-monumenti').textContent = `🏛️ Monumenti: ${monumenti ? 'sì' : 'no'}`;
 if (!UDINE) {
@@ -1494,7 +1523,7 @@ fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comu
   pezzi: () => [...pronti.values()].filter(t => t.fatto) });
 
 // minimappa, mappa grande e navigatore: js/prova-mappa.js
-const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), city, scene, ride: () => ride, mezzo: () => mezzo, avviso,
+const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), altre: () => lontane?.carta(), city, scene, ride: () => ride, mezzo: () => mezzo, avviso,
   posti: [...POSTI, ...(UDINE ? luoghiUdine() : []).filter(l => !POSTI.some(p => p[0] === l.name)).map(l => [l.name, l.x, l.z])],
   bersaglio: () => tour?.bersaglio(),
   segni: (g, inTela, r) => vivo?.sullaMappa(g, inTela, r),
@@ -1555,6 +1584,7 @@ renderer.setAnimationLoop(ora => {
   fx?.prima(dt, { ride, vista });
   disegnoFriuli?.aggiorna(ride.x, ride.z, dt);
   lontane?.aggiorna(ride.x, ride.z, dt);
+  postiQui();
   orizzonte();
   renderer.render(scene, camera);
   fx?.dopo();

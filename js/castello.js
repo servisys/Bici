@@ -206,7 +206,9 @@ function torreBianca(M, y0) {
 
 // Il piazzale: pozzo sul prato, lampioni in ghisa, panchine rosse, siepe e cipressi oltre il muretto
 export function piazzale(city, M, prato) {
-  const [px, pz] = davanti(48, 19), y = city.height(px, pz);
+  // nella prova il pozzo sta dove si vede sull'ortofoto della Regione (2017-2020); nel gioco era
+  // stato messo a occhio, 17 m più in là
+  const [px, pz] = city.prova ? [14.1, -182.5] : davanti(48, 19), y = city.height(px, pz);
   for (const [k, l] of [3.6, 2.8, 2].entries()) box(M.stone, px, y - 0.1 + k * 0.22, pz, l, 0.32, l, PIETRA, TURN);
   lathe(M.stone, px, pz, y + 0.55, [[0.85, 0], [0.75, 0.15], [0.75, 0.8], [0.95, 0.9], [0.95, 1.05], [0.01, 1.05]], PIETRA, 8);
   for (const s of [-0.8, 0.8]) box(M.plain, px + U[0] * s, y + 1.5, pz + U[1] * s, 0.07, 2, 0.07, FERRO);

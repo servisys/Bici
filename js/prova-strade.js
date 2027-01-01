@@ -8,7 +8,7 @@ const limita = v => Math.max(0, Math.min(1, v));
 const FATTA_A_MANO = [-30, -95, 72, 14];
 const fuori = (x, z) => { const [x0, z0, x1, z1] = FATTA_A_MANO; return limita(Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) / 6); };
 
-export function stradeLisce(strade, punti, suolo) {
+export function stradeLisce(strade, punti, suolo, aMano = true) {
   // i punti del rilievo in una griglia di 10 m
   const celle = new Map(), chiave = (x, z) => `${Math.floor(x / 10)},${Math.floor(z / 10)}`;
   for (const [x, z, y] of punti) {
@@ -85,7 +85,7 @@ export function stradeLisce(strade, punti, suolo) {
       const p = w / (Math.max(0, d - mezza) + 0.3) ** 4;
       somma += (ya + (yb - ya) * t) * p; pesi += p; forza = Math.max(forza, w);
     }
-    forza *= fuori(x, z);
+    if (aMano) forza *= fuori(x, z);
     return forza ? { y: somma / pesi, forza } : null;
   };
   return {

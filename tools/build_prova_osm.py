@@ -6,7 +6,8 @@ l'unica cosa presa dal gioco è il terreno LiDAR. Le altezze LiDAR degli stessi 
 salvano a parte, solo per il pulsante di confronto.
 
 Uso:  pip install pyarrow shapely numpy pillow
-      python tools/build_prova_osm.py
+      python tools/build_prova_osm.py            (Udine)
+      python tools/build_prova_osm.py cividale   (un'altra città: data/prova-cividale/)
 """
 import json, math, os, re, sys
 from shapely import wkb, constrained_delaunay_triangles
@@ -30,6 +31,32 @@ I0, J0, NI, NJ = -7, -10, 15, 21               # primo tassello e quanti: copre 
 X0, Z0 = I0 * TASSELLO, J0 * TASSELLO
 NX, NZ = NI * CELLE, NJ * CELLE
 LONTANO = 8                    # il terreno visto da lontano ha un punto ogni tante celle
+LUOGO = 'udine'
+RIQUADRO = None                # (ovest, sud, est, nord) dei dati da scaricare
+
+
+def scegli(luogo):
+    """Un'altra città: origine, griglia dei tasselli e riquadro vengono dai dati del gioco."""
+    global LUOGO, RIQUADRO, I0, J0, NI, NJ, X0, Z0, NX, NZ
+    LUOGO = luogo
+    if luogo == 'udine':
+        return
+    with open(os.path.join(ROOT, 'data', f'{luogo}.json'), encoding='utf-8') as f:
+        gioco = json.load(f)
+    b.LON0, b.LAT0 = gioco['origin']
+    b.KX = 111320 * math.cos(math.radians(b.LAT0))
+    ovest, sud, est, nord = gioco['bbox']
+    RIQUADRO = (ovest, sud, est, nord)
+    I0, J0 = math.floor((ovest - b.LON0) * b.KX / TASSELLO), math.floor((b.LAT0 - nord) * b.KZ / TASSELLO)
+    NI = math.ceil((est - b.LON0) * b.KX / TASSELLO) - I0
+    NJ = math.ceil((b.LAT0 - sud) * b.KZ / TASSELLO) - J0
+    X0, Z0 = I0 * TASSELLO, J0 * TASSELLO
+    NX, NZ = NI * CELLE, NJ * CELLE
+
+
+def uscita(nome):
+    """File di dati della prova: Udine tiene i nomi di sempre."""
+    return os.path.join(ROOT, 'data', f'prova-{nome}' if LUOGO == 'udine' else f'prova-{LUOGO}-{nome}')
 
 
 def quota_lidar(T, C, x, z):
@@ -39,6 +66,8 @@ def quota_lidar(T, C, x, z):
         fx, fz, k = gx - i, gz - j, j * nx + i
         return (h(k) * (1 - fx) + h(k + 1) * fx) * (1 - fz) + (h(k + nx) * (1 - fx) + h(k + nx + 1) * fx) * fz
     base = bilineare(lambda k: T['h'][k] / 10, T['nx'], T['nz'], (x - T['x0']) / T['cell'], (z - T['z0']) / T['cell'])
+    if not C:
+        return base
     x1, z1 = C['x0'] + (C['nx'] - 1) * C['passo'], C['z0'] + (C['nz'] - 1) * C['passo']
     if not (C['x0'] < x < x1 and C['z0'] < z < z1):
         return base
@@ -50,7 +79,7 @@ def quota_lidar(T, C, x, z):
 def download():
     query = b.opener()
     # il riquadro del confine comunale, con un margine
-    bb = (b.LON0 - 4040 / b.KX, b.LAT0 - 6920 / b.KZ, b.LON0 + 4660 / b.KX, b.LAT0 + 6100 / b.KZ)
+    bb = RIQUADRO or (b.LON0 - 4040 / b.KX, b.LAT0 - 6920 / b.KZ, b.LON0 + 4660 / b.KX, b.LAT0 + 6100 / b.KZ)
     out = {'buildings': query('theme=buildings/type=building/', ['names', 'height', 'num_floors', 'class', 'sources', 'geometry'], bb),
            'segments': query('theme=transportation/type=segment/', ['names', 'subtype', 'class', 'subclass', 'road_flags', 'geometry'], bb)}
     for key in ('water', 'land_use', 'land'):
@@ -93,7 +122,7 @@ def triangles(geom, inner, rise):
 
 def lidar_heights():
     """Altezze LiDAR del gioco, per riconoscere lo stesso edificio."""
-    with open(os.path.join(ROOT, 'data', 'udine.json'), encoding='utf-8') as f:
+    with open(os.path.join(ROOT, 'data', f'{LUOGO}.json'), encoding='utf-8') as f:
         data = json.load(f)
     def points(p):
         x = z = 0
@@ -170,8 +199,9 @@ def build(raw):
         strade_osm.raccorda(q)
     # larghezze vere dal database della Regione (le stesse da cui il gioco prende le sue)
     aree = []
-    for area in build_strade.MISURE['udine']:
-        aree += build_strade.leggi(area, *game['origin'], prep(zone))
+    for area in build_strade.MISURE.get(LUOGO, [LUOGO]):
+        if os.path.exists(os.path.join(ROOT, 'data', f'strade-{area}.json')) or LUOGO in build_strade.MISURE:
+            aree += build_strade.leggi(area, *game['origin'], prep(zone))
     superfici = [[p for t, p in aree if t == tipo] for tipo in (0, 2)]
     strade = strade_osm.centra(strade, *superfici)
     pezzi, conti = strade_osm.misura(strade, *superfici)
@@ -182,8 +212,10 @@ def build(raw):
     vicine = STRtree(carreggiata)
     ritagliate = passaggi = 0
     tolte, conflitti = [], []
-    with open(os.path.join(ROOT, 'data', 'prova-cielo-aperto.json'), encoding='utf-8') as f:
-        aperti = [p[:2] for p in json.load(f)['punti']]
+    aperti = []
+    if os.path.exists(uscita('cielo-aperto.json')):
+        with open(uscita('cielo-aperto.json'), encoding='utf-8') as f:
+            aperti = [p[:2] for p in json.load(f)['punti']]
     for q in buildings:
         g = q.pop('g')
         satellite = q.pop('sat')
@@ -219,9 +251,11 @@ def build(raw):
 
     # terreno LiDAR: la griglia di 25 m del gioco e quella di 5 m sul colle, poi spianato sotto le strade
     T = game['terrain']
-    with open(os.path.join(ROOT, 'js', 'colle-udine.js'), encoding='utf-8') as f:
-        testo = f.read()
-    colle = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
+    colle = None
+    if LUOGO == 'udine':
+        with open(os.path.join(ROOT, 'js', 'colle-udine.js'), encoding='utf-8') as f:
+            testo = f.read()
+        colle = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
     griglia = np.array([[quota_lidar(T, colle, X0 + i * PASSO, Z0 + j * PASSO) for i in range(NX + 1)] for j in range(NZ + 1)])
     def quota(x, z):
         gx, gz = min(max((x - X0) / PASSO, 0), NX - 0.001), min(max((z - Z0) / PASSO, 0), NZ - 0.001)
@@ -236,7 +270,7 @@ def build(raw):
     roads = [[strade_osm.CLASSI[q['c']][0], round(q['w'] * 10), q['n'],
               [v for x, z in q['p'] for v in (round(x * 10), round(z * 10))]] for q in pezzi if len(q['p']) > 1]
     print(f'case ritagliate {ritagliate}, attraversate da un passaggio {passaggi}')
-    with open(os.path.join(ROOT, 'data', 'prova-tolte.json'), 'w', encoding='utf-8') as f:
+    with open(uscita('tolte.json'), 'w', encoding='utf-8') as f:
         json.dump({'nota': 'case tolte perché stanno sulla carreggiata e OpenStreetMap non le ha (x, z di un punto interno): non devono tornare', 'punti': tolte}, f, separators=(',', ':'), ensure_ascii=False)
     print(f'case solo satellite tolte dalla carreggiata {len(tolte)}; in conflitto con OpenStreetMap {len(conflitti)}: {conflitti}')
     buildings = case
@@ -337,6 +371,7 @@ def ring_line(ln):
 
 if __name__ == '__main__':
     import pickle
+    scegli(sys.argv[1] if len(sys.argv) > 1 else 'udine')
     cache = os.environ.get('CACHE_OSM')
     if cache and os.path.exists(cache):
         with open(cache, 'rb') as f:
@@ -347,7 +382,7 @@ if __name__ == '__main__':
             with open(cache, 'wb') as f:
                 pickle.dump(raw, f)
     indice, fuori = build(raw)
-    cartella = os.path.join(ROOT, 'data', 'prova-udine')
+    cartella = os.path.join(ROOT, 'data', f'prova-{LUOGO}')
     os.makedirs(cartella, exist_ok=True)
     totale = 0
     for nome, dati in [('indice', indice), *fuori.items()]:

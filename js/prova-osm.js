@@ -17,6 +17,7 @@ import { loadOrto, ortoGLSL, RIQUADRI } from './orto.js';
 import { mappa } from './prova-mappa.js';
 import { mondoVivo } from './prova-vivo.js';
 import { giroMonumenti, luoghiUdine } from './prova-giro.js';
+import { CITTA, UDINE, LUOGO } from './prova-citta.js';
 import { segna, fase, preparaShader, riepilogo } from './prova-avvio.js';
 import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
@@ -44,7 +45,7 @@ const acceso = { value: 1 };           // finestre e lampioni: 1 di sera, 0 di g
 
 // ---- dati: tutta Udine a tasselli di 650 m (tools/build_prova_osm.py). L'indice ha le vie di tutta
 // la città e il terreno visto da lontano; case, alberi, suolo e terreno fine arrivano a pezzi
-const leggiDati = nome => fetch(`data/prova-udine/${nome}.json`).then(r => {
+const leggiDati = nome => fetch(`data/prova-${CITTA}/${nome}.json`).then(r => {
   if (!r.ok) throw new Error(`${nome}.json: ${r.status}`);
   return r.json();
 });
@@ -64,12 +65,12 @@ await fase('Preparo monumenti e strade…');
 // l'ortofoto della Regione (js/orto.js, IODL 2.0) su tetti e terreno fuori dalla carreggiata; forme e
 // larghezze restano quelle di OpenStreetMap, Overture, LiDAR e Regione. Con ?orto=no non si carica
 // Tutta Udine a quadrati di 1300 m (tools/orto.py griglia); su PC in più la foto fitta del centro
-const quadrati = await fetch('data/prova-orto.json').then(r => r.ok ? r.json() : []).catch(() => []);
+const quadrati = !UDINE ? [] : await fetch('data/prova-orto.json').then(r => r.ok ? r.json() : []).catch(() => []);
 for (const r of quadrati) if (r.url.endsWith('udine-g_-3_2.jpg')) r.vuoti = true;     // due buchi neri del server
-const riquadri = !quadrati.length ? RIQUADRI.udine : TOCCO ? quadrati : [RIQUADRI.udine[0], ...quadrati];
-const orto = loadOrto('udine', { elenco: riquadri, quante: TOCCO ? 3 : 4, vicino: 450 });
+const riquadri = !quadrati.length ? RIQUADRI[CITTA] ?? [] : TOCCO ? quadrati : [RIQUADRI.udine[0], ...quadrati];
+const orto = loadOrto(CITTA, { elenco: riquadri, quante: TOCCO ? 3 : 4, vicino: 450 });
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
-const monumenti = await preparaMonumenti(R, orto).catch(e => { console.warn('monumenti', e); return null; });
+const monumenti = !UDINE ? null : await preparaMonumenti(R, orto).catch(e => { console.warn('monumenti', e); return null; });
 const LONTANO = indice.lontano;
 const quoteLontane = Float32Array.from(LONTANO.q, v => v / 10);
 function triangolo(q, nx, gx, gz) {           // la quota sui due triangoli della cella, come si disegna
@@ -85,10 +86,10 @@ const grosso = (t, x, z, q = t.quote) => triangolo(q, CELLE + 1, ...dentroTassel
 const FITTO = 5;
 // le vie senza gobbe: profilo LiDAR lungo l'asse, in piano da muro a muro (js/prova-strade.js)
 const lisce = stradeLisce(indice.roads.map(([type, w, , p]) => ({ type, w: w / 10, p: coppie(p) })),
-  (await fetch('data/profili/udine.json').then(r => r.json())).punti,
-  (x, z) => triangolo(quoteLontane, LONTANO.nx, Math.max(0, Math.min(LONTANO.nx - 1.001, (x - LONTANO.x0) / LONTANO.passo)), Math.max(0, Math.min(LONTANO.nz - 1.001, (z - LONTANO.z0) / LONTANO.passo))));
+  (await fetch(`data/profili/${CITTA}.json`).then(r => r.ok ? r.json() : { punti: [] })).punti,
+  (x, z) => triangolo(quoteLontane, LONTANO.nx, Math.max(0, Math.min(LONTANO.nx - 1.001, (x - LONTANO.x0) / LONTANO.passo)), Math.max(0, Math.min(LONTANO.nz - 1.001, (z - LONTANO.z0) / LONTANO.passo))), UDINE);
 segna('strade');
-await fase('Costruisco il centro di Udine…');
+await fase(`Costruisco il centro di ${LUOGO.titolo}…`);
 // il colle non entra mai sotto la loggia di San Giovanni, che ha il suo pavimento piano
 const asciutto = (x, z, y) => monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
 function* adatta(t) {
@@ -731,7 +732,8 @@ const carrabili = strade.filter(s => s.type <= 4);
 const vie = [...new Set(carrabili.map(s => s.w))].map(w => ({
   w, tratti: (x, z, r) => [...tratti.near(x, z, r)].filter(t => t.s.type <= 4 && t.s.w === w).map(t => [...t.a, ...t.b]),
 }));
-await aspetta(0, 0, 450);              // il suolo del centro serve anche ai monumenti
+// il suolo del centro serve anche ai monumenti
+await aspetta(...(UDINE ? [0, 0] : [(LUOGO.luoghi[0][1] - LUOGO.lon) * 111320 * Math.cos(LUOGO.lat * Math.PI / 180), (LUOGO.lat - LUOGO.luoghi[0][2]) * 111132]), 450);
 const disegnati = await monumenti?.costruisci(scene, vie).catch(e => { console.warn('monumenti', e); return null; });
 if (disegnati) {
   intorno = monumenti.intorno(strade, (x, z) => suolo(x, z), TASSELLO, scene);
@@ -810,9 +812,12 @@ function avviso(testo) {
   spegni = setTimeout(() => { $('toast').hidden = true; }, 2200);
 }
 // i posti della prova: quelli che nel gioco di oggi vengono male, e un viale dritto
-const POSTI = [['Piazza Libertà', 0, 0]];
-for (const [etichetta, nome, quanto] of [['Piazza Primo Maggio', 'Piazza Primo Maggio', 0.5], ['Castello (salita)', 'Salita al Castello', 0.15],
-  ['Via Mercatovecchio', 'Via Mercatovecchio', 0.15], ['Via Manin', 'Via Daniele Manin', 0.2], ['Viale Trieste', 'Viale Trieste', 0.33]]) {
+// nelle altre città i posti sono quelli del gioco (js/luogo.js), portati dalla longitudine e latitudine
+const POSTI = UDINE ? [['Piazza Libertà', 0, 0]] : LUOGO.luoghi.map(([nome, lon, lat]) =>
+  [nome, (lon - LUOGO.lon) * 111320 * Math.cos(LUOGO.lat * Math.PI / 180), (LUOGO.lat - lat) * 111132]);
+const [, PX, PZ] = POSTI[0];
+for (const [etichetta, nome, quanto] of UDINE ? [['Piazza Primo Maggio', 'Piazza Primo Maggio', 0.5], ['Castello (salita)', 'Salita al Castello', 0.15],
+  ['Via Mercatovecchio', 'Via Mercatovecchio', 0.15], ['Via Manin', 'Via Daniele Manin', 0.2], ['Viale Trieste', 'Viale Trieste', 0.33]] : []) {
   const lunghe = strade.filter(s => s.name === nome)
     .map(s => ({ s, l: s.p.reduce((t, p, i) => t + (i ? Math.hypot(p[0] - s.p[i - 1][0], p[1] - s.p[i - 1][1]) : 0), 0) }))
     .sort((a, b) => b.l - a.l);
@@ -825,8 +830,8 @@ for (const [etichetta, nome, quanto] of [['Piazza Primo Maggio', 'Piazza Primo M
 }
 // in piazza si parte dal punto più largo vicino alla loggia, guardando dove si vede più lontano
 const muroA = (x, z, r) => [...muri.near(x, z, r)].reduce((d, w) => Math.min(d, segmentDistance(x, z, ...w).d), r);
-let largo = [0, 0, 0];
-for (let x = -30; x <= 30; x += 5) for (let z = -30; z <= 30; z += 5) { const d = muroA(x, z, 25) - Math.hypot(x, z) * 0.1; if (d > largo[2]) largo = [x, z, d]; }
+let largo = [PX, PZ, 0];
+for (let x = PX - 30; x <= PX + 30; x += 5) for (let z = PZ - 30; z <= PZ + 30; z += 5) { const d = muroA(x, z, 25) - Math.hypot(x - PX, z - PZ) * 0.1; if (d > largo[2]) largo = [x, z, d]; }
 let guarda = [0, 0];
 for (let k = 0; k < 24; k++) {
   const h = k * Math.PI / 12;
@@ -834,8 +839,8 @@ for (let k = 0; k < 24; k++) {
   while (d < 150 && muroA(largo[0] + Math.sin(h) * d, largo[1] + Math.cos(h) * d, 3) > 1.5) d += 2;
   if (d > guarda[1]) guarda = [h, d];
 }
-POSTI[0] = ['Piazza Libertà', largo[0], largo[1], guarda[0]];
-POSTI.push(['Piazza Matteotti', -146, 31, Math.PI]);
+POSTI[0] = [POSTI[0][0], largo[0], largo[1], guarda[0]];
+if (UDINE) POSTI.push(['Piazza Matteotti', -146, 31, Math.PI]);
 // ---- dove si può partire: sulla strada, niente sopra la testa, spazio attorno e davanti. Vale per
 // l'avvio, per «Vai», per il cambio di mezzo e per «torna in strada»
 // che cosa dei monumenti sta sopra la testa (volte, logge, portici), a quadretti di un metro. Si
@@ -914,6 +919,11 @@ $('btn-vai').textContent = `📍 Vai: ${prossimo()}`;
 $('btn-vai').onclick = () => { posto = (posto + 1) % POSTI.length; vai(posto); $('btn-vai').textContent = `📍 Vai: ${prossimo()}`; };
 // per confrontare i fotogrammi con e senza: la pagina si ricarica
 $('btn-monumenti').textContent = `🏛️ Monumenti: ${monumenti ? 'sì' : 'no'}`;
+if (!UDINE) {
+  $('btn-monumenti').hidden = true;
+  $('share').onclick = () => { location.href = `friuli.html?citta=${CITTA}`; };
+  document.title = `Prova ${LUOGO.titolo}`;
+}
 $('btn-monumenti').onclick = () => { location.href = monumenti ? '?monumenti=no' : 'prova-osm.html'; };
 $('btn-altezze').onclick = () => {
   lidar = !lidar;
@@ -1018,7 +1028,7 @@ fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comu
 
 // minimappa, mappa grande e navigatore: js/prova-mappa.js
 const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), city, scene, ride: () => ride, mezzo: () => mezzo, avviso,
-  posti: [...POSTI, ...luoghiUdine().filter(l => !POSTI.some(p => p[0] === l.name)).map(l => [l.name, l.x, l.z])],
+  posti: [...POSTI, ...(UDINE ? luoghiUdine() : []).filter(l => !POSTI.some(p => p[0] === l.name)).map(l => [l.name, l.x, l.z])],
   bersaglio: () => tour?.bersaglio(),
   segni: (g, inTela, r) => vivo?.sullaMappa(g, inTela, r),
   porta: (x, z) => {
@@ -1032,14 +1042,14 @@ const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t
 const giro = traffico({ strade, city, scene, avviso });
 
 // il giro dei monumenti a tempo: js/prova-giro.js
-const tour = giroMonumenti({ scene, city, ride: () => ride, mezzo: () => mezzo, avviso, parti: () => vai(0) });
+const tour = !UDINE ? null : giroMonumenti({ scene, city, ride: () => ride, mezzo: () => mezzo, avviso, parti: () => vai(0) });
 // gli shader si preparano tutti insieme, con la pagina ancora coperta
 await preparaShader(renderer, scene, camera);
 $('attesa').remove();
 riepilogo();
 
 // missioni, salire e scendere dai mezzi (js/vivo): js/prova-vivo.js
-const vivo = mondoVivo({ city, scene, camera, traffico: giro.mondo, mezzo: () => mezzo, ride: () => ride, avviso,
+const vivo = !UDINE ? null : mondoVivo({ city, scene, camera, traffico: giro.mondo, mezzo: () => mezzo, ride: () => ride, avviso,
   monta: (id, x, z, heading) => { scegli(id); if (ride.flies) ride.place(x, z, heading); else posa(x, z, heading, 0.8, 6); camPos = null; } });
 
 // per le prove automatiche
@@ -1049,7 +1059,7 @@ let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
   const dt = Math.min(0.05, (ora - prima) / 1000);
   prima = ora;
-  ride.update(dt, vivo.blocca ? { steer: 0, pitch: 0 } : altri.input(leggi()));
+  ride.update(dt, vivo?.blocca ? { steer: 0, pitch: 0 } : altri.input(leggi()));
   // oltre il terreno non c'è niente
   ride.x = Math.max(LONTANO.x0 + 100, Math.min(LONTANO.x0 + (LONTANO.nx - 1) * LONTANO.passo - 100, ride.x));
   ride.z = Math.max(LONTANO.z0 + 100, Math.min(LONTANO.z0 + (LONTANO.nz - 1) * LONTANO.passo - 100, ride.z));
@@ -1057,9 +1067,9 @@ renderer.setAnimationLoop(ora => {
   if (!altri.inquadra(dt, vista)) inquadra(dt, ora / 1000);
   altri.dopo(dt, vista);
   carta.aggiorna(dt);
-  tour.aggiorna(dt);
+  tour?.aggiorna(dt);
   orto?.update(ride.x, ride.z);
-  vivo.aggiorna(dt, { gioco: !tour.attivo });
+  vivo?.aggiorna(dt, { gioco: !tour?.attivo });
   giro.aggiorna(dt, ride, mezzo, camera);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });

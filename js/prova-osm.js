@@ -203,7 +203,8 @@ const tratti = griglia(20);
 for (const s of strade)
   for (let i = 1; i < s.p.length; i++) {
     const [a, b] = [s.p[i - 1], s.p[i]];
-    tratti.add(Math.min(a[0], b[0]) - 6, Math.min(a[1], b[1]) - 6, Math.max(a[0], b[0]) + 6, Math.max(a[1], b[1]) + 6, { s, a, b });
+    const m = Math.max(6, s.w / 2 + 2);                // i viali più larghi di 12 m si perdevano ai lati
+    tratti.add(Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m, { s, a, b });
   }
 function sullaStrada(x, z, margine = 0.6) {
   let trovata = null, vicino = Infinity;
@@ -213,6 +214,10 @@ function sullaStrada(x, z, margine = 0.6) {
   }
   return trovata;
 }
+
+// la carreggiata dove passano le auto (non le zone pedonali e i sentieri), allargata di margine metri
+const sullaCarreggiata = (x, z, margine = 0) => [...tratti.near(x, z, 0.1)].some(t => t.s.type <= 3
+  && segmentDistance(x, z, ...t.a, ...t.b).d < t.s.w / 2 + margine);
 
 monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
 let intorno = null;                     // rogge, binari e monumenti sparsi (dopo costruisci)
@@ -387,35 +392,87 @@ const maglia = (posizioni, uv, indici) => {
   g.computeVertexNormals();
   return g;
 };
-// dove sul terreno va la foto (bianco): ovunque tranne carreggiate e acqua, e solo nei tasselli che
-// toccano un riquadro fotografato
-const NIENTE = new THREE.DataTexture(new Uint8Array(4), 1, 1);
-NIENTE.needsUpdate = true;
+// La maschera del terreno: rosso = lì va la foto aerea (non su carreggiate e acqua), verde = distanza
+// in metri dal bordo della carreggiata (da -2 dentro a +2 fuori). Una distanza si interpola diritta:
+// il bordo resta netto e senza onde anche con un punto ogni 60 cm
 function mascheraDi(t, sue) {
-  const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
-  if (!riquadri.some(r => r.x < x0 + TASSELLO && r.x + r.side > x0 && r.z < z0 + TASSELLO && r.z + (r.lato ?? r.side) > z0)) return NIENTE;
-  const m = dipinto(t, TOCCO ? 512 : 1024, g => {
-    g.fillStyle = '#fff';
+  const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO, lato = TOCCO ? 768 : 1024, passo = TASSELLO / lato;
+  const m = dipinto(t, lato, g => {
+    g.fillStyle = '#f00';
     g.fillRect(x0, z0, TASSELLO, TASSELLO);
-    g.strokeStyle = g.fillStyle = '#000';
-    for (const s of sue) if (s.type <= 3) { g.lineWidth = s.w + 0.4; g.beginPath(); traccia(g, s.p); g.stroke(); }
     poligoni(g, t.areas.water, '#000');
+    g.strokeStyle = '#000';
     for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
   });
+  const bordo = new Float32Array(lato * lato).fill(2);
+  for (const s of sue) if (s.type <= 3) for (let k = 1; k < s.p.length; k++) {
+    const [ax, az] = s.p[k - 1], [bx, bz] = s.p[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, r = s.w / 2 + 2;
+    const da = v => Math.max(0, Math.floor(v / passo)), fino = v => Math.min(lato - 1, Math.ceil(v / passo));
+    for (let j = da(Math.min(az, bz) - r - z0); j <= fino(Math.max(az, bz) + r - z0); j++)
+      for (let i = da(Math.min(ax, bx) - r - x0); i <= fino(Math.max(ax, bx) + r - x0); i++) {
+        const x = x0 + (i + 0.5) * passo - ax, z = z0 + (j + 0.5) * passo - az;
+        const u = Math.max(0, Math.min(1, (x * dx + z * dz) / l2));
+        const d = Math.hypot(x - dx * u, z - dz * u) - s.w / 2;
+        if (d < bordo[j * lato + i]) bordo[j * lato + i] = d;
+      }
+  }
+  const g = m.image.getContext('2d'), punti = g.getImageData(0, 0, lato, lato);
+  for (let k = 0; k < bordo.length; k++) {
+    punti.data[4 * k + 1] = Math.max(0, Math.min(255, Math.round(128 + bordo[k] * 63)));
+    if (bordo[k] < 0) punti.data[4 * k] = 0;
+  }
+  g.putImageData(punti, 0, 0);
   m.colorSpace = THREE.NoColorSpace;
   return m;
 }
-function ortoTerra(material, maschera) {
+// Il terreno: da vicino materiali puliti (asfalto, cordolo, lastre di pietra), da lontano e dall'alto
+// la foto aerea, che da terra è solo una macchia sfocata con le ombre e le auto stampate dentro
+function vestiTerra(material, maschera) {
   material.onBeforeCompile = s => {
-    Object.assign(s.uniforms, orto.uniforms, { maschera: { value: maschera } });
-    s.vertexShader = 'varying vec2 vOrto;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOrto = position.xz;');
-    s.fragmentShader = 'varying vec2 vOrto;\nuniform sampler2D maschera;\n' + ortoGLSL(orto) + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    Object.assign(s.uniforms, orto?.uniforms, { maschera: { value: maschera } });
+    s.vertexShader = 'varying vec2 vPiano;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPiano = position.xz;');
+    s.fragmentShader = `varying vec2 vPiano;
+      uniform sampler2D maschera;
+      float grana(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        #define CASO(q) fract(sin(dot(mod(q, 289.0), vec2(127.1, 311.7))) * 43758.5453)
+        return mix(mix(CASO(i), CASO(i + vec2(1, 0)), f.x), mix(CASO(i + vec2(0, 1)), CASO(i + vec2(1, 1)), f.x), f.y);
+      }
+      ` + (orto ? ortoGLSL(orto) : '') + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       {
-        vec4 o = ortoSample(vOrto);
-        diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * texture2D(maschera, vMapUv).r);
+        float lontano = length(vViewPosition);
+        vec4 m = texture2D(maschera, vMapUv);
+        float vicino = 1.0 - smoothstep(60.0, 150.0, lontano);
+        float sd = (m.g * 255.0 - 128.0) / 63.0;      // metri dal bordo della carreggiata
+        float w = max(fwidth(sd), 0.02);
+        float strada = 1.0 - smoothstep(-w, w, sd);
+        float verde = step(diffuseColor.r * 1.15, diffuseColor.g);
+        float acqua = step(diffuseColor.r * 1.8, diffuseColor.b);
+        vec3 c = diffuseColor.rgb;
+        // le righe di mezzeria restano: sono chiare e ben dentro la carreggiata
+        float riga = (1.0 - step(-1.5, sd)) * step(0.16, c.g);
+        c = mix(c, vec3(0.092, 0.092, 0.105), strada * vicino * (1.0 - riga));
+        float marciapiede = (1.0 - strada) * (1.0 - smoothstep(1.2, 1.4, sd)) * (1.0 - acqua);
+        c = mix(c, vec3(0.34, 0.31, 0.27), marciapiede * vicino);
+        // lastre di pietra, sfalsate, dove si cammina
+        vec2 q = vPiano / vec2(0.9, 0.6);
+        q.x += 0.5 * mod(floor(q.y), 2.0);
+        vec2 fq = fwidth(q), g = min(fract(q), 1.0 - fract(q));
+        float fuga = max(1.0 - smoothstep(0.02, 0.02 + fq.x, g.x), 1.0 - smoothstep(0.03, 0.03 + fq.y, g.y));
+        float presso = (1.0 - smoothstep(14.0, 40.0, lontano)) * (1.0 - strada) * (1.0 - verde) * (1.0 - acqua);
+        c *= 1.0 - 0.22 * fuga * presso;
+        c *= 1.0 + presso * 0.16 * (grana(floor(q) * 7.3) - 0.5);
+        // il cordolo, di pietra chiara, dove finisce la carreggiata
+        float cordolo = (1.0 - smoothstep(0.13, 0.13 + w, abs(sd - 0.12))) * vicino * (1.0 - acqua);
+        c = mix(c, vec3(0.5, 0.47, 0.42), cordolo);
+        // grana fine, perché da vicino non sembri cartoncino
+        c *= 1.0 + vicino * (1.0 - acqua) * (0.22 * (grana(vPiano * 11.0) - 0.5) + 0.18 * (grana(vPiano * 1.3) - 0.5));
+        diffuseColor.rgb = c;
+        ${orto ? 'vec4 o = ortoSample(vPiano); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * m.r * (1.0 - vicino));' : ''}
       }`);
   };
-  material.customProgramCacheKey = () => 'terra-orto';
+  material.customProgramCacheKey = () => orto ? 'terra-orto' : 'terra';
 }
 
 function suoloDi(t) {
@@ -624,13 +681,17 @@ for (const s of strade) {
   }
 }
 function verdeELuci(t, gruppo) {
-  const alberi = coppie(t.trees).filter(p => !monumenti?.occupato(...p));
+  // niente arredo in mezzo alla strada (tools/prova_arredo.mjs)
+  const alberi = t.posti = coppie(t.trees).filter(p => !monumenti?.occupato(...p) && !sullaCarreggiata(...p));
   t.alberi = copie(gruppo, chioma, foglie, alberi,
     (o, [x, z], i) => { const s = 0.7 + caso(i) * 0.7; o.position.set(x, suolo(x, z) + 1.6 + 1.9 * s, z); o.scale.set(s, s * 1.15, s); o.rotation.y = caso(i, 2) * 6; });
   copie(gruppo, tronco, legno, alberi, (o, [x, z]) => { o.scale.set(1, 1, 1); o.rotation.set(0, 0, 0); o.position.set(x, suolo(x, z) + 1.3, z); });
+  // i lampioni messi da noi (i dati non li hanno) stanno solo sul bordo: accanto a una carreggiata o
+  // a un muro, mai in mezzo a una strada o a una piazza
   const lampioni = (postiLampioni.get(t.nome) ?? []).filter(([x, z]) => {
-    for (const w of muri.near(x, z, 0.5)) if (segmentDistance(x, z, ...w).d < 0.45) return false;
-    return !sullaStrada(x, z, -0.2) && !monumenti?.occupato(x, z);
+    let muro = Infinity;
+    for (const w of muri.near(x, z, 1.6)) muro = Math.min(muro, segmentDistance(x, z, ...w).d);
+    return muro > 0.45 && !sullaCarreggiata(x, z, 0.4) && (muro < 1.5 || sullaCarreggiata(x, z, 1)) && !monumenti?.occupato(x, z);
   });
   t.lampioni = lampioni;
   copie(gruppo, palo, ferro, lampioni, (o, [x, z]) => o.position.set(x, suolo(x, z) + 2.2, z));
@@ -660,7 +721,7 @@ function* monta(d) {
   const terra = new THREE.MeshLambertMaterial({ map: coloriDi(t, sue), emissiveMap: luciDi(t, sue), emissive: '#ffffff' });
   terra.emissiveIntensity = acceso.value * 2.4;
   terra.userData.suolo = true;
-  if (orto) ortoTerra(terra, t.maschera = mascheraDi(t, sue));
+  vestiTerra(terra, t.maschera = mascheraDi(t, sue));
   yield;
   t.gruppo = new THREE.Group();
   t.terra = terra;
@@ -688,7 +749,7 @@ function butta(t) {
     if (o.isInstancedMesh) o.dispose();
     else if (o.isMesh) o.geometry.dispose();
   });
-  if (t.maschera && t.maschera !== NIENTE) t.maschera.dispose();
+  t.maschera?.dispose();
   t.terra.map.dispose(); t.terra.emissiveMap.dispose(); t.terra.dispose();
 }
 const distanza = (nome, x, z) => {

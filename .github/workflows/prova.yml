@@ -31,3 +31,4 @@ jobs:
           node tools/prova_piedi.mjs
           node tools/prova_muri.mjs
           node tools/prova_strade.mjs
+          node tools/prova_arredo.mjs

@@ -1,0 +1,317 @@
+// I monumenti fatti a mano del gioco, riportati nella prova (prova-osm.html). Non si copia niente:
+// si chiamano gli stessi modelli, sulla stessa città del gioco, e si tengono agganciati per
+// posizione: dove ne arriva uno, la sagoma automatica di OpenStreetMap/Overture si toglie.
+// ?monumenti=no li spegne; ?monumenti=liberta,castello accende solo quei gruppi (per misurare il peso).
+import * as THREE from '../vendor/three.module.min.js';
+import { loadCity } from './data.js';
+import { World } from './world.js';
+import { makeTextures } from './textures.js';
+import { Mesh } from './geom.js';
+import { landmarkOf, piazza } from './landmarks.js';
+import { addPhotos } from './photos.js';
+import { planPortici, photoPortici } from './portici.js';
+import { loggiaSanGiovanni } from './sangiovanni.js';
+import { addChiosco } from './chiosco.js';
+import { weather, contactMaterial } from './patina.js';
+import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
+import { SHAPE as TERRAPIENO } from './liberta.js';
+import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
+
+export const NOMI = {
+  liberta: 'Piazza Libertà', castello: 'Castello e salita', giacomo: 'Piazza Matteotti', manin: 'Porta e via Manin',
+  grazie: 'Grazie', duomo: 'Duomo', mercato: 'Mercatovecchio', altri: 'Piazza I Maggio e altri',
+};
+
+// di quale gruppo è un edificio del gioco (numero nei dati, usato solo dentro i dati del gioco)
+const GRUPPI = {
+  liberta: [15128, 15145, 15146, 15124, 15125],
+  castello: [15234, 15214, 15213, 15235, 15144],
+  giacomo: [15118, 15120, 15136, 15137, 15171],
+  manin: [15312, 15147, 15330],
+  grazie: [16184, 16226],
+  duomo: [15077, 15332],
+  mercato: [15139, 15186],
+};
+// e dei pezzi che non sono edifici (gradini, colonne, statue, muri): dal punto in cui stanno
+function gruppoDelPunto(x, z) {
+  if (Math.hypot(x + 145, z + 5) < 45) return 'giacomo';
+  if (z < -400) return 'grazie';
+  if (x > 95 && z < -225) return 'altri';
+  if (x > 95 && z > -10 && z < 120) return 'duomo';
+  if (x > -45 && x < 70 && z > -75 && z < 15) return 'liberta';
+  return 'castello';
+}
+
+// le zone dove il terreno del gioco ha forme sue (terrapieno, salita, colle, sagrato)
+const ZONE = [
+  { gruppi: ['liberta', 'castello'], box: [-60, -390, 200, 20] },
+  { gruppi: ['giacomo'], box: [-200, -50, -90, 40] },
+  { gruppi: ['grazie'], box: [200, -480, 300, -400] },
+];
+const SFUMA = 14;
+
+const dentro = (a, x, z) => {
+  let si = false;
+  for (let i = 0, j = a.length - 1; i < a.length; j = i++)
+    if ((a[i][1] > z) !== (a[j][1] > z) && x < a[i][0] + (z - a[i][1]) / (a[j][1] - a[i][1]) * (a[j][0] - a[i][0])) si = !si;
+  return si;
+};
+
+// raccolta di muri con la stessa forma di quella del gioco
+function raccolta(cella = 20) {
+  const m = new Map();
+  return {
+    add(x0, z0, x1, z1, v) {
+      for (let i = Math.floor(Math.min(x0, x1) / cella); i <= Math.floor(Math.max(x0, x1) / cella); i++)
+        for (let j = Math.floor(Math.min(z0, z1) / cella); j <= Math.floor(Math.max(z0, z1) / cella); j++) {
+          const k = i * 100000 + j;
+          if (!m.has(k)) m.set(k, []);
+          m.get(k).push(v);
+        }
+    },
+    near(x, z, r) {
+      const out = new Set();
+      for (let i = Math.floor((x - r) / cella); i <= Math.floor((x + r) / cella); i++)
+        for (let j = Math.floor((z - r) / cella); j <= Math.floor((z + r) / cella); j++)
+          for (const v of m.get(i * 100000 + j) || []) out.add(v);
+      return out;
+    },
+  };
+}
+
+export async function preparaMonumenti(raggio) {
+  const chiesti = new URLSearchParams(location.search).get('monumenti');
+  if (chiesti === 'no') return null;
+  const attivi = new Set(chiesti ? chiesti.split(',').filter(g => NOMI[g]) : Object.keys(NOMI));
+  const G = await loadCity('data/udine.json', 'udine');
+  const foto = [];
+  for (const u of ['data/facciate.json', 'data/mapillary.json'])
+    foto.push(...await fetch(u).then(r => r.ok ? r.json() : []).catch(() => []));
+  const conFoto = new Set(foto.map(e => e.edificio));
+
+  // gli edifici del gioco da disegnare, ognuno nel suo gruppo
+  const miei = [];
+  G.buildings.forEach((b, i) => {
+    b.i = i;
+    if (G.landmarks.get(i) === 'Casa della Contadinanza') G.redHouse = b;
+    if (b.skip || b.own) return;
+    const cx = (b.box[0] + b.box[2]) / 2, cz = (b.box[1] + b.box[3]) / 2;
+    if (Math.hypot(cx, cz) > raggio - 30) return;
+    b.style = MERCATOVECCHIO[i];
+    if (b.style) b.h = altezza(b.style);
+    if (i === 15144) b.h = 16.5;
+    b.landmark = landmarkOf(b, G.landmarks.get(i));
+    const gruppo = Object.keys(GRUPPI).find(g => GRUPPI[g].includes(i))
+      ?? (b.style ? 'mercato' : b.landmark || conFoto.has(i) ? 'altri' : null);
+    if (gruppo && attivi.has(gruppo)) {
+      const anello = [];
+      for (let k = 0; k < b.rings[0].length; k += 2) anello.push([b.rings[0][k], b.rings[0][k + 1]]);
+      miei.push({ b, gruppo, anello });
+    }
+  });
+
+  const pieno = (x, z) => miei.some(m => x >= m.b.box[0] && x <= m.b.box[2] && z >= m.b.box[1] && z <= m.b.box[3] && dentro(m.anello, x, z));
+  const sulPiano = (x, z) => attivi.has('liberta') && dentro(TERRAPIENO, x, z) || attivi.has('giacomo') && inSanGiacomo(x, z);
+
+  // le case del gioco che non sono monumenti: servono a capire cosa c'è sotto una sagoma automatica
+  const anelloDi = b => Array.from({ length: b.rings[0].length / 2 }, (_, k) => [b.rings[0][2 * k], b.rings[0][2 * k + 1]]);
+  const tutte = raccolta();
+  for (const b of G.buildings) if (!b.skip) tutte.add(b.box[0], b.box[1], b.box[2], b.box[3], b);
+
+  // quanta parte del contorno sta dentro "sotto(x, z)"
+  function quota(anello, sotto) {
+    const xs = anello.map(p => p[0]), zs = anello.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const passo = Math.max(0.7, Math.min(x1 - x0, z1 - z0) / 8);
+    let tutti = 0, n = 0;
+    for (let x = x0 + passo / 2; x < x1; x += passo)
+      for (let z = z0 + passo / 2; z < z1; z += passo)
+        if (dentro(anello, x, z)) { tutti++; if (sotto(x, z)) n++; }
+    return tutti ? n / tutti : 0;
+  }
+  const inZona = (x, z) => ZONE.some(({ gruppi, box: [x0, z0, x1, z1] }) => gruppi.some(g => attivi.has(g)) && x > x0 && x < x1 && z > z0 && z < z1);
+  const casaDelGioco = (x, z) => [...tutte.near(x, z, 1)].some(b => dentro(anelloDi(b), x, z));
+
+  // La sagoma automatica va tolta se sta per più di un terzo sotto un monumento, o se contiene
+  // quasi tutto un monumento. Nelle zone fatte a mano va tolta anche quella che il gioco non ha
+  // (l'Arco Bollani, per esempio, lì è un arco e non una casa)
+  const tolte = [];
+  function coperto(anello) {
+    const via = quota(anello, (x, z) => pieno(x, z) || sulPiano(x, z)) > 0.35
+      || miei.some(m => quota(m.anello, (x, z) => dentro(anello, x, z)) > 0.6)
+      || inZona(...anello[0]) && quota(anello, casaDelGioco) < 0.25;
+    if (via) tolte.push(anello);
+    return via;
+  }
+
+  // il terreno: dentro le zone vale quello del gioco, sui bordi si raccorda con quello della prova
+  function terreno(x, z, y) {
+    for (const { gruppi, box: [x0, z0, x1, z1] } of ZONE) {
+      if (!gruppi.some(g => attivi.has(g))) continue;
+      const fuori = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+      if (fuori < SFUMA) return y + (G.height(x, z) - y) * (1 - fuori / SFUMA);
+    }
+    return y;
+  }
+
+  // ---- il disegno, dopo che la prova ha preparato il suo suolo
+  const muri = raccolta(), gradini = [], pesi = {};
+  async function costruisci(scena) {
+    const textures = await makeTextures();
+    // gli stessi materiali di World (js/world.js)
+    const metrico = material => {
+      const metres = material.map.userData.metres;
+      if (!metres) return material;
+      material.onBeforeCompile = shader => {
+        shader.uniforms.metres = { value: metres };
+        shader.vertexShader = 'uniform float metres;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+          {
+            float flatness = length(normal.xz);
+            if (flatness < 0.05) vMapUv = position.xz / metres;
+            else vMapUv = vec2(dot(position.xz, vec2(normal.z, -normal.x)) / flatness, position.y / flatness) / metres;
+          }`);
+      };
+      material.customProgramCacheKey = () => 'metric';
+      return material;
+    };
+    const mat = (map, extra) => new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, ...extra });
+    const mats = {
+      ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [`f${n}`, mat(textures.facades[n])])),
+      shop: mat(textures.shop), door: mat(textures.door), portico: mat(textures.portico), work: mat(textures.work),
+      plaster: metrico(mat(textures.plaster)), lawn: mat(textures.lawn, { color: '#b9c49a' }), brick: metrico(mat(textures.brick)),
+      palace: mat(textures.palace), stripes: mat(textures.stripes),
+      stone: metrico(mat(textures.stone)), tiles: metrico(mat(textures.tiles)),
+      plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      piazza: metrico(mat(textures.piazza, { polygonOffset: true, polygonOffsetFactor: -2 })),
+      flat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      shade: contactMaterial(),
+    };
+    for (const k of ['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'plaster', 'shop', 'door']) weather(mats[k]);
+    const finestre = [...textures.night.map((t, i) => [`f${i}`, t]), ['shop', textures.nightShop], ['door', textures.nightDoor]]
+      .map(([k, t]) => Object.assign(mats[k], { emissiveMap: t }));
+
+    // La città del gioco tiene muri per tutte le case: qui servono solo quelli dei monumenti
+    G.walls = muri;
+    G.sheets = [];
+    G.stairs = gradini;
+    planPortici(G, foto, b => !!b.landmark || b.own);
+
+    // le case del gioco rimaste senza la loro sagoma automatica si disegnano anche loro, sennò resta un buco
+    const giaMie = new Set(miei.map(m => m.b));
+    for (const anello of tolte) {
+      const xs = anello.map(p => p[0]), zs = anello.map(p => p[1]);
+      const x = (Math.min(...xs) + Math.max(...xs)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2;
+      const raggio = Math.max(Math.max(...xs) - x, Math.max(...zs) - z);
+      for (const b of tutte.near(x, z, raggio)) {
+        if (giaMie.has(b) || b.own || quota(anelloDi(b), (u, v) => dentro(anello, u, v)) < 0.5) continue;
+        const vicino = gruppoDelPunto(x, z);
+        const gruppo = attivi.has(vicino) ? vicino : [...attivi][0];
+        giaMie.add(b);
+        miei.push({ b, gruppo, anello: anelloDi(b) });
+      }
+    }
+
+    // un mondo senza tasselli: dà accesso a come World disegna case e monumenti
+    const mondo = Object.assign(Object.create(World.prototype), {
+      city: G, scene: null, mats, textures, photos: foto, facciate: null, tetti: null, conFoto,
+      openPhotos: foto.filter(e => e.portico?.luci?.length), fissi: [], interi: [], index: new Map(),
+    });
+
+    const gruppi = {};
+    for (const g of attivi) { gruppi[g] = new THREE.Group(); gruppi[g].name = g; scena.add(gruppi[g]); }
+
+    // i muri delle case disegnate, come fa il gioco
+    for (const { b } of miei) {
+      if (b.ownWalls) continue;
+      for (const r of b.rings)
+        for (let i = 0; i < r.length; i += 2) {
+          const j = (i + 2) % r.length, s = [r[i], r[i + 1], r[j], r[j + 1]];
+          s.casa = b;
+          muri.add(...s, s);
+        }
+    }
+
+    // le spalle dell'arco di Porta Manin, come in loadCity
+    if (attivi.has('manin'))
+      for (const [ax, az] of [[201.19, -112.99], [199.47, -116.97]]) {
+        const s = [ax, az, ax + 9.64, az - 4.16];
+        muri.add(...s, s);
+      }
+
+    // i pezzi di piazza (gradini, colonne, statue, fontane): si costruiscono tutti insieme e poi
+    // si dividono per gruppo secondo dove stanno i triangoli
+    const tutti = Object.fromEntries(Object.keys(mats).map(k => [k, new Mesh()]));
+    piazza(G, tutti);
+    const extra = {};
+    for (const g of attivi) extra[g] = Object.fromEntries(Object.keys(mats).map(k => [k, new Mesh()]));
+    for (const [k, m] of Object.entries(tutti))
+      for (let v = 0; v < m.p.length / 3; v += 3) {
+        const x = (m.p[v * 3] + m.p[v * 3 + 3] + m.p[v * 3 + 6]) / 3, z = (m.p[v * 3 + 2] + m.p[v * 3 + 5] + m.p[v * 3 + 8]) / 3;
+        const e = extra[gruppoDelPunto(x, z)]?.[k];
+        if (!e) continue;
+        for (let i = v * 3; i < v * 3 + 9; i++) { e.p.push(m.p[i]); e.c.push(m.c[i]); }
+        for (let i = v * 2; i < v * 2 + 6; i++) e.uv.push(m.uv[i]);
+      }
+    const veli = [...G.sheets];
+    G.sheets.length = 0;
+
+    const loggia = foto.find(e => e.portico?.base && e.edificio === 15146);
+    for (const g of attivi) {
+      const gruppo = gruppi[g], suoi = miei.filter(m => m.gruppo === g).map(m => m.b);
+      const indici = new Set(suoi.map(b => b.i));
+      const sueFoto = foto.filter(e => e !== loggia && (indici.has(e.edificio) || e.edificio < 0 && gruppoDelPunto(...e.p) === g));
+      mondo.addBuildings(suoi, gruppo, M => {
+        for (const [k, m] of Object.entries(extra[g]))
+          for (const c of ['p', 'c', 'uv']) for (const v of m[c]) M[k][c].push(v);
+        photoPortici(G, sueFoto, M, gruppo);
+        if (g === 'liberta' && loggia) loggiaSanGiovanni(G, loggia, M, gruppo);
+      });
+      for (const s of G.sheets) s.add(gruppo);
+      G.sheets.length = 0;
+      addPhotos(sueFoto, G, gruppo);
+      if (g === 'altri') addChiosco(G, gruppo);
+    }
+    // i soffitti in colore pieno (Loggia del Lionello) creati da piazza()
+    for (const s of veli) if (gruppi.liberta) s.add(gruppi.liberta);
+
+    for (const g of attivi) {
+      let disegni = 0, triangoli = 0;
+      gruppi[g].traverse(o => {
+        if (!o.isMesh) return;
+        disegni++;
+        triangoli += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+      });
+      pesi[g] = { disegni, triangoli: Math.round(triangoli), edifici: miei.filter(m => m.gruppo === g).length };
+    }
+    return { finestre };
+  }
+
+  // ---- urti: i muri dei monumenti seguono le regole dei varchi del gioco
+  const mio = new WeakSet();
+  let suStrada = () => false;
+  // I varchi si calcolano subito (chi guida l'auto li legge da qui): quelli del gioco e, nei muri
+  // di casa, anche dove passa una via della prova, che non sempre sta dove il gioco ha la sua
+  function apri(w) {
+    if (w.open) return;
+    w.open = G.openings(...w);
+    if (!w.casa) return;
+    const [ax, az, bx, bz] = w, n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.4);
+    let da = null;
+    for (let k = 0; k <= n + 1; k++) {
+      const t = k / n, su = k <= n && suStrada(ax + (bx - ax) * t, az + (bz - az) * t);
+      if (su && da === null) da = t;
+      else if (!su && da !== null) { w.open.push([da - 0.5 / n, (k - 1) / n + 0.5 / n]); da = null; }
+    }
+  }
+  const muriGioco = {
+    strade(f) { suStrada = f; },
+    near(x, z, r) { const out = muri.near(x, z, r); for (const w of out) { mio.add(w); apri(w); } return out; },
+    passa: (w, x, z) => mio.has(w) ? G.inOpening(w, x, z) || !!w.casa && suStrada(x, z) : null,
+  };
+
+  return {
+    attivi, pesi, terreno, coperto, costruisci, muri: muriGioco, gradini,
+    alza: (x, z) => attivi.has('giacomo') ? giacomoRise(x, z) : 0,
+    occupato: (x, z) => pieno(x, z) || sulPiano(x, z),
+  };
+}

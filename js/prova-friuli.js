@@ -29,20 +29,58 @@ export async function caricaFriuli({ luogo, telefono }) {
   const quota = (x, z) => R.ground(ox + k * x, oz + z) - base;
   const limiti = { x0: (R.x0 - ox) / k, z0: R.z0 - oz, x1: (R.x0 + (R.nx - 1) * R.cell - ox) / k, z1: R.z0 + (R.nz - 1) * R.cell - oz };
 
-  // le strade, in metri della città, divise per riquadro
-  const tileM = N * R.cell, chiave = (x, z) => `${Math.floor((ox + k * x - R.x0) / tileM)},${Math.floor((oz + z - R.z0) / tileM)}`;
-  const strade = new Map();                              // riquadro → [segmento, tipo, nome]
-  for (const [tipo, nome, a] of R.roads) {
-    let x = a[0], z = a[1];
-    for (let i = 2; i < a.length; i += 2) {
-      const p = [(x / 10 - ox) / k, z / 10 - oz];
-      x += a[i]; z += a[i + 1];
-      const q = [(x / 10 - ox) / k, z / 10 - oz];
-      const c = chiave((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
-      if (!strade.has(c)) strade.set(c, []);
-      strade.get(c).push([[...p, ...q], tipo, nome]);
+  // le strade, in metri della città, divise per riquadro. In forma compatta: un oggetto per ogni
+  // pezzo di tutta la regione occupava centinaia di MB, e Safari su iPhone ricaricava la pagina
+  const tileM = N * R.cell;
+  const strade = new Map();                              // riquadro → { p: [ax, az, bx, bz…], tipo, nome }
+  {
+    const mucchi = new Map();
+    for (const [tipo, nome, a] of R.roads) {
+      let x = a[0], z = a[1];
+      for (let i = 2; i < a.length; i += 2) {
+        const ax = x / 10, az = z / 10;
+        x += a[i]; z += a[i + 1];
+        const bx = x / 10, bz = z / 10;
+        const c = `${Math.floor(((ax + bx) / 2 - R.x0) / tileM)},${Math.floor(((az + bz) / 2 - R.z0) / tileM)}`;
+        let m = mucchi.get(c);
+        if (!m) mucchi.set(c, m = { p: [], tipo: [], nome: [] });
+        m.p.push((ax - ox) / k, az - oz, (bx - ox) / k, bz - oz);
+        m.tipo.push(tipo);
+        m.nome.push(nome);
+      }
     }
+    for (const [c, m] of mucchi) strade.set(c, { p: Float32Array.from(m.p), tipo: Uint8Array.from(m.tipo), nome: Int32Array.from(m.nome) });
   }
+  const case3 = Int32Array.from(R.houses.flat());
+  // il resto della carta qui non serve: via dalla memoria
+  R.roads = R.houses = R.rails = R.rivers = R.places = R.linee = null;
+
+  // per guidarci sopra: caselle di 200 m, fatte solo per i riquadri dove si passa
+  const PASSO = 200;
+  const griglie = new Map(), pezzi = new Map();          // riquadro → caselle; "riquadro:n" → pezzo pronto
+  function griglia(c) {
+    let g = griglie.get(c);
+    if (g) return g;
+    const s = strade.get(c);
+    g = new Map();
+    if (s) for (let n = 0; n < s.tipo.length; n++) {
+      const ax = s.p[4 * n], az = s.p[4 * n + 1], bx = s.p[4 * n + 2], bz = s.p[4 * n + 3];
+      for (let i = Math.floor((Math.min(ax, bx) - 9) / PASSO); i <= Math.floor((Math.max(ax, bx) + 9) / PASSO); i++)
+        for (let j = Math.floor((Math.min(az, bz) - 9) / PASSO); j <= Math.floor((Math.max(az, bz) + 9) / PASSO); j++) {
+          const q = i * 100000 + j;
+          if (!g.has(q)) g.set(q, []);
+          g.get(q).push(n);
+        }
+    }
+    griglie.set(c, g);
+    if (griglie.size > 12) {                             // si tengono le ultime
+      const vecchio = griglie.keys().next().value;
+      griglie.delete(vecchio);
+      for (const n of pezzi.keys()) if (n.startsWith(`${vecchio}:`)) pezzi.delete(n);
+    }
+    return g;
+  }
+  let fuori = null;
 
   const maschere = [];
   return {
@@ -50,23 +88,45 @@ export async function caricaFriuli({ luogo, telefono }) {
     sulMare: (x, z) => R.ground(ox + k * x, oz + z) <= 1,
     /** La città sta a `metri` sul mare: le quote della carta si contano da lì. */
     base: metri => { base = metri; },
-    /** Le strade fuori città, per guidarci sopra: `fuori(x, z)` dice dove non ce ne sono di migliori. */
-    guida(tratti, fuori) {
-      for (const lista of strade.values())
-        for (const [[ax, az, bx, bz], tipo, nome] of lista) {
-          if (!fuori((ax + bx) / 2, (az + bz) / 2)) continue;
-          const s = { type: tipo < 2 ? 1 : 2, w: LARGHEZZE[tipo], name: nome >= 0 ? R.names[nome] : '', regione: true };
-          tratti.add(Math.min(ax, bx) - 9, Math.min(az, bz) - 9, Math.max(ax, bx) + 9, Math.max(az, bz) + 9, { s, a: [ax, az], b: [bx, bz] });
+    /** Le strade fuori città, per guidarci sopra: `dove(x, z)` dice dove non ce ne sono di migliori. */
+    guida(dove) { fuori = dove; },
+    /** Mette in `out` i tratti di strada entro r metri da (x, z). */
+    vicine(x, z, r, out) {
+      if (!fuori) return;
+      const R2 = r + 10, quali = new Set();
+      for (const u of [x - R2, x + R2]) for (const v of [z - R2, z + R2])
+        for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+          const i = Math.floor((ox + k * u - R.x0) / tileM) + di, j = Math.floor((oz + v - R.z0) / tileM) + dj;
+          // un pezzo lungo può stare nel riquadro accanto a quello dove si è: si guardano quelli entro 2 km
+          const dx = Math.max(R.x0 + i * tileM - (ox + k * u), 0, ox + k * u - R.x0 - (i + 1) * tileM);
+          const dz = Math.max(R.z0 + j * tileM - (oz + v), 0, oz + v - R.z0 - (j + 1) * tileM);
+          if (Math.hypot(dx, dz) < 2000 && strade.has(`${i},${j}`)) quali.add(`${i},${j}`);
         }
+      for (const c of quali) {
+        const g = griglia(c), s = strade.get(c);
+        for (let i = Math.floor((x - r) / PASSO); i <= Math.floor((x + r) / PASSO); i++)
+          for (let j = Math.floor((z - r) / PASSO); j <= Math.floor((z + r) / PASSO); j++)
+            for (const n of g.get(i * 100000 + j) ?? []) {
+              const nome = `${c}:${n}`;
+              let pezzo = pezzi.get(nome);
+              if (pezzo === undefined) {
+                const a = [s.p[4 * n], s.p[4 * n + 1]], b = [s.p[4 * n + 2], s.p[4 * n + 3]], tipo = s.tipo[n];
+                pezzo = fuori((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                  ? { s: { type: tipo < 2 ? 1 : 2, w: LARGHEZZE[tipo], name: s.nome[n] >= 0 ? R.names[s.nome[n]] : '', regione: true }, a, b } : null;
+                pezzi.set(nome, pezzo);
+              }
+              if (pezzo) out.add(pezzo);
+            }
+      }
     },
     livello: () => base,
     copri: (box, si) => { for (const m of maschere) m(box, si); },
-    monta(opzioni) { return disegno({ R, ox, oz, k, strade, quota, tileM, base: () => base, telefono, maschere, ...opzioni }); },
+    monta(opzioni) { return disegno({ R, case3, ox, oz, k, strade, quota, tileM, base: () => base, telefono, maschere, ...opzioni }); },
   };
 }
 
 // `coperti` è la maschera dei tasselli di città disegnati (64×64): lì la carta si buca
-function disegno({ R, ox, oz, k, strade, quota, tileM, base, telefono, maschere, scene, coperti, TASSELLO, mare }) {
+function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, maschere, scene, coperti, TASSELLO, mare }) {
   const gruppo = new THREE.Group();
   gruppo.name = 'friuli';
   scene.add(gruppo);
@@ -159,7 +219,8 @@ function disegno({ R, ox, oz, k, strade, quota, tileM, base, telefono, maschere,
         }
     const libero = (x, z) => !(celle.get(Math.floor(x / 100) * 100000 + Math.floor(z / 100)) || []).some(s => segmentDistance(x, z, ...s).d < 14);
     const posti = [];
-    for (const [a, b, n] of R.houses) {
+    for (let h3 = 0; h3 < case3.length; h3 += 3) {
+      const a = case3[h3], b = case3[h3 + 1], n = case3[h3 + 2];
       const cx = a * 180 + 90, cz = b * 180 + 90;
       if (Math.floor((cx - R.x0) / tileM) !== i || Math.floor((cz - R.z0) / tileM) !== j) continue;
       for (let q = 0; q < Math.min(telefono ? 4 : 8, Math.ceil(n / 4)); q++) {
@@ -186,7 +247,8 @@ function disegno({ R, ox, oz, k, strade, quota, tileM, base, telefono, maschere,
     return [uno, due];
   }
   function dettagli(i, j) {
-    const lista = strade.get(`${i},${j}`) || [];
+    const m = strade.get(`${i},${j}`);
+    const lista = m ? Array.from(m.tipo, (t, n) => [[m.p[4 * n], m.p[4 * n + 1], m.p[4 * n + 2], m.p[4 * n + 3]], t]) : [];
     const g = new THREE.Group();
     for (let tipo = 0; tipo < 4; tipo++) {
       const s = lista.filter(v => v[1] === tipo).map(v => v[0]);

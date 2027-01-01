@@ -172,6 +172,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
     scene.remove(t.gruppo);
     t.gruppo.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
     t.materiale.map.dispose();
+    t.materiale.map.image.width = t.materiale.map.image.height = 0;
     t.materiale.dispose();
     for (const [n, w] of t.caselle) muri.get(n)?.delete(w);
     friuli.copri(t.box, false);

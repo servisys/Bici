@@ -1,0 +1,8 @@
+{
+ "Via Paolo Sarpi": {
+  "nota": "indicati da chi conosce la via: dal palazzo d'angolo venendo da via Mercatovecchio fino al civico 10/A escluso, sul lato dei civici pari; il civico viene da Overture Maps, il punto dove il portico finisce è stimato 5 m prima",
+  "case": [15207, 15187],
+  "taglio": { "casa": 15187, "punto": [-167.4, -146] },
+  "finoAz": -146
+ }
+}

@@ -6,6 +6,7 @@ import { Bike } from './bike.js';
 import { Walker, Car, Helicopter } from './mezzi.js';
 import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
+import { preparaMonumenti } from './prova-monumenti.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -41,11 +42,49 @@ const coppie = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push
 // serve per disegnare e per camminarci: niente ruote sotto il prato
 const LATO = 400, PASSO = 2 * R / LATO;
 const quote = Float32Array.from(dati.quote, v => v / 10);
-function suolo(x, z) {
+// i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
+const monumenti = await preparaMonumenti(R).catch(e => { console.warn('monumenti', e); return null; });
+if (monumenti)
+  for (let j = 0; j <= LATO; j++)
+    for (let i = 0; i <= LATO; i++) {
+      const k = j * (LATO + 1) + i;
+      quote[k] = monumenti.terreno(-R + i * PASSO, -R + j * PASSO, quote[k]);
+    }
+function terreno(x, z) {
   const gx = Math.max(0, Math.min(LATO - 0.001, (x + R) / PASSO)), gz = Math.max(0, Math.min(LATO - 0.001, (z + R) / PASSO));
   const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * (LATO + 1) + i;
   const a = quote[k], b = quote[k + 1], c = quote[k + LATO + 1], d = quote[k + LATO + 2];
   return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+}
+
+// ---- piazze rialzate: tre gradini tutto attorno (il ripiano è 40 cm sopra il selciato)
+const ALZATA = 0.4;
+const dentro = (a, x, z) => {
+  let si = false;
+  for (let i = 0, j = a.length - 1; i < a.length; j = i++)
+    if ((a[i][1] > z) !== (a[j][1] > z) && x < a[i][0] + (z - a[i][1]) / (a[j][1] - a[i][1]) * (a[j][0] - a[i][0])) si = !si;
+  return si;
+};
+// il contorno allargato di d metri, per i gradini
+function allarga(a, d) {
+  let area = 0;
+  a.forEach((p, i) => { const q = a[(i + 1) % a.length]; area += p[0] * q[1] - q[0] * p[1]; });
+  const s = Math.sign(area);
+  const fuori = a.map((p, i) => { const q = a[(i + 1) % a.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [s * (q[1] - p[1]) / l, -s * (q[0] - p[0]) / l]; });
+  return a.map((p, i) => {
+    const m = fuori[(i + a.length - 1) % a.length], n = fuori[i], k = d / Math.max(0.35, 1 + m[0] * n[0] + m[1] * n[1]);
+    return [p[0] + (m[0] + n[0]) * k, p[1] + (m[1] + n[1]) * k];
+  });
+}
+// dove c'è il ripiano fatto a mano (piazza Matteotti) quello automatico non serve
+const pedane = dati.pedane.filter(r => !coppie(r).some(p => monumenti?.alza(...p) > 0 || monumenti?.occupato(...p))).map(r => {
+  const a = coppie(r).filter((p, i, t) => { const q = t[(i + 1) % t.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.5; });
+  return [0, 1, 2].map(k => ({ a: allarga(a, (2 - k) * 0.35), alto: ALZATA * (k + 1) / 3 }));
+});
+function suolo(x, z) {
+  let su = 0;
+  for (const livelli of pedane) for (const l of livelli) if (l.alto > su && dentro(l.a, x, z)) su = l.alto;
+  return terreno(x, z) + su + (monumenti?.alza(x, z) ?? 0);
 }
 
 // ---- strade, per sapere dove si è e per i varchi nei muri
@@ -85,12 +124,15 @@ function sullaStrada(x, z, margine = 0.6) {
   return trovata;
 }
 
+monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
+
 // ---- edifici: muri (per urtarli) e forme da disegnare
 const muri = griglia(12), edifici = [];
 let lidar = false;                     // altezze del confronto
 for (const e of dati.buildings) {
   const anelli = e.r.map(coppie);
   const punti = anelli[0];
+  if (monumenti?.coperto(punti)) continue;
   const xs = punti.map(p => p[0]), zs = punti.map(p => p[1]);
   const quoteBordo = punti.map(p => suolo(...p)).sort((a, b) => a - b);
   const b = {
@@ -110,11 +152,11 @@ const altezza = b => (lidar && b.e.l || b.e.h) / 10;
 const gronda = b => Math.max(2.6, altezza(b) - b.e.s / 10 * 0.6);
 
 const city = {
-  height: suolo, ground: suolo, raised: suolo, stairs: [], buildings: edifici,
+  height: suolo, ground: suolo, raised: suolo, stairs: monumenti?.gradini ?? [], buildings: edifici,
   roofBase: (x, z) => suolo(x, z),
   onRoad: (x, z) => sullaStrada(x, z),
-  walls: { near: (x, z, r) => muri.near(x, z, r) },
-  inOpening: (w, x, z) => !!sullaStrada(x, z, 0.2),
+  walls: { near: (x, z, r) => { const out = muri.near(x, z, r); if (monumenti) for (const w of monumenti.muri.near(x, z, r)) out.add(w); return out; } },
+  inOpening: (w, x, z) => monumenti?.muri.passa(w, x, z) ?? !!sullaStrada(x, z, 0.2),
   openings: () => [],
   nearestRoad(x, z, max = 600, ok = () => true) {
     let migliore = null;
@@ -243,6 +285,44 @@ for (let tz = 0; tz < PEZZI; tz++) for (let tx = 0; tx < PEZZI; tx++) {
   scene.add(new THREE.Mesh(g, terra));
 }
 
+// le pedane: il piano ha lo stesso selciato dipinto, le alzate sono di pietra chiara
+const pietra = new THREE.MeshLambertMaterial({ color: '#ddd6c6' });
+const alzate = new THREE.MeshLambertMaterial({ color: '#8f887c', side: THREE.DoubleSide });
+for (const livelli of pedane) {
+  let sotto = 0;
+  for (const { a, alto } of livelli) {
+    const pos = [], uv = [], lati = [];
+    const vertice = ([x, z]) => { pos.push(x, terreno(x, z) + alto, z); uv.push((x + R) / (2 * R), 1 - (z + R) / (2 * R)); };
+    // triangoli spezzati finché sono piccoli, per seguire il terreno
+    const spezza = (p, q, r, n) => {
+      const m = (u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
+      if (n) { const pq = m(p, q), qr = m(q, r), rp = m(r, p); for (const t of [[p, pq, rp], [pq, q, qr], [rp, qr, r], [pq, qr, rp]]) spezza(...t, n - 1); return; }
+      const su = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;
+      for (const v of su ? [p, q, r] : [p, r, q]) vertice(v);
+    };
+    const piatti = a.map(p => new THREE.Vector2(...p));
+    for (const t of THREE.ShapeUtils.triangulateShape(piatti, [])) spezza(...t.map(i => a[i]), 4);
+    a.forEach((p, i) => {
+      const q = a[(i + 1) % a.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3);
+      for (let k = 0; k < n; k++) {
+        const [u, v] = [k, k + 1].map(j => [p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
+        const y = w => terreno(...w) + sotto, Y = w => terreno(...w) + alto;
+        lati.push(u[0], y(u), u[1], v[0], y(v), v[1], u[0], Y(u), u[1], u[0], Y(u), u[1], v[0], y(v), v[1], v[0], Y(v), v[1]);
+      }
+    });
+    // i due gradini sono di pietra chiara, il ripiano ha il selciato
+    const ripiano = alto > ALZATA - 0.01;
+    for (const [p, materiale, mappa] of [[pos, ripiano ? terra : pietra, ripiano && uv], [lati, alzate]]) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      if (mappa) g.setAttribute('uv', new THREE.Float32BufferAttribute(mappa, 2));
+      g.computeVertexNormals();
+      scene.add(new THREE.Mesh(g, materiale));
+    }
+    sotto = alto;
+  }
+}
+
 // ---- le case: le finestre le calcola la scheda grafica, da lontano sfumano
 const intonaco = new THREE.MeshLambertMaterial({ vertexColors: true });
 intonaco.onBeforeCompile = s => {
@@ -346,7 +426,7 @@ function copie(geometria, materiale, posti, sistema) {
   scene.add(m);
   return m;
 }
-const alberi = coppie(dati.trees);
+const alberi = coppie(dati.trees).filter(p => !monumenti?.occupato(...p));
 copie(new THREE.IcosahedronGeometry(2.1, 1), new THREE.MeshLambertMaterial({ color: '#4d6440', flatShading: true }), alberi,
   (o, [x, z], i) => { const s = 0.7 + caso(i) * 0.7; o.position.set(x, suolo(x, z) + 1.6 + 1.9 * s, z); o.scale.set(s, s * 1.15, s); o.rotation.y = caso(i, 2) * 6; });
 copie(new THREE.CylinderGeometry(0.12, 0.18, 2.6, 5), new THREE.MeshLambertMaterial({ color: '#4a3a2e' }), alberi,
@@ -362,7 +442,7 @@ for (const s of strade) {
       const x = ax + (bx - ax) * t - (bz - az) / l * lato, z = az + (bz - az) * t + (bx - ax) / l * lato;
       let libero = true;
       for (const w of muri.near(x, z, 0.5)) if (segmentDistance(x, z, ...w).d < 0.45) { libero = false; break; }
-      if (libero && !sullaStrada(x, z, -0.2)) lampioni.push([x, z]);
+      if (libero && !sullaStrada(x, z, -0.2) && !monumenti?.occupato(x, z)) lampioni.push([x, z]);
     }
     resto -= l;
   }
@@ -371,6 +451,8 @@ copie(new THREE.CylinderGeometry(0.06, 0.09, 4.4, 5), new THREE.MeshLambertMater
   (o, [x, z]) => o.position.set(x, suolo(x, z) + 2.2, z));
 const vetroLampione = new THREE.MeshBasicMaterial({ color: '#ffcb7a', fog: false });
 copie(new THREE.SphereGeometry(0.22, 8, 6), vetroLampione, lampioni, (o, [x, z]) => o.position.set(x, suolo(x, z) + 4.55, z));
+
+const disegnati = await monumenti?.costruisci(scene).catch(e => { console.warn('monumenti', e); return null; });
 
 // ---- ora blu o giorno
 let stile = 'sera';
@@ -385,6 +467,7 @@ function luce(nome) {
   sole.color.set(s.sole); sole.intensity = s.forza;
   acceso.value = s.acceso;
   terra.emissiveIntensity = s.acceso * 2.4;
+  for (const m of disegnati?.finestre ?? []) { m.emissive.set('#ffd9a0'); m.emissiveIntensity = s.acceso * 0.9; }
   vetroLampione.color.set(s.acceso ? '#ffcb7a' : '#d9d6cc');
   $('btn-luce').textContent = stile === 'sera' ? '🌆 Ora blu' : '☀️ Giorno';
   try { localStorage.setItem('prova-osm-stile', stile); } catch { /* navigazione privata */ }
@@ -459,6 +542,7 @@ for (let k = 0; k < 24; k++) {
   if (d > guarda[1]) guarda = [h, d];
 }
 POSTI[0] = ['Piazza Libertà', largo[0], largo[1], guarda[0]];
+POSTI.push(['Piazza Matteotti', -146, 31, Math.PI]);
 function vai(n) {
   const [, x, z, verso] = POSTI[n % POSTI.length];
   const r = city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);
@@ -475,6 +559,9 @@ let posto = 0;
 const prossimo = () => POSTI[(posto + 1) % POSTI.length][0];
 $('btn-vai').textContent = `📍 Vai: ${prossimo()}`;
 $('btn-vai').onclick = () => { posto = (posto + 1) % POSTI.length; vai(posto); $('btn-vai').textContent = `📍 Vai: ${prossimo()}`; };
+// per confrontare i fotogrammi con e senza: la pagina si ricarica
+$('btn-monumenti').textContent = `🏛️ Monumenti: ${monumenti ? 'sì' : 'no'}`;
+$('btn-monumenti').onclick = () => { location.href = monumenti ? '?monumenti=no' : 'prova-osm.html'; };
 $('btn-altezze').onclick = () => {
   lidar = !lidar;
   $('btn-altezze').textContent = lidar ? '📏 Altezze: LiDAR' : '📏 Altezze: OpenStreetMap';
@@ -563,7 +650,7 @@ comandi.mezzo(mezzo, ride);
 $('attesa').remove();
 
 // per le prove automatiche
-window.zona = { POSTI, city, camera, renderer, scegli, luce, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { monumenti, scene, THREE, POSTI, city, camera, renderer, scegli, luce, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {

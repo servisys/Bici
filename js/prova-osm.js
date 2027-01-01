@@ -319,7 +319,7 @@ const city = {
   walls: { near: (x, z, r) => { const out = muri.near(x, z, r); lontane?.muri(x, z, r, out); if (monumenti) for (const w of monumenti.muri.near(x, z, r)) out.add(w); return out; } },
   // quello che è solo disegnato (js/prova-solidi.js) si giudica dall'altezza di chi passa
   inOpening: (w, x, z) => w.disegno ? sopraSotto(w, ride?.piedi ?? city.height(x, z), mezzo === 'piedi' ? 0.5 : 0.3)
-    : monumenti?.muri.passa(w, x, z) ?? !!sullaStrada(x, z, 0.2),
+    : lontane?.passa(w, x, z) ?? monumenti?.muri.passa(w, x, z) ?? !!sullaStrada(x, z, 0.2),
   openings: () => [],
   nearestRoad(x, z, max = 600, ok = () => true) {
     let migliore = null;
@@ -712,7 +712,7 @@ scene.add(sfondo);
 // la carta del Friuli prende il posto dello sfondo
 const disegnoFriuli = friuli?.monta({ scene, coperti, TASSELLO, mare: !!mare });
 if (disegnoFriuli) {
-  lontane = cittaLontane({ partenza: CITTA, base: friuli.livello, scene, friuli, tratti, telefono: TOCCO, cambiate: () => cambiati(), intonaco: () => intonaco,
+  lontane = cittaLontane({ partenza: CITTA, base: friuli.livello, scene, friuli, tratti, telefono: TOCCO, cambiate: () => cambiati(), intonaco: () => intonaco, suStrada: (x, z) => !!sullaStrada(x, z, 0), traffico: vie => giro?.vie(vie),
     esiste: (x, z) => !fuoriCitta(x, z) });
   sfondo.visible = false;
   volta.renderOrder = -1;              // sta a 4,5 km: il rilievo più lontano le va disegnato sopra

@@ -36,7 +36,7 @@ const uno = list => list[Math.floor(Math.random() * list.length)];
 const piega = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // ---- la rete delle strade: nodi ai vertici, e anche dove una via finisce contro un'altra
-function rete(roads, buone) {
+export function rete(roads, buone) {
   const nodi = [], indice = new Map();
   const nodo = (x, z) => {
     const k = `${Math.round(x)},${Math.round(z)}`;

@@ -8,7 +8,9 @@ const MEZZI = [
   ['navicella', '🚀', 'Airone'], ['corvo', '🛸', 'Corvo'], ['deltaplano', '🪁', 'Deltaplano'], ['parapendio', '🪂', 'Parapendio'], ['paracadute', '🤸', 'Paracadute'],
   ['treno', '🚆', 'Treno'],
 ];
-const LUOGHI = [['', 'Udine'], ['cividale', 'Cividale del Friuli'], ['grado', 'Grado']];
+const LUOGHI = [['', 'Udine'], ['aquileia', 'Aquileia'], ['cividale', 'Cividale del Friuli'], ['costiera', 'Costiera triestina'],
+  ['gemona', 'Gemona'], ['gorizia', 'Gorizia'], ['grado', 'Grado'], ['lauzacco', 'Lauzacco'], ['lignano', 'Lignano'], ['palmanova', 'Palmanova'],
+  ['pordenone', 'Pordenone'], ['talmassons', 'Talmassons'], ['tarvisio', 'Tarvisio'], ['tolmezzo', 'Tolmezzo'], ['trieste', 'Trieste']];
 const COMANDI = [
   ['Frecce o W A S D', 'andare e sterzare'], ['Maiusc', 'scatto'], ['Spazio', 'derapata'], ['J e K', 'salto e acrobazie'], ['E e Q', 'su e giù in volo'],
   ['E', 'parlare, salire e scendere'], ['V', 'cambia mezzo'], ['C', 'visuale'], ['M', 'mappa'], ['R', 'torna in strada'],

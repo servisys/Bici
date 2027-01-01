@@ -6,6 +6,7 @@ import { Plane } from './mezzi.js';
 import { Moto, disegnaRampe, RAMPE_UDINE } from './moto.js';
 import { Babbo } from './lambretta.js';
 import { Corriera, Treno } from './grossi.js';
+import { Barca, BARCHE } from './barche.js';
 import { Frecce } from './frecce.js';
 import { Navicella } from './navicella.js';
 import { Libero } from './libero.js';
@@ -20,6 +21,10 @@ import { riflessi, luceRiflessi } from './officina.js';
 
 const $ = id => document.getElementById(id);
 const QUOTA_UDINE = 113;                 // metri sul mare del centro, per l'altimetro (il terreno della prova è relativo)
+// i mezzi d'acqua: si accendono nelle città di mare, quando ci saranno nella base nuova (?barche=si per
+// provarli prima). La barca cerca l'acqua in city.areas e city.waterways, come nel gioco
+const MARE = ['grado', 'lignano', 'trieste', 'costiera', 'aquileia'];
+const NATANTI = { motoscafo: ['🚤 Motoscafo', 'GAS'], offshore: ['🚤 Offshore', 'GAS'], acquascooter: ['🌊 Moto d’acqua', 'GAS'], vela: ['⛵ Barca a vela', 'GAS'], remi: ['🚣 Barca a remi', 'REMA'], battello: ['⛴️ Battello', 'GAS'] };
 const CON_OMBRA = new Set(['bici', 'auto', 'motostrada', 'motocross', 'corriera', 'babbo', 'aereo', 'elicottero', 'frecce', 'navicella', 'corvo']);
 
 export function altriMezzi({ MEZZI, city, terreno, scene, camera, renderer, emi, comandi, tasti, avviso, scegli, ride, mezzo }) {
@@ -44,7 +49,12 @@ export function altriMezzi({ MEZZI, city, terreno, scene, camera, renderer, emi,
     paracadute: { name: '🤸 Paracadute', ride: new Libero(city, scene, 'paracadute'), pad: ['APRI', '', ''] },
   });
   for (const id of NON_IN_APP) delete MEZZI[id];
-  for (const [id, m] of Object.entries(MEZZI)) acrobazie(m.ride, id, city);
+  const q = new URLSearchParams(location.search);
+  if (MARE.includes(q.get('citta')) || q.get('barche') === 'si') for (const id of BARCHE) {
+    const [name, va] = NATANTI[id];
+    MEZZI[id] = { name, ride: new Barca(city, scene, id), pad: [va, 'INDIETRO', id === 'remi' ? 'FORZA' : 'TURBO'] };
+  }
+  for (const [id, m] of Object.entries(MEZZI)) if (!m.ride.barca) acrobazie(m.ride, id, city);
   // il treno dove ci sono i binari: si guida sulla ferrovia, la levetta sceglie agli scambi
   if (city.rails?.length) MEZZI.treno = { name: '🚆 Treno', ride: new Treno(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] };
 

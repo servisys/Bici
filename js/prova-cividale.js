@@ -1,6 +1,7 @@
 // Cividale e Gemona nella prova: i monumenti e il terreno speciale sono i modelli del gioco
 // (js/cividale.js, js/gemona.js), al loro posto nei dati. Stessa forma di js/prova-monumenti.js, quella
 // che js/prova-osm.js si aspetta
+import { caricaPonti, suPonte } from './prova-piani.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadCity, segmentDistance } from './data.js';
 import { cividale } from './cividale.js';
@@ -173,13 +174,14 @@ export async function preparaGemona() {
 export async function preparaGioco(nome) {
   if (new URLSearchParams(location.search).get('monumenti') === 'no') return null;
   const G = await loadCity(`data/${nome}.json`, nome);
+  const sulPonte = suPonte(await caricaPonti(nome));
   const muri = raccolta();
   G.walls = muri;
   const impronte = G.buildings.filter(b => b.skip).map(b => b.rings[0]);
   const suImpronta = (x, z) => impronte.some(r => dentro(r, x, z));
   const nelRiquadro = (x, z) => (G.fitte ?? []).some(F => x > F.x0 && x < F.x1 && z > F.z0 && z < F.z1);
   const impalcato = (x, z) => {
-    if (!G.sottoPontili) return undefined;
+    if (!G.sottoPontili || sulPonte(x, z)) return undefined;      // sui ponti veri comanda js/prova-piani.js
     // sottopassi e cavalcavia del gioco no: nella prova li monta js/prova-piani.js
     if (G.piani?.trova(x, z, 1)) return undefined;
     const y = G.height(x, z);

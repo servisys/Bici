@@ -12,6 +12,7 @@ import { distanzaTriangolo } from './ingombri.js';
 import { preparaMonumenti } from './prova-monumenti.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
+import { effetti } from './prova-effetti.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -790,8 +791,11 @@ vai(0);
 comandi.mezzo(mezzo, ride);
 $('attesa').remove();
 
+// la luce e gli effetti del gioco (cielo e meteo veri, ombre, grafica): js/prova-effetti.js
+const fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, terra, intonaco, vetroLampione, lampioni, case_, disegnati, city });
+
 // per le prove automatiche
-window.zona = { monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
@@ -802,7 +806,9 @@ renderer.setAnimationLoop(ora => {
   if (lontano > R - 60) { ride.x *= (R - 60) / lontano; ride.z *= (R - 60) / lontano; }      // oltre non c'è niente
   inquadra(dt, ora / 1000);
   volta.position.copy(camera.position);
+  fx?.prima(dt, { ride, vista });
   renderer.render(scene, camera);
+  fx?.dopo();
   $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);
   fotogrammi++;
   if (ora - daQuando > 500) {

@@ -12,8 +12,8 @@ import { nuovoCielo } from './officina.js';
 import { velate } from './nuvole.js';
 
 const query = new URLSearchParams(location.search);
-const ACCESA = query.get('prova') === 'grafica';
-const SENZA = new Set((query.get('senza') || '').split(','));
+const ACCESA = query.get('prova') === 'grafica' || !!globalThis.XPLORE_GRAFICA;     // sempre nella base nuova (prova-osm.html)
+const SENZA = new Set(`${query.get('senza') || ''},${globalThis.XPLORE_SENZA || ''}`.split(','));
 const con = nome => ACCESA && !SENZA.has(nome);
 const TELEFONO = matchMedia('(pointer: coarse)').matches;
 

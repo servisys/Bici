@@ -163,6 +163,9 @@
   #credito a { color: #fff; }
   body:has(#tools.aperto) #pad #hand { visibility: hidden; }
   #etichetta { font-size: 11px; opacity: .75; }
+  #where { top: 146px; }
+  #effetti { position: fixed; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 80%; overflow: auto; display: flex; flex-direction: column; gap: 8px; font: 14px system-ui, sans-serif; }
+  #effetti[hidden] { display: none; }
   @media (pointer: coarse) { #credito { font-size: 9px; } }
 </style>
 </head>
@@ -183,6 +186,13 @@
 </div>
 <div id="toast" class="panel" hidden></div>
 <div id="credito">Dati © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://overturemaps.org">Overture Maps</a> · terreno LiDAR <a href="https://www.regione.fvg.it">Regione FVG</a> (IODL 2.0)</div>
+<script>
+  // gli effetti del gioco (js/prova-effetti.js) vanno scelti prima che partano i moduli; ?effetti=no li toglie
+  if (!/[?&]effetti=no/.test(location.search)) {
+    window.XPLORE_GRAFICA = true;
+    try { window.XPLORE_SENZA = localStorage.getItem('prova-osm-senza') || ''; } catch { window.XPLORE_SENZA = ''; }
+  }
+</script>
 <script type="module" src="js/prova-osm.js"></script>
 </body>
 </html>

@@ -13,8 +13,8 @@ import { oggi } from './meteo.js';
 import * as aria from './aria.js';
 
 const query = new URLSearchParams(location.search);
-export const GRAFICA = query.get('prova') === 'grafica';
-const SENZA = new Set((query.get('senza') || '').split(','));
+export const GRAFICA = query.get('prova') === 'grafica' || !!globalThis.XPLORE_GRAFICA;     // sempre nella base nuova (prova-osm.html)
+const SENZA = new Set(`${query.get('senza') || ''},${globalThis.XPLORE_SENZA || ''}`.split(','));
 const con = nome => GRAFICA && !SENZA.has(nome);
 
 // sul telefono meno lampioni accesi insieme, niente riflesso vero degli edifici

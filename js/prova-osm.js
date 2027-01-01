@@ -514,6 +514,7 @@ const vie = [...new Set(carrabili.map(s => s.w))].map(w => ({
   w, tratti: (x, z, r) => [...tratti.near(x, z, r)].filter(t => t.s.type <= 4 && t.s.w === w).map(t => [...t.a, ...t.b]),
 }));
 const disegnati = await monumenti?.costruisci(scene, vie).catch(e => { console.warn('monumenti', e); return null; });
+if (disegnati) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
 
 // ---- ora blu o giorno
 let stile = 'sera';

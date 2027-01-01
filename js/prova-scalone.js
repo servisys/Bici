@@ -80,7 +80,7 @@ export function disegnaScalone(vie, M) {
     lathe(M.stone, x, z, y - 1.2, [[r, 0], [r, 1.17], [0.01, 1.17]], GRADINO, 14);
     lathe(M.plain, x, z, y - 0.04, [[r, 0], [r, 0.035], [0.01, 0.035]], PEDATA, 14);
   };
-  disco(...su[0], SCALA.cima, 2.7);
+  disco(...su[0], SCALA.cima, 1.4);       // comincia dove finiscono i gradini: più largo li copriva
   vie.forEach((v, quale) => {
     for (let i = 1; i < v.pts.length; i++) {
       const [ax, az] = v.pts[i - 1], [bx, bz] = v.pts[i], l = v.len[i] - v.len[i - 1];

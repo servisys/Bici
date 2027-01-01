@@ -59,9 +59,9 @@ const coppie = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push
 // l'ortofoto della Regione (js/orto.js, IODL 2.0) su tetti e terreno fuori dalla carreggiata; forme e
 // larghezze restano quelle di OpenStreetMap, Overture, LiDAR e Regione. Con ?orto=no non si carica
 // Tutta Udine a quadrati di 1300 m (tools/orto.py griglia); su PC in più la foto fitta del centro
-const griglia = await fetch('data/prova-orto.json').then(r => r.ok ? r.json() : []).catch(() => []);
-for (const r of griglia) if (r.url.endsWith('udine-g_-3_2.jpg')) r.vuoti = true;     // due buchi neri del server
-const riquadri = !griglia.length ? RIQUADRI.udine : TOCCO ? griglia : [RIQUADRI.udine[0], ...griglia];
+const quadrati = await fetch('data/prova-orto.json').then(r => r.ok ? r.json() : []).catch(() => []);
+for (const r of quadrati) if (r.url.endsWith('udine-g_-3_2.jpg')) r.vuoti = true;     // due buchi neri del server
+const riquadri = !quadrati.length ? RIQUADRI.udine : TOCCO ? quadrati : [RIQUADRI.udine[0], ...quadrati];
 const orto = loadOrto('udine', { elenco: riquadri, quante: TOCCO ? 3 : 4, vicino: 450 });
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
 const monumenti = await preparaMonumenti(R, orto).catch(e => { console.warn('monumenti', e); return null; });

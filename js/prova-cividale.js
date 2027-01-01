@@ -1,0 +1,107 @@
+// Cividale nella prova: la forra del Natisone, il Ponte del Diavolo, il Duomo e i palazzi di piazza del
+// Duomo sono i modelli del gioco (js/cividale.js), al loro posto nei dati. Stessa forma di
+// js/prova-monumenti.js, quella che js/prova-osm.js si aspetta
+import * as THREE from '../vendor/three.module.min.js';
+import { loadCity, segmentDistance } from './data.js';
+import { cividale } from './cividale.js';
+import { makeTextures } from './textures.js';
+import { Mesh } from './geom.js';
+
+const dentro = (r, x, z) => {                  // contorno [x0, z0, x1, z1, ...]
+  let si = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+    if ((r[i + 1] > z) !== (r[j + 1] > z) && x < r[i] + (z - r[i + 1]) / (r[j + 1] - r[i + 1]) * (r[j] - r[i])) si = !si;
+  return si;
+};
+
+// raccolta di muri con la stessa forma di quella del gioco
+function raccolta(cella = 20) {
+  const m = new Map(), tutti = new Set();
+  const giro = (x0, z0, x1, z1, fai) => {
+    for (let i = Math.floor(x0 / cella); i <= Math.floor(x1 / cella); i++)
+      for (let j = Math.floor(z0 / cella); j <= Math.floor(z1 / cella); j++) fai(i * 100000 + j);
+  };
+  return {
+    tutti,
+    add(x0, z0, x1, z1, v) {
+      tutti.add(v);
+      giro(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), k => m.has(k) ? m.get(k).push(v) : m.set(k, [v]));
+    },
+    near(x, z, r) {
+      const out = new Set();
+      giro(x - r, z - r, x + r, z + r, k => m.get(k)?.forEach(v => out.add(v)));
+      return out;
+    },
+  };
+}
+
+// gli edifici che js/cividale.js disegna da sé: Duomo, campanile, Pretorio, Municipio, casa del ponte
+const PROPRI = [1920, 1919, 1922, 1903, 1909];
+
+export async function preparaCividale() {
+  if (new URLSearchParams(location.search).get('monumenti') === 'no') return null;
+  const G = await loadCity('data/cividale.json', 'cividale');     // qui la forra è già scavata
+  const { box, edges, wet } = G.gorge;
+  const muri = raccolta();
+  G.walls = muri;                                                 // solo quelli dei modelli
+  const impronte = PROPRI.map(i => G.buildings[i].rings[0]);
+  const nelRiquadro = (x, z) => x > box.x0 && x < box.x1 && z > box.z0 && z < box.z1;
+  const riva = (x, z, entro) => wet(x, z) || edges.some(e => segmentDistance(x, z, ...e.s).d < entro);
+  const suImpronta = (x, z) => impronte.some(r => dentro(r, x, z));
+
+  async function costruisci(scena) {
+    const textures = await makeTextures();
+    const metrico = map => {
+      const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide });
+      const metres = map.userData.metres;
+      if (!metres) return material;
+      material.onBeforeCompile = shader => {
+        shader.uniforms.metres = { value: metres };
+        shader.vertexShader = 'uniform float metres;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+          {
+            float flatness = length(normal.xz);
+            if (flatness < 0.05) vMapUv = position.xz / metres;
+            else vMapUv = vec2(dot(position.xz, vec2(normal.z, -normal.x)) / flatness, position.y / flatness) / metres;
+          }`);
+      };
+      material.customProgramCacheKey = () => 'metric';
+      return material;
+    };
+    const mats = {
+      plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      brick: metrico(textures.brick), stone: metrico(textures.stone), tiles: metrico(textures.tiles),
+    };
+    const M = Object.fromEntries(Object.keys(mats).map(k => [k, new Mesh()])), gruppo = new THREE.Group();
+    gruppo.name = 'cividale';
+    cividale(G, M, gruppo);
+    for (const [k, m] of Object.entries(M)) if (!m.empty) gruppo.add(m.build(mats[k]));
+    scena.add(gruppo);
+    return true;
+  }
+
+  return {
+    attivi: new Set(), pesi: {}, gradini: [], costruisci,
+    intorno: () => ({ tassello: () => null, monumenti: () => {} }),
+    // il suolo con la forra, e il ciglio alla quota delle rive. Attorno al fiume le strade non lo spianano:
+    // il loro profilo LiDAR sul ponte è quello dell'acqua (l'impalcato non è nel rilievo) e le tirava giù
+    vicino: (x, z, r = 0) => nelRiquadro(x, z) && riva(x, z, 30 + r),
+    sempre: (x, z) => nelRiquadro(x, z),
+    terreno: (x, z, y) => nelRiquadro(x, z) ? G.ground(x, z) : y,
+    crudo: (x, z) => nelRiquadro(x, z) && riva(x, z, 55),
+    // il terreno visto da lontano è a maglie larghe: vicino al fiume va sotto, o coprirebbe la forra
+    fondo: (x, z, y) => nelRiquadro(x, z) && riva(x, z, 50) ? -32 : y,
+    piano: (x, z) => nelRiquadro(x, z) && Math.abs(G.height(x, z) - G.ground(x, z)) > 0.05 ? G.height(x, z) : undefined,
+    alza: (x, z) => nelRiquadro(x, z) ? Math.max(0, G.height(x, z) - G.ground(x, z)) : 0,      // l'impalcato del ponte
+    occupato: (x, z) => suImpronta(x, z) || nelRiquadro(x, z) && riva(x, z, 1),
+    coperto(anello) {
+      const n = anello.length, cx = anello.reduce((s, p) => s + p[0], 0) / n, cz = anello.reduce((s, p) => s + p[1], 0) / n;
+      return [[cx, cz], ...anello.map(([x, z]) => [(x + cx) / 2, (z + cz) / 2])].filter(p => suImpronta(...p)).length > n * 0.35
+        || impronte.some(r => { let s = 0, t = 0; for (let i = 0; i < r.length; i += 2) { s += r[i]; t += r[i + 1]; } return dentro(anello.flat(), s / r.length * 2, t / r.length * 2); });
+    },
+    muri: {
+      strade() {},
+      near: (x, z, r) => muri.near(x, z, r),
+      passa: w => muri.tutti.has(w) ? false : null,
+    },
+  };
+}

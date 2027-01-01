@@ -10,6 +10,7 @@ import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
 import { distanzaTriangolo } from './ingombri.js';
 import { preparaMonumenti } from './prova-monumenti.js';
+import { preparaCividale } from './prova-cividale.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
@@ -70,7 +71,7 @@ for (const r of quadrati) if (r.url.endsWith('udine-g_-3_2.jpg')) r.vuoti = true
 const riquadri = !quadrati.length ? RIQUADRI[CITTA] ?? [] : TOCCO ? quadrati : [RIQUADRI.udine[0], ...quadrati];
 const orto = loadOrto(CITTA, { elenco: riquadri, quante: TOCCO ? 3 : 4, vicino: 450 });
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
-const monumenti = !UDINE ? null : await preparaMonumenti(R, orto).catch(e => { console.warn('monumenti', e); return null; });
+const monumenti = await (UDINE ? preparaMonumenti(R, orto) : CITTA === 'cividale' ? preparaCividale() : Promise.resolve(null)).catch(e => { console.warn('monumenti', e); return null; });
 const LONTANO = indice.lontano;
 const quoteLontane = Float32Array.from(LONTANO.q, v => v / 10);
 function triangolo(q, nx, gx, gz) {           // la quota sui due triangoli della cella, come si disegna
@@ -91,12 +92,13 @@ const lisce = stradeLisce(indice.roads.map(([type, w, , p]) => ({ type, w: w / 1
 segna('strade');
 await fase(`Costruisco il centro di ${LUOGO.titolo}…`);
 // il colle non entra mai sotto la loggia di San Giovanni, che ha il suo pavimento piano
-const asciutto = (x, z, y) => monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
+const asciutto = (x, z, y) => UDINE && monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
 function* adatta(t) {
   t.fitte = new Map();
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
   const celle = [], prima = Float32Array.from(t.quote);
-  const corretto = (x, z, y) => asciutto(x, z, lisce.quota(x, z, monumenti?.vicino(x, z, PASSO) ? monumenti.terreno(x, z, y) : y));
+  const liscia = (x, z, y) => monumenti?.crudo?.(x, z) ? y : lisce.quota(x, z, y);     // sul ciglio della forra niente spianate
+  const corretto = (x, z, y) => asciutto(x, z, liscia(x, z, monumenti?.sempre?.(x, z) || monumenti?.vicino(x, z, PASSO) ? monumenti.terreno(x, z, y) : y));
   for (let j = 0; j <= CELLE; j++) {                                  // prima i nodi grossi
     for (let i = 0; i <= CELLE; i++) {
       const x = x0 + i * PASSO, z = z0 + j * PASSO, k = j * (CELLE + 1) + i;
@@ -107,7 +109,7 @@ function* adatta(t) {
   }
   // poi i nodi fini, dove la maglia grossa sbaglia di più di 3 cm (15 lontano dai monumenti)
   const punto = (i, j, a, b) => [x0 + (i + a / FITTO) * PASSO, z0 + (j + b / FITTO) * PASSO];
-  const vero = (x, z) => asciutto(x, z, lisce.quota(x, z, monumenti ? monumenti.terreno(x, z, grosso(t, x, z, prima)) : grosso(t, x, z, prima)));
+  const vero = (x, z) => asciutto(x, z, liscia(x, z, monumenti ? monumenti.terreno(x, z, grosso(t, x, z, prima)) : grosso(t, x, z, prima)));
   const scarto = celle.filter(([i, j]) => {
     for (let b = 0; b <= FITTO; b++)
       for (let a = 0; a <= FITTO; a++) {
@@ -168,6 +170,8 @@ const pedaneDi = lista => lista.filter(r => !coppie(r).some(p => monumenti?.alza
   return [0, 1, 2].map(k => ({ a: allarga(a, (2 - k) * 0.35), alto: ALZATA * (k + 1) / 3 }));
 });
 function suolo(x, z) {
+  const piano = monumenti?.piano?.(x, z);       // un impalcato sopra il vuoto (il Ponte del Diavolo)
+  if (piano !== undefined) return piano;
   let su = 0;
   for (const livelli of tasselloDi(x, z)?.pedane ?? []) for (const l of livelli) if (l.alto > su && dentro(l.a, x, z)) su = l.alto;
   return terreno(x, z) + su + (monumenti?.alza(x, z) ?? 0);
@@ -469,7 +473,10 @@ function disegnaPedane(t, terra, gruppo) {
 const sfondo = new THREE.Mesh(
   (() => {
     const L = LONTANO, pos = [], idx = [];
-    for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) pos.push(L.x0 + i * L.passo, quoteLontane[j * L.nx + i] - 2.5, L.z0 + j * L.passo);
+    for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) {
+      const x = L.x0 + i * L.passo, z = L.z0 + j * L.passo;
+      pos.push(x, monumenti?.fondo?.(x, z, quoteLontane[j * L.nx + i] - 2.5) ?? quoteLontane[j * L.nx + i] - 2.5, z);
+    }
     for (let j = 0; j < L.nz - 1; j++) for (let i = 0; i < L.nx - 1; i++) { const a = j * L.nx + i, c = a + L.nx; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     return maglia(pos, null, idx);
   })(),
@@ -742,7 +749,7 @@ if (disegnati) {
     if (linee) t.gruppo.add(linee);
   }
 }
-if (disegnati) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
+if (disegnati && monumenti.ingombri) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
 
 // ---- ora blu o giorno
 let stile = 'sera';

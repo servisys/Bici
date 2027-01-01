@@ -13,6 +13,7 @@ import { preparaMonumenti } from './prova-monumenti.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
+import { mappa } from './prova-mappa.js';
 import { altriMezzi } from './prova-mezzi.js';
 
 const $ = id => document.getElementById(id);
@@ -800,8 +801,17 @@ altri.cambia(mezzo);
 // la luce e gli effetti del gioco (cielo e meteo veri, ombre, grafica): js/prova-effetti.js
 const fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, terra, intonaco, vetroLampione, lampioni, case_, disegnati, city, mezzi: Object.values(MEZZI).map(m => m.ride.object) });
 
+// minimappa, mappa grande e navigatore: js/prova-mappa.js
+const carta = mappa({ dati, coppie, strade, edifici, city, scene, posti: POSTI, ride: () => ride, mezzo: () => mezzo, avviso,
+  porta: (x, z) => {
+    const r = city.nearestRoad(x, z, 250, s => s.type !== 0 && s.type !== 6);
+    if (!r) return false;
+    posa(r.x, r.z, r.heading, 0.8, 6); camPos = null;
+    return true;
+  } });
+
 // per le prove automatiche
-window.zona = { monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { carta, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
@@ -812,6 +822,7 @@ renderer.setAnimationLoop(ora => {
   if (lontano > R - 60) { ride.x *= (R - 60) / lontano; ride.z *= (R - 60) / lontano; }      // oltre non c'è niente
   if (!altri.inquadra(dt, vista)) inquadra(dt, ora / 1000);
   altri.dopo(dt, vista);
+  carta.aggiorna(dt);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });
   renderer.render(scene, camera);

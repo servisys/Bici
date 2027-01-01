@@ -8,6 +8,7 @@ import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
 import { distanzaTriangolo } from './ingombri.js';
 import { preparaMonumenti } from './prova-monumenti.js';
+import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 
 const $ = id => document.getElementById(id);
@@ -204,7 +205,9 @@ const city = {
   roofBase: (x, z) => suolo(x, z),
   onRoad: (x, z) => sullaStrada(x, z),
   walls: { near: (x, z, r) => { const out = muri.near(x, z, r); if (monumenti) for (const w of monumenti.muri.near(x, z, r)) out.add(w); return out; } },
-  inOpening: (w, x, z) => monumenti?.muri.passa(w, x, z) ?? !!sullaStrada(x, z, 0.2),
+  // quello che è solo disegnato (js/prova-solidi.js) si giudica dall'altezza di chi passa
+  inOpening: (w, x, z) => w.disegno ? sopraSotto(w, ride?.piedi ?? city.height(x, z), mezzo === 'piedi' ? 0.5 : 0.3)
+    : monumenti?.muri.passa(w, x, z) ?? !!sullaStrada(x, z, 0.2),
   openings: () => [],
   nearestRoad(x, z, max = 600, ok = () => true) {
     let migliore = null;
@@ -636,7 +639,7 @@ for (const nome of Object.keys(monumenti?.pesi ?? {})) {
 const inCasa = griglia(12);
 for (const b of edifici) inCasa.add(...b.box, b);
 const coperto = (x, z) => soffitti.has(quadretto(x, z)) || [...inCasa.near(x, z, 0.1)].some(b => dentro(b.anelli[0], x, z));
-const spazio = (x, z, r) => [...city.walls.near(x, z, r)].reduce((d, w) => w.step ? d : Math.min(d, segmentDistance(x, z, ...w).d), r);
+const spazio = (x, z, r) => [...city.walls.near(x, z, r)].reduce((d, w) => w.step || w.disegno && sopraSotto(w, city.height(x, z)) ? d : Math.min(d, segmentDistance(x, z, ...w).d), r);
 function libero(x, z, h, largo, avanti) {
   const s = sullaStrada(x, z, -0.2);
   const suGradini = (u, v) => MEZZI.piedi.ride.onStairs(u, v) || (monumenti?.alza(u, v) ?? 0) > 0.3;      // né su scale né su ripiani

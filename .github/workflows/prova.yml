@@ -1,6 +1,7 @@
 name: Controllo prova
 
-# La prova (prova-osm.html): gli oggetti stanno dove li mettono i dati, e le partenze sono all'aperto.
+# La prova (prova-osm.html): oggetti dove li mettono i dati, partenze all'aperto, gradinate che si
+# salgono, muri solidi e vuoti attraversabili.
 on:
   pull_request:
     paths: ['js/**', 'data/**', 'vendor/**', 'prova-osm.html', 'tools/prova_*.mjs', 'tools/prova_oggetti.py', '.github/workflows/prova.yml']
@@ -20,9 +21,11 @@ jobs:
           node-version: 22
       - run: npm install --no-save --no-package-lock playwright@1.63.0
       - run: npx playwright install --with-deps chromium
-      - name: Posizioni e partenze
+      - name: Posizioni, partenze, gradinate e muri
         run: |
           python3 -m http.server 8765 >/dev/null 2>&1 &
           sleep 2
           node tools/prova_posizioni.mjs
           node tools/prova_partenze.mjs
+          node tools/prova_piedi.mjs
+          node tools/prova_muri.mjs

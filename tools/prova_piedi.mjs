@@ -58,6 +58,9 @@ const esiti = await p.evaluate(async ({ SALITE, SOTTO, MINIMA }) => {
   // le gradinate dritte dichiarate dai monumenti (piazza Libertà e le altre): si parte ai piedi e si sale
   Z.city.stairs.filter(s => !s.y && s.reach > 0.5 && s.top > s.low + 0.2).forEach((s, n) => {
     const P = d => [s.a[0] + s.u[0] * s.len * 0.35 + s.out[0] * d, s.a[1] + s.u[1] * s.len * 0.35 + s.out[1] * d];
+    // dove in cima c'è il basamento della statua della Pace non si passa: è giusto così
+    const pace = Z.monumenti.oggetti.pace;
+    if (pace && Math.hypot(P(-0.2)[0] - pace[0], P(-0.2)[1] - pace[1]) < 3.5) return;
     SALITE[`gradinata ${n + 1} (${P(0).map(Math.round)})`] = [P(s.reach + 0.8), P(-0.2)];
   });
   for (const [nome, via] of Object.entries(SALITE)) {

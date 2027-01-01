@@ -29,8 +29,8 @@ const esiti = await p.evaluate(({ dati, ALTO }) => {
     // 8 cm di lato: i torniti hanno un forellino sull'asse
     raggio.set(new THREE.Vector3(x + 0.07, 200, z + 0.04), new THREE.Vector3(0, -1, 0));
     const h = raggio.intersectObjects(gruppi, true).find(h => h.object.isMesh);
-    const alto = h ? +(h.point.y - Z.city.height(x, z)).toFixed(1) : 0;
-    return { nome, x, z, fonte, alto, ok: alto >= ALTO[nome] };
+    const vero = h ? h.point.y - Z.city.height(x, z) : 0, alto = +vero.toFixed(1);
+    return { nome, x, z, fonte, alto, ok: vero >= ALTO[nome] - 0.01 };
   }));
 }, { dati, ALTO });
 console.table(esiti);

@@ -11,6 +11,7 @@ const SALITE = {                      // percorso a terra di ogni gradinata
   'rampe dello scalone, sinistra': 'scalone:-1',
   'rampe dello scalone, destra': 'scalone:1',
   'piazza Matteotti, dai bordi al centro': [[-118, -5], [-145, -5]],
+  'portico della salita, dal fondo all\'uscita': 'portico',
 };
 const MINIMA = { 'scalinata del Castello': 8, 'gradini a semicerchio del Castello': 1.5, 'rampe dello scalone, sinistra': 7.5, 'rampe dello scalone, destra': 7.5 };
 const SOTTO = 0.2;                    // di quanto i piedi possono stare sotto il disegno (mezzo gradino)
@@ -43,6 +44,14 @@ const esiti = await p.evaluate(async ({ SALITE, SOTTO, MINIMA }) => {
     const d = +quale, s = x => M + d * x;
     return [Q(M, AV + 6), Q(M, AV + 0.5), Q(s(0.9), (IN + AV) / 2), Q(s(7.2), (IN + AV) / 2), Q(s(8), (IN + AV) / 2), Q(s(7.9), (SP + IN) / 2), Q(s(1.9), (SP + IN) / 2)];
   };
+  // il portico della salita: a metà fra colonne e muro, dai gradini in basso a oltre il corpo in cima (js/landmarks.js)
+  const portico = () => {
+    const linea = [[29, -80], [39, -82], [52, -87], [59, -91], [66, -98], [82, -116], [88, -126], [91, -131], [92, -139]], off = 5.45;
+    const lati = linea.slice(1).map(([bx, bz], i) => { const [ax, az] = linea[i], l = Math.hypot(bx - ax, bz - az); return { ax, az, ux: (bx - ax) / l, uz: (bz - az) / l, l }; });
+    const tutta = lati.reduce((s, t) => s + t.l, 0);
+    const at = s => { let i = 0; while (i < lati.length - 1 && s > lati[i].l) s -= lati[i++].l; const t = lati[i]; return [t.ax + t.ux * s - t.uz * off, t.az + t.uz * s + t.ux * off]; };
+    return [-4, ...Array.from({ length: Math.ceil(tutta / 3) }, (_, k) => k * 3), tutta, tutta + 3.6, tutta + 7].map(at);
+  };
   const out = [];
   // le gradinate dritte dichiarate dai monumenti (piazza Libertà e le altre): si parte ai piedi e si sale
   Z.city.stairs.filter(s => !s.y && s.reach > 0.5 && s.top > s.low + 0.2).forEach((s, n) => {
@@ -50,7 +59,7 @@ const esiti = await p.evaluate(async ({ SALITE, SOTTO, MINIMA }) => {
     SALITE[`gradinata ${n + 1} (${P(0).map(Math.round)})`] = [P(s.reach + 0.8), P(-0.2)];
   });
   for (const [nome, via] of Object.entries(SALITE)) {
-    const P = typeof via === 'string' ? scalone(via.split(':')[1]) : via;
+    const P = via === 'portico' ? portico() : typeof via === 'string' ? scalone(via.split(':')[1]) : via;
     Z.scegli('piedi');
     const r = Z.ride;
     r.place(P[0][0], P[0][1], Math.atan2(P[1][0] - P[0][0], P[1][1] - P[0][1]));

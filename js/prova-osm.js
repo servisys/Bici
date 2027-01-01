@@ -13,6 +13,7 @@ import { preparaMonumenti } from './prova-monumenti.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
+import { altriMezzi } from './prova-mezzi.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -638,9 +639,11 @@ function attorno(x, z, raggio) {
 }
 const cambiati = () => {
   city.buildings = [...pronti.values()].flatMap(t => t.edifici ?? []);
-  if (volante) volante.surface = roofs(city);
+  // chi vola sta sopra i tetti: cambiano coi tasselli
+  const volanti = mezziVolanti?.() ?? [];
+  if (volanti.length) { const tetti = roofs(city); for (const r of volanti) r.surface = tetti; }
 };
-let lavoro = null, inArrivo = false, volante = null;      // l'elicottero, quando c'è: i tetti cambiano coi tasselli
+let lavoro = null, inArrivo = false, mezziVolanti = null;
 function carica() {
   if (lavoro) {
     if (lavoro.next().done) { lavoro = null; cambiati(); }
@@ -700,12 +703,13 @@ const MEZZI = {
   auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
   elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'VELOCE'] },
 };
-volante = MEZZI.elicottero.ride;
+mezziVolanti = () => Object.values(MEZZI).map(m => m.ride).filter(r => r.surface);
 let mezzo = 'bici', ride = bici, vista = 1, camPos = null;
 const comandi = joypad(() => ride), { touch, stick } = comandi;
 const tasti = new Set();
 const giu = (...c) => c.some(k => tasti.has(k) || touch.has(k));
 
+let altri = null;                       // gli altri mezzi del gioco (js/prova-mezzi.js)
 function scegli(id) {
   const da = ride;
   mezzo = id;
@@ -722,6 +726,7 @@ function scegli(id) {
   else posa(da.x, da.z, da.heading, 0.8, 6);              // si resta dove si è, se si può
   if (ride.flies) vista = 1;
   camPos = null;
+  altri?.cambia(id);
 }
 const tornaInStrada = () => {
   const r = city.nearestRoad(ride.x, ride.z, 600, s => s.type !== 0 && s.type !== 6);
@@ -935,8 +940,12 @@ await vai(0);
 comandi.mezzo(mezzo, ride);
 $('attesa').remove();
 
+altri = altriMezzi({ MEZZI, city, terreno: { x0: LONTANO.x0, z0: LONTANO.z0, nx: LONTANO.nx, nz: LONTANO.nz, cell: LONTANO.passo }, scene, camera, renderer, emi, comandi, tasti, avviso, scegli, ride: () => ride, mezzo: () => mezzo });
+altri.cambia(mezzo);
+cambiati();
+
 // la luce e gli effetti del gioco (cielo e meteo veri, ombre, grafica): js/prova-effetti.js
-fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comuni: [pietra, alzate], vetroLampione, disegnati, city,
+fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comuni: [pietra, alzate], vetroLampione, disegnati, city, mezzi: Object.values(MEZZI).map(m => m.ride.object),
   pezzi: () => [...pronti.values()].filter(t => t.fatto) });
 
 // per le prove automatiche
@@ -946,12 +955,13 @@ let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
   const dt = Math.min(0.05, (ora - prima) / 1000);
   prima = ora;
-  ride.update(dt, leggi());
+  ride.update(dt, altri.input(leggi()));
   // oltre il terreno non c'è niente
   ride.x = Math.max(LONTANO.x0 + 100, Math.min(LONTANO.x0 + (LONTANO.nx - 1) * LONTANO.passo - 100, ride.x));
   ride.z = Math.max(LONTANO.z0 + 100, Math.min(LONTANO.z0 + (LONTANO.nz - 1) * LONTANO.passo - 100, ride.z));
   carica();
-  inquadra(dt, ora / 1000);
+  if (!altri.inquadra(dt, vista)) inquadra(dt, ora / 1000);
+  altri.dopo(dt, vista);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });
   renderer.render(scene, camera);

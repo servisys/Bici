@@ -749,6 +749,7 @@ if (disegnati) {
   }
 }
 if (disegnati) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
+if (disegnati) city.rails = monumenti.rails;                       // i binari per il treno (js/prova-mezzi.js)
 
 // ---- ora blu o giorno
 let stile = 'sera';

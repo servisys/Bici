@@ -5,7 +5,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { Plane } from './mezzi.js';
 import { Moto } from './moto.js';
 import { Babbo } from './lambretta.js';
-import { Corriera } from './grossi.js';
+import { Corriera, Treno } from './grossi.js';
 import { Frecce } from './frecce.js';
 import { Navicella } from './navicella.js';
 import { Libero } from './libero.js';
@@ -43,6 +43,8 @@ export function altriMezzi({ MEZZI, city, terreno, scene, camera, renderer, emi,
   });
   for (const id of NON_IN_APP) delete MEZZI[id];
   for (const [id, m] of Object.entries(MEZZI)) acrobazie(m.ride, id, city);
+  // il treno dove ci sono i binari: si guida sulla ferrovia, la levetta sceglie agli scambi
+  if (city.rails?.length) MEZZI.treno = { name: '🚆 Treno', ride: new Treno(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] };
 
   // manubrio e cruscotti stanno attaccati alla telecamera
   const cockpit = new Cockpit(), abitacolo = new THREE.Group();
@@ -146,11 +148,13 @@ export function altriMezzi({ MEZZI, city, terreno, scene, camera, renderer, emi,
     r.model.root.visible = vista > 0;
     cockpit.root.visible = vista === 0 && id === 'bici';
     for (const m of Object.values(MEZZI)) if (m.ride.cabin) m.ride.cabin.visible = vista === 0 && m.ride === r;
-    if (!r.flies) { camPos = prima = null; return false; }
-    if (camPos && prima) { camPos.x += r.x - prima[0]; camPos.y += r.y - prima[1]; camPos.z += r.z - prima[2]; }
-    prima = [r.x, r.y, r.z];
+    // chi vola e il treno (lungo, e sui suoi binari) hanno la loro telecamera
+    if (!r.flies && !r.sulBinario) { camPos = prima = null; return false; }
+    const y = r.sulBinario ? r.object.position.y : r.y;
+    if (camPos && prima) { camPos.x += r.x - prima[0]; camPos.y += y - prima[1]; camPos.z += r.z - prima[2]; }
+    prima = [r.x, y, r.z];
     if (r.aim?.(camera, vista, dt)) { camPos = null; return true; }
-    const fx = Math.sin(r.heading), fz = Math.cos(r.heading), y = r.y;
+    const fx = Math.sin(r.heading), fz = Math.cos(r.heading);
     if (vista === 0) {
       camera.position.set(r.x + fx * (r.muso || 0), y + r.eye, r.z + fz * (r.muso || 0));
       const avanti = r.yoke ? y - 1.2 + 12 * r.vy / Math.max(20, r.speed) : y - 1.6;

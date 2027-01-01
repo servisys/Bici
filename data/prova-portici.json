@@ -1,9 +1,7 @@
 {
  "15144": {
-  "nota": "imbocco di via Mercatovecchio: le sagome di OpenStreetMap lasciano 2,8 m, la Regione misura 11,6 m di carreggiata e lì passavano gli autobus. Il piano terra arretra al filo della carreggiata, i piani sopra restano dove dice la sagoma",
-  "asse": [[-17.9, -37.4], [-29.2, -39.8]],
-  "lato": [-20, -55],
-  "carreggiata": 11.6,
-  "portico": 3
+  "nota": "imbocco di via Mercatovecchio: le sagome di OpenStreetMap lasciano 2,8 m, la Regione misura 11,6 m di carreggiata e lì passavano gli autobus. Lo spigolo verso la Loggia arretra al filo della carreggiata e il fronte resta dritto fino alla casa accanto",
+  "da": [-17.9, -38.6],
+  "a": [-14.6, -42.6]
  }
 }

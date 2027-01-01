@@ -161,7 +161,7 @@ export async function preparaGioco(nome) {
     intorno: () => ({ tassello: () => null, monumenti: () => {} }),
     // dove il gioco ha un rilievo fitto (i colli dei castelli) vale quello, strade già spianate
     vicino: nelRiquadro, sempre: nelRiquadro, crudo: nelRiquadro, terreno: (x, z, y) => nelRiquadro(x, z) ? G.ground(x, z) : y,
-    piano: impalcato, alza: () => 0,
+    piano: impalcato, impalcato: (x, z) => impalcato(x, z) !== undefined, alza: () => 0,
     prati: nome === 'gorizia' ? G.areas.filter(a => a.kind === 'green' && a.box[0] === 306).map(a => [a.rings[0].map(v => v * 10)]) : [],      // il prato del Castello
     occupato: (x, z) => suImpronta(x, z) || impalcato(x, z) !== undefined,
     coperto: anello => {

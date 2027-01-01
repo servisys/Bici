@@ -301,7 +301,7 @@ sole.position.set(-0.75, 0.42, 0.5);
 scene.add(emi, sole);
 const dueLivelli = PIANI && montaPiani({ city, dati: PIANI.dati, tratti, scene });
 // le città di mare (js/prova-mare.js): acqua, fondo e riva
-const datiMare = await caricaMare(CITTA, indice.tasselli, leggiDati);
+const datiMare = await caricaMare(CITTA, indice, leggiDati);
 const mare = datiMare && montaMare({ mare: datiMare, city, scene, lontano: LONTANO, strada: (x, z) => !!sullaStrada(x, z, 1) && !monumenti?.impalcato?.(x, z) });
 if (mare) monumenti?.barche?.(city);
 
@@ -616,7 +616,7 @@ const sfondo = new THREE.Mesh(
     const L = LONTANO, pos = [], idx = [];
     for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) {
       const x = L.x0 + i * L.passo, z = L.z0 + j * L.passo;
-      pos.push(x, mare?.lontano(x, z) ?? monumenti?.fondo?.(x, z, quoteLontane[j * L.nx + i] - 2.5) ?? quoteLontane[j * L.nx + i] - 2.5, z);
+      pos.push(x, mare?.lontano(x, z, quoteLontane[j * L.nx + i]) ?? monumenti?.fondo?.(x, z, quoteLontane[j * L.nx + i] - 2.5) ?? quoteLontane[j * L.nx + i] - 2.5, z);
     }
     for (let j = 0; j < L.nz - 1; j++) for (let i = 0; i < L.nx - 1; i++) { const a = j * L.nx + i, c = a + L.nx; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     return maglia(pos, null, idx);

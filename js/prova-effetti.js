@@ -74,7 +74,7 @@ function aloni(posti) {
   return o;
 }
 
-export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, terra, intonaco, vetroLampione, lampioni, case_, disegnati, city }) {
+export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, terra, intonaco, vetroLampione, lampioni, case_, disegnati, city, mezzi = [] }) {
   if (!globalThis.XPLORE_GRAFICA) return null;
   const posti = lampioni.map(([x, z]) => [x, city.height(x, z) + 4.55, z, 1]);
 
@@ -83,8 +83,10 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, ter
   suoloPerGrafica(terra);
   grafica.terreno(terra);
   const muri = new Set([intonaco]);
+  // (non i mezzi: la luce dei lampioni si calcola sui punti di cose ferme)
+  const mosso = o => { for (; o; o = o.parent) if (mezzi.includes(o) || o === camera) return true; return false; };
   scene.traverse(o => {
-    if (o.isMesh && !o.isInstancedMesh && o.material?.isMeshLambertMaterial && o.material !== terra && o.matrixWorld.equals(new THREE.Matrix4())) muri.add(o.material);
+    if (o.isMesh && !o.isInstancedMesh && !mosso(o) && o.material?.isMeshLambertMaterial && o.material !== terra && o.matrixWorld.equals(new THREE.Matrix4())) muri.add(o.material);
   });
   for (const m of muri) grafica.muro(m, { rilievo: 0 });
 
@@ -167,9 +169,10 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, ter
 
   // chi fa ombra: tutto ciò che è illuminato (il terreno la riceve soltanto)
   let ripassa = 0;
+  const diCamera = o => { for (; o; o = o.parent) if (o === camera) return true; return false; };     // gli abitacoli
   function segna() {
     scene.traverse(o => {
-      if (!o.isMesh || !(o.material?.isMeshLambertMaterial || o.material?.isMeshStandardMaterial || o.material?.isMeshPhongMaterial)) return;
+      if (!o.isMesh || diCamera(o) || !(o.material?.isMeshLambertMaterial || o.material?.isMeshStandardMaterial || o.material?.isMeshPhongMaterial)) return;
       o.receiveShadow = true;
       // alberi e pali sono copie di tutta la città: nell'ombra entrerebbero tutti quanti, ogni volta
       o.castShadow = o.material !== terra && !o.isInstancedMesh && o !== chiome;
@@ -197,6 +200,56 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, ter
     }
     chiome.count = n;
     chiome.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---- con la nebbia si vede poco, e quello che la nebbia copre del tutto non si disegna: la
+  // telecamera si ferma poco oltre, e delle copie sparse per tutta la città (alberi, pali, lampioni)
+  // restano quelle vicine. Salendo si esce dal banco e si torna a vedere più lontano
+  const sparse = scene.children.filter(o => o.isInstancedMesh && o !== chiome && o.count > 100);
+  let vicine = null, copieQui = null, copieRaggio = 0;
+  function soloVicine(x, z, raggio) {
+    vicine ||= sparse.map(o => {
+      const c = new THREE.InstancedMesh(o.geometry, o.material, o.count);
+      c.frustumCulled = false;
+      c.raycast = () => {};
+      scene.add(c);
+      return c;
+    });
+    if (copieQui && Math.hypot(x - copieQui.x, z - copieQui.y) < 10 && Math.abs(raggio - copieRaggio) < 20) return;
+    copieQui = new THREE.Vector2(x, z);
+    copieRaggio = raggio;
+    sparse.forEach((o, k) => {
+      let n = 0;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, posto_);
+        if (Math.hypot(posto_.elements[12] - x, posto_.elements[14] - z) < raggio + 12) vicine[k].setMatrixAt(n++, posto_);
+      }
+      vicine[k].count = n;
+      vicine[k].instanceMatrix.needsUpdate = true;
+    });
+  }
+  let fitta = false;
+  function nebbia(ride, suolo) {
+    const c = oggi.nebbia > 0.05;
+    const lontano = c ? 120 + Math.max(0, camera.position.y - suolo - 40) * 8 : 0;
+    const far = c ? Math.min(6000, Math.round(lontano * 1.08)) : 6000;
+    if (Math.abs(camera.far - far) > 2) {
+      camera.far = far;
+      camera.updateProjectionMatrix();
+      sky.scale.setScalar(Math.min(1, far * 0.9 / 900));       // il cielo deve stare dentro
+    }
+    if (c) {
+      scene.fog.near = 2;
+      scene.fog.far = lontano;
+      soloVicine(ride.x, ride.z, lontano);
+    }
+    if (c !== fitta) {
+      fitta = c;
+      copieQui = null;
+      for (const o of sparse) o.visible = !c;
+      for (const o of vicine ?? []) o.visible = c;
+      if (c && vicine) soloVicine(ride.x, ride.z, lontano);
+    }
   }
 
   // se i fotogrammi calano per qualche secondo si alleggerisce un passo alla volta
@@ -227,6 +280,12 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, ter
       // per la grafica i lampioni sono come quelli di una città del gioco
       const mondo = { chunks: new Map([[0, { group: { userData: { luci: posti } } }]]), city: {} };
       grafica.prima(dt, { camera, world: mondo, gruppo: null, giocatore: ride, suolo: qui });
+      nebbia(ride, qui);
+      if (fitta) {
+        aria.C.gHdrForza.value = 0;                 // niente foto del cielo: la nebbia lo copre
+        const banchi = THREE.UniformsLib.fog.gAria?.value;
+        if (banchi && TOCCO) banchi[3] = 0;        // sul telefono niente banchi mossi, costano a ogni punto
+      }
       alberiVicini(ride.x, ride.z);
       ombre?.prima({ punto: ride, avanti: ride.heading, velocita: ride.speed, world: null, gruppo: null, dentro: true });
     },

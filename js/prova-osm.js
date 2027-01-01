@@ -13,6 +13,7 @@ import { preparaMonumenti } from './prova-monumenti.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
+import { altriMezzi } from './prova-mezzi.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -573,6 +574,7 @@ const comandi = joypad(() => ride), { touch, stick } = comandi;
 const tasti = new Set();
 const giu = (...c) => c.some(k => tasti.has(k) || touch.has(k));
 
+let altri = null;                       // gli altri mezzi del gioco (js/prova-mezzi.js)
 function scegli(id) {
   const da = ride;
   mezzo = id;
@@ -589,6 +591,7 @@ function scegli(id) {
   else posa(da.x, da.z, da.heading, 0.8, 6);              // si resta dove si è, se si può
   if (ride.flies) vista = 1;
   camPos = null;
+  altri?.cambia(id);
 }
 const tornaInStrada = () => {
   const r = city.nearestRoad(ride.x, ride.z, 600, s => s.type !== 0 && s.type !== 6);
@@ -791,8 +794,11 @@ vai(0);
 comandi.mezzo(mezzo, ride);
 $('attesa').remove();
 
+altri = altriMezzi({ MEZZI, city, terreno: { x0: -R, z0: -R, nx: LATO + 1, nz: LATO + 1, cell: PASSO }, scene, camera, renderer, emi, comandi, tasti, avviso, scegli, ride: () => ride, mezzo: () => mezzo });
+altri.cambia(mezzo);
+
 // la luce e gli effetti del gioco (cielo e meteo veri, ombre, grafica): js/prova-effetti.js
-const fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, terra, intonaco, vetroLampione, lampioni, case_, disegnati, city });
+const fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, terra, intonaco, vetroLampione, lampioni, case_, disegnati, city, mezzi: Object.values(MEZZI).map(m => m.ride.object) });
 
 // per le prove automatiche
 window.zona = { monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
@@ -801,10 +807,11 @@ let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
   const dt = Math.min(0.05, (ora - prima) / 1000);
   prima = ora;
-  ride.update(dt, leggi());
+  ride.update(dt, altri.input(leggi()));
   const lontano = Math.hypot(ride.x, ride.z);
   if (lontano > R - 60) { ride.x *= (R - 60) / lontano; ride.z *= (R - 60) / lontano; }      // oltre non c'è niente
-  inquadra(dt, ora / 1000);
+  if (!altri.inquadra(dt, vista)) inquadra(dt, ora / 1000);
+  altri.dopo(dt, vista);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });
   renderer.render(scene, camera);

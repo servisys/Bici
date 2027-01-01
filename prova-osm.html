@@ -166,6 +166,8 @@
   #where { top: 146px; }
   #effetti { position: fixed; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 80%; overflow: auto; display: flex; flex-direction: column; gap: 8px; font: 14px system-ui, sans-serif; }
   #effetti[hidden] { display: none; }
+  #mezzi { position: fixed; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 94vw); max-height: 86%; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  #mezzi[hidden] { display: none; }
   @media (pointer: coarse) { #credito { font-size: 9px; } }
 </style>
 </head>
@@ -173,7 +175,7 @@
 <canvas id="view"></canvas>
 <div id="attesa">Costruisco il centro di Udine…</div>
 <div id="hud" class="panel"><span id="speed">0</span> <small>km/h</small><br><small><span id="fps">–</span> fotogrammi/s</small><br><span id="etichetta">Prova OpenStreetMap</span></div>
-<div id="tools"><button id="btn-ride">🚲 Bici</button><button id="btn-cam">Visuale</button><button id="btn-road">Torna in strada</button><button id="btn-luce">🌆 Ora blu</button><button id="btn-altezze">📏 Altezze: OpenStreetMap</button><button id="btn-vai">📍 Vai</button><button id="btn-monumenti">🏛️ Monumenti: sì</button><button id="share" onclick="location.href='friuli.html?citta=udine'">↩︎ Gioco di oggi</button></div>
+<div id="tools"><button id="btn-ride">🚲 Bici</button><button id="btn-slow" hidden>🐢 Piano: no</button><button id="btn-cam">Visuale</button><button id="btn-road">Torna in strada</button><button id="btn-luce">🌆 Ora blu</button><button id="btn-altezze">📏 Altezze: OpenStreetMap</button><button id="btn-vai">📍 Vai</button><button id="btn-monumenti">🏛️ Monumenti: sì</button><button id="share" onclick="location.href='friuli.html?citta=udine'">↩︎ Gioco di oggi</button></div>
 <div id="where"><div id="street"></div></div>
 <div id="pad">
   <div id="stick"><div id="knob"></div></div>
@@ -182,7 +184,12 @@
   <button id="sprint" data-key="ShiftLeft">SCATTO</button>
   <button id="up" data-key="KeyE" hidden>SU</button>
   <button id="down" data-key="KeyQ" hidden>GIÙ</button>
+  <button id="smoke" hidden>FUMO</button>
+  <button id="slow" hidden>PIANO</button>
   <button id="hand" data-key="Space" hidden>DERAPA</button>
+  <button id="jump" data-key="KeyJ" hidden>SALTA</button>
+  <button id="acro" data-key="KeyK" hidden>ACRO</button>
+  <div id="look" role="button" aria-label="Guardati attorno: tieni e trascina">👁️</div>
 </div>
 <div id="toast" class="panel" hidden></div>
 <div id="credito">Dati © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://overturemaps.org">Overture Maps</a> · terreno LiDAR <a href="https://www.regione.fvg.it">Regione FVG</a> (IODL 2.0)</div>

@@ -43,7 +43,7 @@ def download():
     query = b.opener()
     x, y = R / b.KX, R / b.KZ
     bb = (b.LON0 - x, b.LAT0 - y, b.LON0 + x, b.LAT0 + y)
-    out = {'buildings': query('theme=buildings/type=building/', ['names', 'height', 'num_floors', 'class', 'geometry'], bb),
+    out = {'buildings': query('theme=buildings/type=building/', ['names', 'height', 'num_floors', 'class', 'sources', 'geometry'], bb),
            'segments': query('theme=transportation/type=segment/', ['names', 'subtype', 'class', 'subclass', 'road_flags', 'geometry'], bb)}
     for key in ('water', 'land_use', 'land'):
         out[key] = query(f'theme=base/type={key}/', ['subtype', 'class', 'geometry'], bb)
@@ -101,10 +101,17 @@ def lidar_heights():
 def build(raw):
     zone = Point(0, 0).buffer(R)
     game, polys, tree, high = lidar_heights()
-    buildings, missing = [], 0
+    buildings, missing, finti = [], 0, 0
+    piazze = unary_union([p for s in ('land_use', 'land') for f in raw[s] if f['class'] in ('pedestrian', 'plaza')
+                          for p in b.polygons(b.project(wkb.loads(f['geometry'])))])
     for f in raw['buildings']:
         g = b.project(wkb.loads(f['geometry']))
         if not zone.contains(g.representative_point()):
+            continue
+        # in mezzo a una piazza, una sagoma vista solo dal satellite (non in OpenStreetMap) è un ombrellone,
+        # un banco o un'auto scambiati per casa
+        if all(x['dataset'].startswith('Microsoft') for x in f['sources']) and g.intersection(piazze).area > 0.6 * g.area:
+            finti += 1
             continue
         h = f['height'] or (f['num_floors'] or 0) * 3.1
         missing += not h
@@ -130,8 +137,6 @@ def build(raw):
         for ln in b.lines(b.project(wkb.loads(s['geometry'])).intersection(zone)):
             if ln.length >= 1:
                 linee.append((s['class'], s.get('subclass'), (s['names'] or {}).get('primary') or '', ln))
-    piazze = unary_union([p for s in ('land_use', 'land') for f in raw[s] if f['class'] in ('pedestrian', 'plaza')
-                          for p in b.polygons(b.project(wkb.loads(f['geometry'])))])
     linee = [l for l in linee if not (l[0] in ('pedestrian', 'footway') and l[3].length < 60 and l[3].intersection(piazze).length > 0.7 * l[3].length)]
     strade = strade_osm.raddrizza(strade_osm.vie(strade_osm.archi(strade_osm.ripulisci(linee))))
     for q in strade:
@@ -173,6 +178,9 @@ def build(raw):
         return float((griglia[j, i] * (1 - fx) + griglia[j, i + 1] * fx) * (1 - fz) + (griglia[j + 1, i] * (1 - fx) + griglia[j + 1, i + 1] * fx) * fz)
     strade_osm.profili(strade, quota)
     piana = strade_osm.spiana(griglia, -R, passo, strade)
+    gradini = [l[3] for l in linee if l[0] == 'steps']
+    pedane = [ring(p.exterior) for p in b.polygons(piazze) if p.area > 300 and strade_osm.rialzata(p, gradini)]
+    print(f'sagome finte tolte dalle piazze {finti}, piazze rialzate {len(pedane)}')
     roads = [[strade_osm.CLASSI[q['c']][0], round(strade_osm.CLASSI[q['c']][1] * 10), q['n'],
               [v for x, z in q['p'] for v in (round(x * 10), round(z * 10))]] for q in strade if len(q['p']) > 1]
     print(f'case ritagliate {ritagliate}, attraversate da un passaggio {passaggi}')
@@ -210,7 +218,7 @@ def build(raw):
     print(f'edifici {len(buildings)} (senza altezza {missing}, con confronto LiDAR {sum(1 for q in buildings if q["l"])}) '
           f'strade {len(roads)} alberi {len(trees)}')
     return {'r': R, 'buildings': buildings, 'roads': roads, 'areas': areas, 'water': water,
-            'trees': [round(v * 10) for p in trees for v in p], 'quote': [int(v) for v in np.round(piana * 10).ravel()]}
+            'trees': [round(v * 10) for p in trees for v in p], 'pedane': pedane, 'quote': [int(v) for v in np.round(piana * 10).ravel()]}
 
 
 def ring_line(ln):

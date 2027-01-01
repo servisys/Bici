@@ -221,3 +221,16 @@ def spiana(griglia, x0, passo, strade):
             pesi[j0:j1 + 1, i0:i1 + 1] += p
             forza[j0:j1 + 1, i0:i1 + 1] = np.maximum(forza[j0:j1 + 1, i0:i1 + 1], w)
     return np.where(pesi > 0, griglia * (1 - forza) + forza * somma / np.maximum(pesi, 1e-12), griglia)
+
+
+def rialzata(piazza, gradini):
+    """Una piazza è rialzata se OpenStreetMap segna gradini corti sul suo bordo, su almeno tre lati."""
+    bordo = piazza.exterior.buffer(2.5)
+    c, lati = piazza.centroid, []
+    for g in gradini:
+        if g.length >= 8 or g.intersection(bordo).length <= 0.6 * g.length:
+            continue
+        a = math.degrees(math.atan2(g.centroid.y - c.y, g.centroid.x - c.x))
+        if all(abs((a - b + 180) % 360 - 180) >= 60 for b in lati):
+            lati.append(a)
+    return len(lati) >= 3

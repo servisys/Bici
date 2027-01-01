@@ -41,11 +41,40 @@ const coppie = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push
 // serve per disegnare e per camminarci: niente ruote sotto il prato
 const LATO = 400, PASSO = 2 * R / LATO;
 const quote = Float32Array.from(dati.quote, v => v / 10);
-function suolo(x, z) {
+function terreno(x, z) {
   const gx = Math.max(0, Math.min(LATO - 0.001, (x + R) / PASSO)), gz = Math.max(0, Math.min(LATO - 0.001, (z + R) / PASSO));
   const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * (LATO + 1) + i;
   const a = quote[k], b = quote[k + 1], c = quote[k + LATO + 1], d = quote[k + LATO + 2];
   return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+}
+
+// ---- piazze rialzate: tre gradini tutto attorno (il ripiano è 40 cm sopra il selciato)
+const ALZATA = 0.4;
+const dentro = (a, x, z) => {
+  let si = false;
+  for (let i = 0, j = a.length - 1; i < a.length; j = i++)
+    if ((a[i][1] > z) !== (a[j][1] > z) && x < a[i][0] + (z - a[i][1]) / (a[j][1] - a[i][1]) * (a[j][0] - a[i][0])) si = !si;
+  return si;
+};
+// il contorno allargato di d metri, per i gradini
+function allarga(a, d) {
+  let area = 0;
+  a.forEach((p, i) => { const q = a[(i + 1) % a.length]; area += p[0] * q[1] - q[0] * p[1]; });
+  const s = Math.sign(area);
+  const fuori = a.map((p, i) => { const q = a[(i + 1) % a.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [s * (q[1] - p[1]) / l, -s * (q[0] - p[0]) / l]; });
+  return a.map((p, i) => {
+    const m = fuori[(i + a.length - 1) % a.length], n = fuori[i], k = d / Math.max(0.35, 1 + m[0] * n[0] + m[1] * n[1]);
+    return [p[0] + (m[0] + n[0]) * k, p[1] + (m[1] + n[1]) * k];
+  });
+}
+const pedane = dati.pedane.map(r => {
+  const a = coppie(r).filter((p, i, t) => { const q = t[(i + 1) % t.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.5; });
+  return [0, 1, 2].map(k => ({ a: allarga(a, (2 - k) * 0.35), alto: ALZATA * (k + 1) / 3 }));
+});
+function suolo(x, z) {
+  let su = 0;
+  for (const livelli of pedane) for (const l of livelli) if (l.alto > su && dentro(l.a, x, z)) su = l.alto;
+  return terreno(x, z) + su;
 }
 
 // ---- strade, per sapere dove si è e per i varchi nei muri
@@ -241,6 +270,44 @@ for (let tz = 0; tz < PEZZI; tz++) for (let tx = 0; tx < PEZZI; tx++) {
   g.setIndex(idx);
   g.computeVertexNormals();
   scene.add(new THREE.Mesh(g, terra));
+}
+
+// le pedane: il piano ha lo stesso selciato dipinto, le alzate sono di pietra chiara
+const pietra = new THREE.MeshLambertMaterial({ color: '#ddd6c6' });
+const alzate = new THREE.MeshLambertMaterial({ color: '#8f887c', side: THREE.DoubleSide });
+for (const livelli of pedane) {
+  let sotto = 0;
+  for (const { a, alto } of livelli) {
+    const pos = [], uv = [], lati = [];
+    const vertice = ([x, z]) => { pos.push(x, terreno(x, z) + alto, z); uv.push((x + R) / (2 * R), 1 - (z + R) / (2 * R)); };
+    // triangoli spezzati finché sono piccoli, per seguire il terreno
+    const spezza = (p, q, r, n) => {
+      const m = (u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
+      if (n) { const pq = m(p, q), qr = m(q, r), rp = m(r, p); for (const t of [[p, pq, rp], [pq, q, qr], [rp, qr, r], [pq, qr, rp]]) spezza(...t, n - 1); return; }
+      const su = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;
+      for (const v of su ? [p, q, r] : [p, r, q]) vertice(v);
+    };
+    const piatti = a.map(p => new THREE.Vector2(...p));
+    for (const t of THREE.ShapeUtils.triangulateShape(piatti, [])) spezza(...t.map(i => a[i]), 4);
+    a.forEach((p, i) => {
+      const q = a[(i + 1) % a.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3);
+      for (let k = 0; k < n; k++) {
+        const [u, v] = [k, k + 1].map(j => [p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
+        const y = w => terreno(...w) + sotto, Y = w => terreno(...w) + alto;
+        lati.push(u[0], y(u), u[1], v[0], y(v), v[1], u[0], Y(u), u[1], u[0], Y(u), u[1], v[0], y(v), v[1], v[0], Y(v), v[1]);
+      }
+    });
+    // i due gradini sono di pietra chiara, il ripiano ha il selciato
+    const ripiano = alto > ALZATA - 0.01;
+    for (const [p, materiale, mappa] of [[pos, ripiano ? terra : pietra, ripiano && uv], [lati, alzate]]) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      if (mappa) g.setAttribute('uv', new THREE.Float32BufferAttribute(mappa, 2));
+      g.computeVertexNormals();
+      scene.add(new THREE.Mesh(g, materiale));
+    }
+    sotto = alto;
+  }
 }
 
 // ---- le case: le finestre le calcola la scheda grafica, da lontano sfumano
@@ -459,6 +526,7 @@ for (let k = 0; k < 24; k++) {
   if (d > guarda[1]) guarda = [h, d];
 }
 POSTI[0] = ['Piazza Libertà', largo[0], largo[1], guarda[0]];
+POSTI.push(['Piazza Matteotti', -146, 31, Math.PI]);
 function vai(n) {
   const [, x, z, verso] = POSTI[n % POSTI.length];
   const r = city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);

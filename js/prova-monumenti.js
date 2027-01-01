@@ -5,6 +5,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { loadCity, segmentDistance, bbox } from './data.js';
 import { World } from './world.js';
+import { ortoRoof } from './orto.js';
 import { makeTextures } from './textures.js';
 import { Mesh } from './geom.js';
 import { landmarkOf, piazza } from './landmarks.js';
@@ -100,7 +101,7 @@ function pianoDietroLoggia(G) {
 // data/prova-portici-vie.json. Altrove il portico c'è solo dove lo mostra una foto
 const conPortico = (tratti, via, casa, z) => /Mercatovecchio/.test(via) || !!tratti[via]?.case.includes(casa) && z < tratti[via].finoAz;
 
-export async function preparaMonumenti(raggio) {
+export async function preparaMonumenti(raggio, orto) {
   const chiesti = new URLSearchParams(location.search).get('monumenti');
   if (chiesti === 'no') return null;
   const attivi = new Set(chiesti ? chiesti.split(',').filter(g => NOMI[g]) : Object.keys(NOMI));
@@ -326,6 +327,7 @@ export async function preparaMonumenti(raggio) {
       flat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       shade: contactMaterial(),
     };
+    if (orto) for (const k of ['tiles', 'flat']) ortoRoof(mats[k], orto);     // i tetti, come nel gioco
     for (const k of ['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'plaster', 'shop', 'door']) weather(mats[k]);
     const finestre = [...textures.night.map((t, i) => [`f${i}`, t]), ['shop', textures.nightShop], ['door', textures.nightDoor]]
       .map(([k, t]) => Object.assign(mats[k], { emissiveMap: t }));

@@ -6,6 +6,7 @@ const MEZZI = [
   ['bici', '🚲', 'Bici'], ['piedi', '🚶', 'A piedi'], ['auto', '🚗', 'Auto'], ['motostrada', '🏍️', 'Moto'], ['motocross', '🏁', 'Cross'],
   ['corriera', '🚌', 'Corriera'], ['babbo', '🎅', 'Babbo Natale'], ['elicottero', '🚁', 'Elicottero'], ['aereo', '✈️', 'Aereo'],
   ['navicella', '🚀', 'Airone'], ['corvo', '🛸', 'Corvo'], ['deltaplano', '🪁', 'Deltaplano'], ['parapendio', '🪂', 'Parapendio'], ['paracadute', '🤸', 'Paracadute'],
+  ['treno', '🚆', 'Treno'],
 ];
 const LUOGHI = [['', 'Udine'], ['cividale', 'Cividale del Friuli']];
 const COMANDI = [
@@ -52,7 +53,7 @@ pronta().then(zona => {
     luogo.value = query.get('citta') || '';
     luogo.onchange = () => { const q = new URLSearchParams(location.search); q.delete('qui'); if (luogo.value) q.set('citta', luogo.value); else q.delete('citta'); location.search = q; };
     const partenza = nuovo('select', {}, nuovo('option', { value: '', textContent: 'Dove sono ora' }), ...zona.POSTI.map(([nome], i) => nuovo('option', { value: i, textContent: nome })));
-    const mezzi = nuovo('div', { className: 'mezzi' }, ...MEZZI.map(([id, icona, nome]) => {
+    const mezzi = nuovo('div', { className: 'mezzi' }, ...MEZZI.filter(([id]) => id !== 'treno' || zona.city.rails?.length).map(([id, icona, nome]) => {
       const b = nuovo('button', { type: 'button', onclick: () => { mezzo = id; for (const t of mezzi.children) t.setAttribute('aria-pressed', t === b); } }, nuovo('span', { textContent: icona }), nome);
       b.setAttribute('aria-pressed', id === mezzo);
       return b;

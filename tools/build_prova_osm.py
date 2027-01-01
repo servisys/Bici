@@ -12,7 +12,7 @@ Uso:  pip install pyarrow shapely numpy pillow
 import json, math, os, re, sys
 from shapely import wkb, constrained_delaunay_triangles
 from shapely.geometry import Polygon, Point, LineString, box
-from shapely.ops import unary_union
+from shapely.ops import unary_union, substring
 from shapely.strtree import STRtree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -148,6 +148,30 @@ def riassunto(conti):
           f'oltre 1 m sul {100 * (assi > 1).mean():.0f}%')
 
 
+def restringi(pezzi, casa):
+    """Stringe, solo davanti alla casa, le vie che ne coprirebbero più di un decimo. Mai sotto 2,4 m."""
+    fuori, fatto = [], 0
+    for q in pezzi:
+        if strade_osm.CLASSI[q['c']][0] > 4 or len(q['p']) < 2:
+            fuori.append(q)
+            continue
+        linea = LineString(q['p'])
+        d = linea.distance(casa)
+        larga = max(2.4, 2 * (d - 0.3))
+        if d >= q['w'] / 2 + 0.3 or larga >= q['w'] - 0.1 or d < 1.2 or casa.intersection(linea.buffer(q['w'] / 2, cap_style='flat')).area < 0.1 * casa.area:
+            fuori.append(q)
+            continue
+        vicini = casa.intersection(linea.buffer(q['w'] / 2 + 0.3))
+        lungo = [linea.project(Point(c)) for p in b.polygons(vicini) for c in p.exterior.coords]
+        a, z = max(0, min(lungo) - 3), min(linea.length, max(lungo) + 3)
+        tratti = [(0, a, q['w']), (a, z, round(larga, 1)), (z, linea.length, q['w'])]
+        for da, fino, w in tratti:
+            if fino - da > 0.3:
+                fuori.append({**q, 'p': [tuple(c) for c in substring(linea, da, fino).coords], 'w': w})
+        fatto += 1
+    return fuori, fatto
+
+
 def build(raw):
     zone = box(X0, Z0, X0 + NI * TASSELLO, Z0 + NJ * TASSELLO)
     contiene = prep(zone).contains
@@ -181,16 +205,35 @@ def build(raw):
             q = p.representative_point()
             lidar = next((high[i] for i in tree.query(q) if polys[i].contains(q) and abs(polys[i].area - p.area) < 0.35 * p.area), 0)
             satellite = all(x['dataset'].startswith('Microsoft') for x in f['sources'])
-            buildings.append({'g': p, 'sat': satellite, 'h': round(h * 10), 'l': round(lidar * 10), 'k': kind, 'n': name})
+            buildings.append({'g': p, 'sat': satellite, **({'o': 1} if cls in ('roof', 'shelter', 'carport') else {}), 'h': round(h * 10), 'l': round(lidar * 10), 'k': kind, 'n': name})
 
     linee = []
+    muri_osm = [q['g'] for q in buildings if not q['sat'] and not q.get('o')]
+    albero_osm, coperti = STRtree(muri_osm), []
     for s in raw['segments']:
         # galleria vera solo se copre quasi tutto il tratto: un arco o una porta (via Manin) resta strada
         galleria = sum((x['between'][1] - x['between'][0]) if x.get('between') else 1
                        for x in (s.get('road_flags') or []) if 'is_tunnel' in (x.get('values') or []))
         if s['subtype'] != 'road' or s['class'] not in strade_osm.CLASSI or galleria > 0.6:
             continue
-        for ln in b.lines(b.project(wkb.loads(s['geometry'])).intersection(zone)):
+        tutta = b.project(wkb.loads(s['geometry']))
+        for x in s.get('road_flags') or []:              # passaggi coperti e gallerie, dove li segna OpenStreetMap
+            if {'is_covered', 'is_tunnel'} & set(x.get('values') or []):
+                coperti.append(substring(tutta, *(x.get('between') or (0, 1)), normalized=True))
+        # i tratti lunghi in galleria non stanno in superficie (restavano nel profilo e tiravano su le vie)
+        sopra = tutta
+        gallerie = [substring(tutta, *x['between'], normalized=True) for x in (s.get('road_flags') or [])
+                    if x.get('between') and 'is_tunnel' in (x.get('values') or [])]
+        gallerie = [g for g in gallerie if g.length > 40]
+        if gallerie:
+            sopra = tutta.difference(unary_union(gallerie).buffer(0.05))
+        taglio = sopra.intersection(zone)
+        # 'unknown' sono vie che OpenStreetMap non ha (TomTom): dove entrano in una casa si fermano al muro
+        if s['class'] == 'unknown':
+            dentro = [muri_osm[i] for i in albero_osm.query(taglio, predicate='intersects')]
+            if dentro:
+                taglio = taglio.difference(unary_union(dentro))
+        for ln in b.lines(taglio):
             if ln.length >= 1:
                 linee.append((s['class'], s.get('subclass'), (s['names'] or {}).get('primary') or '', ln))
     linee = [l for l in linee if not (l[0] in ('pedestrian', 'footway') and l[3].length < 60 and l[3].intersection(piazze).length > 0.7 * l[3].length)]
@@ -227,6 +270,22 @@ def build(raw):
         if larga < q['w'] - 0.1:
             q['w'], strette = round(larga, 1), strette + 1
     print(f'larghezze stimate ristrette allo spazio fra le case: {strette} tratti')
+    # le case sotto cui passa una via coperta restano intere, col varco al piano terra
+    coperti = unary_union([c for c in coperti if not c.is_empty])
+    for q in buildings:
+        if not q.get('o') and q['g'].intersection(coperti).length > 1:
+            q['v'] = 1
+    # una casa che l'asse di OpenStreetMap non attraversa, ma la nostra carreggiata sì: la via lì si stringe
+    assi = [l[3] for l in linee]
+    albero_assi = STRtree(assi)
+    locali = 0
+    for q in buildings:
+        g = q['g']
+        if q['sat'] or q.get('o') or q.get('v') or any(assi[i].intersection(g).length > 1 for i in albero_assi.query(g, predicate='intersects')):
+            continue
+        pezzi, fatto = restringi(pezzi, g)
+        locali += fatto
+    print(f'vie ristrette davanti a una casa: {locali}')
     # le case non stanno sulla carreggiata: si ritagliano; se ne resterebbe meno di metà è un passaggio
     carreggiata = [LineString(q['p']).buffer(q['w'] / 2 + 0.3, cap_style='flat', join_style='round')
                    for q in pezzi if strade_osm.CLASSI[q['c']][0] <= 4 and len(q['p']) > 1]
@@ -241,7 +300,7 @@ def build(raw):
         g = q.pop('g')
         satellite = q.pop('sat')
         sopra = [carreggiata[i] for i in vicine.query(g, predicate='intersects')]
-        if sopra:
+        if sopra and not (q.get('o') or q.get('v')):
             resto = g.difference(unary_union(sopra))
             # regola di Matteo: una casa sulla carreggiata che OpenStreetMap non ha (sagoma vista solo dal
             # satellite) non esiste. Se invece OpenStreetMap la conferma è un conflitto fra dati: si segnala

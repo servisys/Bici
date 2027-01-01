@@ -92,7 +92,15 @@ export async function preparaCividale() {
     vicino: (x, z, r = 0) => nelRiquadro(x, z) && riva(x, z, 30 + r),
     sempre: (x, z) => nelRiquadro(x, z),
     terreno: (x, z, y) => nelRiquadro(x, z) ? G.ground(x, z) : y,
-    crudo: (x, z) => nelRiquadro(x, z) && riva(x, z, 55),
+    // quanto il suolo resta quello grezzo (1 = tutto): pieno entro 55 m dal fiume, poi passa piano alle vie
+    // spianate in 30 m (a taglio netto restava un gradino di 3 m in Corso Paolino d'Aquileia)
+    crudo: (x, z) => {
+      if (!nelRiquadro(x, z)) return 0;
+      if (wet(x, z)) return 1;
+      let d = Infinity;
+      for (const e of edges) d = Math.min(d, segmentDistance(x, z, ...e.s).d);
+      return Math.max(0, Math.min(1, (85 - d) / 30));
+    },
     // il terreno visto da lontano è a maglie larghe: vicino al fiume va sotto, o coprirebbe la forra
     fondo: (x, z, y) => nelRiquadro(x, z) && riva(x, z, 50) ? -32 : y,
     piano: (x, z) => nelRiquadro(x, z) && Math.abs(G.height(x, z) - G.ground(x, z)) > 0.05 ? G.height(x, z) : undefined,
@@ -125,8 +133,8 @@ export async function preparaGemona() {
   return {
     attivi: new Set(), pesi: {}, gradini: [], costruisci: disegnatore('gemona', M => gruppo => gemona(G, M, gruppo)),
     intorno: () => ({ tassello: () => null, monumenti: () => {} }),
-    // lì le strade sono già spianate dal rilievo fine: non si ritoccano
-    vicino: (x, z) => nelRiquadro(x, z), sempre: nelRiquadro, crudo: nelRiquadro,
+    // rilievo fine del gioco; le vie si spianano poi sui profili LiDAR, come altrove
+    vicino: (x, z) => nelRiquadro(x, z), sempre: nelRiquadro, crudo: () => false,
     terreno: (x, z, y) => nelRiquadro(x, z) ? G.ground(x, z) : y,
     alza: () => 0,
     occupato: (x, z) => suImpronta(x, z) || Math.hypot(x - 65, z - 99) < 57,      // sul colle gli alberi li mette il modello
@@ -160,7 +168,7 @@ export async function preparaGioco(nome) {
     attivi: new Set(), pesi: {}, gradini: [], costruisci: disegnatore(nome, M => gruppo => monumenti(G, M, gruppo)),
     intorno: () => ({ tassello: () => null, monumenti: () => {} }),
     // dove il gioco ha un rilievo fitto (i colli dei castelli) vale quello, strade già spianate
-    vicino: nelRiquadro, sempre: nelRiquadro, crudo: nelRiquadro, terreno: (x, z, y) => nelRiquadro(x, z) ? G.ground(x, z) : y,
+    vicino: nelRiquadro, sempre: nelRiquadro, crudo: () => false, terreno: (x, z, y) => nelRiquadro(x, z) ? G.ground(x, z) : y,
     piano: impalcato, impalcato: (x, z) => impalcato(x, z) !== undefined, alza: () => 0,
     prati: nome === 'gorizia' ? G.areas.filter(a => a.kind === 'green' && a.box[0] === 306).map(a => [a.rings[0].map(v => v * 10)]) : [],      // il prato del Castello
     occupato: (x, z) => suImpronta(x, z) || impalcato(x, z) !== undefined,

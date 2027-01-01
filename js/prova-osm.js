@@ -104,7 +104,10 @@ function* adatta(t) {
   t.fitte = new Map();
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
   const celle = [], prima = Float32Array.from(t.quote);
-  const liscia = (x, z, y) => monumenti?.crudo?.(x, z) ? y : lisce.quota(x, z, y);     // sul ciglio della forra niente spianate
+  const liscia = (x, z, y) => {
+    const c = +(monumenti?.crudo?.(x, z) ?? 0);               // 0 = via spianata, 1 = suolo grezzo, in mezzo sfuma
+    return c >= 1 ? y : c ? y * c + lisce.quota(x, z, y) * (1 - c) : lisce.quota(x, z, y);
+  };     // sul ciglio della forra niente spianate
   const corretto = (x, z, y) => asciutto(x, z, liscia(x, z, monumenti?.sempre?.(x, z) || monumenti?.vicino(x, z, PASSO) ? monumenti.terreno(x, z, y) : y));
   for (let j = 0; j <= CELLE; j++) {                                  // prima i nodi grossi
     for (let i = 0; i <= CELLE; i++) {
@@ -257,7 +260,7 @@ function edificiDi(t) {
     };
     t.edifici.push(b);
     t.inCasa.add(...b.box, b);
-    for (const a of anelli)
+    for (const a of e.o ? [] : anelli)                 // sotto una tettoia si passa
       for (let i = 0; i < a.length; i++) {
         const [p, q] = [a[i], a[(i + 1) % a.length]];
         const w = [p[0], p[1], q[0], q[1]];
@@ -700,7 +703,13 @@ function caseDi(t) {
     const vertice = (x, y, zz, nx, ny, nz, c, u, v) => {
       z.pos.push(x, y, zz); z.nor.push(nx, ny, nz); z.col.push(c.r, c.g, c.b); z.muro.push(u, v, n % 997);
     };
-    b.anelli.forEach((a, buco) => {
+    // le tettoie (OpenStreetMap: building=roof) sono una copertura su pali, senza muri
+    if (b.e.o) for (const [x, zz] of b.anelli[0].filter((_, i, a) => a.length < 9 || i % Math.ceil(a.length / 8) === 0))
+      for (const [nx, nz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        const ax = x + (nx - nz) * 0.08, az = zz + (nz + nx) * 0.08, cx = x + (nx + nz) * 0.08, cz = zz + (nz - nx) * 0.08;
+        for (const [px, y, pz] of [[cx, b.sotto, cz], [cx, cima, cz], [ax, b.sotto, az], [ax, b.sotto, az], [cx, cima, cz], [ax, cima, az]]) vertice(px, y, pz, nx, 0, nz, PIETRA, 0, -1);
+      }
+    else b.anelli.forEach((a, buco) => {
       let area = 0;
       for (let i = 0; i < a.length; i++) { const p = a[i], q = a[(i + 1) % a.length]; area += p[0] * q[1] - q[0] * p[1]; }
       const verso = (area > 0) === !buco ? 1 : -1;
@@ -723,12 +732,24 @@ function caseDi(t) {
           const base = finestre ? Math.max(...(piatto ? quote : quote.slice(k * 3, k * 3 + 4))) : b.suolo;
           const alto = (cima - base) / (alta / piani), su = finestre && alto >= 0.9 ? Math.max(1, Math.round(alto)) : -1;
           const giu = su > 0 ? (b.sotto - base) / Math.max(0.1, cima - base) * su : -1;
-          vertice(a[0], b.sotto, a[1], nx, 0, nz, parete, u0, giu);
-          vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su);
-          vertice(c[0], b.sotto, c[1], nx, 0, nz, parete, u1, giu);
-          vertice(c[0], b.sotto, c[1], nx, 0, nz, parete, u1, giu);
-          vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su);
-          vertice(c[0], cima, c[1], nx, 0, nz, parete, u1, su);
+          const parte = (a, c, sotto, u0, u1, giu) => {
+            vertice(a[0], sotto, a[1], nx, 0, nz, parete, u0, giu);
+            vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su);
+            vertice(c[0], sotto, c[1], nx, 0, nz, parete, u1, giu);
+            vertice(c[0], sotto, c[1], nx, 0, nz, parete, u1, giu);
+            vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su);
+            vertice(c[0], cima, c[1], nx, 0, nz, parete, u1, su);
+          };
+          if (!b.e.v) { parte(a, c, b.sotto, u0, u1, giu); continue; }
+          // passaggio coperto: dove passa la via il muro comincia sopra il varco (3,4 m)
+          const n = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 0.5));
+          for (let j = 0; j < n; j++) {
+            const a1 = [a[0] + (c[0] - a[0]) * j / n, a[1] + (c[1] - a[1]) * j / n], c1 = [a[0] + (c[0] - a[0]) * (j + 1) / n, a[1] + (c[1] - a[1]) * (j + 1) / n];
+            const aperto = sullaStrada((a1[0] + c1[0]) / 2, (a1[1] + c1[1]) / 2, 0.2), sotto = aperto ? base + 3.4 : b.sotto;
+            if (sotto >= cima) continue;
+            const v0 = u0 + (u1 - u0) * j / n, v1 = u0 + (u1 - u0) * (j + 1) / n;
+            parte(a1, c1, sotto, v0, v1, su > 0 ? (sotto - base) / Math.max(0.1, cima - base) * su : -1);
+          }
         }
       }
     });

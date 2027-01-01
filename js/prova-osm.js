@@ -10,6 +10,7 @@ import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
 import { distanzaTriangolo } from './ingombri.js';
 import { preparaMonumenti } from './prova-monumenti.js';
+import { preparaCividale } from './prova-cividale.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
@@ -51,6 +52,8 @@ const leggiDati = nome => fetch(`data/prova-${CITTA}/${nome}.json`).then(r => {
 });
 const indice = await leggiDati('indice').catch(e => { $('attesa').textContent = 'Non riesco a caricare la zona. Ricarica la pagina.'; throw e; });
 const PASSO = indice.passo, CELLE = indice.celle, TASSELLO = PASSO * CELLE;
+// gli alberi visti nella foto aerea (tools/chiome.py): posizioni stimate, in aggiunta a quelle dei dati
+const conChiome = new Set(await leggiDati('chiome').catch(() => []));
 const R = 1300;                       // attorno a Piazza Libertà stanno i monumenti
 const esistono = new Set(indice.tasselli);
 const chiave = (i, j) => `${i}_${j}`;
@@ -70,7 +73,7 @@ for (const r of quadrati) if (r.url.endsWith('udine-g_-3_2.jpg')) r.vuoti = true
 const riquadri = !quadrati.length ? RIQUADRI[CITTA] ?? [] : TOCCO ? quadrati : [RIQUADRI.udine[0], ...quadrati];
 const orto = loadOrto(CITTA, { elenco: riquadri, quante: TOCCO ? 3 : 4, vicino: 450 });
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
-const monumenti = !UDINE ? null : await preparaMonumenti(R, orto).catch(e => { console.warn('monumenti', e); return null; });
+const monumenti = await (UDINE ? preparaMonumenti(R, orto) : CITTA === 'cividale' ? preparaCividale() : Promise.resolve(null)).catch(e => { console.warn('monumenti', e); return null; });
 const LONTANO = indice.lontano;
 const quoteLontane = Float32Array.from(LONTANO.q, v => v / 10);
 function triangolo(q, nx, gx, gz) {           // la quota sui due triangoli della cella, come si disegna
@@ -91,12 +94,13 @@ const lisce = stradeLisce(indice.roads.map(([type, w, , p]) => ({ type, w: w / 1
 segna('strade');
 await fase(`Costruisco il centro di ${LUOGO.titolo}…`);
 // il colle non entra mai sotto la loggia di San Giovanni, che ha il suo pavimento piano
-const asciutto = (x, z, y) => monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
+const asciutto = (x, z, y) => UDINE && monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
 function* adatta(t) {
   t.fitte = new Map();
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
   const celle = [], prima = Float32Array.from(t.quote);
-  const corretto = (x, z, y) => asciutto(x, z, lisce.quota(x, z, monumenti?.vicino(x, z, PASSO) ? monumenti.terreno(x, z, y) : y));
+  const liscia = (x, z, y) => monumenti?.crudo?.(x, z) ? y : lisce.quota(x, z, y);     // sul ciglio della forra niente spianate
+  const corretto = (x, z, y) => asciutto(x, z, liscia(x, z, monumenti?.sempre?.(x, z) || monumenti?.vicino(x, z, PASSO) ? monumenti.terreno(x, z, y) : y));
   for (let j = 0; j <= CELLE; j++) {                                  // prima i nodi grossi
     for (let i = 0; i <= CELLE; i++) {
       const x = x0 + i * PASSO, z = z0 + j * PASSO, k = j * (CELLE + 1) + i;
@@ -107,7 +111,7 @@ function* adatta(t) {
   }
   // poi i nodi fini, dove la maglia grossa sbaglia di più di 3 cm (15 lontano dai monumenti)
   const punto = (i, j, a, b) => [x0 + (i + a / FITTO) * PASSO, z0 + (j + b / FITTO) * PASSO];
-  const vero = (x, z) => asciutto(x, z, lisce.quota(x, z, monumenti ? monumenti.terreno(x, z, grosso(t, x, z, prima)) : grosso(t, x, z, prima)));
+  const vero = (x, z) => asciutto(x, z, liscia(x, z, monumenti ? monumenti.terreno(x, z, grosso(t, x, z, prima)) : grosso(t, x, z, prima)));
   const scarto = celle.filter(([i, j]) => {
     for (let b = 0; b <= FITTO; b++)
       for (let a = 0; a <= FITTO; a++) {
@@ -168,6 +172,8 @@ const pedaneDi = lista => lista.filter(r => !coppie(r).some(p => monumenti?.alza
   return [0, 1, 2].map(k => ({ a: allarga(a, (2 - k) * 0.35), alto: ALZATA * (k + 1) / 3 }));
 });
 function suolo(x, z) {
+  const piano = monumenti?.piano?.(x, z);       // un impalcato sopra il vuoto (il Ponte del Diavolo)
+  if (piano !== undefined) return piano;
   let su = 0;
   for (const livelli of tasselloDi(x, z)?.pedane ?? []) for (const l of livelli) if (l.alto > su && dentro(l.a, x, z)) su = l.alto;
   return terreno(x, z) + su + (monumenti?.alza(x, z) ?? 0);
@@ -199,7 +205,8 @@ const tratti = griglia(20);
 for (const s of strade)
   for (let i = 1; i < s.p.length; i++) {
     const [a, b] = [s.p[i - 1], s.p[i]];
-    tratti.add(Math.min(a[0], b[0]) - 6, Math.min(a[1], b[1]) - 6, Math.max(a[0], b[0]) + 6, Math.max(a[1], b[1]) + 6, { s, a, b });
+    const m = Math.max(6, s.w / 2 + 2);                // i viali più larghi di 12 m si perdevano ai lati
+    tratti.add(Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m, { s, a, b });
   }
 function sullaStrada(x, z, margine = 0.6) {
   let trovata = null, vicino = Infinity;
@@ -209,6 +216,10 @@ function sullaStrada(x, z, margine = 0.6) {
   }
   return trovata;
 }
+
+// la carreggiata dove passano le auto (non le zone pedonali e i sentieri), allargata di margine metri
+const sullaCarreggiata = (x, z, margine = 0) => [...tratti.near(x, z, 0.1)].some(t => t.s.type <= 3
+  && segmentDistance(x, z, ...t.a, ...t.b).d < t.s.w / 2 + margine);
 
 monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
 let intorno = null;                     // rogge, binari e monumenti sparsi (dopo costruisci)
@@ -383,35 +394,92 @@ const maglia = (posizioni, uv, indici) => {
   g.computeVertexNormals();
   return g;
 };
-// dove sul terreno va la foto (bianco): ovunque tranne carreggiate e acqua, e solo nei tasselli che
-// toccano un riquadro fotografato
-const NIENTE = new THREE.DataTexture(new Uint8Array(4), 1, 1);
-NIENTE.needsUpdate = true;
+// La maschera del terreno: rosso = lì va la foto aerea (solo sul verde e sui campi: mai su strade,
+// marciapiedi, piazze e zone pedonali, nemmeno dall'alto), verde = distanza
+// in metri dal bordo della carreggiata (da -2 dentro a +2 fuori). Una distanza si interpola diritta:
+// il bordo resta netto e senza onde anche con un punto ogni 60 cm
 function mascheraDi(t, sue) {
-  const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
-  if (!riquadri.some(r => r.x < x0 + TASSELLO && r.x + r.side > x0 && r.z < z0 + TASSELLO && r.z + (r.lato ?? r.side) > z0)) return NIENTE;
-  const m = dipinto(t, TOCCO ? 512 : 1024, g => {
-    g.fillStyle = '#fff';
+  const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO, lato = TOCCO ? 768 : 1024, passo = TASSELLO / lato;
+  const m = dipinto(t, lato, g => {
+    g.fillStyle = '#000';
     g.fillRect(x0, z0, TASSELLO, TASSELLO);
-    g.strokeStyle = g.fillStyle = '#000';
-    for (const s of sue) if (s.type <= 3) { g.lineWidth = s.w + 0.4; g.beginPath(); traccia(g, s.p); g.stroke(); }
+    poligoni(g, t.areas.green, '#f00');
+    poligoni(g, t.areas.pitch, '#f00');
+    poligoni(g, t.areas.paved, '#000');
     poligoni(g, t.areas.water, '#000');
+    g.strokeStyle = '#000';
+    for (const s of sue) if (s.type > 3) { g.lineWidth = s.w; g.beginPath(); traccia(g, s.p); g.stroke(); }
     for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
   });
+  const bordo = new Float32Array(lato * lato).fill(2);
+  for (const s of sue) if (s.type <= 3) for (let k = 1; k < s.p.length; k++) {
+    const [ax, az] = s.p[k - 1], [bx, bz] = s.p[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, r = s.w / 2 + 2;
+    const da = v => Math.max(0, Math.floor(v / passo)), fino = v => Math.min(lato - 1, Math.ceil(v / passo));
+    for (let j = da(Math.min(az, bz) - r - z0); j <= fino(Math.max(az, bz) + r - z0); j++)
+      for (let i = da(Math.min(ax, bx) - r - x0); i <= fino(Math.max(ax, bx) + r - x0); i++) {
+        const x = x0 + (i + 0.5) * passo - ax, z = z0 + (j + 0.5) * passo - az;
+        const u = Math.max(0, Math.min(1, (x * dx + z * dz) / l2));
+        const d = Math.hypot(x - dx * u, z - dz * u) - s.w / 2;
+        if (d < bordo[j * lato + i]) bordo[j * lato + i] = d;
+      }
+  }
+  const g = m.image.getContext('2d'), punti = g.getImageData(0, 0, lato, lato);
+  for (let k = 0; k < bordo.length; k++) {
+    punti.data[4 * k + 1] = Math.max(0, Math.min(255, Math.round(128 + bordo[k] * 63)));
+    if (bordo[k] < 0) punti.data[4 * k] = 0;
+  }
+  g.putImageData(punti, 0, 0);
   m.colorSpace = THREE.NoColorSpace;
   return m;
 }
-function ortoTerra(material, maschera) {
+// Il terreno: da vicino materiali puliti (asfalto, cordolo, lastre di pietra), da lontano e dall'alto
+// la foto aerea, che da terra è solo una macchia sfocata con le ombre e le auto stampate dentro
+function vestiTerra(material, maschera) {
   material.onBeforeCompile = s => {
-    Object.assign(s.uniforms, orto.uniforms, { maschera: { value: maschera } });
-    s.vertexShader = 'varying vec2 vOrto;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOrto = position.xz;');
-    s.fragmentShader = 'varying vec2 vOrto;\nuniform sampler2D maschera;\n' + ortoGLSL(orto) + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    Object.assign(s.uniforms, orto?.uniforms, { maschera: { value: maschera } });
+    s.vertexShader = 'varying vec2 vPiano;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPiano = position.xz;');
+    s.fragmentShader = `varying vec2 vPiano;
+      uniform sampler2D maschera;
+      float grana(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        #define CASO(q) fract(sin(dot(mod(q, 289.0), vec2(127.1, 311.7))) * 43758.5453)
+        return mix(mix(CASO(i), CASO(i + vec2(1, 0)), f.x), mix(CASO(i + vec2(0, 1)), CASO(i + vec2(1, 1)), f.x), f.y);
+      }
+      ` + (orto ? ortoGLSL(orto) : '') + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       {
-        vec4 o = ortoSample(vOrto);
-        diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * texture2D(maschera, vMapUv).r);
+        float lontano = length(vViewPosition);
+        vec4 m = texture2D(maschera, vMapUv);
+        float vicino = 1.0 - smoothstep(60.0, 150.0, lontano);
+        float sd = (m.g * 255.0 - 128.0) / 63.0;      // metri dal bordo della carreggiata
+        float w = max(fwidth(sd), 0.02);
+        float strada = 1.0 - smoothstep(-w, w, sd);
+        float verde = step(diffuseColor.r * 1.15, diffuseColor.g);
+        float acqua = step(diffuseColor.r * 1.8, diffuseColor.b);
+        vec3 c = diffuseColor.rgb;
+        // le righe di mezzeria restano: sono chiare e ben dentro la carreggiata
+        float riga = (1.0 - step(-1.5, sd)) * step(0.16, c.g);
+        c = mix(c, vec3(0.092, 0.092, 0.105), strada * vicino * (1.0 - riga));
+        float marciapiede = (1.0 - strada) * (1.0 - smoothstep(1.2, 1.4, sd)) * (1.0 - acqua);
+        c = mix(c, vec3(0.34, 0.31, 0.27), marciapiede * vicino);
+        // lastre di pietra, sfalsate, dove si cammina
+        vec2 q = vPiano / vec2(0.9, 0.6);
+        q.x += 0.5 * mod(floor(q.y), 2.0);
+        vec2 fq = fwidth(q), g = min(fract(q), 1.0 - fract(q));
+        float fuga = max(1.0 - smoothstep(0.02, 0.02 + fq.x, g.x), 1.0 - smoothstep(0.03, 0.03 + fq.y, g.y));
+        float presso = (1.0 - smoothstep(14.0, 40.0, lontano)) * (1.0 - strada) * (1.0 - verde) * (1.0 - acqua);
+        c *= 1.0 - 0.22 * fuga * presso;
+        c *= 1.0 + presso * 0.16 * (grana(floor(q) * 7.3) - 0.5);
+        // il cordolo, di pietra chiara, dove finisce la carreggiata
+        float cordolo = (1.0 - smoothstep(0.13, 0.13 + w, abs(sd - 0.12))) * vicino * (1.0 - acqua);
+        c = mix(c, vec3(0.5, 0.47, 0.42), cordolo);
+        // grana fine, perché da vicino non sembri cartoncino
+        c *= 1.0 + vicino * (1.0 - acqua) * (0.22 * (grana(vPiano * 11.0) - 0.5) + 0.18 * (grana(vPiano * 1.3) - 0.5));
+        diffuseColor.rgb = c;
+        ${orto ? 'vec4 o = ortoSample(vPiano); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * m.r * (1.0 - vicino));' : ''}
       }`);
   };
-  material.customProgramCacheKey = () => 'terra-orto';
+  material.customProgramCacheKey = () => orto ? 'terra-orto' : 'terra';
 }
 
 function suoloDi(t) {
@@ -469,11 +537,29 @@ function disegnaPedane(t, terra, gruppo) {
 const sfondo = new THREE.Mesh(
   (() => {
     const L = LONTANO, pos = [], idx = [];
-    for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) pos.push(L.x0 + i * L.passo, quoteLontane[j * L.nx + i] - 2.5, L.z0 + j * L.passo);
+    for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) {
+      const x = L.x0 + i * L.passo, z = L.z0 + j * L.passo;
+      pos.push(x, monumenti?.fondo?.(x, z, quoteLontane[j * L.nx + i] - 2.5) ?? quoteLontane[j * L.nx + i] - 2.5, z);
+    }
     for (let j = 0; j < L.nz - 1; j++) for (let i = 0; i < L.nx - 1; i++) { const a = j * L.nx + i, c = a + L.nx; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     return maglia(pos, null, idx);
   })(),
   new THREE.MeshLambertMaterial({ color: '#6d6a60' }));
+// A maglie di 52 m, sul colle del Castello e dove il suolo è ripido sbucava sopra quello vero in grandi
+// macchie grigie: dove un tassello è disegnato lo sfondo non si disegna (tools/prova_sfondo.mjs)
+const LATO_COPERTI = 64;
+const coperti = new THREE.DataTexture(new Uint8Array(LATO_COPERTI * LATO_COPERTI * 4), LATO_COPERTI, LATO_COPERTI);
+function copre(t, si) {
+  coperti.image.data[4 * ((t.j + LATO_COPERTI / 2) * LATO_COPERTI + t.i + LATO_COPERTI / 2)] = si ? 255 : 0;
+  coperti.needsUpdate = true;
+}
+sfondo.material.onBeforeCompile = s => {
+  s.uniforms.coperti = { value: coperti };
+  s.vertexShader = 'varying vec2 vLontano;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLontano = position.xz;');
+  s.fragmentShader = 'varying vec2 vLontano;\nuniform sampler2D coperti;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    if (texture2D(coperti, (floor(vLontano / ${TASSELLO.toFixed(1)}) + ${(LATO_COPERTI / 2 + 0.5).toFixed(1)}) / ${LATO_COPERTI.toFixed(1)}).r > 0.5) discard;`);
+};
+sfondo.name = 'sfondo';
 scene.add(sfondo);
 
 // ---- le case: le finestre le calcola la scheda grafica, da lontano sfumano
@@ -593,10 +679,36 @@ function caseDi(t) {
 }
 
 // ---- alberi e lampioni
-const chioma = new THREE.IcosahedronGeometry(2.1, 1), tronco = new THREE.CylinderGeometry(0.12, 0.18, 2.6, 5);
+const tronco = new THREE.CylinderGeometry(0.12, 0.18, 2.6, 5);
 const palo = new THREE.CylinderGeometry(0.06, 0.09, 4.4, 5), globo = new THREE.SphereGeometry(0.22, 8, 6);
-const foglie = new THREE.MeshLambertMaterial({ color: '#4d6440', flatShading: true }), legno = new THREE.MeshLambertMaterial({ color: '#4a3a2e' });
+const foglie = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), legno = new THREE.MeshLambertMaterial({ color: '#4a3a2e' });
 const ferro = new THREE.MeshLambertMaterial({ color: '#2c2f35' }), vetroLampione = new THREE.MeshBasicMaterial({ color: '#ffcb7a', fog: false });
+// La chioma: più ciuffi di foglie dal bordo frastagliato, chiari in cima e scuri sotto, non una palla.
+// Lontano (oltre CHIOME_PIENE metri) ne basta uno da venti facce
+function chiomaDi(ciuffi, fitto) {
+  const pos = [], col = [], c = new THREE.Color();
+  ciuffi.forEach(([x, y, z, r], k) => {
+    const g = new THREE.IcosahedronGeometry(r, fitto), p = g.attributes.position;
+    for (let i = 0; i < p.count; i += 3) {
+      c.setHSL(0.235 + caso(i, k) * 0.03, 0.34, 0.2 + caso(i, k + 9) * 0.09 + (p.getY(i) + y) * 0.022);
+      for (let j = 0; j < 3; j++) {
+        const a = p.getX(i + j), b = p.getY(i + j), d = p.getZ(i + j);
+        const n = 0.8 + caso(Math.round(a * 31 + k * 7), Math.round(b * 17 + d * 53)) * 0.38;   // lo stesso per lo stesso vertice
+        pos.push(x + a * n, y + b * n, z + d * n);
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    g.dispose();
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const chioma = chiomaDi([[0, 0, 0, 1.75], [1.15, -0.5, 0.45, 1.2], [-1.05, -0.35, -0.55, 1.25], [0.15, 1.15, -0.25, 1.1]], 1);
+const chiomaLontana = chiomaDi([[0, 0.1, 0, 2.2]], 0);
+const CHIOME_PIENE = 170;
 function copie(gruppo, geometria, materiale, posti, sistema) {
   if (!posti.length) return;
   const m = new THREE.InstancedMesh(geometria, materiale, posti.length), o = new THREE.Object3D();
@@ -623,13 +735,28 @@ for (const s of strade) {
   }
 }
 function verdeELuci(t, gruppo) {
-  const alberi = coppie(t.trees).filter(p => !monumenti?.occupato(...p));
-  t.alberi = copie(gruppo, chioma, foglie, alberi,
-    (o, [x, z], i) => { const s = 0.7 + caso(i) * 0.7; o.position.set(x, suolo(x, z) + 1.6 + 1.9 * s, z); o.scale.set(s, s * 1.15, s); o.rotation.y = caso(i, 2) * 6; });
+  // niente arredo in mezzo alla strada (tools/prova_arredo.mjs)
+  const alberi = t.posti = coppie(t.trees.concat(t.chiome ?? [])).filter(p => !monumenti?.occupato(...p) && !sullaCarreggiata(...p));
+  // a quarti di tassello: la chioma piena solo dove si è vicini
+  const quarti = [[], [], [], []];
+  for (const p of alberi) quarti[(p[0] >= (t.i + 0.5) * TASSELLO ? 1 : 0) + (p[1] >= (t.j + 0.5) * TASSELLO ? 2 : 0)].push(p);
+  t.quarti = quarti.flatMap((posti, q) => {
+    const m = copie(gruppo, chiomaLontana, foglie, posti, (o, [x, z]) => {
+      const s = 0.7 + caso(Math.round(x * 7), Math.round(z * 7)) * 0.7;
+      o.position.set(x, suolo(x, z) + 1.6 + 1.9 * s, z); o.scale.set(s, s * 1.15, s); o.rotation.set(0, caso(Math.round(x), Math.round(z)) * 6, 0);
+    });
+    return m ? [{ m, x: (t.i + 0.25 + 0.5 * (q & 1)) * TASSELLO, z: (t.j + 0.25 + 0.5 * (q >> 1)) * TASSELLO }] : [];
+  });
+  // per le ombre (js/prova-effetti.js) gli alberi del tassello si leggono come fossero un gruppo solo
+  const tutte = t.quarti.map(q => q.m);
+  t.alberi = { count: alberi.length, getMatrixAt(i, dove) { for (const m of tutte) { if (i < m.count) return m.getMatrixAt(i, dove); i -= m.count; } } };
   copie(gruppo, tronco, legno, alberi, (o, [x, z]) => { o.scale.set(1, 1, 1); o.rotation.set(0, 0, 0); o.position.set(x, suolo(x, z) + 1.3, z); });
+  // i lampioni messi da noi (i dati non li hanno) stanno solo sul bordo: accanto a una carreggiata o
+  // a un muro, mai in mezzo a una strada o a una piazza
   const lampioni = (postiLampioni.get(t.nome) ?? []).filter(([x, z]) => {
-    for (const w of muri.near(x, z, 0.5)) if (segmentDistance(x, z, ...w).d < 0.45) return false;
-    return !sullaStrada(x, z, -0.2) && !monumenti?.occupato(x, z);
+    let muro = Infinity;
+    for (const w of muri.near(x, z, 1.6)) muro = Math.min(muro, segmentDistance(x, z, ...w).d);
+    return muro > 0.45 && !sullaCarreggiata(x, z, 0.4) && (muro < 1.5 || sullaCarreggiata(x, z, 1)) && !monumenti?.occupato(x, z);
   });
   t.lampioni = lampioni;
   copie(gruppo, palo, ferro, lampioni, (o, [x, z]) => o.position.set(x, suolo(x, z) + 2.2, z));
@@ -641,9 +768,9 @@ let fx = null;                        // la luce e gli effetti del gioco, quando
 const dati = new Map();                // nome → promessa dei dati (le case sotto un monumento già tolte)
 function scarica(nome) {
   if (!dati.has(nome))
-    dati.set(nome, leggiDati(nome).then(d => {
+    dati.set(nome, Promise.all([leggiDati(nome), conChiome.has(nome) ? leggiDati(`chiome/${nome}`).catch(() => []) : []]).then(([d, chiome]) => {
       const [i, j] = nome.split('_').map(Number);
-      return { ...d, nome, i, j, case: d.buildings.filter(e => !monumenti?.coperto(coppie(e.r[0]))) };
+      return { ...d, chiome, nome, i, j, case: d.buildings.filter(e => !monumenti?.coperto(coppie(e.r[0]))) };
     }).catch(e => { dati.delete(nome); throw e; }));
   return dati.get(nome);
 }
@@ -659,12 +786,13 @@ function* monta(d) {
   const terra = new THREE.MeshLambertMaterial({ map: coloriDi(t, sue), emissiveMap: luciDi(t, sue), emissive: '#ffffff' });
   terra.emissiveIntensity = acceso.value * 2.4;
   terra.userData.suolo = true;
-  if (orto) ortoTerra(terra, t.maschera = mascheraDi(t, sue));
+  vestiTerra(terra, t.maschera = mascheraDi(t, sue));
   yield;
   t.gruppo = new THREE.Group();
   t.terra = terra;
   scene.add(t.gruppo);
   t.gruppo.add(new THREE.Mesh(suoloDi(t), terra));
+  copre(t, true);
   disegnaPedane(t, terra, t.gruppo);
   yield;
   t.case_ = new THREE.Group();
@@ -682,12 +810,13 @@ function butta(t) {
   pronti.delete(t.nome);
   if (!t.gruppo) return;
   fx?.cambiati();
+  copre(t, false);
   scene.remove(t.gruppo);
   t.gruppo.traverse(o => {
     if (o.isInstancedMesh) o.dispose();
     else if (o.isMesh) o.geometry.dispose();
   });
-  if (t.maschera && t.maschera !== NIENTE) t.maschera.dispose();
+  t.maschera?.dispose();
   t.terra.map.dispose(); t.terra.emissiveMap.dispose(); t.terra.dispose();
 }
 const distanza = (nome, x, z) => {
@@ -716,6 +845,8 @@ function carica() {
     if (lavoro.next().done) { lavoro = null; cambiati(); }
     return;
   }
+  for (const t of pronti.values()) for (const q of t.quarti ?? [])
+    q.m.geometry = Math.hypot(q.x - ride.x, q.z - ride.z) < CHIOME_PIENE + TASSELLO / 4 ? chioma : chiomaLontana;
   for (const t of pronti.values()) if (distanza(t.nome, ride.x, ride.z) > VIA) { butta(t); dati.delete(t.nome); cambiati(); }
   if (inArrivo) return;
   const manca = attorno(ride.x, ride.z, VICINO).find(n => !pronti.has(n));
@@ -748,9 +879,9 @@ if (disegnati) {
     if (linee) t.gruppo.add(linee);
   }
 }
-if (disegnati) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
-if (disegnati) city.rails = monumenti.rails;                       // i binari per il treno (js/prova-mezzi.js)
-if (intorno) Object.defineProperty(intorno.citta, 'treno', { get: () => city.treno });   // le sbarre si abbassano
+if (disegnati && monumenti.ingombri) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
+if (disegnati && monumenti.rails) city.rails = monumenti.rails;     // i binari per il treno (js/prova-mezzi.js)
+if (intorno?.citta) Object.defineProperty(intorno.citta, 'treno', { get: () => city.treno });   // le sbarre si abbassano
 
 // ---- ora blu o giorno
 let stile = 'sera';

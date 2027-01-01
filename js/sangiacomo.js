@@ -68,7 +68,7 @@ export function giacomoPiazza(city, M, figure) {
   grow(3).forEach((p, i, all) => solid(p, all[(i + 1) % all.length], true));   // a piedi si sale
 
   // fontana: quattro gradini tondi, vasca ottagonale, fusto, coppa grande e coppa piccola
-  let x = -147, z = -7, y = at(x, z) + RISE;
+  let [x, z] = city.oggetti?.giacomo_fontana ?? [-147, -7], y = at(x, z) + RISE;
   for (let k = 0; k < 4; k++) lathe(M.stone, x, z, y + k * 0.16, [[3.7 - k * 0.42, 0], [3.7 - k * 0.42, 0.16], [2, 0.16]], k % 2 ? PIETRA : CHIARA, 32);
   y += 0.64;
   lathe(M.plain, x, z, y, [[2.05, 0], [2.05, 0.1], [1.92, 0.16], [1.92, 0.52], [2.08, 0.6], [2.08, 0.72], [1.78, 0.72], [1.78, 0.45]], PIETRA, 8, Math.PI / 8);
@@ -91,7 +91,7 @@ export function giacomoPiazza(city, M, figure) {
   }
 
   // colonna con la Vergine sul basamento a gradini
-  x = -165.5; z = 2.5; y = at(x, z) + RISE;
+  [x, z] = city.oggetti?.giacomo_colonna ?? [-165.5, 2.5]; y = at(x, z) + RISE;
   for (let k = 0; k < 3; k++) box(M.stone, x, y + k * 0.22, z, 3.8 - k * 0.7, 0.22, 3.8 - k * 0.7, CHIARA, 0.55);
   box(M.stone, x, y + 0.66, z, 1.6, 1.8, 1.6, PIETRA, 0.55);
   lathe(M.plain, x, z, y + 2.46, [[0.55, 0], [0.4, 0.4], [0.33, 8.4], [0.62, 8.8], [0.62, 9.2], [0.01, 9.2]], CHIARA, 12);

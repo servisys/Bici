@@ -15,6 +15,7 @@ import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
 import { loadOrto, ortoGLSL, RIQUADRI } from './orto.js';
 import { mappa } from './prova-mappa.js';
+import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
 
 const $ = id => document.getElementById(id);
@@ -1001,8 +1002,11 @@ const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t
     return true;
   } });
 
+// auto, ciclisti e pedoni: js/prova-traffico.js (dopo gli effetti, che non li devono trattare da muri)
+const giro = traffico({ strade, city, scene, avviso });
+
 // per le prove automatiche
-window.zona = { carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
@@ -1017,6 +1021,7 @@ renderer.setAnimationLoop(ora => {
   altri.dopo(dt, vista);
   carta.aggiorna(dt);
   orto?.update(ride.x, ride.z);
+  giro.aggiorna(dt, ride, mezzo, camera);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });
   renderer.render(scene, camera);

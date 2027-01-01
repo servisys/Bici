@@ -7,6 +7,8 @@ export function traffico({ strade, city, scene, avviso }) {
   const citta = Object.assign(Object.create(city), {
     roads: strade.map(s => ({ pts: s.p.flat(), type: s.type, w: s.w, name: s.name })),
   });
+  // il piano su cui si sta (sottopassi e cavalcavia) è quello della città vera
+  Object.defineProperty(citta, 'quota', { get: () => city.quota, set: v => { city.quota = v; } });
   const t = new Traffico(citta, scene);
   let acceso = new URLSearchParams(location.search).get('traffico') !== 'no';
   try { if (localStorage.getItem('prova-osm-traffico') === 'no') acceso = false; } catch { /* navigazione privata */ }

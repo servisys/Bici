@@ -151,7 +151,8 @@ export function creaPiani(city, dati) {
   const unita = (op, x, z) => (trova(x, z, 0) || []).some(h => h.op !== op && h.op.sotto === op.sotto && h.dy > 0.5);
 
   // sponde e testate: muri che valgono solo a certe quote
-  const muri = (walls, strade) => {
+  // "quali" sceglie le opere: la base nuova le monta quando il loro terreno è caricato
+  const muri = (walls, strade, quali = () => true) => {
     let chi;
     const muro = (ax, az, bx, bz, da, a) => {
       const s = [ax, az, bx, bz];
@@ -169,6 +170,7 @@ export function creaPiani(city, dati) {
       return t >= 0 && t <= 1 && u >= 0 && u <= 1;
     });
     for (const op of opere) {
+      if (!quali(op)) continue;
       chi = opere.indexOf(op);
       const S = campioni(op, 3);
       for (const lato of [-1, 1])
@@ -193,12 +195,13 @@ export function creaPiani(city, dati) {
     }
   };
 
-  const disegna = scene => {
+  const disegna = (scene, quali = () => true) => {
     const CEMENTO = rgb('#a9a49a'), CORDOLO = rgb('#bdb8ae'), ASFALTO = rgb('#4f5052'), GHIAIA = rgb('#857d71'),
       ACCIAIO = rgb('#8c9296'), RIGA = rgb('#e6e3da'), OMBRA = rgb('#77736b');
     const v = (x, y, z) => [x, y, z];
     const materiale = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     for (const op of opere) {
+      if (!quali(op)) continue;
       const M = new Mesh();
       const piano = (a, b, c, d, color) => { M.top(a, b, c, color); M.top(a, c, d, color); };
       const parete = (p, q, y0p, y0q, y1p, y1q, color) => { M.quad(v(p[0], y0p, p[1]), v(q[0], y0q, q[1]), v(q[0], y1q, q[1]), v(p[0], y1p, p[1]), color); };

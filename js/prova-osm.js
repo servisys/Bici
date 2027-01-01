@@ -22,6 +22,7 @@ import { CITTA, UDINE, LUOGO } from './prova-citta.js';
 import { segna, fase, preparaShader, riepilogo } from './prova-avvio.js';
 import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
+import { caricaPiani, montaPiani } from './prova-piani.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -201,6 +202,9 @@ function griglia(cella) {
   };
 }
 const strade = indice.roads.map(([type, w, name, p]) => ({ type, w: w / 10, name, p: coppie(p) }));
+// sottopassi e cavalcavia (js/prova-piani.js), con i tratti in galleria che qui mancano
+const PIANI = await caricaPiani(CITTA);
+strade.push(...PIANI?.strade ?? []);
 const tratti = griglia(20);
 for (const s of strade)
   for (let i = 1; i < s.p.length; i++) {
@@ -291,6 +295,7 @@ const emi = new THREE.HemisphereLight('#fff', '#444', 1);
 const sole = new THREE.DirectionalLight('#fff', 1);
 sole.position.set(-0.75, 0.42, 0.5);
 scene.add(emi, sole);
+const dueLivelli = PIANI && montaPiani({ city, dati: PIANI.dati, tratti, scene });
 
 const volta = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
@@ -482,9 +487,20 @@ function vestiTerra(material, maschera) {
   material.customProgramCacheKey = () => orto ? 'terra-orto' : 'terra';
 }
 
+// sotto un sottopasso il terreno disegnato si abbassa: le celle toccate dallo scavo si dividono
+function scaviDi(t) {
+  const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
+  if (!city.piani?.nel(x0 - PASSO, z0 - PASSO, x0 + TASSELLO + PASSO, z0 + TASSELLO + PASSO).some(o => o.sotto)) return null;
+  for (let j = 0; j < CELLE; j++) for (let i = 0; i < CELLE; i++) {
+    if (t.fitte.has(j * CELLE + i)) continue;
+    const punti = Array.from({ length: (FITTO + 1) ** 2 }, (_, k) => [x0 + (i + (k % (FITTO + 1)) / FITTO) * PASSO, z0 + (j + Math.floor(k / (FITTO + 1)) / FITTO) * PASSO]);
+    if (punti.some(p => city.piani.scavo(...p) > 0.02)) t.fitte.set(j * CELLE + i, Float32Array.from(punti, p => grosso(t, ...p)));
+  }
+  return city.piani.scavo;
+}
 function suoloDi(t) {
-  const pos = [], uv = [], idx = [], n = CELLE + 1;
-  const punto = (gi, gj, y) => { const x = (t.i * CELLE + gi) * PASSO, z = (t.j * CELLE + gj) * PASSO; pos.push(x, y, z); uv.push(...uvDi(t, x, z)); };
+  const pos = [], uv = [], idx = [], n = CELLE + 1, scavo = scaviDi(t);
+  const punto = (gi, gj, y) => { const x = (t.i * CELLE + gi) * PASSO, z = (t.j * CELLE + gj) * PASSO; pos.push(x, y - (scavo?.(x, z) ?? 0), z); uv.push(...uvDi(t, x, z)); };
   for (let j = 0; j <= CELLE; j++) for (let i = 0; i <= CELLE; i++) punto(i, j, t.quote[j * n + i]);
   for (let j = 0; j < CELLE; j++) for (let i = 0; i < CELLE; i++) {
     const a = j * n + i, b = a + 1, c = a + n, d = c + 1, h = t.fitte.get(j * CELLE + i);
@@ -736,7 +752,7 @@ for (const s of strade) {
 }
 function verdeELuci(t, gruppo) {
   // niente arredo in mezzo alla strada (tools/prova_arredo.mjs)
-  const alberi = t.posti = coppie(t.trees.concat(t.chiome ?? [])).filter(p => !monumenti?.occupato(...p) && !sullaCarreggiata(...p));
+  const alberi = t.posti = coppie(t.trees.concat(t.chiome ?? [])).filter(p => !monumenti?.occupato(...p) && !sullaCarreggiata(...p) && !city.piani?.vicino(...p, 2));
   // a quarti di tassello: la chioma piena solo dove si è vicini
   const quarti = [[], [], [], []];
   for (const p of alberi) quarti[(p[0] >= (t.i + 0.5) * TASSELLO ? 1 : 0) + (p[1] >= (t.j + 0.5) * TASSELLO ? 2 : 0)].push(p);
@@ -756,7 +772,7 @@ function verdeELuci(t, gruppo) {
   const lampioni = (postiLampioni.get(t.nome) ?? []).filter(([x, z]) => {
     let muro = Infinity;
     for (const w of muri.near(x, z, 1.6)) muro = Math.min(muro, segmentDistance(x, z, ...w).d);
-    return muro > 0.45 && !sullaCarreggiata(x, z, 0.4) && (muro < 1.5 || sullaCarreggiata(x, z, 1)) && !monumenti?.occupato(x, z);
+    return muro > 0.45 && !sullaCarreggiata(x, z, 0.4) && (muro < 1.5 || sullaCarreggiata(x, z, 1)) && !monumenti?.occupato(x, z) && !city.piani?.vicino(x, z, 1);
   });
   t.lampioni = lampioni;
   copie(gruppo, palo, ferro, lampioni, (o, [x, z]) => o.position.set(x, suolo(x, z) + 2.2, z));
@@ -803,6 +819,7 @@ function* monta(d) {
   yield;
   verdeELuci(t, t.gruppo);
   t.fatto = true;
+  dueLivelli?.aggiorna((x, z) => !!tasselloDi(x, z));
   intorno?.monumenti((x, z) => !!tasselloDi(x, z));
   fx?.nuovo(t);
 }
@@ -930,6 +947,7 @@ function scegli(id) {
   comandi.mezzo(id, ride);
   $('btn-ride').textContent = MEZZI[id].name;
   const r = !ride.flies && city.nearestRoad(da.x, da.z, 600, s => s.type !== 0 && s.type !== 6);
+  city.quota = null;                       // chi si posa non ha ancora una quota
   if (ride.flies) ride.place(da.x, da.z, da.heading);
   else posa(da.x, da.z, da.heading, 0.8, 6);              // si resta dove si è, se si può
   if (ride.flies) vista = 1;
@@ -1037,11 +1055,12 @@ function piazzola(x, z, h, largo = 2, avanti = 18) {
     }
   return { x, z, heading: h };
 }
-const posa = (x, z, h, largo, avanti) => { const p = piazzola(x, z, h, largo, avanti); ride.place(p.x, p.z, p.heading); };
+const posa = (x, z, h, largo, avanti) => { city.quota = null; const p = piazzola(x, z, h, largo, avanti); ride.place(p.x, p.z, p.heading); };
 async function vai(n) {
   const [, x, z, verso] = POSTI[n % POSTI.length];
   await aspetta(x, z);
   const r = city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);
+  city.quota = null;
   if (ride.flies) ride.place(x, z + 180, Math.PI);
   else if (n % POSTI.length === 0) posa(x, z, verso, 3.5);          // la prima cosa che si vede: più aria
   else if (verso !== undefined) posa(x, z, verso);
@@ -1198,6 +1217,7 @@ let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
   const dt = Math.min(0.05, (ora - prima) / 1000);
   prima = ora;
+  city.quota = ride.y;                      // su quale piano si sta: sottopasso, strada, cavalcavia
   ride.update(dt, vivo?.blocca ? { steer: 0, pitch: 0 } : altri.input(leggi()));
   // oltre il terreno non c'è niente
   ride.x = Math.max(LONTANO.x0 + 100, Math.min(LONTANO.x0 + (LONTANO.nx - 1) * LONTANO.passo - 100, ride.x));

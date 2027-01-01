@@ -7,6 +7,19 @@ import * as THREE from '../vendor/three.module.min.js';
 const point = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
 const valid = e => e && typeof e.file === 'string' && point(e.p) && point(e.q) && e.h > 0;
 
+// Le foto hanno la luce di quando sono state scattate: chi ha le ore del giorno (la prova) le tinge
+const conLaLuce = [], tinta = new THREE.Color('#ffffff');
+export function fotoMateriale(m) {
+  m.userData.base = m.color.clone();
+  m.color.multiply(tinta);
+  conLaLuce.push(m);
+  return m;
+}
+export function tingiFoto(colore) {
+  tinta.set(colore);
+  for (const m of conLaLuce) m.color.copy(m.userData.base).multiply(tinta);
+}
+
 export async function loadPhotos(url) {
   try {
     const res = await fetch(url);
@@ -95,11 +108,11 @@ export function addPhotos(photos, city, scene) {
         scene.add(m);
       };
       // davanti al muro e alla gronda, che sporge di 45 cm
-      plane([0.6], e.h, new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: 0.5 }));
+      plane([0.6], e.h, fotoMateriale(new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: 0.5 })));
       // dietro gli archi qualche copia in ombra: muro e colonne hanno spessore
       const deep = arches(e);
       if (!deep) return;
-      const shade = new THREE.MeshBasicMaterial({ map, color: '#b4aa9a', toneMapped: false, alphaTest: 0.5, side: THREE.DoubleSide });
+      const shade = fotoMateriale(new THREE.MeshBasicMaterial({ map, color: '#b4aa9a', toneMapped: false, alphaTest: 0.5, side: THREE.DoubleSide }));
       plane([1, 2, 3, 4].map(k => 0.6 - k * 0.09), deep, shade);       // quattro copie, un disegno
     });
   }

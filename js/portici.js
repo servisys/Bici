@@ -2,7 +2,7 @@
 // le colonne (o i pilastri) e il muro di fondo.
 import * as THREE from '../vendor/three.module.min.js';
 import { oriented, rgb } from './geom.js';
-import { covered } from './photos.js';
+import { covered, fotoMateriale } from './photos.js';
 
 export const DEPTH = 3.4;
 export const PORTICI = /Mercatovecchio|Vittorio Veneto|Matteotti|Mercatonuovo|Canciani|Rialto/;
@@ -160,7 +160,7 @@ export function photoPortici(city, photos, M, scene) {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(index);
       // in ombra: è il fondo del portico
-      scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, color: '#9a9288', toneMapped: false, side: THREE.DoubleSide })));
+      scene.add(new THREE.Mesh(g, fotoMateriale(new THREE.MeshBasicMaterial({ map, color: '#9a9288', toneMapped: false, side: THREE.DoubleSide }))));
     };
     const file = e.portico.fondo;
     if (!file) continue;

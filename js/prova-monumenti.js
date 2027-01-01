@@ -187,7 +187,9 @@ export async function preparaMonumenti(raggio) {
   function arretra(vie, cerchio) {
     for (const m of miei) {
       const { b } = m;
-      if (b.landmark) continue;
+      // le case con la facciata fotografata stanno dove sono misurate: spostandole la foto restava
+      // davanti al muro, come una seconda facciata
+      if (b.landmark || conFoto.has(b.i)) continue;
       const r = b.rings[0], n = r.length / 2;
       let cx = 0, cz = 0;
       for (let i = 0; i < n; i++) { cx += r[2 * i] / n; cz += r[2 * i + 1] / n; }
@@ -220,8 +222,6 @@ export async function preparaMonumenti(raggio) {
           if (x !== anello[i] || z !== anello[i + 1]) { anello[i] = x; anello[i + 1] = z; mosso = true; }
         }
       if (!mosso) continue;
-      // le facciate fotografate seguono l'angolo
-      for (const e of foto) if (e.edificio === b.i) { e.p = spinta(...e.p); e.q = spinta(...e.q); }
       m.anello = anelloDi(b);   // i controlli su dove c'è casa usano la sagoma spostata
       const xs = m.anello.map(p => p[0]), zs = m.anello.map(p => p[1]);
       b.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];

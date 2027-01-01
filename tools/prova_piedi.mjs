@@ -34,9 +34,9 @@ const esiti = await p.evaluate(async ({ SALITE, SOTTO, MINIMA }) => {
   const gruppi = Object.keys(Z.monumenti.pesi).map(g => Z.scene.getObjectByName(g));
   Z.scene.updateMatrixWorld(true);
   const raggio = new THREE.Raycaster(), giu = new THREE.Vector3(0, -1, 0);
-  // la superficie piana disegnata più alta fra i piedi e un metro sopra
+  // la superficie piana disegnata più alta fra i piedi e due metri sopra
   const disegno = (x, z, y) => {
-    raggio.set(new THREE.Vector3(x, y + 1, z), giu); raggio.far = 1.6;
+    raggio.set(new THREE.Vector3(x, y + 2, z), giu); raggio.far = 2.6;
     return raggio.intersectObjects(gruppi, true).find(h => Math.abs(h.face.normal.y) > 0.8)?.point.y;
   };
   // lo scalone: il semicerchio davanti al portone e le due rampe (misure di js/castello.js)

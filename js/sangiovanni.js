@@ -1,6 +1,7 @@
 // Loggia di San Giovanni: la facciata è la foto, in piedi sul suo pavimento
 // rialzato; dietro ci sono gradini, volte e una sola parete di fondo veri.
 import * as THREE from '../vendor/three.module.min.js';
+import { fotoMateriale } from './photos.js';
 import { rgb } from './geom.js';
 import { sheet } from './sheet.js';
 const PIAZZA = 3.1;                        // il piano del terrapieno (TOP in liberta.js)
@@ -121,7 +122,7 @@ export function loggiaSanGiovanni(city, e, M, scene) {
     const v1 = span ? v0 + span : 1;
     g.setAttribute('uv', new THREE.Float32BufferAttribute([0, v0, 1, v0, 1, v1, 0, v1], 2));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, toneMapped: false, side: THREE.DoubleSide, ...extra })));
+    scene.add(new THREE.Mesh(g, fotoMateriale(new THREE.MeshBasicMaterial({ map, toneMapped: false, side: THREE.DoubleSide, ...extra }))));
   });
   const perPx = e.h / PX.h, v0 = 1 - PX.base / PX.h;
   picture(e.file, FRONT - 0.02, PX.base * perPx, v0, { alphaTest: 0.5 });

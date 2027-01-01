@@ -8,6 +8,7 @@ import { hash, rgb } from './geom.js';
 const N = 64;                          // celle per riquadro (12,8 km)
 const VISTA = 45000;                   // fin dove si disegna il rilievo
 const LARGHEZZE = [14, 9, 8, 6], COLORI = ['#55585e', '#616369', '#6b6c70', '#83817b'];
+export const CITTA = ['udine', 'cividale', 'gemona', 'lignano', 'tarvisio', 'pordenone', 'gorizia', 'tolmezzo', 'palmanova', 'aquileia', 'talmassons', 'lauzacco', 'trieste', 'costiera', 'grado'];
 const ALZO = 0.2;                      // la strada sta un filo sopra il prato: niente scalino entrando in città
 
 export async function caricaFriuli({ luogo, telefono }) {
@@ -43,6 +44,7 @@ export async function caricaFriuli({ luogo, telefono }) {
     }
   }
 
+  const maschere = [];
   return {
     quota, limiti,
     sulMare: (x, z) => R.ground(ox + k * x, oz + z) <= 1,
@@ -57,30 +59,47 @@ export async function caricaFriuli({ luogo, telefono }) {
           tratti.add(Math.min(ax, bx) - 9, Math.min(az, bz) - 9, Math.max(ax, bx) + 9, Math.max(az, bz) + 9, { s, a: [ax, az], b: [bx, bz] });
         }
     },
-    monta(opzioni) { return disegno({ R, ox, oz, k, strade, quota, tileM, base: () => base, telefono, ...opzioni }); },
+    livello: () => base,
+    copri: (box, si) => { for (const m of maschere) m(box, si); },
+    monta(opzioni) { return disegno({ R, ox, oz, k, strade, quota, tileM, base: () => base, telefono, maschere, ...opzioni }); },
   };
 }
 
 // `coperti` è la maschera dei tasselli di città disegnati (64×64): lì la carta si buca
-function disegno({ R, ox, oz, k, strade, quota, tileM, base, telefono, scene, coperti, TASSELLO, mare }) {
+function disegno({ R, ox, oz, k, strade, quota, tileM, base, telefono, maschere, scene, coperti, TASSELLO, mare }) {
   const gruppo = new THREE.Group();
   gruppo.name = 'friuli';
   scene.add(gruppo);
+  // le altre città (js/prova-lontane.js) non stanno sulla griglia dei tasselli: una seconda maschera a
+  // caselle di 80 m su tutta la regione
+  const CASELLA = 80, largo = Math.ceil((R.nx * R.cell) / CASELLA), lungo = Math.ceil((R.nz * R.cell) / CASELLA);
+  const altrove = new THREE.DataTexture(new Uint8Array(largo * lungo), largo, lungo, THREE.RedFormat);
+  altrove.unpackAlignment = 1;
+  altrove.needsUpdate = true;
+  const zx = (R.x0 - ox) / k, zz = R.z0 - oz, lx = CASELLA / k;
+  maschere.push(([ax, az, bx, bz], si) => {
+    // dentro di mezza casella: sul bordo resta la carta, sotto il suolo della città
+    for (let j = Math.ceil((az - zz) / CASELLA - 0.5); j <= Math.floor((bz - zz) / CASELLA - 0.5); j++)
+      for (let i = Math.ceil((ax - zx) / lx - 0.5); i <= Math.floor((bx - zx) / lx - 0.5); i++) altrove.image.data[j * largo + i] = si ? 255 : 0;
+    altrove.needsUpdate = true;
+  });
   // dove c'è la città (tassello disegnato) la carta si buca
   function buca(material, nome) {
     const prima = material.onBeforeCompile, sotto = material.customProgramCacheKey.call(material);
     material.onBeforeCompile = (s, r) => {
       prima?.call(material, s, r);
       s.uniforms.coperti = { value: coperti };
+      s.uniforms.altrove = { value: altrove };
       s.vertexShader = 'varying vec2 vQui;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         vec4 quiP = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           quiP = instanceMatrix * quiP;
         #endif
         vQui = (modelMatrix * quiP).xz;`);
-      s.fragmentShader = 'varying vec2 vQui;\nuniform sampler2D coperti;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      s.fragmentShader = 'varying vec2 vQui;\nuniform sampler2D coperti, altrove;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         vec2 casella = floor(vQui / ${TASSELLO.toFixed(1)}) + 32.0;
-        if (casella.x >= 0.0 && casella.y >= 0.0 && casella.x < 64.0 && casella.y < 64.0 && texture2D(coperti, (casella + 0.5) / 64.0).r > 0.5) discard;`);
+        if (casella.x >= 0.0 && casella.y >= 0.0 && casella.x < 64.0 && casella.y < 64.0 && texture2D(coperti, (casella + 0.5) / 64.0).r > 0.5) discard;
+        if (texture2D(altrove, (vQui - vec2(${zx.toFixed(1)}, ${zz.toFixed(1)})) / vec2(${(largo * lx).toFixed(1)}, ${(lungo * CASELLA).toFixed(1)})).r > 0.5) discard;`);
     };
     material.customProgramCacheKey = () => `friuli-${nome}-${sotto}`;
     return material;

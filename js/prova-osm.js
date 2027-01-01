@@ -2,6 +2,7 @@ import { sulPavimento, FLOOR } from './sangiovanni.js';
 // Prova «solo OpenStreetMap e Overture» (prova-osm.html): il centro di Udine rifatto da zero con
 // uno stile unico, ora blu o giorno. Dal gioco vengono solo il terreno LiDAR, i mezzi e i comandi;
 // i dati li prepara tools/build_prova_osm.py.
+import { forma } from './tetti.js';
 import { stradeLisce } from './prova-strade.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Bike } from './bike.js';
@@ -728,12 +729,18 @@ intonaco.onBeforeCompile = s => {
     .replace('#include <common>', '#include <common>\nuniform float acceso;\nvarying vec3 vMuro;')
     .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 lume = vec3(0.0);
+      float specchia = 0.0;
       if (vMuro.y >= 0.0) {
         vec2 c = vMuro.xy, f = fract(c), n = floor(c);
         vec2 passo = fwidth(c);
-        float caso = fract(sin(dot(n + floor(vMuro.z + 0.5) * vec2(1.7, 3.1), vec2(12.9898, 78.233))) * 4375.85);
+        // in vMuro.z: il numero della casa e, in migliaia, quanti piani ha questo muro (0 = senza fregi)
+        float zeta = floor(vMuro.z + 0.5), casa = mod(zeta, 1000.0), piani = floor(zeta / 1000.0);
+        float stile = fract(sin(casa * 91.73 + 3.1) * 4375.85), stile2 = fract(sin(casa * 47.11 + 1.7) * 2531.37);
+        float caso = fract(sin(dot(n + casa * vec2(1.7, 3.1), vec2(12.9898, 78.233))) * 4375.85);
         float piano0 = 1.0 - step(1.0, c.y);
-        vec2 lo = mix(vec2(0.3, 0.26), vec2(0.18, 0.0), piano0), hi = mix(vec2(0.7, 0.8), vec2(0.82, 0.72), piano0);
+        // ogni casa ha le sue finestre: più strette o più larghe, più alte o più basse
+        float largo = 0.17 + 0.07 * stile;
+        vec2 lo = mix(vec2(0.5 - largo, 0.2 + 0.1 * stile2), vec2(0.18, 0.0), piano0), hi = mix(vec2(0.5 + largo, 0.76 + 0.08 * stile), vec2(0.82, 0.72), piano0);
         vec2 dentro = smoothstep(lo - passo, lo + passo, f) * (1.0 - smoothstep(hi - passo, hi + passo, f));
         float lontano = clamp(max(passo.x, passo.y) * 1.8 - 0.35, 0.0, 1.0);
         float vetro = mix(dentro.x * dentro.y, 0.22, lontano);
@@ -742,6 +749,28 @@ intonaco.onBeforeCompile = s => {
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.04, max(0.0, cornice - vetro) * 0.55);
         diffuseColor.rgb *= 1.0 - 0.22 * piano0;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.055, 0.095), vetro * 0.92);
+        specchia = vetro;
+        if (piani > 0.5) {
+          float netto = 1.0 - lontano;
+          // persiane, sopra il piano terra di poco più di metà delle case; qualcuna è chiusa
+          if (stile2 < 0.58) {
+            vec3 legnoP = stile < 0.4 ? vec3(0.035, 0.09, 0.055) : stile < 0.75 ? vec3(0.115, 0.052, 0.026) : vec3(0.2, 0.2, 0.18);
+            float alta = smoothstep(lo.y - passo.y, lo.y + passo.y, f.y) * (1.0 - smoothstep(hi.y - passo.y, hi.y + passo.y, f.y));
+            float ante = (smoothstep(lo.x - largo - passo.x, lo.x - largo + passo.x, f.x) * (1.0 - smoothstep(lo.x - passo.x, lo.x + passo.x, f.x))
+              + smoothstep(hi.x - passo.x, hi.x + passo.x, f.x) * (1.0 - smoothstep(hi.x + largo - passo.x, hi.x + largo + passo.x, f.x)));
+            float chiusa = step(0.84, fract(caso * 13.0));
+            float persiana = (1.0 - piano0) * netto * alta * clamp(ante + chiusa * dentro.x, 0.0, 1.0);
+            float stecche = 0.8 + 0.2 * mix(step(0.5, fract(f.y * 22.0)), 0.5, clamp(passo.y * 30.0, 0.0, 1.0));
+            diffuseColor.rgb = mix(diffuseColor.rgb, legnoP * stecche, persiana);
+            specchia *= 1.0 - (1.0 - piano0) * chiusa * netto;
+          }
+          // il marcapiano sopra il piano terra e il cornicione con la sua ombra sotto la gronda
+          float marca = step(1.5, piani) * netto * (1.0 - smoothstep(0.018, 0.018 + passo.y, abs(c.y - 1.0)));
+          float cima = smoothstep(piani - 0.07 - passo.y, piani - 0.07 + passo.y, c.y);
+          float ombra = smoothstep(piani - 0.17, piani - 0.07, c.y) * (1.0 - cima);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + 0.06, max(marca, cima * (1.0 - vetro)) * 0.8);
+          diffuseColor.rgb *= 1.0 - 0.28 * ombra;
+        }
         float quota = mix(0.14, 0.42, piano0);
         float on = mix(step(1.0 - quota, caso), quota, lontano);
         // il telaio sulle finestre accese: montanti, traversa e bordo, e più luce in alto
@@ -753,8 +782,34 @@ intonaco.onBeforeCompile = s => {
         lume = acceso * vetro * on * telaio * mix(vec3(1.0, 0.62, 0.25), vec3(1.0, 0.85, 0.55), fract(caso * 7.0)) * 1.1;
         diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.0, 1.6, c.y);
       }`)
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lume;');
+    // di giorno i vetri specchiano il cielo (il colore dell'aria segue il meteo), di più guardati di sbieco
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if (specchia > 0.0) {
+        #ifdef USE_FOG
+          vec3 aria = fogColor;
+        #else
+          vec3 aria = vec3(0.6, 0.7, 0.8);
+        #endif
+        vec3 verso = normalize(vViewPosition), faccia = normalize(vNormal);
+        float su = inverseTransformDirection(reflect(-verso, faccia), viewMatrix).y;
+        vec3 riflesso = mix(aria * 0.3, aria * vec3(0.72, 0.88, 1.08), smoothstep(-0.08, 0.3, su));
+        float sbieco = 0.18 + 0.82 * pow(1.0 - clamp(dot(faccia, verso), 0.0, 1.0), 3.0);
+        lume += riflesso * sbieco * specchia * (1.0 - acceso) * 0.7;
+      }
+      totalEmissiveRadiance += lume;`);
 };
+
+// Tetti veri dal rilievo LiDAR (js/tetti.js, dati di tools/build_tetti.py): per ora c'è il centro di Udine.
+// Ogni voce è legata a un vertice della pianta
+const vociTetti = CITTA !== 'udine' ? [] : await fetch('data/tetti/udine/indice.json').then(r => r.json())
+  .then(i => Promise.all([...i.tasselli, ...i.grandi ? ['grandi'] : []].map(n => fetch(`data/tetti/udine/${n}.json`).then(r => r.json()))))
+  .then(f => f.flatMap(d => Object.values(d)).filter(v => v.p)).catch(() => []);
+function tettoVero(b) {
+  if (b.e.o || b.e.v || b.e.k === 1) return null;
+  const a = b.anelli[0];
+  const v = vociTetti.find(v => a.some(q => Math.abs(q[0] - v.p[0] / 10) < 1.2 && Math.abs(q[1] - v.p[1] / 10) < 1.2));
+  return v ? forma(v) : null;
+}
 
 function caseDi(t) {
   const zone = new Map(), seme = (t.i * 977 + t.j * 131) % 997;
@@ -767,10 +822,10 @@ function caseDi(t) {
     const tinta = caso(n), tipo = b.e.k;
     const parete = tipo === 1 ? PIETRA : tipo === 2 ? CAPANNONE : MURI[Math.floor(tinta * MURI.length)];
     const copertura = tipo === 2 || b.e.s === 0 ? (tipo === 2 ? LAMIERA : PIANO) : TETTI[Math.floor(caso(n, 9) * TETTI.length)];
-    const alta = gronda(b), cima = b.suolo + alta;
-    const piani = Math.max(1, Math.round(alta / (tipo === 1 ? 6 : 3.1)));
-    const vertice = (x, y, zz, nx, ny, nz, c, u, v) => {
-      z.pos.push(x, y, zz); z.nor.push(nx, ny, nz); z.col.push(c.r, c.g, c.b); z.muro.push(u, v, n % 997);
+    const vero = tettoVero(b), alta = vero ? null : gronda(b);
+    let cima = b.suolo + (alta ?? 0);
+    const vertice = (x, y, zz, nx, ny, nz, c, u, v, fregi = 0) => {
+      z.pos.push(x, y, zz); z.nor.push(nx, ny, nz); z.col.push(c.r, c.g, c.b); z.muro.push(u, v, n % 997 + 1000 * fregi);
     };
     // le tettoie (OpenStreetMap: building=roof) sono una copertura su pali, senza muri
     if (b.e.o) for (const [x, zz] of b.anelli[0].filter((_, i, a) => a.length < 9 || i % Math.ceil(a.length / 8) === 0))
@@ -782,12 +837,29 @@ function caseDi(t) {
       let area = 0;
       for (let i = 0; i < a.length; i++) { const p = a[i], q = a[(i + 1) % a.length]; area += p[0] * q[1] - q[0] * p[1]; }
       const verso = (area > 0) === !buco ? 1 : -1;
-      for (let i = 0; i < a.length; i++) {
-        let p = a[i], q = a[(i + 1) % a.length];
+      const lati = a.flatMap((p, i) => {
+        let q = a[(i + 1) % a.length];
         if (verso < 0) [p, q] = [q, p];
+        const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (!vero || l < 0.05) return [[p, q]];
+        // col tetto vero il lato si divide dove cambiano le falde: ogni tratto ha la sua gronda
+        const loc = ([x, z]) => [x - vero.x, z - vero.z], nu = -(q[1] - p[1]) / l, nv = (q[0] - p[0]) / l;
+        const punto = k => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+        return vero.profilo(loc(p), loc(q), nu, nv).map(([t0, t1, h0, h1]) => [punto(t0), punto(t1), h0, h1]);
+      });
+      for (const [p, q, h0, h1] of lati) {
         const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz);
         if (l < 0.05) continue;
         const nx = dz / l, nz = -dx / l;
+        if (vero) {
+          cima = b.suolo + Math.min(h0, h1);
+          // sopra la gronda il muro segue la falda (timpani)
+          if (Math.abs(h1 - h0) > 0.02) {
+            const y0 = b.suolo + h0, y1 = b.suolo + h1;
+            for (const [w, y] of [[p, cima], [p, y0], [q, cima], [q, cima], [p, y0], [q, y1]]) vertice(w[0], y, w[1], nx, 0, nz, parete, 0, -1);
+          }
+        }
+        const alta = cima - b.suolo, piani = Math.max(1, Math.round(alta / (tipo === 1 ? 6 : 3.1)));
         const finestre = tipo === 2 || tipo === 3 || l < 2.2 ? 0 : Math.max(1, Math.round(l / (tipo === 1 ? 6 : 2.5)));
         // porte e finestre partono dal suolo che hanno davanti: dove lungo il lato il suolo cambia, ogni
         // campata ha la sua base, e sotto resta uno zoccolo di muro senza aperture
@@ -801,13 +873,14 @@ function caseDi(t) {
           const base = finestre ? Math.max(...(piatto ? quote : quote.slice(k * 3, k * 3 + 4))) : b.suolo;
           const alto = (cima - base) / (alta / piani), su = finestre && alto >= 0.9 ? Math.max(1, Math.round(alto)) : -1;
           const giu = su > 0 ? (b.sotto - base) / Math.max(0.1, cima - base) * su : -1;
+          const fregi = tipo === 1 || su < 0 ? 0 : su;
           const parte = (a, c, sotto, u0, u1, giu) => {
-            vertice(a[0], sotto, a[1], nx, 0, nz, parete, u0, giu);
-            vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su);
-            vertice(c[0], sotto, c[1], nx, 0, nz, parete, u1, giu);
-            vertice(c[0], sotto, c[1], nx, 0, nz, parete, u1, giu);
-            vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su);
-            vertice(c[0], cima, c[1], nx, 0, nz, parete, u1, su);
+            vertice(a[0], sotto, a[1], nx, 0, nz, parete, u0, giu, fregi);
+            vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su, fregi);
+            vertice(c[0], sotto, c[1], nx, 0, nz, parete, u1, giu, fregi);
+            vertice(c[0], sotto, c[1], nx, 0, nz, parete, u1, giu, fregi);
+            vertice(a[0], cima, a[1], nx, 0, nz, parete, u0, su, fregi);
+            vertice(c[0], cima, c[1], nx, 0, nz, parete, u1, su, fregi);
           };
           if (!b.e.v) { parte(a, c, b.sotto, u0, u1, giu); continue; }
           // passaggio coperto: dove passa la via il muro comincia sopra il varco (3,4 m)
@@ -822,6 +895,31 @@ function caseDi(t) {
         }
       }
     });
+    if (vero) {
+      const anelli = b.anelli.map(a => a.map(([x, z]) => new THREE.Vector2(x - vero.x, z - vero.z)));
+      const punti = anelli.flat();
+      for (const tre of THREE.ShapeUtils.triangulateShape(anelli[0], anelli.slice(1)))
+        vero.falde(tre.map(i => [punti[i].x, punti[i].y]), poli => {
+          for (let i = 1; i + 1 < poli.length; i++) {
+            let v = [poli[0], poli[i], poli[i + 1]].map(([u, h, w]) => [u + vero.x, b.suolo + h, w + vero.z]);
+            const [A, B, C] = v;
+            const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], wx = C[0] - A[0], wy = C[1] - A[1], wz = C[2] - A[2];
+            let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+            const l = Math.hypot(nx, ny, nz);
+            if (!l) continue;
+            nx /= l; ny /= l; nz /= l;
+            if (ny < 0) { v = [A, C, B]; nx = -nx; ny = -ny; nz = -nz; }
+            for (const [x, y, zz] of v) vertice(x, y, zz, nx, ny, nz, copertura, 0, -1);
+          }
+        });
+      // i salti fra una falda e l'altra si chiudono
+      for (const [p, q, a0, b0, a1, b1] of vero.gradini(anelli.map(a => a.map(v => [v.x, v.y])))) {
+        const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l;
+        for (const [w, h] of [[p, a0], [p, a1], [q, b0], [q, b0], [p, a1], [q, b1], [p, a0], [q, b0], [p, a1], [q, b0], [q, b1], [p, a1]])
+          vertice(w[0] + vero.x, b.suolo + h, w[1] + vero.z, nx, 0, nz, parete, 0, -1);
+      }
+      return;
+    }
     const t = b.e.t;
     for (let i = 0; i < t.length; i += 9) {
       let v = [0, 3, 6].map(k2 => [t[i + k2] / 10, cima + t[i + k2 + 1] / 10, t[i + k2 + 2] / 10]);

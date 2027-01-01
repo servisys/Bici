@@ -10,7 +10,7 @@ import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
 import { distanzaTriangolo } from './ingombri.js';
 import { preparaMonumenti } from './prova-monumenti.js';
-import { preparaCividale } from './prova-cividale.js';
+import { preparaCividale, preparaGemona } from './prova-cividale.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
@@ -76,7 +76,7 @@ for (const r of quadrati) if (r.url.endsWith('udine-g_-3_2.jpg')) r.vuoti = true
 const riquadri = !quadrati.length ? RIQUADRI[CITTA] ?? [] : TOCCO ? quadrati : [RIQUADRI.udine[0], ...quadrati];
 const orto = loadOrto(CITTA, { elenco: riquadri, quante: TOCCO ? 3 : 4, vicino: 450 });
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
-const monumenti = await (UDINE ? preparaMonumenti(R, orto) : CITTA === 'cividale' ? preparaCividale() : Promise.resolve(null)).catch(e => { console.warn('monumenti', e); return null; });
+const monumenti = await (UDINE ? preparaMonumenti(R, orto) : CITTA === 'cividale' ? preparaCividale() : CITTA === 'gemona' ? preparaGemona() : Promise.resolve(null)).catch(e => { console.warn('monumenti', e); return null; });
 const LONTANO = indice.lontano;
 const quoteLontane = Float32Array.from(LONTANO.q, v => v / 10);
 function triangolo(q, nx, gx, gz) {           // la quota sui due triangoli della cella, come si disegna

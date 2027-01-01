@@ -1,9 +1,10 @@
-// Cividale nella prova: la forra del Natisone, il Ponte del Diavolo, il Duomo e i palazzi di piazza del
-// Duomo sono i modelli del gioco (js/cividale.js), al loro posto nei dati. Stessa forma di
-// js/prova-monumenti.js, quella che js/prova-osm.js si aspetta
+// Cividale e Gemona nella prova: i monumenti e il terreno speciale sono i modelli del gioco
+// (js/cividale.js, js/gemona.js), al loro posto nei dati. Stessa forma di js/prova-monumenti.js, quella
+// che js/prova-osm.js si aspetta
 import * as THREE from '../vendor/three.module.min.js';
 import { loadCity, segmentDistance } from './data.js';
 import { cividale } from './cividale.js';
+import { gemona } from './gemona.js';
 import { makeTextures } from './textures.js';
 import { Mesh } from './geom.js';
 
@@ -38,6 +39,37 @@ function raccolta(cella = 20) {
 // gli edifici che js/cividale.js disegna da sé: Duomo, campanile, Pretorio, Municipio, casa del ponte
 const PROPRI = [1920, 1919, 1922, 1903, 1909];
 
+// i materiali di World (js/world.js) che servono ai modelli, e il gruppo da mettere in scena
+const disegnatore = (nome, fai) => async scena => {
+  const textures = await makeTextures();
+  const metrico = map => {
+    const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide });
+    const metres = map.userData.metres;
+    if (!metres) return material;
+    material.onBeforeCompile = shader => {
+      shader.uniforms.metres = { value: metres };
+      shader.vertexShader = 'uniform float metres;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        {
+          float flatness = length(normal.xz);
+          if (flatness < 0.05) vMapUv = position.xz / metres;
+          else vMapUv = vec2(dot(position.xz, vec2(normal.z, -normal.x)) / flatness, position.y / flatness) / metres;
+        }`);
+    };
+    material.customProgramCacheKey = () => 'metric';
+    return material;
+  };
+  const mats = {
+    plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    brick: metrico(textures.brick), stone: metrico(textures.stone), tiles: metrico(textures.tiles),
+  };
+  const M = Object.fromEntries(Object.keys(mats).map(k => [k, new Mesh()])), gruppo = new THREE.Group();
+  gruppo.name = nome;
+  fai(M)(gruppo);
+  for (const [k, m] of Object.entries(M)) if (!m.empty) gruppo.add(m.build(mats[k]));
+  scena.add(gruppo);
+  return true;
+};
+
 export async function preparaCividale() {
   if (new URLSearchParams(location.search).get('monumenti') === 'no') return null;
   const G = await loadCity('data/cividale.json', 'cividale');     // qui la forra è già scavata
@@ -49,35 +81,7 @@ export async function preparaCividale() {
   const riva = (x, z, entro) => wet(x, z) || edges.some(e => segmentDistance(x, z, ...e.s).d < entro);
   const suImpronta = (x, z) => impronte.some(r => dentro(r, x, z));
 
-  async function costruisci(scena) {
-    const textures = await makeTextures();
-    const metrico = map => {
-      const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide });
-      const metres = map.userData.metres;
-      if (!metres) return material;
-      material.onBeforeCompile = shader => {
-        shader.uniforms.metres = { value: metres };
-        shader.vertexShader = 'uniform float metres;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-          {
-            float flatness = length(normal.xz);
-            if (flatness < 0.05) vMapUv = position.xz / metres;
-            else vMapUv = vec2(dot(position.xz, vec2(normal.z, -normal.x)) / flatness, position.y / flatness) / metres;
-          }`);
-      };
-      material.customProgramCacheKey = () => 'metric';
-      return material;
-    };
-    const mats = {
-      plain: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-      brick: metrico(textures.brick), stone: metrico(textures.stone), tiles: metrico(textures.tiles),
-    };
-    const M = Object.fromEntries(Object.keys(mats).map(k => [k, new Mesh()])), gruppo = new THREE.Group();
-    gruppo.name = 'cividale';
-    cividale(G, M, gruppo);
-    for (const [k, m] of Object.entries(M)) if (!m.empty) gruppo.add(m.build(mats[k]));
-    scena.add(gruppo);
-    return true;
-  }
+  const costruisci = disegnatore('cividale', M => gruppo => cividale(G, M, gruppo));
 
   return {
     attivi: new Set(), pesi: {}, gradini: [], costruisci,
@@ -103,5 +107,32 @@ export async function preparaCividale() {
       near: (x, z, r) => muri.near(x, z, r),
       passa: w => muri.tutti.has(w) ? false : null,
     },
+  };
+}
+
+// Gemona: l'altura del castello col rilievo fine, Duomo, campanile, castello, bosco e rocce
+const PROPRI_GEMONA = [2174, 2175, 2594, 2593];
+export async function preparaGemona() {
+  if (new URLSearchParams(location.search).get('monumenti') === 'no') return null;
+  const G = await loadCity('data/gemona.json', 'gemona');
+  const muri = raccolta();
+  G.walls = muri;
+  const impronte = PROPRI_GEMONA.map(i => G.buildings[i].rings[0]);
+  const F = G.fine;
+  const nelRiquadro = (x, z) => x > F.x0 && x < F.x1 && z > F.z0 && z < F.z1;
+  const suImpronta = (x, z) => impronte.some(r => dentro(r, x, z));
+  return {
+    attivi: new Set(), pesi: {}, gradini: [], costruisci: disegnatore('gemona', M => gruppo => gemona(G, M, gruppo)),
+    intorno: () => ({ tassello: () => null, monumenti: () => {} }),
+    // lì le strade sono già spianate dal rilievo fine: non si ritoccano
+    vicino: (x, z) => nelRiquadro(x, z), sempre: nelRiquadro, crudo: nelRiquadro,
+    terreno: (x, z, y) => nelRiquadro(x, z) ? G.ground(x, z) : y,
+    alza: () => 0,
+    occupato: (x, z) => suImpronta(x, z) || Math.hypot(x - 65, z - 99) < 57,      // sul colle gli alberi li mette il modello
+    coperto: anello => {
+      const n = anello.length, cx = anello.reduce((s, p) => s + p[0], 0) / n, cz = anello.reduce((s, p) => s + p[1], 0) / n;
+      return suImpronta(cx, cz) || anello.filter(([x, z]) => suImpronta((x + cx) / 2, (z + cz) / 2)).length > n * 0.35;
+    },
+    muri: { strade() {}, near: (x, z, r) => muri.near(x, z, r), passa: w => muri.tutti.has(w) ? false : null },
   };
 }

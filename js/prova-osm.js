@@ -639,7 +639,7 @@ for (const nome of Object.keys(monumenti?.pesi ?? {})) {
 const inCasa = griglia(12);
 for (const b of edifici) inCasa.add(...b.box, b);
 const coperto = (x, z) => soffitti.has(quadretto(x, z)) || [...inCasa.near(x, z, 0.1)].some(b => dentro(b.anelli[0], x, z));
-const spazio = (x, z, r) => [...city.walls.near(x, z, r)].reduce((d, w) => w.step || w.disegno && sopraSotto(w, city.height(x, z)) ? d : Math.min(d, segmentDistance(x, z, ...w).d), r);
+const spazio = (x, z, r) => [...city.walls.near(x, z, r)].reduce((d, w) => w.step || w.disegno && sopraSotto(w, city.height(x, z), 0.3) ? d : Math.min(d, segmentDistance(x, z, ...w).d), r);
 function libero(x, z, h, largo, avanti) {
   const s = sullaStrada(x, z, -0.2);
   const suGradini = (u, v) => MEZZI.piedi.ride.onStairs(u, v) || (monumenti?.alza(u, v) ?? 0) > 0.3;      // né su scale né su ripiani

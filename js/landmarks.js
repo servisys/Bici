@@ -157,10 +157,12 @@ export function buildLandmark(id, b, city, M) {
     lathe(M.plain, cx + 4, cz - 14, lo, [[1.2, 0], [2.6, 5], [2.2, 14], [1.1, 21], [0.01, 24]], rgb('#263d29'), 9);
   } else if (id === 'campanile') {
     // Campanile ottagonale del Duomo, in mattoni e mai completato
+    // nella prova non c'è la foto che arrivava fino alla gronda vera (40 m): il fusto va alzato
+    const manca = city.prova ? Math.max(0, 40 + 0.3 - (hi - lo + 13) - 19) : 0;
     const top = tower(M, cx, cz, lo - 0.3, [
-      [8, hi - lo + 13, rgb('#ffffff'), null, 'brick'], [7.7, 11, rgb('#ffffff'), null, 'brick'],
+      [8, hi - lo + 13, rgb('#ffffff'), null, 'brick'], [7.7, 11 + manca, rgb('#ffffff'), null, 'brick'],
       [7.4, 8, rgb('#ffffff'), 'bells', 'brick']], turn);
-    lathe(M.tiles, cx, cz, top, [[8, 0], [0.2, 2.6]], RED, 8, turn);
+    if (!city.prova) lathe(M.tiles, cx, cz, top, [[8, 0], [0.2, 2.6]], RED, 8, turn);
   } else if (id === 'porta') {
     if (Math.hypot(cx - 206.7, cz + 117.1) < 8) { portaManin(M, city, ring, lo); return; }
     // Porte-torri medievali: mattoni, arco, tetto a quattro falde

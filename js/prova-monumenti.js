@@ -18,6 +18,7 @@ import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 import { pianoScalone, disegnaScalone } from './prova-scalone.js';
 import { misuraIngombri } from './ingombri.js';
 import { misuraSolidi } from './prova-solidi.js';
+import { sanGiacomoFronte, bollaniFronte, duomoFronte, porticoArretrato } from './prova-fronti.js';
 
 export const NOMI = {
   liberta: 'Piazza Libertà', castello: 'Castello e salita', giacomo: 'Piazza Matteotti', manin: 'Porta e via Manin',
@@ -109,6 +110,7 @@ export async function preparaMonumenti(raggio) {
   for (const u of ['data/facciate.json', 'data/mapillary.json'])
     foto.push(...await fetch(u).then(r => r.ok ? r.json() : []).catch(() => []));
   const conFoto = new Set(foto.map(e => e.edificio));
+  const arretrati = await fetch('data/prova-portici.json').then(r => r.json());
   // le foto servono solo per i modelli: da ognuna il colore del muro e il tipo di finestre
   const tinte = await fetch('data/prova-facciate.json').then(r => r.json());
   const fronti = foto.flatMap(e => {
@@ -293,6 +295,13 @@ export async function preparaMonumenti(raggio) {
     G.sheets = [];
     G.stairs = gradini;
     planPortici(G, foto, b => !!b.landmark || b.own);
+    // piani terra arretrati: la casa comincia sopra il soffitto e i suoi muri a terra sono quelli disegnati
+    for (const i of Object.keys(arretrati)) {
+      const b = G.buildings[i], xz = b.rings[0];
+      b.sospeso = b.ownWalls = true;
+      b.portici?.clear();
+      b.soffitto = Math.max(...Array.from({ length: xz.length / 2 }, (_, k) => G.height(xz[2 * k], xz[2 * k + 1]))) + 3.6;     // dove World fa cominciare il primo piano
+    }
 
     // le case del gioco rimaste senza la loro sagoma automatica si disegnano anche loro, sennò resta un buco
     const giaMie = new Set(miei.map(m => m.b));
@@ -364,6 +373,14 @@ export async function preparaMonumenti(raggio) {
         for (const [k, m] of Object.entries(extra[g]))
           for (const c of ['p', 'c', 'uv']) for (const v of m[c]) M[k][c].push(v);
         photoPortici(G, sueFoto, M, gruppo, true);
+        for (const b of suoi) if (b.sospeso) porticoArretrato(G, M, b, arretrati[b.i]);
+        const fronte = (nome, disegna, gruppi) => {
+          const e = foto.find(f => f.file.endsWith(`/${nome}.webp`));
+          if (e && gruppi.includes(g)) disegna(G, M, e);
+        };
+        fronte('sangiacomo-chiesa', sanGiacomoFronte, ['giacomo']);
+        fronte('duomo', duomoFronte, ['duomo']);
+        fronte('arco-bollani', bollaniFronte, [gruppoDelPunto(22, -80)]);
         if (g === 'liberta' && loggia) loggiaSanGiovanni(G, loggia, M, gruppo, true);
       });
       for (const s of G.sheets) s.add(gruppo);

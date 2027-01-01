@@ -19,7 +19,8 @@ const con = nome => GRAFICA && !SENZA.has(nome);
 
 // sul telefono meno lampioni accesi insieme, niente riflesso vero degli edifici
 const TELEFONO = matchMedia('(pointer: coarse)').matches;
-const LUCI = TELEFONO ? 10 : 24;
+// (nella base nuova 10 anche su PC: con 24 la preparazione degli shader su Windows allunga l’avvio)
+const LUCI = TELEFONO || globalThis.XPLORE_GRAFICA ? 10 : 24;
 const SPECCHIO = 3;          // il livello degli oggetti che si specchiano nel bagnato
 
 // valori condivisi da tutti i materiali: si cambiano qui e valgono subito dappertutto

@@ -817,6 +817,27 @@ function tettoVero(b) {
   return v ? forma(v) : null;
 }
 
+// un balcone: la soletta di pietra e la ringhiera di ferro. (x, z) sul muro, (ux, uz) lungo il muro, (nx, nz) in fuori
+const FERRO = rgb('#33373d'), PASSI = TOCCO ? [-0.4, 0, 0.4] : [-0.75, -0.45, -0.15, 0.15, 0.45, 0.75];     // sul telefono meno ferri
+function balcone(vertice, x, z, y, ux, uz, nx, nz) {
+  const P = (a, f, h) => [x + ux * a + nx * f, y + h, z + uz * a + nz * f];
+  // un quadrato visto da tutt'e due le parti; la normale non punta mai in alto, sennò prende la foto dei tetti
+  const quadro = (A, B, C, D, mx, my, mz, c) => {
+    for (const v of [A, B, C, C, B, D]) vertice(...v, mx, my, mz, c, 0, -1);
+    for (const v of [A, C, B, B, C, D]) vertice(...v, -mx, -my, -mz, c, 0, -1);
+  };
+  const L = 0.8, F = 0.6;
+  quadro(P(-L, 0, 0), P(L, 0, 0), P(-L, F, 0), P(L, F, 0), nx * 0.97, 0.22, nz * 0.97, PIETRA);            // il piano
+  quadro(P(-L, F, -0.14), P(L, F, -0.14), P(-L, F, 0), P(L, F, 0), nx, 0, nz, PIETRA);                      // la fronte
+  quadro(P(-L, F, 0.92), P(L, F, 0.92), P(-L, F, 1), P(L, F, 1), nx, 0, nz, FERRO);                         // il corrimano
+  for (const a of PASSI) quadro(P(a - 0.015, F, 0), P(a + 0.015, F, 0), P(a - 0.015, F, 0.92), P(a + 0.015, F, 0.92), nx, 0, nz, FERRO);
+  for (const a of [-L, L]) {
+    quadro(P(a, 0, -0.14), P(a, F, -0.14), P(a, 0, 0), P(a, F, 0), ux, 0, uz, PIETRA);
+    quadro(P(a, 0, 0.92), P(a, F, 0.92), P(a, 0, 1), P(a, F, 1), ux, 0, uz, FERRO);
+    quadro(P(a, F - 0.03, 0), P(a, F, 0), P(a, F - 0.03, 0.92), P(a, F, 0.92), ux, 0, uz, FERRO);
+  }
+}
+
 function caseDi(t) {
   const zone = new Map(), seme = (t.i * 977 + t.j * 131) % 997;
   t.edifici.forEach((b, k0) => {
@@ -898,6 +919,13 @@ function caseDi(t) {
             const v0 = u0 + (u1 - u0) * j / n, v1 = u0 + (u1 - u0) * (j + 1) / n;
             parte(a1, c1, sotto, v0, v1, su > 0 ? (sotto - base) / Math.max(0.1, cima - base) * su : -1);
           }
+        }
+        // qualche casa ha i balconi, sui lati che danno su una via: davanti a una finestra, al primo piano
+        // (e al secondo nelle case alte). Sono fregi come le finestre: non contano per gli urti
+        if (tipo === 0 && finestre && piatto && !b.e.v && l > 5 && caso(n, 31) < 0.3 && sullaStrada(p[0] + dx / 2 + nx * 5, p[1] + dz / 2 + nz * 5, 3)) {
+          const base = Math.max(...quote), su = Math.round((cima - base) / (alta / piani));
+          if (su >= 2) for (let k = 1; k <= (su >= 4 && !TOCCO ? 2 : 1); k++)
+            balcone(vertice, p[0] + dx * ((n % finestre) + 0.5) / finestre, p[1] + dz * ((n % finestre) + 0.5) / finestre, base + (cima - base) / su * k, dx / l, dz / l, nx, nz);
         }
       }
     });

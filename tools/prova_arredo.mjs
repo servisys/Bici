@@ -22,6 +22,8 @@ for (const citta of ['udine', 'cividale', 'gemona', 'lignano', 'tarvisio', 'pord
     }
     return w / 2 - d;
   }));
+  // alberi dalla foto e strisce pedonali non devono sparire quando si rifanno i tasselli
+  for (const f of ['chiome', 'strisce']) try { leggi(`data/prova-${citta}/${f}.json`); } catch { console.log(citta, 'manca', f); male++; }
   const p = await b.newPage({ viewport: { width: 400, height: 260 } });
   const err = [];
   p.on('pageerror', e => err.push(e.message));

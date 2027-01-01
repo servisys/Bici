@@ -419,6 +419,6 @@ if __name__ == '__main__':
         os.replace(path + '.tmp', path)
         totale += os.path.getsize(path)
     for vecchio in os.listdir(cartella):          # i tasselli rimasti da un giro precedente
-        if vecchio.endswith('.json') and vecchio[:-5] not in fuori and vecchio != 'indice.json':
+        if vecchio.endswith('.json') and vecchio[:-5] not in fuori and vecchio not in ('indice.json', 'chiome.json', 'strisce.json'):
             os.remove(os.path.join(cartella, vecchio))
     print(f'{len(fuori)} tasselli, {totale / 1e6:.1f} MB, indice {os.path.getsize(os.path.join(cartella, "indice.json")) / 1e6:.1f} MB')

@@ -133,7 +133,7 @@ export function porticoCuts(city, p, q) {
 
 // Dietro le facciate fotografate con i vani aperti: parete di fondo (la foto
 // piena, arretrata, così dà profondità), soffitto e fianchi dove il portico finisce
-export function photoPortici(city, photos, M, scene) {
+export function photoPortici(city, photos, M, scene, senzaFoto) {
   const loader = new THREE.TextureLoader(), textures = new Map();
   for (const e of photos) {
     if (!e.portico?.luci?.length) continue;
@@ -146,6 +146,17 @@ export function photoPortici(city, photos, M, scene) {
       const a = end ? o.len : 0;
       if (!e.portico.base && !continues(city, city.porticos.find(z => z.photo === e) || o, end))
         M.plain.quad(P(a, 0.1, (end ? y1 : y0) - 0.3), P(a, o.depth, (end ? y1 : y0) - 0.3), P(a, o.depth, top), P(a, 0.1, top), rgb('#a89c88'));
+    }
+    // la prova non attacca le foto: in fondo al portico le vetrine disegnate
+    if (senzaFoto) {
+      const own = city.porticos.find(z => z.photo === e), [ax, , az] = P(0, o.depth, 0), [bx, , bz] = P(o.len, o.depth, 0);
+      const p = new THREE.Vector2(ax, az), q = new THREE.Vector2(bx, bz), bays = o.len / 3.2;
+      for (const [t0, t1] of kept(city, own, ax, az, bx, bz)) {
+        const a = p.clone().lerp(q, t0), b = p.clone().lerp(q, t1), y = y0 + (y1 - y0) * (t0 + t1) / 2;
+        M.shop.wall(a, b, y - 0.2, y + 3.6, rgb('#d8d0c4'), bays * t0, bays * t1, 0, 1);
+        if (top > y + 3.6) M.plain.wall(a, b, y + 3.6, top, rgb('#a89c88'));
+      }
+      continue;
     }
     const back = map => {
       const g = new THREE.BufferGeometry();

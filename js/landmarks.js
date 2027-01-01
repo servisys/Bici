@@ -753,7 +753,59 @@ function lionello(M, city, ring, lo) {
   walls(M.stripes, [A, B], floor, top, rgb('#e8e2d6'), 4, 4);
   const roofAt = p => [p.x, top, p.y];
   M.stone.quad(roofAt(at(0, 0)), roofAt(at(1, 0)), roofAt(at(1, 1)), roofAt(at(0, 1)), STONE);
+  // nella prova non ci sono le foto: i tre fronti aperti sono modellati
+  if (city.prova) {
+    const centro = at(0.5, 0.5);
+    for (const [a, b, campate, fronte] of [[at(0, 1), at(1, 1), 9, true], [at(0, 0), at(0, 1), 5], [at(1, 1), at(1, 0), 5]])
+      fronteLionello(M, a, b, centro, campate, fronte, floor, ceil, top);
+  }
   return inner;
+}
+
+// Un fronte della Loggia: archi acuti su colonne, fasce bianche e rosa, finestre gotiche (al centro
+// del fronte lungo il gruppo di cinque col poggiolo), cornice; le proporzioni sono lette dalle foto
+function fronteLionello(M, a, b, centro, campate, lungo, floor, ceil, top) {
+  const len = a.distanceTo(b), ux = (b.x - a.x) / len, uz = (b.y - a.y) / len;
+  let nx = uz, nz = -ux;
+  if ((a.x + b.x - 2 * centro.x) * nx + (a.y + b.y - 2 * centro.y) * nz < 0) { nx = -nx; nz = -nz; }   // verso fuori
+  const BIANCO = rgb('#ddd7ca'), ROSA = rgb('#c39584'), CHIARO = rgb('#e9e4d8'), VETRO = rgb('#2e3136');
+  const P = (s, y, o = 0) => [a.x + ux * s + nx * o, y, a.y + uz * s + nz * o];
+  const pezzo = (s0, s1, b0, b1, t0, t1, colore, o = 0) => M.plain.quad(P(s0, b0, o), P(s1, b1, o), P(s1, t1, o), P(s0, t0, o), colore);
+  const acuto = t => Math.sqrt(Math.max(0, 1 - ((Math.abs(t) + 0.5) / 1.5) ** 2) / (8 / 9));      // 0 ai lati, 1 in chiave
+  const campata = len / campate, imposta = ceil - 1.9, alto = 1.6, piede = ceil + 0.3;
+  for (let i = 0; i < campate; i++)
+    for (let k = 0; k < 10; k++) {
+      const s = i * campata + k * campata / 10, t = s + campata / 10;
+      const ya = imposta + alto * acuto(k / 5 - 1), yb = imposta + alto * acuto((k + 1) / 5 - 1);
+      pezzo(s, t, ya, yb, piede, piede, BIANCO);
+      pezzo(s, t, ya, yb, ya + 0.2, yb + 0.2, CHIARO, 0.04);
+    }
+  for (let i = 0; i <= campate; i++) {
+    const [x, , z] = P(i * campata, 0, -0.1);
+    lathe(M.plain, x, z, floor, [[0.34, 0], [0.34, 0.2], [0.2, 0.35], [0.17, imposta - floor - 0.5], [0.34, imposta - floor - 0.12], [0.36, imposta - floor]], CHIARO, 12);
+  }
+  // parapetto a colonnine, aperto al centro del fronte lungo, dove arriva la scalinata
+  for (let i = 0; i < campate; i++) {
+    if (lungo && Math.abs(i - (campate - 1) / 2) <= 1) continue;
+    pezzo(i * campata + 0.3, (i + 1) * campata - 0.3, floor + 0.85, floor + 0.85, floor + 1, floor + 1, CHIARO, -0.1);
+    for (let s = i * campata + 0.45; s < (i + 1) * campata - 0.4; s += 0.35) pezzo(s, s + 0.1, floor, floor, floor + 0.85, floor + 0.85, CHIARO, -0.1);
+  }
+  for (let k = 0, y = piede; y < top - 0.01; k++, y += 0.34) pezzo(0, len, y, y, Math.min(top, y + 0.34), Math.min(top, y + 0.34), k % 2 ? ROSA : BIANCO);
+  const finestra = (s, w, y0, y1) => {
+    for (let k = 0; k < 6; k++) {
+      const l = s - w / 2 + k * w / 6, r = l + w / 6, h = acuto(k / 3 - 1), j = acuto((k + 1) / 3 - 1);
+      pezzo(l - 0.06, r + 0.06, y0 - 0.12, y0 - 0.12, y1 + h * w + 0.14, y1 + j * w + 0.14, CHIARO, 0.03);
+      pezzo(l, r, y0, y0, y1 + h * w, y1 + j * w, VETRO, 0.06);
+    }
+  };
+  const davanzale = ceil + 2.4, architrave = ceil + 4.6;
+  if (lungo) {
+    for (let k = -2; k <= 2; k++) finestra(len / 2 + k * 0.95, 0.7, davanzale, architrave);
+    pezzo(len / 2 - 2.9, len / 2 + 2.9, davanzale - 0.35, davanzale - 0.35, davanzale - 0.1, davanzale - 0.1, CHIARO, 0.5);
+    for (let s = len / 2 - 2.8; s < len / 2 + 2.9; s += 0.35) pezzo(s, s + 0.1, davanzale - 0.1, davanzale - 0.1, davanzale + 0.65, davanzale + 0.65, CHIARO, 0.48);
+    for (const q of [0.14, 0.86]) for (const o of [-0.5, 0.5]) finestra(len * q + o, 0.75, davanzale, architrave);
+  } else for (const o of [-1.3, -0.43, 0.43, 1.3]) finestra(len / 2 + o, 0.65, davanzale, architrave);
+  pezzo(0, len, top - 0.2, top - 0.2, top + 0.25, top + 0.25, CHIARO, 0.18);
 }
 
 // La scalinata centrale della Loggia del Lionello, quella che nella foto della fronte è dipinta:

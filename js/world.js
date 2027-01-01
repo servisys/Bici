@@ -623,11 +623,11 @@ export class World {
     const style = b.style;
     const vero = this.tettoVero(b, rings, hi, eaves);
     if (vero) eaves = vero.gronda;
-    const color = style ? rgb(style.color) : b.tinta ? rgb(b.tinta) : city.redHouse === b ? rgb('#b86a50') : b.colore ? rgb(b.colore) : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
-    const low = color.clone().multiplyScalar(0.78);     // ombra al piede del muro
+    const tinta = style ? rgb(style.color) : b.tinta ? rgb(b.tinta) : city.redHouse === b ? rgb('#b86a50') : b.colore ? rgb(b.colore) : church ? rgb('#efe3cc') : industrial ? rgb('#cfd1d2') : shed ? rgb('#c4b29b') : WALL_COLORS[seed % WALL_COLORS.length];
+    const low = tinta.clone().multiplyScalar(0.78);     // ombra al piede del muro
     const top = hi + eaves;
     const house = !!style || ((b.kind === 0 || (b.kind === 2 && !industrial)) && eaves >= 5.5);
-    const upper = M[style ? `f${style.scuri}` : house ? (dist > 900 && seed % 3 === 0 ? 'f4' : `f${seed % 4}`) : industrial ? 'work' : 'plain'];
+    const sopra = M[style ? `f${style.scuri}` : house ? (dist > 900 && seed % 3 === 0 ? 'f4' : `f${seed % 4}`) : industrial ? 'work' : 'plain'];
     const floors = Math.max(1, Math.round((eaves - 3.6) / 3.1)), ground = house ? hi + eaves - floors * ((eaves - 3.6) / floors) : hi;
 
     let passage = false;
@@ -677,6 +677,9 @@ export class World {
         const top = lato ? hi + lato.top : gronda;
         const eaves = top - hi, casa = house && eaves >= 5;
         const floors = Math.max(1, Math.round((eaves - 3.6) / 3.1));
+        // la prova non attacca le foto: da ognuna prende colore e tipo di finestre del suo muro
+        const fronte = this.fronti?.find(e => covered([e], p, q));
+        const color = fronte ? rgb(fronte.muro[0]) : tinta, upper = fronte ? M[`f${fronte.muro[1]}`] : sopra;
         // dietro una foto con il portico aperto: sopra gli archi il muro resta,
         // sotto si tiene solo quello che sta fuori dal portico
         const photo = this.openPhotos.find(e => covered([e], p, q));
@@ -759,8 +762,8 @@ export class World {
     const holes = rings.slice(1);
     if (vero) {
       // abbaini e corpi più alti: con le facciate nuove hanno le finestre di quella casa
-      const finestre = nuova ? this.facciate.finestre(M, nuova) : house ? upper : null;
-      tettoVeroSopra(M, vero, rings, hi, ROOF_COLORS[seed % ROOF_COLORS.length], nuova ? rgb(nuova.muro) : color, finestre, house ? ground : hi);
+      const finestre = nuova ? this.facciate.finestre(M, nuova) : house ? sopra : null;
+      tettoVeroSopra(M, vero, rings, hi, ROOF_COLORS[seed % ROOF_COLORS.length], nuova ? rgb(nuova.muro) : tinta, finestre, house ? ground : hi);
     } else if (pitched && !shed) {
       const tint = ROOF_COLORS[seed % ROOF_COLORS.length];
       roof(M.tiles, M.plain, rings[0], holes, top, tint, { depth: church ? 7 : 3.8, slope: church ? 0.55 : 0.4, ...(style?.gronda && { eave: style.gronda }) });

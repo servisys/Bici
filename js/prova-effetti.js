@@ -2,6 +2,7 @@
 // (js/meteo.js), cielo fotografico e aria (js/aria.js), grafica realistica (js/grafica.js), ombre
 // del sole (js/ombre.js), riprese da film e suoni (js/film.js, js/suoni.js). Qui ci sono solo gli
 // agganci. Le voci di «✨ Effetti» li spengono uno per uno; con ?effetti=no torna la prova di prima.
+import { CITTA, LUOGO } from './prova-citta.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { makeSky } from './sky.js';
 import { atmosfera, gancio, oggi, sole as dovelSole, luci } from './meteo.js';
@@ -10,7 +11,6 @@ import * as grafica from './grafica.js';
 import { creaOmbre } from './ombre.js';
 import { creaFilm } from './film.js';
 import { creaSuoni } from './suoni.js';
-import { LUOGHI } from './luogo.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -25,7 +25,7 @@ const salva = (k, v) => { try { localStorage.setItem(k, v); } catch { /* navigaz
 
 // la prima ora del pomeriggio (o del mattino) in cui il sole arriva a quei gradi, oggi
 function oraCol(gradi) {
-  const { lat, lon } = LUOGHI.udine, d = new Date();
+  const { lat, lon } = LUOGO, d = new Date();
   for (let m = 12 * 60; m < 24 * 60; m += 4) {
     d.setHours(0, m, 0, 0);
     if (dovelSole(d, lat, lon).alt * 180 / Math.PI <= gradi) break;
@@ -153,7 +153,7 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, int
   sole.intensity = 2.1;
   const etichetta = $('etichetta');
   etichetta.insertAdjacentHTML('afterend', '<button type="button" id="sky-chip" class="cielo"></button>');
-  const cielo = atmosfera({ scene, sky, hemi: emi, sun: sole, dir: sole.position, luogo: 'udine', chiaroNotte: 1.3 });
+  const cielo = atmosfera({ scene, sky, hemi: emi, sun: sole, dir: sole.position, luogo: CITTA, chiaroNotte: 1.3 });
   const tasto = $('btn-luce');
   tasto.textContent = MODI[modo];
   tasto.onclick = () => metti(Object.keys(MODI)[(Object.keys(MODI).indexOf(modo) + 1) % 3]);
@@ -319,7 +319,7 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, int
       if (daRifare) rifaiLuci();
       if ((ripassa -= dt) <= 0) { ripassa = 2; segna(); }
       const qui = city.height(ride.x, ride.z);
-      film?.muovi(dt, { ride, guida: true, fuori: vista > 0 && !ride.yoke, citta: 'udine', muri: ride.flies ? null : city.walls, suolo: city.height });
+      film?.muovi(dt, { ride, guida: true, fuori: vista > 0 && !ride.yoke, citta: CITTA, muri: ride.flies ? null : city.walls, suolo: city.height });
       suoni?.muovi(dt, { guida: true, citta: true, velocita: ride.speed, alto: ride.flies ? ride.y - qui : 0 });
       sky.position.copy(camera.position);
       cielo.muovi(dt, ride, camera, qui);

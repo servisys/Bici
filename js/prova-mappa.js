@@ -1,6 +1,7 @@
 // Minimappa coi nomi delle vie, mappa grande (tocco: ci si va o ci si fa portare) e navigatore
 // per la base nuova (prova-osm.html). La minimappa si disegna dai dati a ogni giro, senza immagini
 // da tenere in memoria; il navigatore è quello del gioco (js/navigatore.js, js/percorso.js).
+import { CITTA, LUOGO } from './prova-citta.js';
 import { creaNavigatore } from './navigatore.js';
 
 const el = (tag, proprieta, ...figli) => {
@@ -112,9 +113,9 @@ export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, 
   const nav = creaNavigatore({
     scene, stato, avviso, apriCarta: () => apri(),
     R: { places: [], roads: [], names: [], ground: city.height },
-    unica: { id: 'udine', sopra: () => true, stato: { citta, gruppo: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1 } } } },
+    unica: { id: CITTA, sopra: () => true, stato: { citta, gruppo: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1 } } } },
     unpack: a => a, xy: () => [0, 0],
-    mete: posti.map(([nome, x, z]) => ({ nome, dove: 'Udine', x, z })),
+    mete: posti.map(([nome, x, z]) => ({ nome, dove: LUOGO.titolo, x, z })),
     posto: document.getElementById('tools'),
   });
 

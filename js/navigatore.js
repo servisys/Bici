@@ -21,7 +21,8 @@ const el = (tag, proprieta, ...figli) => {
   return e;
 };
 
-export function creaNavigatore({ scene, R, xy, unica, unpack, stato, avviso, apriCarta }) {
+// mete, posto: solo per la base nuova (js/prova-mappa.js), che ha le sue mete e non ha la carta del Friuli
+export function creaNavigatore({ scene, R, xy, unica, unpack, stato, avviso, apriCarta, mete, posto }) {
   document.head.append(el('style', { textContent: `
     #nav { position: fixed; left: max(10px, var(--bordo-left, env(safe-area-inset-left))); top: 214px; z-index: 2; display: flex; gap: 10px; align-items: center; max-width: min(330px, 64vw); padding: 7px 10px; }
     #tools #btn-nav { display: block !important; }
@@ -54,7 +55,8 @@ export function creaNavigatore({ scene, R, xy, unica, unpack, stato, avviso, apr
   const saltaLi = el('button', { type: 'button', textContent: 'Vai subito' }), no = el('button', { type: 'button', textContent: '✕' });
   const scelta = el('div', { id: 'scelta', className: 'panel', hidden: true }, vaiLi, saltaLi, no);
   const bottone = el('button', { type: 'button', id: 'btn-nav', textContent: '🧭 Naviga' });
-  document.getElementById('btn-menu').before(bottone);
+  if (posto) posto.append(bottone);
+  else document.getElementById('btn-menu').before(bottone);
   document.body.append(pannello, cerca, scelta);
   // il pannello cambia altezza con la lunghezza delle vie: gli avvisi lo seguono
   new ResizeObserver(() => {
@@ -65,7 +67,7 @@ export function creaNavigatore({ scene, R, xy, unica, unpack, stato, avviso, apr
 
   // ---- le mete
   const lonLat = (lon, lat) => { const [x, z] = xy(lon, lat); return { x, z }; };
-  const fisse = [
+  const fisse = mete || [
     ...Object.entries(LUOGHI).flatMap(([id, l]) => [
       { nome: l.nome, dove: 'Città', ...lonLat(l.lon, l.lat) },
       ...l.luoghi.map(([nome, lon, lat]) => ({ nome, dove: l.nome, ...lonLat(lon, lat) })),
@@ -99,7 +101,7 @@ export function creaNavigatore({ scene, R, xy, unica, unpack, stato, avviso, apr
     const parole = senzaAccenti(campo.value.trim()).split(/\s+/).filter(Boolean), qui = stato();
     const va = m => { const t = senzaAccenti(`${m.nome} ${m.dove}`); return parole.every(p => t.includes(p)); };
     let trovate = [...vieCitta(), ...fisse];
-    trovate = parole.length ? trovate.filter(va) : fisse.filter(m => m.dove === 'Città');
+    trovate = parole.length ? trovate.filter(va) : mete || fisse.filter(m => m.dove === 'Città');
     const lontano = m => Math.hypot(m.x - qui.x, m.z - qui.z);
     trovate.sort((a, b) => lontano(a) - lontano(b));
     lista.replaceChildren(...trovate.slice(0, 40).map(m => {
@@ -117,8 +119,8 @@ export function creaNavigatore({ scene, R, xy, unica, unpack, stato, avviso, apr
   // ---- il grafo: si costruisce alla prima meta, e la città si cambia quando cambia
   let grafo = null, cittaNelGrafo;
   // le strade in galleria la carta non le ha (tools/build_gallerie.py): per il calcolo servono
-  let gallerie = null;
-  fetch('data/gallerie.json').then(r => r.ok ? r.json() : Promise.reject(r.status))
+  let gallerie = mete ? [] : null;
+  if (!mete) fetch('data/gallerie.json').then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(j => { gallerie = j.roads; }).catch(e => { console.warn(e); gallerie = []; });
   function prepara() {
     if (!grafo) {

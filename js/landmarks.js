@@ -440,7 +440,7 @@ function portico(city, M) {
     const [ax, az] = line[i - 1], [bx, bz] = line[i], l = len[i] - len[i - 1], t = (s - len[i - 1]) / l;
     return [ax + (bx - ax) * t - (bz - az) / l * off, az + (bz - az) * t + (bx - ax) / l * off];
   };
-  const FRONT = 3.5, BACK = 7.4, BRICK = rgb('#e9c4a8'), PIETRA = rgb('#cfcabd'), CALCE = rgb('#f3ead2'), ROSSO = rgb('#8e2f28');
+  const FRONT = 3.5, BACK = 7.4, MURETTO = 0.7, BRICK = rgb('#e9c4a8'), PIETRA = rgb('#cfcabd'), CALCE = rgb('#f3ead2'), ROSSO = rgb('#8e2f28');
   const TRATTI = 5, L = total / TRATTI;
   const V = (p, y) => [p[0], y, p[1]];
   // muri pieni che valgono anche accanto ai gradini (keep)
@@ -475,13 +475,22 @@ function portico(city, M) {
     }
     for (let j = 0; j <= bays; j++) {                    // colonnine
       const s = s0 + 0.4 + j * w, [x, z] = at(s, FRONT + 0.18);
-      lathe(M.plain, x, z, floor(s), [[0.22, 0], [0.22, 0.15], [0.13, 0.25], [0.11, H * 0.52], [0.26, H * 0.58], [0.26, H * 0.62]], PIETRA, 10);
+      const m = city.prova ? MURETTO : 0;                // le colonne stanno sopra il muretto
+      lathe(M.plain, x, z, floor(s) + m, [[0.22, 0], [0.22, 0.15], [0.13, 0.25], [0.11, H * 0.52 - m], [0.26, H * 0.58 - m], [0.26, H * 0.62 - m]], PIETRA, 10);
     }
+    if (city.prova)
+      for (let j = 0; j < steps; j++) {                  // muretto fra le colonne, con la copertina
+        const a = s0 + j * L / steps, b = s0 + (j + 1) * L / steps, p = at(a, FRONT + 0.18), q = at(b, FRONT + 0.18);
+        const l = Math.hypot(q[0] - p[0], q[1] - p[1]), turn = Math.atan2(q[1] - p[1], q[0] - p[0]), y = (floor(a) + floor(b)) / 2;
+        box(M.stone, (p[0] + q[0]) / 2, y - 0.08, (p[1] + q[1]) / 2, l + 0.03, MURETTO, 0.36, rgb('#8f897c'), turn);
+        box(M.plain, (p[0] + q[0]) / 2, y + MURETTO - 0.08, (p[1] + q[1]) / 2, l + 0.04, 0.08, 0.46, PIETRA, turn);
+      }
     for (let j = 0; j < bays; j++) {                     // archi trilobati, con spessore
       const n = 20, pts = [];
       for (let m = 0; m <= n; m++) {
         const t = m / n, u = Math.abs(t * 2 - 1), v = (u - 0.72) / 0.28;
-        const lobe = u < 0.45 ? 0.6 + 0.4 * (1 - Math.pow(u / 0.45, 1.4)) : 0.25 + 0.45 * Math.sqrt(Math.max(0, 1 - v * v));
+        let lobe = u < 0.45 ? 0.6 + 0.4 * (1 - Math.pow(u / 0.45, 1.4)) : 0.25 + 0.45 * Math.sqrt(Math.max(0, 1 - v * v));
+        if (city.prova && u > 0.86) lobe *= (1 - u) / 0.14;                // l'arco posa sul capitello
         const s = s0 + 0.4 + (j + t) * w;
         pts.push({ s, y: floor(s) + H * 0.62 + H * 0.26 * lobe, top: floor(s) + H });
       }
@@ -498,9 +507,15 @@ function portico(city, M) {
       box(M.brick, x, y, z, 0.5, floor(s) + H - y, 0.6, BRICK, Math.atan2(z2 - z, x2 - x));
     }
     for (const t of [0.3, 0.7]) {
-      const s = s0 + L * t, [x, z] = at(s, BACK - 0.35), [x2, z2] = at(s + 0.3, BACK - 0.35), turn = Math.atan2(z2 - z, x2 - x);
+      const s = s0 + L * t, dal = city.prova ? 0.55 : 0.35, [x, z] = at(s, BACK - dal), [x2, z2] = at(s + 0.3, BACK - dal), turn = Math.atan2(z2 - z, x2 - x);
       box(M.plain, x, floor(s) + 0.45, z, 1.6, 0.08, 0.45, ROSSO, turn);
-      box(M.plain, x, floor(s) + 0.6, z, 1.6, 0.4, 0.07, ROSSO, turn);
+      if (!city.prova) { box(M.plain, x, floor(s) + 0.6, z, 1.6, 0.4, 0.07, ROSSO, turn); continue; }
+      const [sx, sz] = at(s, BACK - dal + 0.2);                          // schienale dietro, e le gambe
+      box(M.plain, sx, floor(s) + 0.6, sz, 1.6, 0.4, 0.07, ROSSO, turn);
+      for (const k of [-0.65, 0.65]) {
+        const [gx, gz] = at(s + k, BACK - dal);
+        box(M.plain, gx, floor(s) - 0.05, gz, 0.08, 0.5, 0.4, DARK, turn);
+      }
     }
     const [lx, lz] = at(s0 + 0.2, FRONT - 0.55), ly = floor(s0) + H - 0.5;
     box(M.plain, lx, ly, lz, 0.28, 0.42, 0.28, DARK);
@@ -525,15 +540,39 @@ function portico(city, M) {
     wall(at(-D, FRONT), at(0, FRONT)); wall(at(-D, BACK), at(0, BACK));
     wall(at(0, FRONT), at(0, BACK), { step: true, keep: false });
     // in cima al portico il pavimento si chiude fino a terra
+    if (!city.prova) {
     const a = at(total, FRONT), b = at(total, BACK), y = city.height(...at(total, 0)) + 1.1;
     M.stone.quad(V(a, city.height(...a) - 0.5), V(b, city.height(...b) - 0.5), V(b, y), V(a, y), rgb('#8f897c'));
     M.stone.quad(V(a, y), V(b, y), V(b, city.height(...b) - 0.5), V(a, city.height(...a) - 0.5), rgb('#8f897c'));
     wall(a, b);
+    }
   }
   // in cima, il corpo in mattoni con l'arco acuto e lo stemma
   const p = at(total, FRONT), q = at(total + 3.6, FRONT), turn = Math.atan2(q[1] - p[1], q[0] - p[0]);
   const c = at(total + 1.8, FRONT + 1.6), y = city.height(...at(total, 0)) - 0.3;
-  box(M.brick, c[0], y, c[1], 3.6, 7, 3, BRICK, turn);
+  if (!city.prova) box(M.brick, c[0], y, c[1], 3.6, 7, 3, BRICK, turn);
+  else {
+    // il corpo è passante: due spalle, il volume sopra, il pavimento che continua e i gradini per scendere
+    const fine = total + 3.6, piano0 = city.height(...at(total, 0)) + 1.1, mezzo = (FRONT + BACK) / 2;
+    for (const [o, sp] of [[FRONT + 0.35, 0.5], [BACK - 0.25, 0.5]]) {
+      const [x, z] = at(total + 1.8, o);
+      box(M.brick, x, y, z, 3.6, piano0 + 3.2 - y, sp, BRICK, turn);
+    }
+    const [hx, hz] = at(total + 1.8, mezzo + 0.05);
+    box(M.brick, hx, piano0 + 3.2, hz, 3.6, y + 7 - piano0 - 3.2, BACK - FRONT - 0.1, BRICK, turn);
+    const [px, pz] = at(total + 1.8, mezzo);
+    box(M.stone, px, y - 0.3, pz, 3.6, piano0 - y + 0.3, BACK - FRONT, PIETRA, turn);
+    piano(at(total, FRONT), at(fine, FRONT), piano0, piano0);
+    let n = 7;
+    for (let giro = 0; giro < 2; giro++) n = Math.max(1, Math.ceil((piano0 - city.height(...at(fine + n * 0.32, mezzo))) / 0.17));
+    const D = n * 0.32, y0 = city.height(...at(fine + D, mezzo)), alzata = (piano0 - y0) / n;
+    for (let j = 0; j < n; j++) {
+      const [x, z] = at(fine + D - (j + 0.5) * 0.32, mezzo), top = y0 + (j + 1) * alzata;
+      box(M.stone, x, y0 - 0.6, z, 0.34, top - y0 + 0.6, BACK - FRONT, rgb('#8f897c'), turn);
+    }
+    piano(at(fine, FRONT), at(fine + D, FRONT), piano0, y0);
+    wall(at(total, FRONT), at(fine + D, FRONT)); wall(at(total, BACK), at(fine + D, BACK));
+  }
   roof(M.tiles, M.plain, oriented([at(total, FRONT + 0.1), at(total + 3.6, FRONT + 0.1), at(total + 3.6, FRONT + 3.1), at(total, FRONT + 3.1)].flat(), false), [], y + 7, TERRA, { depth: 1.6, slope: 0.6, eave: 0.4 });
   const f = off => [at(total + 1.8 - off, FRONT - 0.15), at(total + 1.8 + off, FRONT - 0.15)];
   const [a0, a1] = f(0.8), apex = at(total + 1.8, FRONT - 0.15);
@@ -541,7 +580,7 @@ function portico(city, M) {
   M.plain.tri(V(a0, y + 2.7), V(a1, y + 2.7), V(apex, y + 4), rgb('#2a2420'));
   const [e0, e1] = f(0.35);
   M.plain.quad(V(e0, y + 4.8), V(e1, y + 4.8), V(e1, y + 5.9), V(e0, y + 5.9), WHITE);
-  for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0]]) {
+  if (!city.prova) for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0]]) {
     const corners = [at(total, FRONT), at(total + 3.6, FRONT), at(total + 3.6, FRONT + 3.1), at(total, FRONT + 3.1)];
     wall(corners[i], corners[j]);
   }
@@ -1095,11 +1134,12 @@ function colle(city, M) {
 function belvedere(city, M) {
   for (let i = 1; i < PARAPET.length; i++) {
     const [ax, az] = PARAPET[i - 1], [bx, bz] = PARAPET[i];
-    const len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / 3), turn = Math.atan2(bz - az, bx - ax);
+    const len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / (city.sentiero ? 1 : 3)), turn = Math.atan2(bz - az, bx - ax);
     for (let k = 0; k < n; k++) {
       const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n;
       const x = (x0 + x1) / 2, z = (z0 + z1) / 2, y = Math.min(city.height(x0, z0), city.height(x1, z1)) - 0.6;
       const top = Math.max(city.height(x0, z0), city.height(x1, z1)) + 0.75;
+      if (city.sentiero?.(x, z, 0.4)) continue;         // il varco dove arriva il percorso
       box(M.stone, x, y, z, len / n + 0.05, top - y, 0.45, rgb('#b9b2a2'), turn);
       box(M.stone, x, top, z, len / n + 0.15, 0.14, 0.6, rgb('#ddd7c8'), turn);
       city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);

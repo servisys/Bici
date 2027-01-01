@@ -99,6 +99,7 @@ export async function preparaMonumenti(raggio) {
   if (chiesti === 'no') return null;
   const attivi = new Set(chiesti ? chiesti.split(',').filter(g => NOMI[g]) : Object.keys(NOMI));
   const G = await loadCity('data/udine.json', 'udine');
+  G.prova = true;          // ritocchi ai monumenti che per ora valgono solo qui (il gioco resta com'è)
   pianoDietroLoggia(G);
   const scalone = attivi.has('castello') ? pianoScalone(G) : null;
   const foto = [];
@@ -393,7 +394,7 @@ export async function preparaMonumenti(raggio) {
         for (let i = v * 2; i < v * 2 + 6; i++) e.uv.push(m.uv[i]);
       }
     for (const g of attivi) extra[g].piazza = rifila(extra[g].piazza);
-    if (scalone) disegnaScalone(scalone, extra.castello);
+    if (scalone) disegnaScalone(scalone, extra.castello, G);
     const veli = [...G.sheets];
     G.sheets.length = 0;
 

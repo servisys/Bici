@@ -140,7 +140,9 @@ export function terreno(material) {
         float lucido = 0.0;
         ${con('luci') ? `if (gNotte > 0.01) {
           vec3 luce = gAccese(vec3(vGround.x, vQuota, vGround.y), nW, lucido, verso);
-          outgoingLight += (diffuseColor.rgb * 6.5 + 0.03) * luce * gNotte;
+          ${globalThis.XPLORE_GRAFICA ? `// qui il suolo è la foto aerea: le parti bianche, moltiplicate per la luce, bruciavano
+          vec3 fondo = diffuseColor.rgb * min(1.0, 0.16 / max(0.001, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));` : 'vec3 fondo = diffuseColor.rgb;'}
+          outgoingLight += (fondo * 6.5 + 0.03) * luce * gNotte;
         }` : ''}
         if (gBagnato > 0.0 && gDuro > 0.05) {
           // nelle pozze l'acqua è ferma (appena increspata dalle gocce), altrove segue la pietra
@@ -686,7 +688,7 @@ export function dopo() {
   unione.uniforms.alba.value = oggi.alba;
   unione.uniforms.obiettivo.value = TELEFONO ? 0 : 1;
   unione.uniforms.punto.value.set(1 / w, 1 / h);
-  unione.uniforms.grana.value = con('grana') ? 0.045 + 0.025 * notte : 0;
+  unione.uniforms.grana.value = con('grana') ? (globalThis.XPLORE_GRAFICA ? 0.01 + 0.006 * notte : 0.045 + 0.025 * notte) : 0;
   unione.uniforms.seme.value = performance.now() % 1000;
   unione.uniforms.angoli.value = angoli ? 0.65 : 0;
   if (angoli) {

@@ -26,6 +26,7 @@ import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
 import { caricaPiani, montaPiani } from './prova-piani.js';
 import { caricaFriuli } from './prova-friuli.js';
+import { cittaLontane } from './prova-lontane.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -151,7 +152,7 @@ function* adatta(t) {
 const tasselloDi = (x, z) => pronti.get(chiave(Math.floor(x / TASSELLO), Math.floor(z / TASSELLO)));
 function terreno(x, z) {
   const t = tasselloDi(x, z);
-  if (!t && friuli && fuoriCitta(x, z)) return friuli.quota(x, z) + (sullaStrada(x, z, 0)?.regione ? 0.2 : 0);
+  if (!t && friuli && fuoriCitta(x, z)) return lontane?.quota(x, z) ?? friuli.quota(x, z) + (sullaStrada(x, z, 0)?.regione ? 0.2 : 0);
   if (!t) {                                // non ancora caricato: il terreno visto da lontano
     const L = LONTANO;
     return triangolo(quoteLontane, L.nx, Math.max(0, Math.min(L.nx - 1.001, (x - L.x0) / L.passo)), Math.max(0, Math.min(L.nz - 1.001, (z - L.z0) / L.passo)));
@@ -244,6 +245,7 @@ monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
 const friuli = await cartaFriuli;
 const fuoriCitta = (x, z) => !esistono.has(chiave(Math.floor(x / TASSELLO), Math.floor(z / TASSELLO)));
 friuli?.guida(tratti, fuoriCitta);
+let lontane = null;                     // le altre città, quando ci si avvicina
 let intorno = null;                     // rogge, binari e monumenti sparsi (dopo costruisci)
 // al bordo dei dati il terreno della città scende (o sale) fino a quello della carta: niente gradini.
 // Si fa dopo adatta(), sennò le spianate delle strade rifanno il gradino proprio dove passa la strada
@@ -311,7 +313,7 @@ const city = {
   height: suolo, ground: suolo, raised: suolo, stairs: monumenti?.gradini ?? [], buildings: [],
   roofBase: (x, z) => suolo(x, z),
   onRoad: (x, z) => sullaStrada(x, z),
-  walls: { near: (x, z, r) => { const out = muri.near(x, z, r); if (monumenti) for (const w of monumenti.muri.near(x, z, r)) out.add(w); return out; } },
+  walls: { near: (x, z, r) => { const out = muri.near(x, z, r); lontane?.muri(x, z, r, out); if (monumenti) for (const w of monumenti.muri.near(x, z, r)) out.add(w); return out; } },
   // quello che è solo disegnato (js/prova-solidi.js) si giudica dall'altezza di chi passa
   inOpening: (w, x, z) => w.disegno ? sopraSotto(w, ride?.piedi ?? city.height(x, z), mezzo === 'piedi' ? 0.5 : 0.3)
     : monumenti?.muri.passa(w, x, z) ?? !!sullaStrada(x, z, 0.2),
@@ -707,6 +709,8 @@ scene.add(sfondo);
 // la carta del Friuli prende il posto dello sfondo
 const disegnoFriuli = friuli?.monta({ scene, coperti, TASSELLO, mare: !!mare });
 if (disegnoFriuli) {
+  lontane = cittaLontane({ partenza: CITTA, base: friuli.livello, scene, friuli, tratti, telefono: TOCCO, cambiate: () => cambiati(), intonaco: () => intonaco,
+    esiste: (x, z) => !fuoriCitta(x, z) });
   sfondo.visible = false;
   volta.renderOrder = -1;              // sta a 4,5 km: il rilievo più lontano le va disegnato sopra
 }
@@ -1010,7 +1014,7 @@ function attorno(x, z, raggio) {
 }
 const cambiati = () => {
   orli();
-  city.buildings = [...pronti.values()].flatMap(t => t.edifici ?? []);
+  city.buildings = [...pronti.values()].flatMap(t => t.edifici ?? []).concat(lontane?.case() ?? []);
   // chi vola sta sopra i tetti: cambiano coi tasselli
   const volanti = mezziVolanti?.() ?? [];
   if (volanti.length) { const tetti = roofs(city); for (const r of volanti) r.surface = tetti; }
@@ -1377,7 +1381,7 @@ const vivo = !UDINE ? null : mondoVivo({ city, scene, camera, traffico: giro.mon
   monta: (id, x, z, heading) => { scegli(id); if (ride.flies) ride.place(x, z, heading); else posa(x, z, heading, 0.8, 6); camPos = null; } });
 
 // per le prove automatiche
-window.zona = { friuli, disegnoFriuli, vivo, tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { lontane, friuli, disegnoFriuli, vivo, tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 // salendo, o usciti dalla città, si vede più lontano: si allargano foschia e telecamera. Con la nebbia no
 function orizzonte() {
@@ -1411,6 +1415,7 @@ renderer.setAnimationLoop(ora => {
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });
   disegnoFriuli?.aggiorna(ride.x, ride.z, dt);
+  lontane?.aggiorna(ride.x, ride.z, dt);
   orizzonte();
   renderer.render(scene, camera);
   fx?.dopo();
@@ -1420,6 +1425,6 @@ renderer.setAnimationLoop(ora => {
     $('fps').textContent = Math.round(fotogrammi * 1000 / (ora - daQuando));
     fotogrammi = 0; daQuando = ora;
     const s = sullaStrada(ride.x, ride.z, 3);
-    $('street').textContent = s?.name || '';
+    $('street').textContent = s?.name || lontane?.dove(ride.x, ride.z) || '';
   }
 });

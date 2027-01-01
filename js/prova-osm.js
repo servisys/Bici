@@ -25,7 +25,7 @@ import { CITTA, UDINE, LUOGO } from './prova-citta.js';
 import { segna, fase, preparaShader, riepilogo } from './prova-avvio.js';
 import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
-import { caricaPiani, montaPiani } from './prova-piani.js';
+import { caricaPiani, montaPiani, caricaPonti, senzaPonti } from './prova-piani.js';
 import { caricaFriuli } from './prova-friuli.js';
 import { cittaLontane } from './prova-lontane.js';
 
@@ -101,8 +101,11 @@ const grosso = (t, x, z, q = t.quote) => triangolo(q, CELLE + 1, ...dentroTassel
 // terrapieno): con le maglie da 6,5 m venivano dei dossi. Dove serve, la maglia si divide in 5 (1,3 m)
 const FITTO = 5;
 // le vie senza gobbe: profilo LiDAR lungo l'asse, in piano da muro a muro (js/prova-strade.js)
-const lisce = stradeLisce(indice.roads.map(([type, w, , p]) => ({ type, w: w / 10, p: coppie(p) })),
-  (await fetch(`data/profili/${CITTA}.json`).then(r => r.ok ? r.json() : { punti: [] })).punti,
+// i pezzi su un ponte non spianano il terreno che scavalcano
+const [vieTerra, profiloTerra] = senzaPonti(await caricaPonti(CITTA),
+  indice.roads.map(([type, w, , p]) => ({ type, w: w / 10, p: coppie(p) })),
+  (await fetch(`data/profili/${CITTA}.json`).then(r => r.ok ? r.json() : { punti: [] })).punti);
+const lisce = stradeLisce(vieTerra, profiloTerra,
   (x, z) => triangolo(quoteLontane, LONTANO.nx, Math.max(0, Math.min(LONTANO.nx - 1.001, (x - LONTANO.x0) / LONTANO.passo)), Math.max(0, Math.min(LONTANO.nz - 1.001, (z - LONTANO.z0) / LONTANO.passo))), UDINE);
 segna('strade');
 await fase(`Costruisco il centro di ${LUOGO.titolo}…`);
@@ -388,9 +391,11 @@ const poligoni = (g, lista, colore) => {
 };
 function vieDi(t) {
   const m = 12, x0 = t.i * TASSELLO - m, z0 = t.j * TASSELLO - m, x1 = x0 + TASSELLO + 2 * m, z1 = z0 + TASSELLO + 2 * m;
-  return strade.filter(s => s.box[0] < x1 && s.box[2] > x0 && s.box[1] < z1 && s.box[3] > z0);
+  return aTerra.filter(s => s.box[0] < x1 && s.box[2] > x0 && s.box[1] < z1 && s.box[3] > z0);
 }
-for (const s of strade) {
+// sul ponte la via la disegna l'impalcato: a terra, sotto, non si dipinge
+const aTerra = senzaPonti(await caricaPonti(CITTA), strade, [])[0];
+for (const s of aTerra) {
   const xs = s.p.map(p => p[0]), zs = s.p.map(p => p[1]);
   s.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
 }

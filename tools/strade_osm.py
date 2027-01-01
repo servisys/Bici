@@ -11,6 +11,7 @@ import math
 import numpy as np
 from shapely.geometry import LineString, Point
 from shapely.ops import unary_union
+from shapely.strtree import STRtree
 
 # classe -> (tipo nel gioco, carreggiata in metri, importanza)
 CLASSI = {'motorway': (0, 11, 9), 'trunk': (0, 10.5, 9), 'primary': (1, 10.5, 8), 'secondary': (1, 9, 7),
@@ -203,7 +204,7 @@ def spiana(griglia, x0, passo, strade):
     n = griglia.shape[0]
     somma, pesi, forza = np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, n))
     for s in strade:
-        mezza = CLASSI[s['c']][1] / 2
+        mezza = s.get('w', CLASSI[s['c']][1]) / 2
         fuori = mezza + 7
         primo = 1 + 3 * (CLASSI[s['c']][0] <= 4)          # le vie contano più dei vialetti
         for i in range(len(s['pts']) - 1):
@@ -221,6 +222,125 @@ def spiana(griglia, x0, passo, strade):
             pesi[j0:j1 + 1, i0:i1 + 1] += p
             forza[j0:j1 + 1, i0:i1 + 1] = np.maximum(forza[j0:j1 + 1, i0:i1 + 1], w)
     return np.where(pesi > 0, griglia * (1 - forza) + forza * somma / np.maximum(pesi, 1e-12), griglia)
+
+
+def _carreggiate(carreggiate, pedonali):
+    """Le due superfici su cui misurare: per le auto la carreggiata, per le vie pedonali tutto il selciato."""
+    def pezzi(g):
+        return list(getattr(g, 'geoms', [g]))
+    auto, tutto = pezzi(carreggiate), pezzi(unary_union([carreggiate, pedonali]).buffer(0.15, join_style=2).buffer(-0.15, join_style=2))
+    return (STRtree(auto), auto), (STRtree(tutto), tutto)
+
+
+def _sezioni(linea, albero, parti):
+    """Sezioni di traverso ogni 3 m: (quante, larghezze, mezzeria vera rispetto all'asse, col segno)."""
+    misure, scarti, campioni, d = [], [], 0, min(3.0, linea.length / 2)
+    while d < linea.length:
+        u, v, c = linea.interpolate(max(0, d - 1)), linea.interpolate(min(linea.length, d + 1)), linea.interpolate(d)
+        d += 3
+        l = math.hypot(v.x - u.x, v.y - u.y)
+        if not l:
+            continue
+        campioni += 1
+        nx, nz = -(v.y - u.y) / l, (v.x - u.x) / l
+        traverso = LineString([(c.x - nx * 15, c.y - nz * 15), (c.x + nx * 15, c.y + nz * 15)])
+        segni = []
+        for k in albero.query(traverso):
+            x = traverso.intersection(parti[k])
+            segni += [g for g in getattr(x, 'geoms', [x]) if g.geom_type == 'LineString' and g.length > 0]
+        if not segni:
+            continue
+        vicino = min(segni, key=c.distance)
+        if c.distance(vicino) < 3 and vicino.length < 22:        # oltre: è una piazza o un incrocio
+            misure.append(vicino.length)
+            m = vicino.interpolate(0.5, normalized=True)
+            scarti.append((m.x - c.x) * nx + (m.y - c.y) * nz)
+    buona = len(misure) >= max(2, campioni * 0.5)
+    return (float(np.median(misure)) if buona else 0), (float(np.median(scarti)) if buona else 0.0)
+
+
+def _tratti(s):
+    """Indici dei pezzi di una via fra un incrocio e l'altro."""
+    p = s['p']
+    tagli = [0] + [i for i in range(1, len(p) - 1) if chiave(p[i]) in s['fissi']] + [len(p) - 1]
+    return list(zip(tagli, tagli[1:]))
+
+
+def centra(strade, carreggiate, pedonali):
+    """Porta l'asse sulla mezzeria misurata. Si spostano solo gli incroci (e i capi), di quel tanto che
+    mette d'accordo le vie che ci arrivano; in mezzo lo spostamento va in proporzione, così una via
+    dritta resta dritta."""
+    auto, tutto = _carreggiate(carreggiate, pedonali)
+    nodi = {}                                  # nodo -> [somma n n^T, somma n scarto]
+    for s in strade:
+        tipo, p = CLASSI[s['c']][0], s['p']
+        if tipo > 4:
+            continue
+        for a, b in _tratti(s):
+            w, scarto = _sezioni(LineString(p[a:b + 1]), *(tutto if tipo == 4 else auto))
+            dx, dz = p[b][0] - p[a][0], p[b][1] - p[a][1]
+            l = math.hypot(dx, dz)
+            if not w or not l:
+                continue
+            n = np.array((-dz / l, dx / l))
+            for q in (p[a], p[b]):
+                m = nodi.setdefault(chiave(q), [np.eye(2) * 0.15, np.zeros(2)])
+                m[0] += np.outer(n, n)
+                m[1] += n * scarto
+    sposta = {}
+    for k, (m, v) in nodi.items():
+        d = np.linalg.solve(m, v)
+        sposta[k] = d * min(1, 3 / max(1e-6, np.linalg.norm(d)))
+    zero = np.zeros(2)
+    for s in strade:
+        p, nuovi = s['p'], list(s['p'])
+        for a, b in _tratti(s):
+            da, db = sposta.get(chiave(p[a]), zero), sposta.get(chiave(p[b]), zero)
+            lungo = [0.0]
+            for i in range(a + 1, b + 1):
+                lungo.append(lungo[-1] + math.dist(p[i - 1], p[i]))
+            for i, l in zip(range(a, b + 1), lungo):
+                d = da + (db - da) * (l / (lungo[-1] or 1))
+                nuovi[i] = (p[i][0] + float(d[0]), p[i][1] + float(d[1]))
+        s['fissi'] = {chiave(q) for i, q in enumerate(nuovi) if chiave(p[i]) in s['fissi']}
+        s['p'] = nuovi
+    return strade
+
+
+def misura(strade, carreggiate, pedonali):
+    """Larghezze misurate sul database topografico della Regione (le stesse del gioco), tratto per
+    tratto fra un incrocio e l'altro, agganciate al tracciato raddrizzato. Dove la misura manca
+    (carreggiata non rilevata, piazze, incroci) resta la larghezza del tipo di via.
+
+    Ritorna le vie spezzate dove la larghezza cambia, ognuna con 'w' e 'misurata', e per ogni
+    tratto (metri, larghezza di tipo, larghezza, distanza fra asse e mezzeria, misurata)."""
+    auto, tutto = _carreggiate(carreggiate, pedonali)
+    fuori, conti = [], []
+    for s in strade:
+        tipo, larga = CLASSI[s['c']][0], CLASSI[s['c']][1]
+        s['w'], s['misurata'] = larga, False
+        if tipo > 4:
+            fuori.append(s)
+            continue
+        p, tratti = s['p'], []
+        for a, b in _tratti(s):
+            linea = LineString(p[a:b + 1])
+            w, scarto = _sezioni(linea, *(tutto if tipo == 4 else auto))
+            vera = w >= 2.2
+            w = round(min(w, 18), 1) if vera else larga
+            tratti.append((a, b, w, vera))
+            conti.append((linea.length, larga, w, abs(scarto) if vera else 0.0, vera))
+        uniti = [tratti[0]]
+        for a, b, w, vera in tratti[1:]:
+            a0, _, w0, vera0 = uniti[-1]
+            if vera == vera0 and abs(w - w0) < 0.4:
+                uniti[-1] = (a0, b, w0, vera0)
+            else:
+                uniti.append((a, b, w, vera))
+        for a, b, w, vera in uniti:
+            fuori.append({**s, 'p': p[a:b + 1], 'w': w, 'misurata': vera})
+        s['w'] = max(w for _, _, w, _ in uniti)          # per spianare il terreno sotto la via intera
+    return fuori, conti
 
 
 def rialzata(piazza, gradini):

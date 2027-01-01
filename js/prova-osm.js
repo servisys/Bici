@@ -538,6 +538,21 @@ const sfondo = new THREE.Mesh(
     return maglia(pos, null, idx);
   })(),
   new THREE.MeshLambertMaterial({ color: '#6d6a60' }));
+// A maglie di 52 m, sul colle del Castello e dove il suolo è ripido sbucava sopra quello vero in grandi
+// macchie grigie: dove un tassello è disegnato lo sfondo non si disegna (tools/prova_sfondo.mjs)
+const LATO_COPERTI = 64;
+const coperti = new THREE.DataTexture(new Uint8Array(LATO_COPERTI * LATO_COPERTI * 4), LATO_COPERTI, LATO_COPERTI);
+function copre(t, si) {
+  coperti.image.data[4 * ((t.j + LATO_COPERTI / 2) * LATO_COPERTI + t.i + LATO_COPERTI / 2)] = si ? 255 : 0;
+  coperti.needsUpdate = true;
+}
+sfondo.material.onBeforeCompile = s => {
+  s.uniforms.coperti = { value: coperti };
+  s.vertexShader = 'varying vec2 vLontano;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLontano = position.xz;');
+  s.fragmentShader = 'varying vec2 vLontano;\nuniform sampler2D coperti;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    if (texture2D(coperti, (floor(vLontano / ${TASSELLO.toFixed(1)}) + ${(LATO_COPERTI / 2 + 0.5).toFixed(1)}) / ${LATO_COPERTI.toFixed(1)}).r > 0.5) discard;`);
+};
+sfondo.name = 'sfondo';
 scene.add(sfondo);
 
 // ---- le case: le finestre le calcola la scheda grafica, da lontano sfumano
@@ -727,6 +742,7 @@ function* monta(d) {
   t.terra = terra;
   scene.add(t.gruppo);
   t.gruppo.add(new THREE.Mesh(suoloDi(t), terra));
+  copre(t, true);
   disegnaPedane(t, terra, t.gruppo);
   yield;
   t.case_ = new THREE.Group();
@@ -744,6 +760,7 @@ function butta(t) {
   pronti.delete(t.nome);
   if (!t.gruppo) return;
   fx?.cambiati();
+  copre(t, false);
   scene.remove(t.gruppo);
   t.gruppo.traverse(o => {
     if (o.isInstancedMesh) o.dispose();

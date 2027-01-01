@@ -41,20 +41,25 @@ export function stradeLisce(strade, punti, suolo) {
     });
     return { mezza: s.w / 2, pts, h };
   });
-  const nodo = p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+  // i nodi si numerano una volta sola (il confronto per testo, ripetuto a ogni passata, costava secondi)
+  const numero = new Map();
+  for (const v of vie) v.nodi = Int32Array.from(v.pts, p => {
+    const k = `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+    let n = numero.get(k);
+    if (n === undefined) numero.set(k, n = numero.size);
+    return n;
+  });
+  const somma = new Float64Array(numero.size), quanti = new Int32Array(numero.size);
   for (let giro = 0; giro < 6; giro++) {
-    const nodi = new Map();
-    for (const v of vie) v.pts.forEach((p, i) => {
-      const n = nodi.get(nodo(p)) ?? [0, 0];
-      n[0] += v.h[i]; n[1]++; nodi.set(nodo(p), n);
-    });
+    somma.fill(0); quanti.fill(0);
+    for (const v of vie) for (let i = 0; i < v.h.length; i++) { somma[v.nodi[i]] += v.h[i]; quanti[v.nodi[i]]++; }
     for (const v of vie) {
-      v.h = v.pts.map((p, i) => { const [s, n] = nodi.get(nodo(p)); return s / n; });
-      v.h = v.h.map((q, i) => i && i < v.h.length - 1 ? (v.h[i - 1] + 2 * q + v.h[i + 1]) / 4 : q);
+      const h = v.h, prima = Float64Array.from(v.nodi, n => somma[n] / quanti[n]), fine = h.length - 1;
+      for (let i = 0; i <= fine; i++) h[i] = i && i < fine ? (prima[i - 1] + 2 * prima[i] + prima[i + 1]) / 4 : prima[i];
       for (const verso of [1, -1])
-        for (let i = verso > 0 ? 1 : v.h.length - 2; i >= 0 && i < v.h.length; i += verso) {
+        for (let i = verso > 0 ? 1 : h.length - 2; i >= 0 && i < h.length; i += verso) {
           const max = PENDENZA * Math.hypot(v.pts[i][0] - v.pts[i - verso][0], v.pts[i][1] - v.pts[i - verso][1]);
-          v.h[i] = Math.max(v.h[i - verso] - max, Math.min(v.h[i - verso] + max, v.h[i]));
+          h[i] = Math.max(h[i - verso] - max, Math.min(h[i - verso] + max, h[i]));
         }
     }
   }

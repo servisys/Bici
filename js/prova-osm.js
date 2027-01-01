@@ -199,6 +199,7 @@ function sullaStrada(x, z, margine = 0.6) {
 }
 
 monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
+const acque = monumenti?.acque(strade, (x, z) => suolo(x, z), TASSELLO);     // rogge e binari
 
 // ---- edifici: muri (per urtarli) e forme da disegnare, un mucchio per tassello
 let lidar = false;                     // altezze del confronto
@@ -651,6 +652,8 @@ function* monta(d) {
   t.case_ = new THREE.Group();
   t.case_.add(...caseDi(t));
   t.gruppo.add(t.case_);
+  const linee = acque?.tassello(t.nome);
+  if (linee) t.gruppo.add(linee);
   yield;
   verdeELuci(t, t.gruppo);
   t.fatto = true;
@@ -718,6 +721,10 @@ const vie = [...new Set(carrabili.map(s => s.w))].map(w => ({
 }));
 await aspetta(0, 0, 450);              // il suolo del centro serve anche ai monumenti
 const disegnati = await monumenti?.costruisci(scene, vie).catch(e => { console.warn('monumenti', e); return null; });
+if (disegnati) {
+  await aspetta(-37, -1210, 250);      // la roggia di viale Volontari si appoggia al suolo vero
+  acque.volontari(scene);
+}
 if (disegnati) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
 
 // ---- ora blu o giorno

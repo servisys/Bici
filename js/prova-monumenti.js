@@ -6,6 +6,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { loadCity, segmentDistance, bbox } from './data.js';
 import { World } from './world.js';
 import { ortoRoof } from './orto.js';
+import { Lines } from './linee.js';
+import { roggia } from './roggia.js';
 import { makeTextures } from './textures.js';
 import { Mesh } from './geom.js';
 import { landmarkOf, piazza } from './landmarks.js';
@@ -296,7 +298,7 @@ export async function preparaMonumenti(raggio, orto) {
 
   // ---- il disegno, dopo che la prova ha preparato il suo suolo
   const muri = raccolta(), solidi = raccolta(4), gradini = [], pesi = {};
-  let disegnati;
+  let disegnati, mats;
   async function costruisci(scena, vie) {
     const textures = await makeTextures();
     // gli stessi materiali di World (js/world.js)
@@ -316,7 +318,7 @@ export async function preparaMonumenti(raggio, orto) {
       return material;
     };
     const mat = (map, extra) => new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, ...extra });
-    const mats = {
+    mats = {
       ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [`f${n}`, mat(textures.facades[n])])),
       shop: mat(textures.shop), door: mat(textures.door), portico: mat(textures.portico), work: mat(textures.work),
       plaster: metrico(mat(textures.plaster)), lawn: mat(textures.lawn, { color: '#b9c49a' }), brick: metrico(mat(textures.brick)),
@@ -481,8 +483,28 @@ export async function preparaMonumenti(raggio, orto) {
     passa: (w, x, z) => mio.has(w) ? G.inOpening(w, x, z) || !!w.casa && suStrada(x, z) : null,
   };
 
+  // Rogge e binari di tutto il Comune come li fa il gioco (js/linee.js, dati di OpenStreetMap): acqua
+  // tra le sponde, ponticelli, rotaie. Si disegnano a tasselli sulle strade e sul suolo della prova
+  function acque(strade, altezza, lato) {
+    const vie = strade.map(s => { const pts = s.p.flat(); return { type: s.type, w: s.w, name: s.name, pts, box: bbox(pts) }; });
+    const citta = { roads: vie, buildings: G.buildings, areas: G.areas, waterways: G.waterways, rails: G.rails, noWater: G.noWater, walls: muri, height: altezza };
+    const linee = new Lines(citta, lato, null);
+    return {
+      tassello: nome => linee.build(nome.replace('_', ','))?.group,
+      // la roggia di viale Volontari ha il suo modello, col mulino (js/roggia.js)
+      volontari(scena) {
+        const M = Object.fromEntries(['lawn', 'plain', 'stone', 'brick'].map(k => [k, new Mesh()])), gruppo = new THREE.Group();
+        gruppo.name = 'roggia';
+        roggia(citta, M, gruppo);
+        for (const [k, m] of Object.entries(M)) if (!m.empty) gruppo.add(m.build(mats[k]));
+        scena.add(gruppo);
+        pesi.roggia = { disegni: gruppo.children.length };
+      },
+    };
+  }
+
   return {
-    attivi, pesi, terreno, alza, coperto, costruisci, ingombri, muri: muriGioco, gradini, oggetti: G.oggetti,
+    acque, attivi, pesi, terreno, alza, coperto, costruisci, ingombri, muri: muriGioco, gradini, oggetti: G.oggetti,
     vicino: (x, z, r) => [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]].some(([u, v]) => peso(x + u, z + v) > 0),
     occupato: (x, z) => pieno(x, z) || sulPiano(x, z) || !!G.sentiero?.(x, z),
   };

@@ -3,7 +3,8 @@
 //   node tools/prova_case.mjs
 import { readFileSync } from 'node:fs';
 const leggi = f => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
-const { buildings } = leggi('prova-osm.json'), { punti } = leggi('prova-tolte.json');
+const buildings = leggi('prova-udine/indice.json').tasselli.flatMap(n => leggi(`prova-udine/${n}.json`).buildings);
+const { punti } = leggi('prova-tolte.json');
 const dentro = (a, x, z) => {
   let si = false;
   for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2)

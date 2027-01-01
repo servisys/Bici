@@ -81,7 +81,7 @@ export function planPortici(city, photos, isLandmark, solo) {
       const mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2;
       const near = city.nearestRoad(mx, mz, 15, r => r.type <= 4 && r.name > 0);
       if (!near || (near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x) <= 0) return;
-      if (solo ? !solo(city.names[near.road.name]) : b.style ? !b.style.portico : !PORTICI.test(city.names[near.road.name])) return;
+      if (solo ? !solo(city.names[near.road.name], b.i, mz) : b.style ? !b.style.portico : !PORTICI.test(city.names[near.road.name])) return;
       if (doubled(mx, mz, q, p)) return;
       (b.portici ||= new Map()).set(i, list[list.push(zone(p, q, DEPTH, 0.8)) - 1]);
     });

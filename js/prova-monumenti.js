@@ -3,7 +3,7 @@
 // posizione: dove ne arriva uno, la sagoma automatica di OpenStreetMap/Overture si toglie.
 // ?monumenti=no li spegne; ?monumenti=liberta,castello accende solo quei gruppi (per misurare il peso).
 import * as THREE from '../vendor/three.module.min.js';
-import { loadCity } from './data.js';
+import { loadCity, segmentDistance } from './data.js';
 import { World } from './world.js';
 import { makeTextures } from './textures.js';
 import { Mesh } from './geom.js';
@@ -96,9 +96,9 @@ function pianoDietroLoggia(G) {
   G.ground = limita(suolo); G.height = limita(piedi);
 }
 
-// Le vie coi portici confermati (Matteo: "via Mercatovecchio è fatta tutta a portici sia a destra che
-// a sinistra"). Altrove il portico c'è solo dove lo mostra una foto
-const CON_PORTICI = /Mercatovecchio/;
+// I portici confermati da chi conosce le vie: via Mercatovecchio tutta, sui due lati, e i tratti di
+// data/prova-portici-vie.json. Altrove il portico c'è solo dove lo mostra una foto
+const conPortico = (tratti, via, casa, z) => /Mercatovecchio/.test(via) || !!tratti[via]?.case.includes(casa) && z < tratti[via].finoAz;
 
 export async function preparaMonumenti(raggio) {
   const chiesti = new URLSearchParams(location.search).get('monumenti');
@@ -115,6 +115,18 @@ export async function preparaMonumenti(raggio) {
     foto.push(...await fetch(u).then(r => r.ok ? r.json() : []).catch(() => []));
   const conFoto = new Set(foto.map(e => e.edificio));
   const arretrati = await fetch('data/prova-portici.json').then(r => r.json());
+  const tratti = await fetch('data/prova-portici-vie.json').then(r => r.json());
+  // dove un portico finisce a metà di un lato, il contorno prende un punto in più
+  for (const { taglio } of Object.values(tratti)) {
+    const b = G.buildings[taglio.casa], r = Array.from(b.rings[0]), [x, z] = taglio.punto;
+    let meglio = 0, vicino = Infinity;
+    for (let k = 0; k < r.length; k += 2) {
+      const d = segmentDistance(x, z, r[k], r[k + 1], r[(k + 2) % r.length], r[(k + 3) % r.length]).d;
+      if (d < vicino) { vicino = d; meglio = k; }
+    }
+    r.splice(meglio + 2, 0, x, z);
+    b.rings[0] = r;
+  }
   // le foto servono solo per i modelli: da ognuna il colore del muro e il tipo di finestre
   const tinte = await fetch('data/prova-facciate.json').then(r => r.json());
   const fronti = foto.flatMap(e => {
@@ -128,7 +140,7 @@ export async function preparaMonumenti(raggio) {
       if (k % 2) return false;
       const ax = r[k], az = r[k + 1], bx = r[(k + 2) % r.length], bz = r[(k + 3) % r.length];
       const via = Math.hypot(bx - ax, bz - az) > 4 && G.nearestRoad((ax + bx) / 2, (az + bz) / 2, 15, s => s.type <= 4 && s.name > 0);
-      return !!via && CON_PORTICI.test(G.names[via.road.name]);
+      return !!via && conPortico(tratti, G.names[via.road.name], b.i, (az + bz) / 2);
     });
 
   // gli edifici del gioco da disegnare, ognuno nel suo gruppo
@@ -307,7 +319,7 @@ export async function preparaMonumenti(raggio) {
     G.walls = muri;
     G.sheets = [];
     G.stairs = gradini;
-    planPortici(G, foto, b => !!b.landmark || b.own || !!arretrati[b.i], via => CON_PORTICI.test(via));     // gli arretrati hanno il loro
+    planPortici(G, foto, b => !!b.landmark || b.own || !!arretrati[b.i], (via, casa, z) => conPortico(tratti, via, casa, z));     // gli arretrati hanno il loro
     // piani terra arretrati: la casa comincia sopra il soffitto e i suoi muri a terra sono quelli disegnati
     for (const i of Object.keys(arretrati)) {
       const b = G.buildings[i], xz = b.rings[0];

@@ -172,6 +172,8 @@ def build(raw):
     vicine = STRtree(carreggiata)
     ritagliate = passaggi = 0
     tolte, conflitti = [], []
+    with open(os.path.join(ROOT, 'data', 'prova-cielo-aperto.json'), encoding='utf-8') as f:
+        aperti = [p[:2] for p in json.load(f)['punti']]
     for q in buildings:
         g = q.pop('g')
         satellite = q.pop('sat')
@@ -182,9 +184,14 @@ def build(raw):
             # satellite) non esiste. Se invece OpenStreetMap la conferma è un conflitto fra dati: si segnala
             if resto.area < 0.7 * g.area:
                 c = g.representative_point()
-                if satellite:
+                aperto = any(abs(c.x - x) < 3 and abs(c.y - z) < 3 for x, z in aperti)
+                if satellite or aperto and g.area < 60:
                     tolte.append([round(c.x, 1), round(c.y, 1)])
                     q['pezzi'] = []
+                    continue
+                if aperto:                    # casa vera: si ferma al bordo della via
+                    ritagliate += 1
+                    q['pezzi'] = [p for p in b.polygons(resto.simplify(0.3)) if p.area >= 10 and p.is_valid]
                     continue
                 conflitti.append([round(c.x), round(c.y), round(g.area), round(100 * (1 - resto.area / g.area))])
             if resto.area > 0.55 * g.area:

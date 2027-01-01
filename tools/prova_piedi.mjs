@@ -1,0 +1,75 @@
+// A piedi sulle gradinate della prova (prova-osm.html): la quota dei piedi non deve stare sotto il
+// gradino disegnato. Si cammina lungo ogni salita e a ogni passo si guarda con un raggio che cosa
+// c'è disegnato appena sopra i piedi.
+//   python3 -m http.server 8765 &   node tools/prova_piedi.mjs [http://localhost:8765]
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const SALITE = {                      // percorso a terra di ogni gradinata
+  'scalinata del Castello': [[22.5, -81.5], [25.2, -85.6], [35.5, -99.5], [36.3, -100.6]],
+  'gradini a semicerchio del Castello': 'scalone:centro',
+  'rampe dello scalone, sinistra': 'scalone:-1',
+  'rampe dello scalone, destra': 'scalone:1',
+  'piazza Matteotti, dai bordi al centro': [[-118, -5], [-145, -5]],
+};
+const MINIMA = { 'scalinata del Castello': 8, 'gradini a semicerchio del Castello': 1.5, 'rampe dello scalone, sinistra': 7.5, 'rampe dello scalone, destra': 7.5 };
+const SOTTO = 0.2;                    // di quanto i piedi possono stare sotto il disegno (mezzo gradino)
+
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 400, height: 260 } });
+const err = [];
+p.on('pageerror', e => err.push(e.message));
+// senza fotogrammi le forme restano in memoria e il raggio le può leggere
+await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+await p.route(u => u.hostname !== 'localhost', r => r.abort());
+await p.goto((process.argv[2] || 'http://localhost:8765') + '/prova-osm.html', { waitUntil: 'commit', timeout: 300000 });
+await p.waitForFunction(() => window.zona, null, { timeout: 400000, polling: 1000 });
+const esiti = await p.evaluate(async ({ SALITE, SOTTO, MINIMA }) => {
+  const Z = window.zona; Z.renderer.setAnimationLoop(null);
+  const THREE = await import('./vendor/three.module.min.js');
+  const { davanti } = await import('./js/castello.js');
+  const gruppi = Object.keys(Z.monumenti.pesi).map(g => Z.scene.getObjectByName(g));
+  Z.scene.updateMatrixWorld(true);
+  const raggio = new THREE.Raycaster(), giu = new THREE.Vector3(0, -1, 0);
+  // la superficie piana disegnata più alta fra i piedi e un metro sopra
+  const disegno = (x, z, y) => {
+    raggio.set(new THREE.Vector3(x, y + 1, z), giu); raggio.far = 1.6;
+    return raggio.intersectObjects(gruppi, true).find(h => Math.abs(h.face.normal.y) > 0.8)?.point.y;
+  };
+  // lo scalone: il semicerchio davanti al portone e le due rampe (misure di js/castello.js)
+  const scalone = quale => {
+    const M = 35.3, AV = 5, IN = 2.7, SP = 0, Q = (s, o) => davanti(s, o);
+    if (quale === 'centro') return [Q(M, AV + 6), Q(M, AV + 0.4)];
+    const d = +quale, s = x => M + d * x;
+    return [Q(M, AV + 6), Q(M, AV + 0.5), Q(s(0.9), (IN + AV) / 2), Q(s(7.2), (IN + AV) / 2), Q(s(8), (IN + AV) / 2), Q(s(7.9), (SP + IN) / 2), Q(s(1.9), (SP + IN) / 2)];
+  };
+  const out = [];
+  // le gradinate dritte dichiarate dai monumenti (piazza Libertà e le altre): si parte ai piedi e si sale
+  Z.city.stairs.filter(s => !s.y && s.reach > 0.5 && s.top > s.low + 0.2).forEach((s, n) => {
+    const P = d => [s.a[0] + s.u[0] * s.len * 0.35 + s.out[0] * d, s.a[1] + s.u[1] * s.len * 0.35 + s.out[1] * d];
+    SALITE[`gradinata ${n + 1} (${P(0).map(Math.round)})`] = [P(s.reach + 0.8), P(-0.2)];
+  });
+  for (const [nome, via] of Object.entries(SALITE)) {
+    const P = typeof via === 'string' ? scalone(via.split(':')[1]) : via;
+    Z.scegli('piedi');
+    const r = Z.ride;
+    r.place(P[0][0], P[0][1], Math.atan2(P[1][0] - P[0][0], P[1][1] - P[0][1]));
+    let k = 1, peggio = 0, dove = '', bx = r.x, bz = r.z, alto = r.piedi, basso = r.piedi;
+    for (let f = 0; f < 3600 && k < P.length; f++) {
+      const dx = P[k][0] - r.x, dz = P[k][1] - r.z;
+      if (Math.hypot(dx, dz) < 0.6) { k++; continue; }
+      let a = Math.atan2(dx, dz) - r.heading; a = Math.atan2(Math.sin(a), Math.cos(a));
+      r.update(1 / 30, { steer: Math.max(-1, Math.min(1, -a * 2)), pedal: Math.abs(a) < 0.6, brake: false, hand: false, up: false, down: false, sprint: false });
+      alto = Math.max(alto, r.piedi);
+      const y = disegno(r.x, r.z, r.piedi);
+      if (y !== undefined && y - r.piedi > peggio) { peggio = y - r.piedi; dove = `${r.x.toFixed(1)},${r.z.toFixed(1)}`; }
+      if (f % 150 === 149) { if (Math.hypot(r.x - bx, r.z - bz) < 0.5) break; bx = r.x; bz = r.z; }
+    }
+    out.push({ nome, ok: k === P.length && peggio <= SOTTO && alto - basso >= (MINIMA[nome] ?? 0), tappe: `${k}/${P.length}`, salita: +(alto - basso).toFixed(1), sotto: +peggio.toFixed(2), dove });
+  }
+  return out;
+}, { SALITE, SOTTO, MINIMA });
+console.table(esiti);
+if (err.length) console.log(err);
+await b.close();
+process.exit(esiti.every(e => e.ok) && !err.length ? 0 : 1);

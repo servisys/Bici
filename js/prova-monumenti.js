@@ -17,6 +17,7 @@ import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 import { SHAPE as TERRAPIENO } from './liberta.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 import { pianoScalone, disegnaScalone } from './prova-scalone.js';
+import { misuraIngombri } from './ingombri.js';
 
 export const NOMI = {
   liberta: 'Piazza Libertà', castello: 'Castello e salita', giacomo: 'Piazza Matteotti', manin: 'Porta e via Manin',
@@ -289,6 +290,7 @@ export async function preparaMonumenti(raggio) {
 
   // ---- il disegno, dopo che la prova ha preparato il suo suolo
   const muri = raccolta(), gradini = [], pesi = {};
+  let disegnati;
   async function costruisci(scena, vie) {
     const textures = await makeTextures();
     // gli stessi materiali di World (js/world.js)
@@ -423,7 +425,22 @@ export async function preparaMonumenti(raggio) {
       });
       pesi[g] = { disegni, triangoli: Math.round(triangoli), edifici: miei.filter(m => m.gruppo === g).length };
     }
+    disegnati = scena;
     return { finestre };
+  }
+
+  // Come nel gioco (js/ingombri.js): le pedate di gradinate, scaloni e rampe si leggono da quello
+  // che è disegnato, sennò a piedi si resta sul suolo sotto e si attraversano i gradini
+  function ingombri(suolo) {
+    const gruppi = Object.keys(pesi).map(g => disegnati.getObjectByName(g)).filter(Boolean);
+    const radice = {
+      matrixWorld: new THREE.Matrix4(),
+      updateMatrixWorld: () => gruppi.forEach(g => g.updateMatrixWorld(true)),
+      traverseVisible: f => gruppi.forEach(g => g.traverseVisible(f)),
+    };
+    const citta = { walls: { map: new Map() } };          // i muri restano come sono: servono solo le superfici
+    misuraIngombri(citta, radice, suolo);
+    return citta.ingombri;
   }
 
   // ---- urti: i muri dei monumenti seguono le regole dei varchi del gioco
@@ -450,7 +467,7 @@ export async function preparaMonumenti(raggio) {
   };
 
   return {
-    attivi, pesi, terreno, alza, coperto, costruisci, muri: muriGioco, gradini,
+    attivi, pesi, terreno, alza, coperto, costruisci, ingombri, muri: muriGioco, gradini,
     vicino: (x, z, r) => [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]].some(([u, v]) => peso(x + u, z + v) > 0),
     occupato: (x, z) => pieno(x, z) || sulPiano(x, z) || !!G.sentiero?.(x, z),
   };

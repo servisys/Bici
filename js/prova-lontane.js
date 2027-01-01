@@ -1,0 +1,225 @@
+// Le altre città sulla carta del Friuli: avvicinandosi compaiono le loro case, le vie e il verde, in
+// versione semplice (senza monumenti, mare mosso, sottopassi e traffico, che ha solo la città di
+// partenza). Gli stessi tasselli di data/prova-<città>, portati nelle coordinate della città di partenza.
+import * as THREE from '../vendor/three.module.min.js';
+import { LUOGHI } from './luogo.js';
+import { CITTA as TUTTE } from './prova-friuli.js';
+
+const OGNI = 2;                           // un nodo del terreno ogni due dei dati
+const coppie = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push([a[i] / 10, a[i + 1] / 10]); return p; };
+const cos = g => Math.cos(g * Math.PI / 180);
+const leggi = url => fetch(url).then(r => r.ok ? r.json() : Promise.reject(new Error(`${url}: ${r.status}`)));
+
+export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, telefono, cambiate, intonaco }) {
+  const qui = LUOGHI[partenza];
+  const CARICA = telefono ? 900 : 1800, VIA = CARICA + 500, ACCENDI = telefono ? 4500 : 7000;
+  const citta = TUTTE.filter(c => c !== partenza).map(id => {
+    const l = LUOGHI[id];
+    return { id, dx: (l.lon - qui.lon) * 111320 * cos(qui.lat), dz: (qui.lat - l.lat) * 111132, kx: cos(qui.lat) / cos(l.lat) };
+  });
+  const vive = new Map();                  // "città:tassello" → tassello disegnato
+  const muri = new Map();                  // lati delle case a caselle di 20 m
+  const casella = (x, z) => Math.floor(x / 20) * 100000 + Math.floor(z / 20);
+  const MURI = ['#d3bd9f', '#c39c87', '#b3ada2', '#d0a676', '#bd8577', '#ddcdae', '#a9a6a1', '#cdb392'].map(c => new THREE.Color(c));
+  const TETTI = ['#86533f', '#935c45', '#74493c', '#8b5f4c', '#6f4f47'].map(c => new THREE.Color(c));
+
+  // ---- l'indice della città: le vie si aggiungono una volta, per guidarci sopra
+  function indice(c) {
+    return c.indice ||= leggi(`data/prova-${c.id}/indice.json`).then(async d => {
+      c.base = await leggi(`data/${c.id}.json`).then(g => g.terrain.base || 0);
+      c.passo = d.passo; c.celle = d.celle; c.lato = d.passo * d.celle;
+      c.tasselli = new Set(d.tasselli);
+      c.strade = d.roads.map(([type, w, name, p]) => ({ type, w: w / 10, name, p: coppie(p).map(([x, z]) => [x * c.kx + c.dx, z + c.dz]) }));
+      for (const s of c.strade)
+        for (let i = 1; i < s.p.length; i++) {
+          const a = s.p[i - 1], b = s.p[i], m = Math.max(6, s.w / 2 + 2);
+          if (esiste((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;       // lì ci sono già quelle della città di partenza
+          tratti.add(Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m, { s, a, b });
+        }
+      c.pronta = true;
+    }).catch(e => { console.warn(c.id, e); });
+  }
+
+  const quotaDi = (t, x, z) => {
+    // gli stessi triangoli che si disegnano (maglia da 13 m), sennò le ruote finiscono sotto il suolo
+    const c = t.c, n = c.celle + 1, lati = c.celle / OGNI, p = c.passo * OGNI;
+    const gx = Math.max(0, Math.min(lati - 0.001, ((x - c.dx) / c.kx - t.i * c.lato) / p));
+    const gz = Math.max(0, Math.min(lati - 0.001, (z - c.dz - t.j * c.lato) / p));
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, q = t.q;
+    const a = q[j * OGNI * n + i * OGNI], b = q[j * OGNI * n + (i + 1) * OGNI], d = q[(j + 1) * OGNI * n + i * OGNI], e = q[(j + 1) * OGNI * n + (i + 1) * OGNI];
+    return fx + fz <= 1 ? a + (b - a) * fx + (d - a) * fz : e + (d - e) * (1 - fx) + (b - e) * (1 - fz);
+  };
+
+  function disegna(c, nome, d) {
+    const [i, j] = nome.split('_').map(Number);
+    const su = c.base - base();
+    const t = { c, i, j, q: Float32Array.from(d.quote, v => v / 10 + su), case: [], caselle: [] };
+    const x0 = i * c.lato, z0 = j * c.lato;
+    t.box = [x0 * c.kx + c.dx, z0 + c.dz, (x0 + c.lato) * c.kx + c.dx, z0 + c.lato + c.dz];
+    const gruppo = t.gruppo = new THREE.Group();
+
+    // il suolo: maglia da 13 m con le vie e il verde dipinti
+    const ogni = OGNI, n = c.celle / ogni, pos = [], uv = [], idx = [];
+    for (let v = 0; v <= n; v++) for (let u = 0; u <= n; u++) {
+      const x = (x0 + u * ogni * c.passo) * c.kx + c.dx, z = z0 + v * ogni * c.passo + c.dz;
+      pos.push(x, t.q[v * ogni * (c.celle + 1) + u * ogni], z);
+      uv.push(u / n, 1 - v / n);
+    }
+    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const a = v * (n + 1) + u, b = a + n + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const terra = new THREE.BufferGeometry();
+    terra.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    terra.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    terra.setIndex(idx);
+    terra.computeVertexNormals();
+    const tela = document.createElement('canvas');
+    tela.width = tela.height = telefono ? 256 : 512;
+    const g = tela.getContext('2d');
+    g.scale(tela.width / (c.lato * c.kx), tela.height / c.lato);
+    g.translate(-t.box[0], -t.box[1]);
+    g.fillStyle = '#77716a';
+    g.fillRect(t.box[0], t.box[1], c.lato * c.kx, c.lato);
+    const via = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(x, z) : g.moveTo(x, z)); };
+    const porta = a => coppie(a).map(([x, z]) => [x * c.kx + c.dx, z + c.dz]);
+    for (const [chiave, colore] of [['sand', '#c9b48a'], ['field', '#6c7047'], ['green', '#55663f'], ['paved', '#8f867a'], ['pitch', '#8a5c48'], ['water', '#25486a']])
+      for (const anelli of d.areas[chiave] ?? []) {
+        g.fillStyle = colore;
+        g.beginPath();
+        for (const a of anelli) porta(a).forEach(([x, z], k) => k ? g.lineTo(x, z) : g.moveTo(x, z));
+        g.fill('evenodd');
+      }
+    g.lineCap = g.lineJoin = 'round';
+    for (const s of c.strade) {
+      g.strokeStyle = s.type <= 3 ? '#55555b' : '#958a7a';
+      g.lineWidth = s.w;
+      via(s.p);
+      g.stroke();
+    }
+    const quadro = new THREE.CanvasTexture(tela);
+    quadro.colorSpace = THREE.SRGBColorSpace;
+    const materiale = new THREE.MeshLambertMaterial({ map: quadro });
+    materiale.userData.suolo = true;
+    gruppo.add(new THREE.Mesh(terra, materiale));
+    t.materiale = materiale;
+
+    // le case: pareti e tetti, tutte in una forma sola
+    // le finestre le disegna lo stesso materiale delle case della città di partenza: «muro» gli dice
+    // dove sta il punto sulla parete (campate, piani)
+    const p = [], col = [], nor = [], mur = [];
+    const vertice = (x, y, z, nx, ny, nz, k, u = 0, v = -1) => { p.push(x, y, z); nor.push(nx, ny, nz); col.push(k.r, k.g, k.b); mur.push(u, v, i * 31 + j * 7 + 500); };
+    d.buildings.forEach((e, numero) => {
+      const anelli = e.r.map(a => porta(a));
+      const punti = anelli[0], xs = punti.map(q => q[0]), zs = punti.map(q => q[1]);
+      if (esiste((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2)) return;
+      const bordo = punti.map(q => quotaDi(t, ...q)).sort((a, b) => a - b);
+      const h = e.h / 10, suolo = bordo[bordo.length >> 1], sotto = bordo[0] - 0.6;
+      const cima = suolo + Math.max(2.6, h - e.s / 10 * 0.6);
+      const muro = MURI[(numero * 7 + i * 3 + j + 800) % MURI.length], tetto = TETTI[(numero * 5 + 800) % TETTI.length];
+      t.case.push({ anelli, rings: anelli.map(a => a.flat()), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], sotto, suolo, h, e });
+      anelli.forEach((a, buco) => {
+        let area = 0;
+        for (let k = 0; k < a.length; k++) { const q = a[k], r = a[(k + 1) % a.length]; area += q[0] * r[1] - r[0] * q[1]; }
+        const verso = (area > 0) === !buco ? 1 : -1;
+        for (let k = 0; k < a.length; k++) {
+          let q = a[k], r = a[(k + 1) % a.length];
+          const w = [q[0], q[1], r[0], r[1]];
+          w.solid = true;
+          for (let u = Math.floor(Math.min(q[0], r[0]) / 20); u <= Math.floor(Math.max(q[0], r[0]) / 20); u++)
+            for (let v = Math.floor(Math.min(q[1], r[1]) / 20); v <= Math.floor(Math.max(q[1], r[1]) / 20); v++) {
+              const n2 = u * 100000 + v;
+              if (!muri.has(n2)) muri.set(n2, new Set());
+              muri.get(n2).add(w);
+              t.caselle.push([n2, w]);
+            }
+          if (verso < 0) [q, r] = [r, q];
+          const dx = r[0] - q[0], dz = r[1] - q[1], l = Math.hypot(dx, dz);
+          if (l < 0.05) continue;
+          const nx = dz / l, nz = -dx / l;
+          const campate = l < 2.2 ? 0 : Math.max(1, Math.round(l / 2.5)), piani = campate ? Math.max(1, Math.round((cima - suolo) / 3.1)) : -1;
+          const giu = campate ? (sotto - suolo) / (cima - suolo) * piani : -1;
+          for (const [pt, y, u, v] of [[q, sotto, 0, giu], [q, cima, 0, piani], [r, sotto, campate, giu], [r, sotto, campate, giu], [q, cima, 0, piani], [r, cima, campate, piani]])
+            vertice(pt[0], y, pt[1], nx, 0, nz, muro, u, v);
+        }
+      });
+      const f = e.t;
+      for (let k = 0; k < f.length; k += 9) {
+        let v = [0, 3, 6].map(o => [f[k + o] / 10 * c.kx + c.dx, cima + f[k + o + 1] / 10, f[k + o + 2] / 10 + c.dz]);
+        const [A, B, C] = v;
+        const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], wx = C[0] - A[0], wy = C[1] - A[1], wz = C[2] - A[2];
+        let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+        const l = Math.hypot(nx, ny, nz);
+        if (!l) continue;
+        nx /= l; ny /= l; nz /= l;
+        if (ny < 0) { v = [A, C, B]; nx = -nx; ny = -ny; nz = -nz; }
+        for (const [x, y, z] of v) vertice(x, y, z, nx, ny, nz, tetto);
+      }
+    });
+    if (p.length) {
+      const forme = new THREE.BufferGeometry();
+      forme.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      forme.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      forme.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      forme.setAttribute('muro', new THREE.Float32BufferAttribute(mur, 3));
+      gruppo.add(new THREE.Mesh(forme, intonaco()));
+    }
+    scene.add(gruppo);
+    friuli.copri(t.box, true);
+    return t;
+  }
+
+  function butta(chiave, t) {
+    vive.delete(chiave);
+    if (!t.gruppo) return;
+    scene.remove(t.gruppo);
+    t.gruppo.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    t.materiale.map.dispose();
+    t.materiale.dispose();
+    for (const [n, w] of t.caselle) muri.get(n)?.delete(w);
+    friuli.copri(t.box, false);
+    for (const altro of vive.values()) if (altro.gruppo) friuli.copri(altro.box, true);     // i bordi in comune
+  }
+
+  const distanza = (box, x, z) => Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - z, 0, z - box[3]));
+  let inArrivo = false, dopo = 0;
+  return {
+    /** La quota del tassello che sta in (x, z), se c'è. */
+    quota(x, z) {
+      for (const t of vive.values()) if (t.gruppo && x >= t.box[0] && x < t.box[2] && z >= t.box[1] && z < t.box[3]) return quotaDi(t, x, z);
+    },
+    muri(x, z, r, out) {
+      for (let u = Math.floor((x - r) / 20); u <= Math.floor((x + r) / 20); u++)
+        for (let v = Math.floor((z - r) / 20); v <= Math.floor((z + r) / 20); v++)
+          for (const w of muri.get(u * 100000 + v) ?? []) out.add(w);
+    },
+    case: () => [...vive.values()].flatMap(t => t.case ?? []),
+    /** Nome della città di cui si vedono i tasselli attorno a (x, z). */
+    dove(x, z) {
+      for (const t of vive.values()) if (t.gruppo && distanza(t.box, x, z) === 0) return LUOGHI[t.c.id].titolo;
+      return '';
+    },
+    aggiorna(x, z, dt) {
+      if ((dopo -= dt) > 0 || inArrivo) return;
+      dopo = 0.12;
+      for (const [chiave, t] of vive) if (distanza(t.box, x, z) > VIA) { butta(chiave, t); cambiate(); }
+      let primo = null;
+      for (const c of citta) {
+        if (Math.hypot(x - c.dx, z - c.dz) > ACCENDI) continue;
+        if (!c.pronta) { indice(c); continue; }
+        const lx = (x - c.dx) / c.kx, lz = z - c.dz;
+        for (let i = Math.floor((lx - CARICA) / c.lato); i <= Math.floor((lx + CARICA) / c.lato); i++)
+          for (let j = Math.floor((lz - CARICA) / c.lato); j <= Math.floor((lz + CARICA) / c.lato); j++) {
+            const nome = `${i}_${j}`, chiave = `${c.id}:${nome}`;
+            if (!c.tasselli.has(nome) || vive.has(chiave)) continue;
+            const box = [i * c.lato * c.kx + c.dx, j * c.lato + c.dz, (i + 1) * c.lato * c.kx + c.dx, (j + 1) * c.lato + c.dz];
+            const d = distanza(box, x, z);
+            // dove la città di partenza ha il suo tassello non se ne mette un altro sopra
+            if (d <= CARICA && !esiste((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) && (!primo || d < primo.d)) primo = { c, nome, chiave, d };
+          }
+      }
+      if (!primo) return;
+      inArrivo = true;
+      leggi(`data/prova-${primo.c.id}/${primo.nome}.json`).then(d => { vive.set(primo.chiave, disegna(primo.c, primo.nome, d)); cambiate(); })
+        .catch(e => { console.warn(primo.chiave, e); vive.set(primo.chiave, { c: primo.c, box: [0, 0, 0, 0] }); })
+        .finally(() => { inArrivo = false; });
+    },
+  };
+}

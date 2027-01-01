@@ -62,7 +62,11 @@ segna('dati');
 await fase('Preparo monumenti e strade…');
 // l'ortofoto della Regione (js/orto.js, IODL 2.0) su tetti e terreno fuori dalla carreggiata; forme e
 // larghezze restano quelle di OpenStreetMap, Overture, LiDAR e Regione. Con ?orto=no non si carica
-const orto = loadOrto('udine');
+// Tutta Udine a quadrati di 1300 m (tools/orto.py griglia); su PC in più la foto fitta del centro
+const quadrati = await fetch('data/prova-orto.json').then(r => r.ok ? r.json() : []).catch(() => []);
+for (const r of quadrati) if (r.url.endsWith('udine-g_-3_2.jpg')) r.vuoti = true;     // due buchi neri del server
+const riquadri = !quadrati.length ? RIQUADRI.udine : TOCCO ? quadrati : [RIQUADRI.udine[0], ...quadrati];
+const orto = loadOrto('udine', { elenco: riquadri, quante: TOCCO ? 3 : 4, vicino: 450 });
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
 const monumenti = await preparaMonumenti(R, orto).catch(e => { console.warn('monumenti', e); return null; });
 const LONTANO = indice.lontano;
@@ -383,7 +387,7 @@ const NIENTE = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 NIENTE.needsUpdate = true;
 function mascheraDi(t, sue) {
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
-  if (!RIQUADRI.udine.some(r => r.x < x0 + TASSELLO && r.x + r.side > x0 && r.z < z0 + TASSELLO && r.z + (r.lato ?? r.side) > z0)) return NIENTE;
+  if (!riquadri.some(r => r.x < x0 + TASSELLO && r.x + r.side > x0 && r.z < z0 + TASSELLO && r.z + (r.lato ?? r.side) > z0)) return NIENTE;
   const m = dipinto(t, TOCCO ? 512 : 1024, g => {
     g.fillStyle = '#fff';
     g.fillRect(x0, z0, TASSELLO, TASSELLO);

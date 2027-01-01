@@ -41,7 +41,7 @@ export function creaPiani(city, dati) {
   const opere = dati.opere.map(o => {
     const pts = svolgi(o.p), lungo = [0];
     for (let i = 1; i < pts.length; i++) lungo.push(lungo[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const op = { sotto: o.t === 'sotto', binario: !!o.b, w: o.w / 10, h: o.h / 10, s0: o.s0 / 10, s1: o.s1 / 10, L0: o.L0 / 10, L1: o.L1 / 10, pts, lungo,
+    const op = { sotto: o.t === 'sotto', binario: !!o.b, ponte: !!o.ponte, w: o.w / 10, h: o.h / 10, s0: o.s0 / 10, s1: o.s1 / 10, L0: o.L0 / 10, L1: o.L1 / 10, pts, lungo,
       quote: o.q?.map(([s, y]) => [s / 10, y / 10]), g: o.g / 1000,
       x: o.x.map(([binario, w, p]) => ({ binario, w: w / 10, pts: svolgi(p) })) };
     for (let i = 0; i + 1 < pts.length; i++) tratti.metti(pts[i], pts[i + 1], op.w / 2 + 4, { op, i });
@@ -145,7 +145,7 @@ export function creaPiani(city, dati) {
   const suStrada = (op, x, z) => op.x.some(r => r.pts.some((p, i) => i && sul(x, z, r.pts[i - 1], p)[0] < r.w / 2 + 2));
   const aperto = (op, s) => {
     const dy = dislivello(op, s), c = punto(op, s), k = op.w / 2;
-    return dy > 8 || dy > 2.5 && [-k, 0, k].some(o => suStrada(op, c.x + c.nx * o, c.z + c.nz * o));
+    return dy > (op.ponte ? 1.2 : 8) || dy > 2.5 && [-k, 0, k].some(o => suStrada(op, c.x + c.nx * o, c.z + c.nz * o));
   };
   // dentro la carreggiata di un'altra opera dello stesso genere: lì niente sponda
   const unita = (op, x, z) => (trova(x, z, 0) || []).some(h => h.op !== op && h.op.sotto === op.sotto && h.dy > 0.5);
@@ -245,7 +245,7 @@ export function creaPiani(city, dati) {
       if (op.quote) {                               // piloni del viadotto, fuori dalle strade
         for (let s = 8; s < op.lungo.at(-1); s += 16) {
           const dy = dislivello(op, s), c = punto(op, s);
-          if (dy < 8 || op.x.some(x => x.pts.some((p, i) => i && sul(c.x, c.z, x.pts[i - 1], p)[0] < x.w / 2 + 1.8))) continue;
+          if (dy < (op.ponte ? 3 : 8) || op.x.some(x => x.pts.some((p, i) => i && sul(c.x, c.z, x.pts[i - 1], p)[0] < x.w / 2 + 1.8))) continue;
           box(M, c.x, terreno(c.x, c.z) - 0.3, c.z, 1.6, dy - 0.8, op.w - 2, CEMENTO, Math.atan2(c.uz, c.ux));
         }
       } else if (!op.sotto) {

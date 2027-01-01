@@ -46,16 +46,40 @@ function suoloPerGrafica(material) {
     prima.call(material, s, r);
     s.vertexShader = 'varying vec2 vGround;\nvarying float vQuota;\n' + s.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vGround = transformed.xz; vQuota = transformed.y;');
-    s.fragmentShader = 'varying vec2 vGround;\nvarying float vQuota;\n' + s.fragmentShader
+    s.fragmentShader = 'varying vec2 vGround;\nvarying float vQuota;\nfloat gAcqua = 0.0;\n' + s.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
       {
         vec3 t = diffuseColor.rgb;
         float scuro = 1.0 - step(0.16, dot(t, vec3(0.33))), verde = step(t.r * 1.12, t.g);
         float asfalto = scuro * step(t.r * 0.98, t.b) * (1.0 - verde);
         gM = vec3(asfalto, 0.0, (1.0 - asfalto) * (1.0 - verde) * step(t.b, t.r));
+        // rogge e fontane: nel dipinto sono l'unica cosa azzurra
+        gAcqua = step(t.r * 2.0, t.b) * step(t.g * 1.3, t.b);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.036, 0.040), gAcqua);
       }`);
   };
   material.customProgramCacheKey = () => 'prova-suolo';
+}
+
+// l'acqua specchia il cielo che c'è (grigio se è coperto), mossa dalle gocce quando piove.
+// Va agganciata dopo grafica.terreno, da cui prende cielo e rumore
+function acquaAlCielo(material) {
+  const prima = material.onBeforeCompile, chiave = material.customProgramCacheKey.call(material);
+  material.onBeforeCompile = (s, r) => {
+    prima.call(material, s, r);
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `if (gAcqua > 0.5) {
+        vec3 verso = normalize(cameraPosition - gMondo);
+        vec2 p = vGround * 3.0;
+        vec2 onda = vec2(gRumore(p + gTempo * (0.6 + 2.0 * gPioggia)), gRumore(p - gTempo * (0.8 + 2.4 * gPioggia))) - 0.5;
+        float mossa = 0.06 + 0.12 * gPioggia;
+        vec3 n = normalize(vec3(onda.x * mossa, 1.0, onda.y * mossa));
+        float fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(n, verso), 0.0, 1.0), 5.0);
+        vec3 cielo = gVolta(reflect(-verso, n), gOrizzonte * 0.55, gZenit, 0.08, 0.7);
+        outgoingLight = mix(outgoingLight, cielo, clamp(0.2 + fresnel * 2.5, 0.0, 0.85));
+      }
+      #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `prova-acqua-${chiave}`;
 }
 
 // l'alone caldo attorno a ogni lampione acceso
@@ -82,6 +106,7 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, ter
   grafica.prepara(renderer, scene, emi, sole);
   suoloPerGrafica(terra);
   grafica.terreno(terra);
+  if (grafica.GRAFICA) acquaAlCielo(terra);
   const muri = new Set([intonaco]);
   // (non i mezzi: la luce dei lampioni si calcola sui punti di cose ferme)
   const mosso = o => { for (; o; o = o.parent) if (mezzi.includes(o) || o === camera) return true; return false; };

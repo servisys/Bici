@@ -16,6 +16,7 @@ import { weather, contactMaterial } from './patina.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 import { SHAPE as TERRAPIENO } from './liberta.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
+import { pianoScalone, disegnaScalone } from './prova-scalone.js';
 
 export const NOMI = {
   liberta: 'Piazza Libertà', castello: 'Castello e salita', giacomo: 'Piazza Matteotti', manin: 'Porta e via Manin',
@@ -98,6 +99,7 @@ export async function preparaMonumenti(raggio) {
   const attivi = new Set(chiesti ? chiesti.split(',').filter(g => NOMI[g]) : Object.keys(NOMI));
   const G = await loadCity('data/udine.json', 'udine');
   pianoDietroLoggia(G);
+  const scalone = attivi.has('castello') ? pianoScalone(G) : null;
   const foto = [];
   for (const u of ['data/facciate.json', 'data/mapillary.json'])
     foto.push(...await fetch(u).then(r => r.ok ? r.json() : []).catch(() => []));
@@ -389,6 +391,7 @@ export async function preparaMonumenti(raggio) {
         for (let i = v * 2; i < v * 2 + 6; i++) e.uv.push(m.uv[i]);
       }
     for (const g of attivi) extra[g].piazza = rifila(extra[g].piazza);
+    if (scalone) disegnaScalone(scalone, extra.castello);
     const veli = [...G.sheets];
     G.sheets.length = 0;
 
@@ -449,6 +452,6 @@ export async function preparaMonumenti(raggio) {
   return {
     attivi, pesi, terreno, alza, coperto, costruisci, muri: muriGioco, gradini,
     vicino: (x, z, r) => [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]].some(([u, v]) => peso(x + u, z + v) > 0),
-    occupato: (x, z) => pieno(x, z) || sulPiano(x, z),
+    occupato: (x, z) => pieno(x, z) || sulPiano(x, z) || !!G.sentiero?.(x, z),
   };
 }

@@ -1061,7 +1061,7 @@ function castello(M, lo, hi) {
 function colle(city, M) {
   let seed = 23;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const free = (x, z, m) => !city.onRoad(x, z) && !city.onRoad(x + m, z) && !city.onRoad(x - m, z) && !city.onRoad(x, z + m) && !city.onRoad(x, z - m)
+  const free = (x, z, m) => !city.sentiero?.(x, z) && !city.onRoad(x, z) && !city.onRoad(x + m, z) && !city.onRoad(x - m, z) && !city.onRoad(x, z + m) && !city.onRoad(x, z - m)
     && !city.buildings.some(b => !b.skip && x > b.box[0] - m && x < b.box[2] + m && z > b.box[1] - m && z < b.box[3] + m);
   // punto a distanza r dall'asse del piazzale, angolo a (lato città: a tra 0 e PI)
   const around = (a, r) => [55 + Math.cos(a) * (r + 20), -159 + Math.sin(a) * r];

@@ -25,6 +25,7 @@ import { segna, fase, preparaShader, riepilogo } from './prova-avvio.js';
 import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
 import { caricaPiani, montaPiani } from './prova-piani.js';
+import { caricaFriuli } from './prova-friuli.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -53,6 +54,11 @@ const leggiDati = nome => fetch(`data/prova-${CITTA}/${nome}.json`).then(r => {
   if (!r.ok) throw new Error(`${nome}.json: ${r.status}`);
   return r.json();
 });
+// la carta del Friuli attorno (js/prova-friuli.js): si scarica insieme ai dati della città; ?friuli=no
+const cartaFriuli = new URLSearchParams(location.search).get('friuli') === 'no' ? null : Promise.all([
+  caricaFriuli({ luogo: LUOGO, telefono: TOCCO }),
+  fetch(`data/${CITTA}.json`).then(r => r.json()).then(d => d.terrain.base || 0),      // quota sul mare della città
+]).then(([f, base]) => { f.base(base); return f; }).catch(e => { console.warn('friuli', e); return null; });
 const indice = await leggiDati('indice').catch(e => { $('attesa').textContent = 'Non riesco a caricare la zona. Ricarica la pagina.'; throw e; });
 const PASSO = indice.passo, CELLE = indice.celle, TASSELLO = PASSO * CELLE;
 // gli alberi visti nella foto aerea (tools/chiome.py): posizioni stimate, in aggiunta a quelle dei dati
@@ -142,6 +148,7 @@ function* adatta(t) {
 const tasselloDi = (x, z) => pronti.get(chiave(Math.floor(x / TASSELLO), Math.floor(z / TASSELLO)));
 function terreno(x, z) {
   const t = tasselloDi(x, z);
+  if (!t && friuli && fuoriCitta(x, z)) return friuli.quota(x, z) + (sullaStrada(x, z, 0)?.regione ? 0.2 : 0);
   if (!t) {                                // non ancora caricato: il terreno visto da lontano
     const L = LONTANO;
     return triangolo(quoteLontane, L.nx, Math.max(0, Math.min(L.nx - 1.001, (x - L.x0) / L.passo)), Math.max(0, Math.min(L.nz - 1.001, (z - L.z0) / L.passo)));
@@ -230,7 +237,35 @@ const sullaCarreggiata = (x, z, margine = 0) => [...tratti.near(x, z, 0.1)].some
   && segmentDistance(x, z, ...t.a, ...t.b).d < t.s.w / 2 + margine);
 
 monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
+// dove la città non ha tasselli c'è la carta del Friuli, con le sue strade
+const friuli = await cartaFriuli;
+const fuoriCitta = (x, z) => !esistono.has(chiave(Math.floor(x / TASSELLO), Math.floor(z / TASSELLO)));
+friuli?.guida(tratti, fuoriCitta);
 let intorno = null;                     // rogge, binari e monumenti sparsi (dopo costruisci)
+// al bordo dei dati il terreno della città scende (o sale) fino a quello della carta: niente gradini.
+// Si fa dopo adatta(), sennò le spianate delle strade rifanno il gradino proprio dove passa la strada
+function raccorda(t) {
+  if (!friuli) return;
+  const manca = [];
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if ((i || j) && !esistono.has(chiave(t.i + i, t.j + j))) manca.push([t.i + i, t.j + j]);
+  if (!manca.length) return;
+  const verso = (x, z, y) => {
+    const d = Math.min(...manca.map(([a, b]) => Math.hypot(Math.max(a * TASSELLO - x, 0, x - (a + 1) * TASSELLO), Math.max(b * TASSELLO - z, 0, z - (b + 1) * TASSELLO))));
+    if (d >= 200) return y;
+    const peso = 1 - d / 200, q = friuli.quota(x, z);
+    if (mare && friuli.sulMare(x, z)) return y;             // il fondale non risale a pelo d'acqua
+    return y + (q - y) * peso * peso * (3 - 2 * peso);
+  };
+  for (let j = 0; j <= CELLE; j++) for (let i = 0; i <= CELLE; i++) {
+    const k = j * (CELLE + 1) + i;
+    t.quote[k] = verso((t.i * CELLE + i) * PASSO, (t.j * CELLE + j) * PASSO, t.quote[k]);
+  }
+  for (const [c, h] of t.fitte)
+    for (let b = 0; b <= FITTO; b++) for (let a = 0; a <= FITTO; a++) {
+      const k = b * (FITTO + 1) + a;
+      h[k] = verso((t.i * CELLE + c % CELLE + a / FITTO) * PASSO, (t.j * CELLE + Math.floor(c / CELLE) + b / FITTO) * PASSO, h[k]);
+    }
+}
 
 // ---- edifici: muri (per urtarli) e forme da disegnare, un mucchio per tassello
 let lidar = false;                     // altezze del confronto
@@ -529,6 +564,34 @@ function suoloDi(t) {
   return maglia(pos, uv, idx);
 }
 
+// Fra un tassello disegnato e uno non ancora caricato il terreno della carta sta a un'altra quota e si
+// vedrebbe il vuoto: lungo quel lato si chiude con una scarpata, dal bordo del tassello fino alla carta
+const scarpata = new THREE.MeshLambertMaterial({ color: '#6f7355', side: THREE.DoubleSide });
+const LATI = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+function orlo(t, [di, dj]) {
+  const pos = [], idx = [];
+  for (let k = 0; k <= CELLE; k++) {
+    const gi = di ? (di < 0 ? 0 : CELLE) : k, gj = dj ? (dj < 0 ? 0 : CELLE) : k;
+    const x = (t.i * CELLE + gi) * PASSO, z = (t.j * CELLE + gj) * PASSO, y = t.quote[gj * (CELLE + 1) + gi];
+    const carta = mare && friuli.sulMare(x, z) ? y : friuli.quota(x, z);
+    pos.push(x, y, z, x, carta, z);
+    if (k) { const a = (k - 1) * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+  }
+  return new THREE.Mesh(maglia(pos, null, idx), scarpata);
+}
+function orli() {
+  if (!friuli) return;
+  for (const t of pronti.values()) {
+    if (!t.gruppo) continue;
+    t.orli ||= [];
+    LATI.forEach(([di, dj], n) => {
+      const vicino = chiave(t.i + di, t.j + dj), serve = esistono.has(vicino) && !pronti.get(vicino)?.gruppo;
+      if (serve && !t.orli[n]) t.gruppo.add(t.orli[n] = orlo(t, [di, dj]));
+      if (t.orli[n]) t.orli[n].visible = serve;
+    });
+  }
+}
+
 // le pedane: il piano ha lo stesso selciato dipinto, le alzate sono di pietra chiara
 // le strisce: barre da mezzo metro nel senso della strada, una al metro lungo il percorso a piedi, solo
 // dove quel percorso è sulla carreggiata
@@ -638,6 +701,12 @@ sfondo.material.onBeforeCompile = s => {
 };
 sfondo.name = 'sfondo';
 scene.add(sfondo);
+// la carta del Friuli prende il posto dello sfondo
+const disegnoFriuli = friuli?.monta({ scene, coperti, TASSELLO, mare: !!mare });
+if (disegnoFriuli) {
+  sfondo.visible = false;
+  volta.renderOrder = -1;              // sta a 4,5 km: il rilievo più lontano le va disegnato sopra
+}
 
 // ---- le case: le finestre le calcola la scheda grafica, da lontano sfumano
 const intonaco = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -858,6 +927,7 @@ function* monta(d) {
   const t = { ...d, quote: Float32Array.from(d.quote, v => v / 10) };
   t.pedane = pedaneDi(d.pedane);
   yield* adatta(t);
+  raccorda(t);
   mare?.tassello(t, { PASSO, CELLE, FITTO, grosso });
   pronti.set(t.nome, t);               // da qui suolo() e i muri lo usano
   edificiDi(t);
@@ -918,6 +988,7 @@ function attorno(x, z, raggio) {
   return out.sort((a, b) => distanza(a, x, z) - distanza(b, x, z));
 }
 const cambiati = () => {
+  orli();
   city.buildings = [...pronti.values()].flatMap(t => t.edifici ?? []);
   // chi vola sta sopra i tetti: cambiano coi tasselli
   const volanti = mezziVolanti?.() ?? [];
@@ -931,9 +1002,11 @@ function carica() {
   }
   for (const t of pronti.values()) for (const q of t.quarti ?? [])
     q.m.geometry = Math.hypot(q.x - ride.x, q.z - ride.z) < CHIOME_PIENE + TASSELLO / 4 ? chioma : chiomaLontana;
-  for (const t of pronti.values()) if (distanza(t.nome, ride.x, ride.z) > VIA) { butta(t); dati.delete(t.nome); cambiati(); }
+  // chi vola alto vede la città più in là: si carica (e si tiene) più larga
+  const piu = Math.min(TOCCO ? 500 : 900, Math.max(0, ride.y - terreno(ride.x, ride.z) - 30) * 3);
+  for (const t of pronti.values()) if (distanza(t.nome, ride.x, ride.z) > VIA + piu) { butta(t); dati.delete(t.nome); cambiati(); }
   if (inArrivo) return;
-  const manca = attorno(ride.x, ride.z, VICINO).find(n => !pronti.has(n));
+  const manca = attorno(ride.x, ride.z, VICINO + piu).find(n => !pronti.has(n));
   if (!manca) return;
   inArrivo = true;
   scarica(manca).then(d => { if (!pronti.has(d.nome)) lavoro = monta(d); }).catch(e => console.warn('tassello', manca, e)).finally(() => { inArrivo = false; });
@@ -1244,6 +1317,11 @@ segna('città');
 
 altri = altriMezzi({ MEZZI, city, terreno: { x0: LONTANO.x0, z0: LONTANO.z0, nx: LONTANO.nx, nz: LONTANO.nz, cell: LONTANO.passo }, scene, camera, renderer, emi, comandi, tasti, avviso, scegli, ride: () => ride, mezzo: () => mezzo });
 altri.cambia(mezzo);
+// chi vola ha tutta la regione, non solo il riquadro della città
+if (friuli) {
+  const { x0, z0, x1, z1 } = friuli.limiti;
+  city.terrain = { x0, z0, cell: 200, nx: Math.floor((x1 - x0) / 200) + 1, nz: Math.floor((z1 - z0) / 200) + 1 };
+}
 cambiati();
 
 // la luce e gli effetti del gioco (cielo e meteo veri, ombre, grafica): js/prova-effetti.js
@@ -1278,8 +1356,19 @@ const vivo = !UDINE ? null : mondoVivo({ city, scene, camera, traffico: giro.mon
   monta: (id, x, z, heading) => { scegli(id); if (ride.flies) ride.place(x, z, heading); else posa(x, z, heading, 0.8, 6); camPos = null; } });
 
 // per le prove automatiche
-window.zona = { vivo, tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { friuli, disegnoFriuli, vivo, tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
+// salendo, o usciti dalla città, si vede più lontano: si allargano foschia e telecamera. Con la nebbia no
+function orizzonte() {
+  if (!disegnoFriuli || !scene.fog || scene.fog.near <= 2) return;
+  const alto = Math.max(0, camera.position.y - terreno(ride.x, ride.z) - 25);
+  const lontano = Math.max(scene.fog.far, 2600) + alto * 40 + (fuoriCitta(ride.x, ride.z) ? 4000 : 0);
+  if (!fx) scene.fog.near = STILI[stile].nebbia[0] + alto * 5;       // con gli effetti la foschia si rifà a ogni fotogramma
+  else scene.fog.near += alto * 8;
+  scene.fog.far = Math.min(40000, lontano);
+  const far = Math.max(6000, Math.round(Math.min(45000, lontano * 1.15) / 500) * 500), near = alto > 60 ? 2 : 0.3;
+  if (camera.far !== far || camera.near !== near) { camera.far = far; camera.near = near; camera.updateProjectionMatrix(); }
+}
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
   const dt = Math.min(0.05, (ora - prima) / 1000);
@@ -1287,8 +1376,9 @@ renderer.setAnimationLoop(ora => {
   city.quota = ride.y;                      // su quale piano si sta: sottopasso, strada, cavalcavia
   ride.update(dt, vivo?.blocca ? { steer: 0, pitch: 0 } : altri.input(leggi()));
   // oltre il terreno non c'è niente
-  ride.x = Math.max(LONTANO.x0 + 100, Math.min(LONTANO.x0 + (LONTANO.nx - 1) * LONTANO.passo - 100, ride.x));
-  ride.z = Math.max(LONTANO.z0 + 100, Math.min(LONTANO.z0 + (LONTANO.nz - 1) * LONTANO.passo - 100, ride.z));
+  const fin = friuli?.limiti ?? { x0: LONTANO.x0, z0: LONTANO.z0, x1: LONTANO.x0 + (LONTANO.nx - 1) * LONTANO.passo, z1: LONTANO.z0 + (LONTANO.nz - 1) * LONTANO.passo };
+  ride.x = Math.max(fin.x0 + 100, Math.min(fin.x1 - 100, ride.x));
+  ride.z = Math.max(fin.z0 + 100, Math.min(fin.z1 - 100, ride.z));
   carica();
   if (!altri.inquadra(dt, vista)) inquadra(dt, ora / 1000);
   altri.dopo(dt, vista);
@@ -1299,6 +1389,8 @@ renderer.setAnimationLoop(ora => {
   giro.aggiorna(dt, ride, mezzo, camera);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });
+  disegnoFriuli?.aggiorna(ride.x, ride.z, dt);
+  orizzonte();
   renderer.render(scene, camera);
   fx?.dopo();
   $('speed').textContent = Math.round(Math.abs(ride.speed) * 3.6);

@@ -399,14 +399,23 @@ const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO, seme = t.i * 977 + t.j * 131;
   g.fillStyle = CAMPAGNA ? '#5f6b45' : '#77716a';      // in campagna (come nel gioco) attorno alle case è verde
   g.fillRect(x0, z0, TASSELLO, TASSELLO);
+  if (friuli) {
+    // dove non c'è abitato continua la campagna della carta, senza stacco; il selciato resta attorno alle case
+    friuli.campagna(g, x0, z0, TASSELLO, TASSELLO);
+    if (!CAMPAGNA) {
+      g.strokeStyle = g.fillStyle = '#77716a';
+      g.lineWidth = 60;
+      for (const b of t.edifici) { g.beginPath(); traccia(g, b.anelli[0], true); g.stroke(); g.fill(); }
+    }
+  }
   for (let i = 0; i < 1600; i++) {                       // grana, perché non sembri cartoncino
     g.fillStyle = caso(i + seme, 3) > 0.5 ? '#ffffff0b' : '#0000000e';
     g.fillRect(x0 + caso(i + seme) * TASSELLO, z0 + caso(i + seme, 1) * TASSELLO, 3 + caso(i, 2) * 9, 3 + caso(i, 4) * 9);
   }
   poligoni(g, t.areas.sand ?? [], '#c9b48a');              // spiagge
-  poligoni(g, t.areas.field ?? [], '#6c7047');              // campi e vigne
-  poligoni(g, t.areas.green, '#55663f');
-  poligoni(g, monumenti?.prati ?? [], '#55663f');           // i prati dei colli messi dal gioco
+  poligoni(g, t.areas.field ?? [], '#87925a');              // campi e vigne, di un tono vicino alla carta attorno
+  poligoni(g, t.areas.green, '#527040');
+  poligoni(g, monumenti?.prati ?? [], '#527040');           // i prati dei colli messi dal gioco
   poligoni(g, t.areas.paved, '#8f867a');
   poligoni(g, t.areas.pitch, '#8a5c48');
   poligoni(g, t.areas.water, '#25486a');

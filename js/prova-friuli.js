@@ -9,7 +9,29 @@ const N = 64;                          // celle per riquadro (12,8 km)
 const VISTA = 45000;                   // fin dove si disegna il rilievo
 const LARGHEZZE = [14, 9, 8, 6], COLORI = ['#55585e', '#616369', '#6b6c70', '#83817b'];
 export const CITTA = ['udine', 'cividale', 'gemona', 'lignano', 'tarvisio', 'pordenone', 'gorizia', 'tolmezzo', 'palmanova', 'aquileia', 'talmassons', 'lauzacco', 'trieste', 'costiera', 'grado'];
+const PRATO = [160, 170, 108];
 const ALZO = 0.2;                      // la strada sta un filo sopra il prato: niente scalino entrando in città
+
+// La carta un po' più verde, e l'abitato color prato: da vicino il beige sembra un piazzale, e il suolo
+// delle città riconosce il prato dal verde. Così carta e città hanno lo stesso colore, senza stacco
+function ritinta(mappa) {
+  const img = mappa.image, tela = img.getContext ? img : Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+  const g = tela.getContext('2d', { willReadFrequently: true });
+  if (tela !== img) g.drawImage(img, 0, 0);
+  // a strisce, sennò i punti di tutta la carta stanno in memoria due volte
+  for (let y = 0; y < tela.height; y += 256) {
+    const dati = g.getImageData(0, y, tela.width, Math.min(256, tela.height - y)), p = dati.data;
+    for (let i = 0; i < p.length; i += 4) {
+      if (p[i + 2] > p[i] + 30) continue;                                                  // l'acqua resta
+      if (Math.abs(p[i] - 198) < 15 && Math.abs(p[i + 1] - 184) < 15 && Math.abs(p[i + 2] - 166) < 15) { p[i] = PRATO[0]; p[i + 1] = PRATO[1]; p[i + 2] = PRATO[2]; }
+      p[i] *= 0.86;
+      p[i + 2] *= 0.86;
+    }
+    g.putImageData(dati, 0, y);
+  }
+  mappa.image = tela;
+  mappa.needsUpdate = true;
+}
 
 export async function caricaFriuli({ luogo, telefono }) {
   const R = await loadRegione();
@@ -21,6 +43,7 @@ export async function caricaFriuli({ luogo, telefono }) {
     R.map.needsUpdate = true;
     if (intera instanceof HTMLCanvasElement) intera.width = intera.height = 0;
   }
+  ritinta(R.map);
   const cos = g => Math.cos(g * Math.PI / 180);
   // origine della città in metri della carta, e rapporto fra le due scale est-ovest
   const ox = (luogo.lon - R.origin[0]) * 111320 * cos(R.origin[1]), oz = (R.origin[1] - luogo.lat) * 111132;
@@ -83,6 +106,7 @@ export async function caricaFriuli({ luogo, telefono }) {
   let fuori = null;
 
   const maschere = [];
+  const pezzo = document.createElement('canvas');
   return {
     quota, limiti,
     sulMare: (x, z) => R.ground(ox + k * x, oz + z) <= 1,
@@ -120,6 +144,22 @@ export async function caricaFriuli({ luogo, telefono }) {
       }
     },
     livello: () => base,
+    /** La campagna sotto i tasselli di città: la stessa carta, disegnata in metri della città nel
+        riquadro dato. L'acqua vera la disegna la città: quella della carta, a 60 m per punto, no. */
+    campagna(g, x0, z0, largo, lungo) {
+      const img = R.map.image, sx = img.width / R.tex[0], sz = img.height / R.tex[1];
+      const u0 = Math.floor((ox + k * x0 - R.x0) * sx) - 1, v0 = Math.floor((oz + z0 - R.z0) * sz) - 1;
+      const u1 = Math.ceil((ox + k * (x0 + largo) - R.x0) * sx) + 1, v1 = Math.ceil((oz + z0 + lungo - R.z0) * sz) + 1;
+      pezzo.width = u1 - u0;
+      pezzo.height = v1 - v0;
+      const h = pezzo.getContext('2d', { willReadFrequently: true });
+      h.drawImage(img, u0, v0, u1 - u0, v1 - v0, 0, 0, u1 - u0, v1 - v0);
+      const dati = h.getImageData(0, 0, pezzo.width, pezzo.height), p = dati.data;
+      for (let i = 0; i < p.length; i += 4) if (p[i + 2] > p[i] + 30) { p[i] = PRATO[0] * 0.86; p[i + 1] = PRATO[1]; p[i + 2] = PRATO[2] * 0.86; }
+      h.putImageData(dati, 0, 0);
+      g.drawImage(pezzo, (R.x0 + u0 / sx - ox) / k, R.z0 + v0 / sz - oz, (u1 - u0) / sx / k, (v1 - v0) / sz);
+    },
+    livello: () => base,
     copri: (box, si) => { for (const m of maschere) m(box, si); },
     monta(opzioni) { return disegno({ R, case3, ox, oz, k, strade, quota, tileM, base: () => base, telefono, maschere, ...opzioni }); },
   };
@@ -130,18 +170,15 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
   const gruppo = new THREE.Group();
   gruppo.name = 'friuli';
   scene.add(gruppo);
-  // le altre città (js/prova-lontane.js) non stanno sulla griglia dei tasselli: una seconda maschera a
-  // caselle di 80 m su tutta la regione
-  const CASELLA = 80, largo = Math.ceil((R.nx * R.cell) / CASELLA), lungo = Math.ceil((R.nz * R.cell) / CASELLA);
-  const altrove = new THREE.DataTexture(new Uint8Array(largo * lungo), largo, lungo, THREE.RedFormat);
-  altrove.unpackAlignment = 1;
-  altrove.needsUpdate = true;
-  const zx = (R.x0 - ox) / k, zz = R.z0 - oz, lx = CASELLA / k;
-  maschere.push(([ax, az, bx, bz], si) => {
-    // dentro di mezza casella: sul bordo resta la carta, sotto il suolo della città
-    for (let j = Math.ceil((az - zz) / CASELLA - 0.5); j <= Math.floor((bz - zz) / CASELLA - 0.5); j++)
-      for (let i = Math.ceil((ax - zx) / lx - 0.5); i <= Math.floor((bx - zx) / lx - 0.5); i++) altrove.image.data[j * largo + i] = si ? 255 : 0;
-    altrove.needsUpdate = true;
+  // le altre città (js/prova-lontane.js) non stanno sulla griglia dei tasselli: la carta si buca nei loro
+  // rettangoli, precisi (con una maschera a caselle restavano fessure da cui si vedeva il cielo)
+  const QUANTI = 64, rettangoli = Array.from({ length: QUANTI }, () => new THREE.Vector4()), quanti = { value: 0 };
+  const box3 = new Set();
+  maschere.push((box, si) => {
+    if (si) box3.add(box); else box3.delete(box);
+    let n = 0;
+    for (const [ax, az, bx, bz] of box3) if (n < QUANTI) rettangoli[n++].set(ax, az, bx, bz);
+    quanti.value = n;
   });
   // dove c'è la città (tassello disegnato) la carta si buca
   function buca(material, nome) {
@@ -149,17 +186,21 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
     material.onBeforeCompile = (s, r) => {
       prima?.call(material, s, r);
       s.uniforms.coperti = { value: coperti };
-      s.uniforms.altrove = { value: altrove };
+      s.uniforms.altrove = { value: rettangoli };
+      s.uniforms.quanti = quanti;
       s.vertexShader = 'varying vec2 vQui;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         vec4 quiP = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           quiP = instanceMatrix * quiP;
         #endif
         vQui = (modelMatrix * quiP).xz;`);
-      s.fragmentShader = 'varying vec2 vQui;\nuniform sampler2D coperti, altrove;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      s.fragmentShader = `varying vec2 vQui;\nuniform sampler2D coperti;\nuniform vec4 altrove[${QUANTI}];\nuniform int quanti;\n` + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         vec2 casella = floor(vQui / ${TASSELLO.toFixed(1)}) + 32.0;
         if (casella.x >= 0.0 && casella.y >= 0.0 && casella.x < 64.0 && casella.y < 64.0 && texture2D(coperti, (casella + 0.5) / 64.0).r > 0.5) discard;
-        if (texture2D(altrove, (vQui - vec2(${zx.toFixed(1)}, ${zz.toFixed(1)})) / vec2(${(largo * lx).toFixed(1)}, ${(lungo * CASELLA).toFixed(1)})).r > 0.5) discard;`);
+        for (int n = 0; n < ${QUANTI}; n++) {
+          if (n >= quanti) break;
+          if (vQui.x > altrove[n].x && vQui.y > altrove[n].y && vQui.x < altrove[n].z && vQui.y < altrove[n].w) discard;
+        }`);
     };
     material.customProgramCacheKey = () => `friuli-${nome}-${sotto}`;
     return material;

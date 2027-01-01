@@ -74,17 +74,16 @@ function aloni(posti) {
   return o;
 }
 
-export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, terra, intonaco, vetroLampione, lampioni, case_, disegnati, city }) {
+// La città arriva a pezzi: pezzi() dà quelli montati; nuovo(t) e cambiati() avvisano quando cambiano
+export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comuni, vetroLampione, disegnati, city, pezzi }) {
   if (!globalThis.XPLORE_GRAFICA) return null;
-  const posti = lampioni.map(([x, z]) => [x, city.height(x, z) + 4.55, z, 1]);
+  let posti = [], daRifare = true, notte = 0;
 
   // i materiali, prima del primo disegno
   grafica.prepara(renderer, scene, emi, sole);
-  suoloPerGrafica(terra);
-  grafica.terreno(terra);
-  const muri = new Set([intonaco]);
+  const muri = new Set([intonaco, ...comuni]);
   scene.traverse(o => {
-    if (o.isMesh && !o.isInstancedMesh && o.material?.isMeshLambertMaterial && o.material !== terra && o.matrixWorld.equals(new THREE.Matrix4())) muri.add(o.material);
+    if (o.isMesh && !o.isInstancedMesh && o.material?.isMeshLambertMaterial && !o.material.userData.suolo && o.matrixWorld.equals(new THREE.Matrix4())) muri.add(o.material);
   });
   for (const m of muri) grafica.muro(m, { rilievo: 0 });
 
@@ -95,10 +94,15 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, ter
   scene.fog = new THREE.Fog('#cfdfea', 500, 2600);
   aria.prepara(renderer, scene, sky);
   grafica.specchia(sky);
-  grafica.specchia(case_);
 
-  const alone = aloni(posti);
+  const alone = aloni([]);
   scene.add(alone);
+  function rifaiLuci() {
+    daRifare = false;
+    posti = pezzi().flatMap(t => t.lampioni ?? []).map(([x, z]) => [x, city.height(x, z) + 4.55, z, 1]);
+    alone.geometry.dispose();
+    alone.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(posti.flatMap(p => p.slice(0, 3)), 3));
+  }
   luci.finestre.push(...(disegnati?.finestre ?? []));
   const spento = new THREE.Color('#d9d6cc'), caldo = new THREE.Color('#ffcb7a');
   const conAria = gancio.applica;
@@ -109,7 +113,8 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, ter
     sole.intensity *= THREE.MathUtils.lerp(1.2, 1, Math.max(d.notte, d.grigio));
     const buio = Math.max(d.notte, d.grigio * (d.w.pioggia || 0) * 0.3);
     acceso.value = buio;
-    terra.emissiveIntensity = d.notte * 2.4;
+    notte = d.notte;
+    for (const t of pezzi()) t.terra.emissiveIntensity = notte * 2.4;
     vetroLampione.color.copy(spento).lerp(caldo, buio);
     alone.visible = d.notte > 0.05;
     alone.material.opacity = d.notte;
@@ -172,29 +177,27 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, ter
       if (!o.isMesh || !(o.material?.isMeshLambertMaterial || o.material?.isMeshStandardMaterial || o.material?.isMeshPhongMaterial)) return;
       o.receiveShadow = true;
       // alberi e pali sono copie di tutta la città: nell'ombra entrerebbero tutti quanti, ogni volta
-      o.castShadow = o.material !== terra && !o.isInstancedMesh && o !== chiome;
+      o.castShadow = !o.material.userData.suolo && !o.isInstancedMesh && o !== chiome;
     });
-    if (chiome) chiome.castShadow = true;
+    chiome.castShadow = true;
   }
 
   // l'ombra degli alberi la fanno solo quelli vicini: copie che non si vedono ma proiettano
-  const alberi = scene.children.find(o => o.isInstancedMesh && o.geometry.type === 'IcosahedronGeometry');
-  const chiome = alberi && new THREE.InstancedMesh(alberi.geometry, new THREE.MeshLambertMaterial({ colorWrite: false, depthWrite: false }), 120);
+  const chiome = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.1, 1), new THREE.MeshLambertMaterial({ colorWrite: false, depthWrite: false }), 120);
   const posto_ = new THREE.Matrix4(), quiPrima = new THREE.Vector2(1e9, 1e9);
-  if (chiome) {
-    chiome.frustumCulled = false;
-    chiome.count = 0;
-    chiome.raycast = () => {};
-    scene.add(chiome);
-  }
+  chiome.frustumCulled = false;
+  chiome.count = 0;
+  chiome.raycast = () => {};
+  scene.add(chiome);
   function alberiVicini(x, z) {
-    if (!chiome || Math.hypot(x - quiPrima.x, z - quiPrima.y) < 12) return;
+    if (Math.hypot(x - quiPrima.x, z - quiPrima.y) < 12) return;
     quiPrima.set(x, z);
     let n = 0;
-    for (let i = 0; i < alberi.count && n < 120; i++) {
-      alberi.getMatrixAt(i, posto_);
-      if (Math.hypot(posto_.elements[12] - x, posto_.elements[14] - z) < 90) chiome.setMatrixAt(n++, posto_);
-    }
+    for (const { alberi } of pezzi())
+      for (let i = 0; alberi && i < alberi.count && n < 120; i++) {
+        alberi.getMatrixAt(i, posto_);
+        if (Math.hypot(posto_.elements[12] - x, posto_.elements[14] - z) < 90) chiome.setMatrixAt(n++, posto_);
+      }
     chiome.count = n;
     chiome.instanceMatrix.needsUpdate = true;
   }
@@ -211,12 +214,31 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, ter
     if (passo++ > 0) ombre?.scendi();
   }
 
+  function cambiati() {
+    daRifare = true;
+    ripassa = 0;
+    quiPrima.set(1e9, 1e9);
+  }
+  function nuovo(t) {
+    if (!t.terra.userData.grafica) {
+      t.terra.userData.grafica = true;
+      suoloPerGrafica(t.terra);
+      grafica.terreno(t.terra);
+    }
+    t.terra.emissiveIntensity = notte * 2.4;
+    grafica.specchia(t.case_);
+    cambiati();
+  }
+  for (const t of pezzi()) nuovo(t);
+
   return {
+    nuovo, cambiati,
     stato: () => ({ modo, passo, ombre: ombre?.profilo, ...oggi }),
     metti,
     /** Prima di disegnare, con la telecamera al suo posto. */
     prima(dt, { ride, vista }) {
       adatta();
+      if (daRifare) rifaiLuci();
       if ((ripassa -= dt) <= 0) { ripassa = 2; segna(); }
       const qui = city.height(ride.x, ride.z);
       film?.muovi(dt, { ride, guida: true, fuori: vista > 0 && !ride.yoke, citta: 'udine', muri: ride.flies ? null : city.walls, suolo: city.height });

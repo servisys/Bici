@@ -12,7 +12,14 @@ from shapely.geometry import Polygon,Point,LineString
 from shapely.strtree import STRtree
 R=1300
 g=json.load(open(sys.argv[1]))
-d=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','prova-osm.json')))
+# la prova è tagliata a tasselli: qui si guarda la stessa zona del gioco, attorno a Piazza Libertà
+CARTELLA=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','prova-udine')
+indice=json.load(open(os.path.join(CARTELLA,'indice.json')))
+T,L,P=indice['passo']*indice['celle'],indice['celle'],indice['passo']
+tasselli={}
+for nome in indice['tasselli']:
+    i,j=map(int,nome.split('_'))
+    if math.hypot((i+.5)*T,(j+.5)*T)<R+T: tasselli[i,j]=json.load(open(os.path.join(CARTELLA,nome+'.json')))
 N=1301
 def hfun(a):
     def h(x,z):
@@ -21,16 +28,17 @@ def hfun(a):
     return h
 gh=hfun(np.array(g['h'])/100)
 # suolo della prova: stessi triangoli del disegno
-L=400; P=2*R/L; q=np.array(d['quote'])/10
 def ph(x,z):
-    gx=min(max((x+R)/P,0),L-0.001); gz=min(max((z+R)/P,0),L-0.001); i,j=int(gx),int(gz); fx,fz=gx-i,gz-j; k=j*(L+1)+i
-    a,b,c,e=q[k],q[k+1],q[k+L+1],q[k+L+2]
+    i,j=int(x//T),int(z//T); q=tasselli[i,j]['quote']
+    gx=min((x-i*T)/P,L-0.001); gz=min((z-j*T)/P,L-0.001); a_,b_=int(gx),int(gz); fx,fz=gx-a_,gz-b_; k=b_*(L+1)+a_
+    a,b,c,e=q[k]/10,q[k+1]/10,q[k+L+1]/10,q[k+L+2]/10
     return a+(b-a)*fx+(c-a)*fz if fx+fz<=1 else e+(c-e)*(1-fx)+(b-e)*(1-fz)
 def pairs(a,s=1): return [(a[i]/s,a[i+1]/s) for i in range(0,len(a),2)]
 G=[(r['t'],r['w'],r['n'],pairs(r['p'])) for r in g['roads'] if not r['b']]
 Gr=[pairs(a) for a in g['rings']]
-D=[(t,w/10,n,pairs(p,10)) for t,w,n,p in d['roads']]
-Dr=[pairs(c['r'][0],10) for c in d['buildings']]
+D=[(t,w/10,n,pairs(p,10)) for t,w,n,p in indice['roads']]
+D=[r for r in D if min(math.hypot(x,z) for x,z in r[3])<R]
+Dr=[pairs(c['r'][0],10) for t in tasselli.values() for c in t['buildings'] if math.hypot(c['r'][0][0],c['r'][0][1])<14500]
 def misura(roads,rings,h):
     polys=[Polygon(r) for r in rings if len(r)>2]; T=STRtree(polys)
     def dentro(x,z):

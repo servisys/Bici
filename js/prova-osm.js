@@ -5,7 +5,7 @@ import { sulPavimento, FLOOR } from './sangiovanni.js';
 import { stradeLisce } from './prova-strade.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Bike } from './bike.js';
-import { Walker, Car, Helicopter } from './mezzi.js';
+import { Walker, Car, Helicopter, roofs } from './mezzi.js';
 import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
 import { distanzaTriangolo } from './ingombri.js';
@@ -35,83 +35,93 @@ const TETTI = ['#86533f', '#935c45', '#74493c', '#8b5f4c', '#6f4f47'].map(rgb);
 const PIETRA = rgb('#d8d0c0'), CAPANNONE = rgb('#a7a8a6'), LAMIERA = rgb('#70737a'), PIANO = rgb('#77716b');
 const acceso = { value: 1 };           // finestre e lampioni: 1 di sera, 0 di giorno
 
-// ---- dati
-const dati = await fetch('data/prova-osm.json').then(r => {
-  if (!r.ok) throw new Error(`data/prova-osm.json: ${r.status}`);
+// ---- dati: tutta Udine a tasselli di 650 m (tools/build_prova_osm.py). L'indice ha le vie di tutta
+// la città e il terreno visto da lontano; case, alberi, suolo e terreno fine arrivano a pezzi
+const leggiDati = nome => fetch(`data/prova-udine/${nome}.json`).then(r => {
+  if (!r.ok) throw new Error(`${nome}.json: ${r.status}`);
   return r.json();
-}).catch(e => { $('attesa').textContent = 'Non riesco a caricare la zona. Ricarica la pagina.'; throw e; });
-const R = dati.r;
+});
+const indice = await leggiDati('indice').catch(e => { $('attesa').textContent = 'Non riesco a caricare la zona. Ricarica la pagina.'; throw e; });
+const PASSO = indice.passo, CELLE = indice.celle, TASSELLO = PASSO * CELLE;
+const R = 1300;                       // attorno a Piazza Libertà stanno i monumenti
+const esistono = new Set(indice.tasselli);
+const chiave = (i, j) => `${i}_${j}`;
+const pronti = new Map();             // tasselli caricati e disegnati
 
 const coppie = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push([a[i] / 10, a[i + 1] / 10]); return p; };
 
 // ---- terreno: il rilievo LiDAR, spianato sotto le strade (tools/strade_osm.py). La stessa griglia
 // serve per disegnare e per camminarci: niente ruote sotto il prato
-const LATO = 400, PASSO = 2 * R / LATO;
-const quote = Float32Array.from(dati.quote, v => v / 10);
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
 const monumenti = await preparaMonumenti(R).catch(e => { console.warn('monumenti', e); return null; });
-function grosso(x, z, q = quote) {
-  const gx = Math.max(0, Math.min(LATO - 0.001, (x + R) / PASSO)), gz = Math.max(0, Math.min(LATO - 0.001, (z + R) / PASSO));
-  const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * (LATO + 1) + i;
-  const a = q[k], b = q[k + 1], c = q[k + LATO + 1], d = q[k + LATO + 2];
+const LONTANO = indice.lontano;
+const quoteLontane = Float32Array.from(LONTANO.q, v => v / 10);
+function triangolo(q, nx, gx, gz) {           // la quota sui due triangoli della cella, come si disegna
+  const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i;
+  const a = q[k], b = q[k + 1], c = q[k + nx], d = q[k + nx + 1];
   return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
 }
+const dentroTassello = (t, x, z) => [Math.max(0, Math.min(CELLE - 0.001, x / PASSO - t.i * CELLE)), Math.max(0, Math.min(CELLE - 0.001, z / PASSO - t.j * CELLE))];
+const grosso = (t, x, z, q = t.quote) => triangolo(q, CELLE + 1, ...dentroTassello(t, x, z));
 
 // Attorno ai monumenti il suolo è quello del gioco, che cambia quota in pochi metri (gradinate,
 // terrapieno): con le maglie da 6,5 m venivano dei dossi. Dove serve, la maglia si divide in 5 (1,3 m)
-const FITTO = 5, fitte = new Map();
+const FITTO = 5;
 // le vie senza gobbe: profilo LiDAR lungo l'asse, in piano da muro a muro (js/prova-strade.js)
-const lisce = stradeLisce(dati.roads.map(([type, w, , p]) => ({ type, w: w / 10, p: coppie(p) })),
-  (await fetch('data/profili/udine.json').then(r => r.json())).punti, (x, z) => grosso(x, z));
-{
-  // il colle non entra mai sotto la loggia di San Giovanni, che ha il suo pavimento piano
-  const asciutto = (x, z, y) => monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
-  const celle = [];
-  for (let j = 0; j <= LATO; j++)
-    for (let i = 0; i <= LATO; i++) {
-      const x = -R + i * PASSO, z = -R + j * PASSO;
-      if (i < LATO && j < LATO && (monumenti?.vicino(x, z, PASSO) || lisce.tocca(x + PASSO / 2, z + PASSO / 2, PASSO / 2))) celle.push([i, j]);
+const lisce = stradeLisce(indice.roads.map(([type, w, , p]) => ({ type, w: w / 10, p: coppie(p) })),
+  (await fetch('data/profili/udine.json').then(r => r.json())).punti,
+  (x, z) => triangolo(quoteLontane, LONTANO.nx, Math.max(0, Math.min(LONTANO.nx - 1.001, (x - LONTANO.x0) / LONTANO.passo)), Math.max(0, Math.min(LONTANO.nz - 1.001, (z - LONTANO.z0) / LONTANO.passo))));
+// il colle non entra mai sotto la loggia di San Giovanni, che ha il suo pavimento piano
+const asciutto = (x, z, y) => monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
+function* adatta(t) {
+  t.fitte = new Map();
+  const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
+  const celle = [], prima = Float32Array.from(t.quote);
+  const corretto = (x, z, y) => asciutto(x, z, lisce.quota(x, z, monumenti?.vicino(x, z, PASSO) ? monumenti.terreno(x, z, y) : y));
+  for (let j = 0; j <= CELLE; j++) {                                  // prima i nodi grossi
+    for (let i = 0; i <= CELLE; i++) {
+      const x = x0 + i * PASSO, z = z0 + j * PASSO, k = j * (CELLE + 1) + i;
+      t.quote[k] = corretto(x, z, prima[k]);
+      if (i < CELLE && j < CELLE && (monumenti?.vicino(x, z, PASSO) || lisce.tocca(x + PASSO / 2, z + PASSO / 2, PASSO / 2))) celle.push([i, j]);
     }
-  const punto = (i, j, a, b) => [-R + (i + a / FITTO) * PASSO, -R + (j + b / FITTO) * PASSO];
-  // prima i nodi grossi
-  const prima = Float32Array.from(quote);
-  for (let j = 0; j <= LATO; j++)
-    for (let i = 0; i <= LATO; i++) {
-      const x = -R + i * PASSO, z = -R + j * PASSO, k = j * (LATO + 1) + i;
-      quote[k] = asciutto(x, z, lisce.quota(x, z, monumenti?.vicino(x, z, PASSO) ? monumenti.terreno(x, z, prima[k]) : prima[k]));
-    }
-  // poi i nodi fini, dove la maglia grossa sbaglia di più di 3 cm
-  const vero = (x, z) => asciutto(x, z, lisce.quota(x, z, monumenti ? monumenti.terreno(x, z, grosso(x, z, prima)) : grosso(x, z, prima)));   // il suolo di prima, corretto una volta sola
+    if (j % 25 === 24) yield;
+  }
+  // poi i nodi fini, dove la maglia grossa sbaglia di più di 3 cm (15 lontano dai monumenti)
+  const punto = (i, j, a, b) => [x0 + (i + a / FITTO) * PASSO, z0 + (j + b / FITTO) * PASSO];
+  const vero = (x, z) => asciutto(x, z, lisce.quota(x, z, monumenti ? monumenti.terreno(x, z, grosso(t, x, z, prima)) : grosso(t, x, z, prima)));
   const scarto = celle.filter(([i, j]) => {
     for (let b = 0; b <= FITTO; b++)
       for (let a = 0; a <= FITTO; a++) {
         const [x, z] = punto(i, j, a, b);
-        if (Math.abs(vero(x, z) - grosso(x, z)) > (monumenti?.vicino(x, z, PASSO) ? 0.03 : 0.15)) return true;
+        if (Math.abs(vero(x, z) - grosso(t, x, z)) > (monumenti?.vicino(x, z, PASSO) ? 0.03 : 0.15)) return true;
       }
     return false;
   });
-  const divise = new Set(scarto.map(([i, j]) => j * LATO + i)), nuove = [];
+  const divise = new Set(scarto.map(([i, j]) => j * CELLE + i));
   for (const [i, j] of scarto) {
     const h = new Float32Array((FITTO + 1) ** 2);
     for (let b = 0; b <= FITTO; b++)
       for (let a = 0; a <= FITTO; a++) {
         const [x, z] = punto(i, j, a, b);
         // sul lato in comune con una cella non divisa si resta sulla sua retta: niente fessure
-        const bordo = a === 0 && !divise.has(j * LATO + i - 1) || a === FITTO && !divise.has(j * LATO + i + 1)
-          || b === 0 && !divise.has((j - 1) * LATO + i) || b === FITTO && !divise.has((j + 1) * LATO + i);
-        h[b * (FITTO + 1) + a] = bordo ? grosso(x, z) : vero(x, z);
+        const bordo = a === 0 && i > 0 && !divise.has(j * CELLE + i - 1) || a === FITTO && i < CELLE - 1 && !divise.has(j * CELLE + i + 1)
+          || b === 0 && j > 0 && !divise.has((j - 1) * CELLE + i) || b === FITTO && j < CELLE - 1 && !divise.has((j + 1) * CELLE + i);
+        h[b * (FITTO + 1) + a] = bordo ? grosso(t, x, z) : vero(x, z);
       }
-    nuove.push([j * LATO + i, h]);
+    t.fitte.set(j * CELLE + i, h);
   }
-  for (const [k, h] of nuove) fitte.set(k, h);
 }
+const tasselloDi = (x, z) => pronti.get(chiave(Math.floor(x / TASSELLO), Math.floor(z / TASSELLO)));
 function terreno(x, z) {
-  const gx = Math.max(0, Math.min(LATO - 0.001, (x + R) / PASSO)), gz = Math.max(0, Math.min(LATO - 0.001, (z + R) / PASSO));
-  const h = fitte.get(Math.floor(gz) * LATO + Math.floor(gx));
-  if (!h) return grosso(x, z);
-  const u = (gx % 1) * FITTO, v = (gz % 1) * FITTO, i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j, k = j * (FITTO + 1) + i;
-  const a = h[k], b = h[k + 1], c = h[k + FITTO + 1], d = h[k + FITTO + 2];
-  return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  const t = tasselloDi(x, z);
+  if (!t) {                                // non ancora caricato: il terreno visto da lontano
+    const L = LONTANO;
+    return triangolo(quoteLontane, L.nx, Math.max(0, Math.min(L.nx - 1.001, (x - L.x0) / L.passo)), Math.max(0, Math.min(L.nz - 1.001, (z - L.z0) / L.passo)));
+  }
+  const [gx, gz] = dentroTassello(t, x, z);
+  const h = t.fitte.get(Math.floor(gz) * CELLE + Math.floor(gx));
+  if (!h) return grosso(t, x, z);
+  return triangolo(h, FITTO + 1, Math.min(FITTO - 0.001, (gx % 1) * FITTO), Math.min(FITTO - 0.001, (gz % 1) * FITTO));
 }
 
 // ---- piazze rialzate: tre gradini tutto attorno (il ripiano è 40 cm sopra il selciato)
@@ -134,13 +144,13 @@ function allarga(a, d) {
   });
 }
 // dove c'è il ripiano fatto a mano (piazza Matteotti) quello automatico non serve
-const pedane = dati.pedane.filter(r => !coppie(r).some(p => monumenti?.alza(...p) > 0 || monumenti?.occupato(...p))).map(r => {
+const pedaneDi = lista => lista.filter(r => !coppie(r).some(p => monumenti?.alza(...p) > 0 || monumenti?.occupato(...p))).map(r => {
   const a = coppie(r).filter((p, i, t) => { const q = t[(i + 1) % t.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.5; });
   return [0, 1, 2].map(k => ({ a: allarga(a, (2 - k) * 0.35), alto: ALZATA * (k + 1) / 3 }));
 });
 function suolo(x, z) {
   let su = 0;
-  for (const livelli of pedane) for (const l of livelli) if (l.alto > su && dentro(l.a, x, z)) su = l.alto;
+  for (const livelli of tasselloDi(x, z)?.pedane ?? []) for (const l of livelli) if (l.alto > su && dentro(l.a, x, z)) su = l.alto;
   return terreno(x, z) + su + (monumenti?.alza(x, z) ?? 0);
 }
 
@@ -165,7 +175,7 @@ function griglia(cella) {
     },
   };
 }
-const strade = dati.roads.map(([type, w, name, p]) => ({ type, w: w / 10, name, p: coppie(p) }));
+const strade = indice.roads.map(([type, w, name, p]) => ({ type, w: w / 10, name, p: coppie(p) }));
 const tratti = griglia(20);
 for (const s of strade)
   for (let i = 1; i < s.p.length; i++) {
@@ -183,33 +193,45 @@ function sullaStrada(x, z, margine = 0.6) {
 
 monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
 
-// ---- edifici: muri (per urtarli) e forme da disegnare
-const muri = griglia(12), edifici = [];
+// ---- edifici: muri (per urtarli) e forme da disegnare, un mucchio per tassello
 let lidar = false;                     // altezze del confronto
-for (const e of dati.buildings) {
-  const anelli = e.r.map(coppie);
-  const punti = anelli[0];
-  if (monumenti?.coperto(punti)) continue;
-  const xs = punti.map(p => p[0]), zs = punti.map(p => p[1]);
-  const quoteBordo = punti.map(p => suolo(...p)).sort((a, b) => a - b);
-  const b = {
-    anelli, e, rings: e.r.map(r => r.map(v => v / 10)), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)],
-    sotto: quoteBordo[0] - 0.6, suolo: quoteBordo[quoteBordo.length >> 1], h: 0,
-  };
-  edifici.push(b);
-  for (const a of anelli)
-    for (let i = 0; i < a.length; i++) {
-      const [p, q] = [a[i], a[(i + 1) % a.length]];
-      const w = [p[0], p[1], q[0], q[1]];
-      w.solid = true;
-      muri.add(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), w);
-    }
+function muriVicini(x, z, r) {
+  const out = new Set();
+  for (let i = Math.floor((x - r) / TASSELLO - 0.1); i <= Math.floor((x + r) / TASSELLO + 0.1); i++)
+    for (let j = Math.floor((z - r) / TASSELLO - 0.1); j <= Math.floor((z + r) / TASSELLO + 0.1); j++)
+      for (const w of pronti.get(chiave(i, j))?.muri.near(x, z, r) ?? []) out.add(w);
+  return out;
+}
+const muri = { near: muriVicini };
+function edificiDi(t) {
+  t.muri = griglia(12);
+  t.edifici = [];
+  t.inCasa = griglia(12);
+  for (const e of t.case) {
+    const anelli = e.r.map(coppie);
+    const punti = anelli[0];
+    const xs = punti.map(p => p[0]), zs = punti.map(p => p[1]);
+    const quoteBordo = punti.map(p => suolo(...p)).sort((a, b) => a - b);
+    const b = {
+      anelli, e, rings: e.r.map(r => r.map(v => v / 10)), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)],
+      sotto: quoteBordo[0] - 0.6, suolo: quoteBordo[quoteBordo.length >> 1], h: 0,
+    };
+    t.edifici.push(b);
+    t.inCasa.add(...b.box, b);
+    for (const a of anelli)
+      for (let i = 0; i < a.length; i++) {
+        const [p, q] = [a[i], a[(i + 1) % a.length]];
+        const w = [p[0], p[1], q[0], q[1]];
+        w.solid = true;
+        t.muri.add(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), w);
+      }
+  }
 }
 const altezza = b => (lidar && b.e.l || b.e.h) / 10;
 const gronda = b => Math.max(2.6, altezza(b) - b.e.s / 10 * 0.6);
 
 const city = {
-  height: suolo, ground: suolo, raised: suolo, stairs: monumenti?.gradini ?? [], buildings: edifici,
+  height: suolo, ground: suolo, raised: suolo, stairs: monumenti?.gradini ?? [], buildings: [],
   roofBase: (x, z) => suolo(x, z),
   onRoad: (x, z) => sullaStrada(x, z),
   walls: { near: (x, z, r) => { const out = muri.near(x, z, r); if (monumenti) for (const w of monumenti.muri.near(x, z, r)) out.add(w); return out; } },
@@ -254,19 +276,19 @@ const volta = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), new THREE.S
 }));
 scene.add(volta);
 
-// ---- il suolo dipinto: strade, piazze, prati, acqua e ombre ai piedi delle case
-function dipinto(lato, disegna) {
+// ---- il suolo dipinto: strade, piazze, prati, acqua e ombre ai piedi delle case, un quadro per tassello
+function dipinto(t, lato, disegna) {
   const c = document.createElement('canvas');
   c.width = c.height = lato;
   const g = c.getContext('2d');
-  g.scale(lato / (2 * R), lato / (2 * R));
-  g.translate(R, R);
+  g.scale(lato / TASSELLO, lato / TASSELLO);
+  g.translate(-t.i * TASSELLO, -t.j * TASSELLO);
   g.lineCap = g.lineJoin = 'round';
   disegna(g);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
+  const quadro = new THREE.CanvasTexture(c);
+  quadro.colorSpace = THREE.SRGBColorSpace;
+  quadro.anisotropy = 8;
+  return quadro;
 }
 const traccia = (g, punti, chiudi) => { punti.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); if (chiudi) g.closePath(); };
 const poligoni = (g, lista, colore) => {
@@ -277,45 +299,54 @@ const poligoni = (g, lista, colore) => {
     g.fill('evenodd');
   }
 };
-const colori = dipinto(TOCCO ? 3072 : 4096, g => {
+function vieDi(t) {
+  const m = 12, x0 = t.i * TASSELLO - m, z0 = t.j * TASSELLO - m, x1 = x0 + TASSELLO + 2 * m, z1 = z0 + TASSELLO + 2 * m;
+  return strade.filter(s => s.box[0] < x1 && s.box[2] > x0 && s.box[1] < z1 && s.box[3] > z0);
+}
+for (const s of strade) {
+  const xs = s.p.map(p => p[0]), zs = s.p.map(p => p[1]);
+  s.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+}
+const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
+  const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO, seme = t.i * 977 + t.j * 131;
   g.fillStyle = '#77716a';
-  g.fillRect(-R, -R, 2 * R, 2 * R);
-  for (let i = 0; i < 26000; i++) {                       // grana, perché non sembri cartoncino
-    g.fillStyle = caso(i, 3) > 0.5 ? '#ffffff0b' : '#0000000e';
-    g.fillRect(caso(i) * 2 * R - R, caso(i, 1) * 2 * R - R, 3 + caso(i, 2) * 9, 3 + caso(i, 4) * 9);
+  g.fillRect(x0, z0, TASSELLO, TASSELLO);
+  for (let i = 0; i < 1600; i++) {                       // grana, perché non sembri cartoncino
+    g.fillStyle = caso(i + seme, 3) > 0.5 ? '#ffffff0b' : '#0000000e';
+    g.fillRect(x0 + caso(i + seme) * TASSELLO, z0 + caso(i + seme, 1) * TASSELLO, 3 + caso(i, 2) * 9, 3 + caso(i, 4) * 9);
   }
-  poligoni(g, dati.areas.green, '#55663f');
-  poligoni(g, dati.areas.paved, '#8f867a');
-  poligoni(g, dati.areas.pitch, '#8a5c48');
-  poligoni(g, dati.areas.water, '#25486a');
+  poligoni(g, t.areas.green, '#55663f');
+  poligoni(g, t.areas.paved, '#8f867a');
+  poligoni(g, t.areas.pitch, '#8a5c48');
+  poligoni(g, t.areas.water, '#25486a');
   g.strokeStyle = '#2a5578';
-  for (const [w, p] of dati.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
+  for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
   const passata = (quali, colore, extra = 0) => {
     g.strokeStyle = colore;
-    for (const s of strade) if (quali(s.type)) { g.lineWidth = s.w + extra; g.beginPath(); traccia(g, s.p); g.stroke(); }
+    for (const s of sue) if (quali(s.type)) { g.lineWidth = s.w + extra; g.beginPath(); traccia(g, s.p); g.stroke(); }
   };
-  passata(t => t <= 3, '#a89f90', 2.6);                   // cordoli e marciapiedi
-  passata(t => t <= 3, '#55555b');
-  passata(t => t === 4, '#958a7a');                       // zone pedonali in pietra
-  passata(t => t === 5 || t === 6 || t === 8, '#8c8478');
-  passata(t => t === 7, '#8d5a4c');
+  passata(t2 => t2 <= 3, '#a89f90', 2.6);                   // cordoli e marciapiedi
+  passata(t2 => t2 <= 3, '#55555b');
+  passata(t2 => t2 === 4, '#958a7a');                       // zone pedonali in pietra
+  passata(t2 => t2 === 5 || t2 === 6 || t2 === 8, '#8c8478');
+  passata(t2 => t2 === 7, '#8d5a4c');
   g.strokeStyle = '#d8d2c470';
   g.lineWidth = 0.18;
   g.setLineDash([3, 4]);
-  for (const s of strade) if (s.type <= 1) { g.beginPath(); traccia(g, s.p); g.stroke(); }
+  for (const s of sue) if (s.type <= 1) { g.beginPath(); traccia(g, s.p); g.stroke(); }
   g.setLineDash([]);
   // ombra di contatto
   g.shadowColor = '#000b';
-  g.shadowBlur = 9 * g.canvas.width / (2 * R);
+  g.shadowBlur = 9 * g.canvas.width / TASSELLO / 2;
   g.fillStyle = '#4a4440';
-  for (const b of edifici) { g.beginPath(); traccia(g, b.anelli[0], true); g.fill(); }
+  for (const b of t.edifici) { g.beginPath(); traccia(g, b.anelli[0], true); g.fill(); }
 });
 // la luce dei lampioni sul selciato
-const luci = dipinto(TOCCO ? 1536 : 2048, g => {
+const luciDi = (t, sue) => dipinto(t, TOCCO ? 384 : 512, g => {
   g.fillStyle = '#000';
-  g.fillRect(-R, -R, 2 * R, 2 * R);
+  g.fillRect(t.i * TASSELLO, t.j * TASSELLO, TASSELLO, TASSELLO);
   g.globalCompositeOperation = 'lighter';
-  for (const s of strade) {
+  for (const s of sue) {
     if (s.type > 4) continue;
     g.strokeStyle = s.type <= 2 ? '#3a2008' : '#2a1705';
     g.lineWidth = s.w * 0.9;
@@ -323,74 +354,76 @@ const luci = dipinto(TOCCO ? 1536 : 2048, g => {
   }
 });
 
-const terra = new THREE.MeshLambertMaterial({ map: colori, emissiveMap: luci, emissive: '#ffffff' });
-const PEZZI = 8, per = LATO / PEZZI;
-for (let tz = 0; tz < PEZZI; tz++) for (let tx = 0; tx < PEZZI; tx++) {
-  const pos = [], uv = [], idx = [];
-  for (let j = 0; j <= per; j++) for (let i = 0; i <= per; i++) {
-    const gi = tx * per + i, gj = tz * per + j;
-    pos.push(-R + gi * PASSO, quote[gj * (LATO + 1) + gi], -R + gj * PASSO);
-    uv.push(gi / LATO, 1 - gj / LATO);
-  }
-  for (let j = 0; j < per; j++) for (let i = 0; i < per; i++) {
-    const a = j * (per + 1) + i, b = a + 1, c = a + per + 1, d = c + 1;
-    const gi = tx * per + i, gj = tz * per + j, h = fitte.get(gj * LATO + gi);
+const uvDi = (t, x, z) => [x / TASSELLO - t.i, 1 - (z / TASSELLO - t.j)];
+const maglia = (posizioni, uv, indici) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(posizioni, 3));
+  if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  if (indici) g.setIndex(indici);
+  g.computeVertexNormals();
+  return g;
+};
+function suoloDi(t) {
+  const pos = [], uv = [], idx = [], n = CELLE + 1;
+  const punto = (gi, gj, y) => { const x = (t.i * CELLE + gi) * PASSO, z = (t.j * CELLE + gj) * PASSO; pos.push(x, y, z); uv.push(...uvDi(t, x, z)); };
+  for (let j = 0; j <= CELLE; j++) for (let i = 0; i <= CELLE; i++) punto(i, j, t.quote[j * n + i]);
+  for (let j = 0; j < CELLE; j++) for (let i = 0; i < CELLE; i++) {
+    const a = j * n + i, b = a + 1, c = a + n, d = c + 1, h = t.fitte.get(j * CELLE + i);
     if (!h) { idx.push(a, c, b, b, c, d); continue; }
     const primo = pos.length / 3;
-    for (let v = 0; v <= FITTO; v++) for (let u = 0; u <= FITTO; u++) {
-      pos.push(-R + (gi + u / FITTO) * PASSO, h[v * (FITTO + 1) + u], -R + (gj + v / FITTO) * PASSO);
-      uv.push((gi + u / FITTO) / LATO, 1 - (gj + v / FITTO) / LATO);
-    }
+    for (let v = 0; v <= FITTO; v++) for (let u = 0; u <= FITTO; u++) punto(i + u / FITTO, j + v / FITTO, h[v * (FITTO + 1) + u]);
     for (let v = 0; v < FITTO; v++) for (let u = 0; u < FITTO; u++) {
       const e = primo + v * (FITTO + 1) + u, f = e + FITTO + 1;
       idx.push(e, f, e + 1, e + 1, f, f + 1);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g, terra));
+  return maglia(pos, uv, idx);
 }
 
 // le pedane: il piano ha lo stesso selciato dipinto, le alzate sono di pietra chiara
 const pietra = new THREE.MeshLambertMaterial({ color: '#ddd6c6' });
 const alzate = new THREE.MeshLambertMaterial({ color: '#8f887c', side: THREE.DoubleSide });
-for (const livelli of pedane) {
-  let sotto = 0;
-  for (const { a, alto } of livelli) {
-    const pos = [], uv = [], lati = [];
-    const vertice = ([x, z]) => { pos.push(x, terreno(x, z) + alto, z); uv.push((x + R) / (2 * R), 1 - (z + R) / (2 * R)); };
-    // triangoli spezzati finché sono piccoli, per seguire il terreno
-    const spezza = (p, q, r, n) => {
-      const m = (u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
-      if (n) { const pq = m(p, q), qr = m(q, r), rp = m(r, p); for (const t of [[p, pq, rp], [pq, q, qr], [rp, qr, r], [pq, qr, rp]]) spezza(...t, n - 1); return; }
-      const su = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;
-      for (const v of su ? [p, q, r] : [p, r, q]) vertice(v);
-    };
-    const piatti = a.map(p => new THREE.Vector2(...p));
-    for (const t of THREE.ShapeUtils.triangulateShape(piatti, [])) spezza(...t.map(i => a[i]), 4);
-    a.forEach((p, i) => {
-      const q = a[(i + 1) % a.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3);
-      for (let k = 0; k < n; k++) {
-        const [u, v] = [k, k + 1].map(j => [p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
-        const y = w => terreno(...w) + sotto, Y = w => terreno(...w) + alto;
-        lati.push(u[0], y(u), u[1], v[0], y(v), v[1], u[0], Y(u), u[1], u[0], Y(u), u[1], v[0], y(v), v[1], v[0], Y(v), v[1]);
-      }
-    });
-    // i due gradini sono di pietra chiara, il ripiano ha il selciato
-    const ripiano = alto > ALZATA - 0.01;
-    for (const [p, materiale, mappa] of [[pos, ripiano ? terra : pietra, ripiano && uv], [lati, alzate]]) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-      if (mappa) g.setAttribute('uv', new THREE.Float32BufferAttribute(mappa, 2));
-      g.computeVertexNormals();
-      scene.add(new THREE.Mesh(g, materiale));
+function disegnaPedane(t, terra, gruppo) {
+  for (const livelli of t.pedane) {
+    let sotto = 0;
+    for (const { a, alto } of livelli) {
+      const pos = [], uv = [], lati = [];
+      const vertice = ([x, z]) => { pos.push(x, terreno(x, z) + alto, z); uv.push(...uvDi(t, x, z)); };
+      // triangoli spezzati finché sono piccoli, per seguire il terreno
+      const spezza = (p, q, r, n) => {
+        const m = (u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
+        if (n) { const pq = m(p, q), qr = m(q, r), rp = m(r, p); for (const k of [[p, pq, rp], [pq, q, qr], [rp, qr, r], [pq, qr, rp]]) spezza(...k, n - 1); return; }
+        const su = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;
+        for (const v of su ? [p, q, r] : [p, r, q]) vertice(v);
+      };
+      const piatti = a.map(p => new THREE.Vector2(...p));
+      for (const k of THREE.ShapeUtils.triangulateShape(piatti, [])) spezza(...k.map(i => a[i]), 4);
+      a.forEach((p, i) => {
+        const q = a[(i + 1) % a.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3);
+        for (let k = 0; k < n; k++) {
+          const [u, v] = [k, k + 1].map(j => [p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
+          const y = w => terreno(...w) + sotto, Y = w => terreno(...w) + alto;
+          lati.push(u[0], y(u), u[1], v[0], y(v), v[1], u[0], Y(u), u[1], u[0], Y(u), u[1], v[0], y(v), v[1], v[0], Y(v), v[1]);
+        }
+      });
+      // i due gradini sono di pietra chiara, il ripiano ha il selciato
+      const ripiano = alto > ALZATA - 0.01;
+      gruppo.add(new THREE.Mesh(maglia(pos, ripiano && uv), ripiano ? terra : pietra), new THREE.Mesh(maglia(lati), alzate));
+      sotto = alto;
     }
-    sotto = alto;
   }
 }
+
+// il terreno di tutta la città visto da lontano, sotto i tasselli: niente vuoto all'orizzonte
+const sfondo = new THREE.Mesh(
+  (() => {
+    const L = LONTANO, pos = [], idx = [];
+    for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) pos.push(L.x0 + i * L.passo, quoteLontane[j * L.nx + i] - 2.5, L.z0 + j * L.passo);
+    for (let j = 0; j < L.nz - 1; j++) for (let i = 0; i < L.nx - 1; i++) { const a = j * L.nx + i, c = a + L.nx; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+    return maglia(pos, null, idx);
+  })(),
+  new THREE.MeshLambertMaterial({ color: '#6d6a60' }));
+scene.add(sfondo);
 
 // ---- le case: le finestre le calcola la scheda grafica, da lontano sfumano
 const intonaco = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -425,12 +458,10 @@ intonaco.onBeforeCompile = s => {
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lume;');
 };
 
-const case_ = new THREE.Group();
-scene.add(case_);
-function costruisci() {
-  for (const m of [...case_.children]) { m.geometry.dispose(); case_.remove(m); }
-  const zone = new Map();
-  edifici.forEach((b, n) => {
+function caseDi(t) {
+  const zone = new Map(), seme = (t.i * 977 + t.j * 131) % 997;
+  t.edifici.forEach((b, k0) => {
+    const n = k0 + Math.abs(seme) * 13;
     b.h = altezza(b);
     const k = `${Math.floor(b.box[0] / 325)},${Math.floor(b.box[1] / 325)}`;
     let z = zone.get(k);
@@ -488,55 +519,156 @@ function costruisci() {
       for (const [x, y, zz] of v) vertice(x, y, zz, nx, ny, nz, copertura, 0, -1);
     }
   });
-  for (const z of zone.values()) {
+  return [...zone.values()].map(z => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(z.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(z.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(z.col, 3));
     g.setAttribute('muro', new THREE.Float32BufferAttribute(z.muro, 3));
-    case_.add(new THREE.Mesh(g, intonaco));
-  }
+    return new THREE.Mesh(g, intonaco);
+  });
 }
 
 // ---- alberi e lampioni
-function copie(geometria, materiale, posti, sistema) {
+const chioma = new THREE.IcosahedronGeometry(2.1, 1), tronco = new THREE.CylinderGeometry(0.12, 0.18, 2.6, 5);
+const palo = new THREE.CylinderGeometry(0.06, 0.09, 4.4, 5), globo = new THREE.SphereGeometry(0.22, 8, 6);
+const foglie = new THREE.MeshLambertMaterial({ color: '#4d6440', flatShading: true }), legno = new THREE.MeshLambertMaterial({ color: '#4a3a2e' });
+const ferro = new THREE.MeshLambertMaterial({ color: '#2c2f35' }), vetroLampione = new THREE.MeshBasicMaterial({ color: '#ffcb7a', fog: false });
+function copie(gruppo, geometria, materiale, posti, sistema) {
+  if (!posti.length) return;
   const m = new THREE.InstancedMesh(geometria, materiale, posti.length), o = new THREE.Object3D();
   posti.forEach((p, i) => { sistema(o, p, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
   m.computeBoundingSphere();
-  scene.add(m);
+  gruppo.add(m);
   return m;
 }
-const alberi = coppie(dati.trees).filter(p => !monumenti?.occupato(...p));
-copie(new THREE.IcosahedronGeometry(2.1, 1), new THREE.MeshLambertMaterial({ color: '#4d6440', flatShading: true }), alberi,
-  (o, [x, z], i) => { const s = 0.7 + caso(i) * 0.7; o.position.set(x, suolo(x, z) + 1.6 + 1.9 * s, z); o.scale.set(s, s * 1.15, s); o.rotation.y = caso(i, 2) * 6; });
-copie(new THREE.CylinderGeometry(0.12, 0.18, 2.6, 5), new THREE.MeshLambertMaterial({ color: '#4a3a2e' }), alberi,
-  (o, [x, z]) => { o.scale.set(1, 1, 1); o.rotation.y = 0; o.position.set(x, suolo(x, z) + 1.3, z); });
-const lampioni = [];
+// dove andrebbero i lampioni di tutte le vie, già divisi per tassello
+const postiLampioni = new Map();
 for (const s of strade) {
   if (s.type > 4) continue;
   let resto = 8;
   for (let i = 1; i < s.p.length; i++) {
     const [ax, az] = s.p[i - 1], [bx, bz] = s.p[i], l = Math.hypot(bx - ax, bz - az);
     for (; resto < l; resto += 30) {
-      const t = resto / l, lato = s.w / 2 + 0.6;
-      const x = ax + (bx - ax) * t - (bz - az) / l * lato, z = az + (bz - az) * t + (bx - ax) / l * lato;
-      let libero = true;
-      for (const w of muri.near(x, z, 0.5)) if (segmentDistance(x, z, ...w).d < 0.45) { libero = false; break; }
-      if (libero && !sullaStrada(x, z, -0.2) && !monumenti?.occupato(x, z)) lampioni.push([x, z]);
+      const u = resto / l, lato = s.w / 2 + 0.6;
+      const x = ax + (bx - ax) * u - (bz - az) / l * lato, z = az + (bz - az) * u + (bx - ax) / l * lato;
+      const k = chiave(Math.floor(x / TASSELLO), Math.floor(z / TASSELLO));
+      if (!postiLampioni.has(k)) postiLampioni.set(k, []);
+      postiLampioni.get(k).push([x, z]);
     }
     resto -= l;
   }
 }
-copie(new THREE.CylinderGeometry(0.06, 0.09, 4.4, 5), new THREE.MeshLambertMaterial({ color: '#2c2f35' }), lampioni,
-  (o, [x, z]) => o.position.set(x, suolo(x, z) + 2.2, z));
-const vetroLampione = new THREE.MeshBasicMaterial({ color: '#ffcb7a', fog: false });
-copie(new THREE.SphereGeometry(0.22, 8, 6), vetroLampione, lampioni, (o, [x, z]) => o.position.set(x, suolo(x, z) + 4.55, z));
+function verdeELuci(t, gruppo) {
+  const alberi = coppie(t.trees).filter(p => !monumenti?.occupato(...p));
+  t.alberi = copie(gruppo, chioma, foglie, alberi,
+    (o, [x, z], i) => { const s = 0.7 + caso(i) * 0.7; o.position.set(x, suolo(x, z) + 1.6 + 1.9 * s, z); o.scale.set(s, s * 1.15, s); o.rotation.y = caso(i, 2) * 6; });
+  copie(gruppo, tronco, legno, alberi, (o, [x, z]) => { o.scale.set(1, 1, 1); o.rotation.set(0, 0, 0); o.position.set(x, suolo(x, z) + 1.3, z); });
+  const lampioni = (postiLampioni.get(t.nome) ?? []).filter(([x, z]) => {
+    for (const w of muri.near(x, z, 0.5)) if (segmentDistance(x, z, ...w).d < 0.45) return false;
+    return !sullaStrada(x, z, -0.2) && !monumenti?.occupato(x, z);
+  });
+  t.lampioni = lampioni;
+  copie(gruppo, palo, ferro, lampioni, (o, [x, z]) => o.position.set(x, suolo(x, z) + 2.2, z));
+  copie(gruppo, globo, vetroLampione, lampioni, (o, [x, z]) => o.position.set(x, suolo(x, z) + 4.55, z));
+}
+
+// ---- i tasselli: si caricano quelli attorno a chi guida e si buttano quelli lontani
+let fx = null;                        // la luce e gli effetti del gioco, quando ci sono
+const dati = new Map();                // nome → promessa dei dati (le case sotto un monumento già tolte)
+function scarica(nome) {
+  if (!dati.has(nome))
+    dati.set(nome, leggiDati(nome).then(d => {
+      const [i, j] = nome.split('_').map(Number);
+      return { ...d, nome, i, j, case: d.buildings.filter(e => !monumenti?.coperto(coppie(e.r[0]))) };
+    }).catch(e => { dati.delete(nome); throw e; }));
+  return dati.get(nome);
+}
+// prepara e disegna un tassello, un pezzo per volta per non fermare il disegno
+function* monta(d) {
+  const t = { ...d, quote: Float32Array.from(d.quote, v => v / 10) };
+  t.pedane = pedaneDi(d.pedane);
+  yield* adatta(t);
+  pronti.set(t.nome, t);               // da qui suolo() e i muri lo usano
+  edificiDi(t);
+  yield;
+  const sue = vieDi(t);
+  const terra = new THREE.MeshLambertMaterial({ map: coloriDi(t, sue), emissiveMap: luciDi(t, sue), emissive: '#ffffff' });
+  terra.emissiveIntensity = acceso.value * 2.4;
+  terra.userData.suolo = true;
+  yield;
+  t.gruppo = new THREE.Group();
+  t.terra = terra;
+  scene.add(t.gruppo);
+  t.gruppo.add(new THREE.Mesh(suoloDi(t), terra));
+  disegnaPedane(t, terra, t.gruppo);
+  yield;
+  t.case_ = new THREE.Group();
+  t.case_.add(...caseDi(t));
+  t.gruppo.add(t.case_);
+  yield;
+  verdeELuci(t, t.gruppo);
+  t.fatto = true;
+  fx?.nuovo(t);
+}
+function butta(t) {
+  pronti.delete(t.nome);
+  if (!t.gruppo) return;
+  fx?.cambiati();
+  scene.remove(t.gruppo);
+  t.gruppo.traverse(o => {
+    if (o.isInstancedMesh) o.dispose();
+    else if (o.isMesh) o.geometry.dispose();
+  });
+  t.terra.map.dispose(); t.terra.emissiveMap.dispose(); t.terra.dispose();
+}
+const distanza = (nome, x, z) => {
+  const [i, j] = nome.split('_').map(Number);
+  return Math.hypot(Math.max(i * TASSELLO - x, 0, x - (i + 1) * TASSELLO), Math.max(j * TASSELLO - z, 0, z - (j + 1) * TASSELLO));
+};
+const VICINO = 750, VIA = 1050;        // quanto attorno si carica, oltre quanto si butta
+function attorno(x, z, raggio) {
+  const out = [];
+  for (let i = Math.floor((x - raggio) / TASSELLO); i <= Math.floor((x + raggio) / TASSELLO); i++)
+    for (let j = Math.floor((z - raggio) / TASSELLO); j <= Math.floor((z + raggio) / TASSELLO); j++) {
+      const nome = chiave(i, j);
+      if (esistono.has(nome) && distanza(nome, x, z) <= raggio) out.push(nome);
+    }
+  return out.sort((a, b) => distanza(a, x, z) - distanza(b, x, z));
+}
+const cambiati = () => {
+  city.buildings = [...pronti.values()].flatMap(t => t.edifici ?? []);
+  if (volante) volante.surface = roofs(city);
+};
+let lavoro = null, inArrivo = false, volante = null;      // l'elicottero, quando c'è: i tetti cambiano coi tasselli
+function carica() {
+  if (lavoro) {
+    if (lavoro.next().done) { lavoro = null; cambiati(); }
+    return;
+  }
+  for (const t of pronti.values()) if (distanza(t.nome, ride.x, ride.z) > VIA) { butta(t); dati.delete(t.nome); cambiati(); }
+  if (inArrivo) return;
+  const manca = attorno(ride.x, ride.z, VICINO).find(n => !pronti.has(n));
+  if (!manca) return;
+  inArrivo = true;
+  scarica(manca).then(d => { if (!pronti.has(d.nome)) lavoro = monta(d); }).catch(e => console.warn('tassello', manca, e)).finally(() => { inArrivo = false; });
+}
+// tutto quello che serve attorno a un punto, subito (partenza e salti da un posto all'altro)
+async function aspetta(x, z, raggio = 250) {
+  const tutti = await Promise.all(attorno(x, z, raggio).filter(n => !pronti.has(n)).map(scarica));
+  if (lavoro) { for (const _ of lavoro); lavoro = null; }      // quello a metà si finisce, sennò si monta due volte
+  for (const d of tutti) if (!pronti.has(d.nome)) for (const _ of monta(d));
+  cambiati();
+}
+// i monumenti devono sapere quali case automatiche coprono prima di essere costruiti
+await Promise.all(attorno(0, 0, 450).map(scarica));
 
 // le vie percorse dai mezzi, per le case del gioco che devono lasciarle libere
 const carrabili = strade.filter(s => s.type <= 4);
 const vie = [...new Set(carrabili.map(s => s.w))].map(w => ({
   w, tratti: (x, z, r) => [...tratti.near(x, z, r)].filter(t => t.s.type <= 4 && t.s.w === w).map(t => [...t.a, ...t.b]),
 }));
+await aspetta(0, 0, 450);              // il suolo del centro serve anche ai monumenti
 const disegnati = await monumenti?.costruisci(scene, vie).catch(e => { console.warn('monumenti', e); return null; });
 if (disegnati) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
 
@@ -552,7 +684,7 @@ function luce(nome) {
   emi.color.set(s.cielo); emi.groundColor.set(s.terra); emi.intensity = s.emi;
   sole.color.set(s.sole); sole.intensity = s.forza;
   acceso.value = s.acceso;
-  terra.emissiveIntensity = s.acceso * 2.4;
+  for (const t of pronti.values()) if (t.terra) t.terra.emissiveIntensity = s.acceso * 2.4;
   for (const m of disegnati?.finestre ?? []) { m.emissive.set('#ffd9a0'); m.emissiveIntensity = s.acceso * 0.9; }
   tingiFoto(s.acceso ? '#a4a4b4' : '#ffffff');
   vetroLampione.color.set(s.acceso ? '#ffcb7a' : '#d9d6cc');
@@ -568,6 +700,7 @@ const MEZZI = {
   auto: { name: '🚗 Auto', ride: new Car(city, scene), pad: ['GAS', 'FRENO', 'SPRINT'] },
   elicottero: { name: '🚁 Elicottero', ride: new Helicopter(city, scene), pad: ['AVANTI', 'INDIETRO', 'VELOCE'] },
 };
+volante = MEZZI.elicottero.ride;
 let mezzo = 'bici', ride = bici, vista = 1, camPos = null;
 const comandi = joypad(() => ride), { touch, stick } = comandi;
 const tasti = new Set();
@@ -655,9 +788,14 @@ for (const nome of Object.keys(monumenti?.pesi ?? {})) {
     }
   });
 }
-const inCasa = griglia(12);
-for (const b of edifici) inCasa.add(...b.box, b);
-const coperto = (x, z) => soffitti.has(quadretto(x, z)) || [...inCasa.near(x, z, 0.1)].some(b => dentro(b.anelli[0], x, z));
+const coperto = (x, z) => soffitti.has(quadretto(x, z)) || inCasa(x, z);
+// dentro una casa: le case stanno nel tassello del loro primo punto, si guardano anche quelli accanto
+function inCasa(x, z) {
+  for (let i = Math.floor(x / TASSELLO - 0.1); i <= Math.floor(x / TASSELLO + 0.1); i++)
+    for (let j = Math.floor(z / TASSELLO - 0.1); j <= Math.floor(z / TASSELLO + 0.1); j++)
+      for (const b of pronti.get(chiave(i, j))?.inCasa?.near(x, z, 0.1) ?? []) if (dentro(b.anelli[0], x, z)) return true;
+  return false;
+}
 const spazio = (x, z, r) => [...city.walls.near(x, z, r)].reduce((d, w) => w.step || w.disegno && sopraSotto(w, city.height(x, z), 0.3) ? d : Math.min(d, segmentDistance(x, z, ...w).d), r);
 function libero(x, z, h, largo, avanti) {
   const s = sullaStrada(x, z, -0.2);
@@ -684,8 +822,9 @@ function piazzola(x, z, h, largo = 2, avanti = 18) {
   return { x, z, heading: h };
 }
 const posa = (x, z, h, largo, avanti) => { const p = piazzola(x, z, h, largo, avanti); ride.place(p.x, p.z, p.heading); };
-function vai(n) {
+async function vai(n) {
   const [, x, z, verso] = POSTI[n % POSTI.length];
+  await aspetta(x, z);
   const r = city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);
   if (ride.flies) ride.place(x, z + 180, Math.PI);
   else if (n % POSTI.length === 0) posa(x, z, verso, 3.5);          // la prima cosa che si vede: più aria
@@ -707,7 +846,13 @@ $('btn-monumenti').onclick = () => { location.href = monumenti ? '?monumenti=no'
 $('btn-altezze').onclick = () => {
   lidar = !lidar;
   $('btn-altezze').textContent = lidar ? '📏 Altezze: LiDAR' : '📏 Altezze: OpenStreetMap';
-  costruisci();
+  for (const t of pronti.values()) {
+    if (!t.case_) continue;
+    for (const m of t.case_.children) m.geometry.dispose();
+    t.case_.clear();
+    t.case_.add(...caseDi(t));
+    fx?.nuovo(t);
+  }
   avviso(lidar ? 'Altezze misurate dal rilievo LiDAR' : 'Altezze di OpenStreetMap e Overture');
 };
 addEventListener('keydown', e => {
@@ -783,27 +928,29 @@ function misura() {
 addEventListener('resize', misura);
 misura();
 
-costruisci();
 luce(stile);
 for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
 ride.x = ride.z = 0;
-vai(0);
+await vai(0);
 comandi.mezzo(mezzo, ride);
 $('attesa').remove();
 
 // la luce e gli effetti del gioco (cielo e meteo veri, ombre, grafica): js/prova-effetti.js
-const fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, terra, intonaco, vetroLampione, lampioni, case_, disegnati, city });
+fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comuni: [pietra, alzate], vetroLampione, disegnati, city,
+  pezzi: () => [...pronti.values()].filter(t => t.fatto) });
 
 // per le prove automatiche
-window.zona = { monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
   const dt = Math.min(0.05, (ora - prima) / 1000);
   prima = ora;
   ride.update(dt, leggi());
-  const lontano = Math.hypot(ride.x, ride.z);
-  if (lontano > R - 60) { ride.x *= (R - 60) / lontano; ride.z *= (R - 60) / lontano; }      // oltre non c'è niente
+  // oltre il terreno non c'è niente
+  ride.x = Math.max(LONTANO.x0 + 100, Math.min(LONTANO.x0 + (LONTANO.nx - 1) * LONTANO.passo - 100, ride.x));
+  ride.z = Math.max(LONTANO.z0 + 100, Math.min(LONTANO.z0 + (LONTANO.nz - 1) * LONTANO.passo - 100, ride.z));
+  carica();
   inquadra(dt, ora / 1000);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });

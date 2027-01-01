@@ -10,7 +10,7 @@ Uso:  pip install pyarrow shapely numpy pillow
 """
 import json, math, os, re, sys
 from shapely import wkb, constrained_delaunay_triangles
-from shapely.geometry import Polygon, Point, LineString
+from shapely.geometry import Polygon, Point, LineString, box
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
@@ -22,8 +22,14 @@ from shapely.prepared import prep
 import numpy as np
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-R = 1300                       # raggio della zona attorno a Piazza Libertà, metri
-LATO = 400                     # celle per lato della griglia del terreno
+# tutta Udine, a tasselli: il terreno è una griglia unica, tagliata in quadrati da TASSELLO metri
+PASSO = 6.5                    # lato di una cella del terreno
+CELLE = 100                    # celle per lato di un tassello
+TASSELLO = PASSO * CELLE       # 650 m
+I0, J0, NI, NJ = -7, -10, 15, 21               # primo tassello e quanti: copre il Comune con un margine
+X0, Z0 = I0 * TASSELLO, J0 * TASSELLO
+NX, NZ = NI * CELLE, NJ * CELLE
+LONTANO = 8                    # il terreno visto da lontano ha un punto ogni tante celle
 
 
 def quota_lidar(T, C, x, z):
@@ -43,8 +49,8 @@ def quota_lidar(T, C, x, z):
 
 def download():
     query = b.opener()
-    x, y = R / b.KX, R / b.KZ
-    bb = (b.LON0 - x, b.LAT0 - y, b.LON0 + x, b.LAT0 + y)
+    # il riquadro del confine comunale, con un margine
+    bb = (b.LON0 - 4040 / b.KX, b.LAT0 - 6920 / b.KZ, b.LON0 + 4660 / b.KX, b.LAT0 + 6100 / b.KZ)
     out = {'buildings': query('theme=buildings/type=building/', ['names', 'height', 'num_floors', 'class', 'sources', 'geometry'], bb),
            'segments': query('theme=transportation/type=segment/', ['names', 'subtype', 'class', 'subclass', 'road_flags', 'geometry'], bb)}
     for key in ('water', 'land_use', 'land'):
@@ -114,18 +120,23 @@ def riassunto(conti):
 
 
 def build(raw):
-    zone = Point(0, 0).buffer(R)
+    zone = box(X0, Z0, X0 + NI * TASSELLO, Z0 + NJ * TASSELLO)
+    contiene = prep(zone).contains
     game, polys, tree, high = lidar_heights()
     buildings, missing, finti = [], 0, 0
     piazze = unary_union([p for s in ('land_use', 'land') for f in raw[s] if f['class'] in ('pedestrian', 'plaza')
                           for p in b.polygons(b.project(wkb.loads(f['geometry'])))])
+    pezzi_piazze = list(b.polygons(piazze))
+    albero_piazze = STRtree(pezzi_piazze)
+    def in_piazza(g):
+        return sum(g.intersection(pezzi_piazze[i]).area for i in albero_piazze.query(g, predicate='intersects'))
     for f in raw['buildings']:
         g = b.project(wkb.loads(f['geometry']))
-        if not zone.contains(g.representative_point()):
+        if not contiene(g.representative_point()):
             continue
         # in mezzo a una piazza, una sagoma vista solo dal satellite (non in OpenStreetMap) è un ombrellone,
         # un banco o un'auto scambiati per casa
-        if all(x['dataset'].startswith('Microsoft') for x in f['sources']) and g.intersection(piazze).area > 0.6 * g.area:
+        if all(x['dataset'].startswith('Microsoft') for x in f['sources']) and in_piazza(g) > 0.6 * g.area:
             finti += 1
             continue
         h = f['height'] or (f['num_floors'] or 0) * 3.1
@@ -160,8 +171,7 @@ def build(raw):
     aree = []
     for area in build_strade.MISURE['udine']:
         aree += build_strade.leggi(area, *game['origin'], prep(zone))
-    superfici = [unary_union([p.buffer(0.15, join_style=2) for t, p in aree if t == tipo]).buffer(-0.15, join_style=2)
-                 for tipo in (0, 2)]
+    superfici = [[p for t, p in aree if t == tipo] for tipo in (0, 2)]
     strade = strade_osm.centra(strade, *superfici)
     pezzi, conti = strade_osm.misura(strade, *superfici)
     riassunto(conti)
@@ -193,15 +203,14 @@ def build(raw):
     with open(os.path.join(ROOT, 'js', 'colle-udine.js'), encoding='utf-8') as f:
         testo = f.read()
     colle = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
-    passo = 2 * R / LATO
-    griglia = np.array([[quota_lidar(T, colle, -R + i * passo, -R + j * passo) for i in range(LATO + 1)] for j in range(LATO + 1)])
+    griglia = np.array([[quota_lidar(T, colle, X0 + i * PASSO, Z0 + j * PASSO) for i in range(NX + 1)] for j in range(NZ + 1)])
     def quota(x, z):
-        gx, gz = min(max((x + R) / passo, 0), LATO - 0.001), min(max((z + R) / passo, 0), LATO - 0.001)
+        gx, gz = min(max((x - X0) / PASSO, 0), NX - 0.001), min(max((z - Z0) / PASSO, 0), NZ - 0.001)
         i, j = int(gx), int(gz)
         fx, fz = gx - i, gz - j
         return float((griglia[j, i] * (1 - fx) + griglia[j, i + 1] * fx) * (1 - fz) + (griglia[j + 1, i] * (1 - fx) + griglia[j + 1, i + 1] * fx) * fz)
     strade_osm.profili(strade, quota)
-    piana = strade_osm.spiana(griglia, -R, passo, strade)
+    piana = strade_osm.spiana(griglia, X0, PASSO, strade, Z0)
     gradini = [l[3] for l in linee if l[0] == 'steps']
     pedane = [ring(p.exterior) for p in b.polygons(piazze) if p.area > 300 and strade_osm.rialzata(p, gradini)]
     print(f'sagome finte tolte dalle piazze {finti}, piazze rialzate {len(pedane)}')
@@ -241,8 +250,63 @@ def build(raw):
 
     print(f'edifici {len(buildings)} (senza altezza {missing}, con confronto LiDAR {sum(1 for q in buildings if q["l"])}) '
           f'strade {len(roads)} alberi {len(trees)}')
-    return {'r': R, 'buildings': buildings, 'roads': roads, 'areas': areas, 'water': water,
-            'trees': [round(v * 10) for p in trees for v in p], 'pedane': pedane, 'quote': [int(v) for v in np.round(piana * 10).ravel()]}
+    return tasselli(buildings, roads, areas, water, trees, pedane, np.round(piana * 10).astype(int))
+
+
+def tasselli(buildings, roads, areas, water, trees, pedane, quote):
+    """Taglia la città: ogni tassello ha le sue case, il suolo, gli alberi e il terreno; le vie stanno
+    nell'indice, perché servono tutte (guida, nomi, mappa)."""
+    def cella(x, z):
+        return min(NI - 1, max(0, int((x - X0) // TASSELLO))), min(NJ - 1, max(0, int((z - Z0) // TASSELLO)))
+    tutti = {(i, j): {'buildings': [], 'trees': [], 'areas': {k: [] for k in areas}, 'water': [], 'pedane': []}
+             for i in range(NI) for j in range(NJ)}
+    def centro(anello):
+        xs, zs = anello[0::2], anello[1::2]
+        return cella((min(xs) + max(xs)) / 20, (min(zs) + max(zs)) / 20)
+    for q in buildings:
+        tutti[centro(q['r'][0])]['buildings'].append(q)
+    for x, z in trees:
+        tutti[cella(x, z)]['trees'] += [round(x * 10), round(z * 10)]
+    for p in pedane:
+        tutti[centro(p)]['pedane'].append(p)
+    def coppie(a):
+        return [(a[i] / 10, a[i + 1] / 10) for i in range(0, len(a), 2)]
+    def quali(geometria):
+        x0, z0, x1, z1 = geometria.bounds
+        (a, c), (d, e) = cella(x0, z0), cella(x1, z1)
+        for i in range(a, d + 1):
+            for j in range(c, e + 1):
+                yield (i, j), box(X0 + i * TASSELLO, Z0 + j * TASSELLO, X0 + (i + 1) * TASSELLO, Z0 + (j + 1) * TASSELLO)
+    for tipo, lista in areas.items():
+        for anelli in lista:
+            p = Polygon(coppie(anelli[0]), [coppie(r) for r in anelli[1:]]).buffer(0)
+            if p.is_empty:
+                continue
+            for k, q in quali(p):
+                for pezzo in b.polygons(p.intersection(q)):
+                    if pezzo.area > 1:
+                        tutti[k]['areas'][tipo].append([ring(r) for r in [pezzo.exterior, *pezzo.interiors]])
+    for w, punti in water:
+        if len(punti) < 4:
+            continue
+        ln = LineString(coppie(punti))
+        for k, q in quali(ln):
+            tutti[k]['water'] += [[w, ring_line(t)] for t in b.lines(ln.intersection(q.buffer(w / 20)))]
+    con_vie = set()
+    for r in roads:
+        for x, z in coppie(r[3]):
+            con_vie.add(cella(x, z))
+    fuori = {}
+    for (i, j), t in tutti.items():
+        if not (t['buildings'] or t['trees'] or (i, j) in con_vie or any(t['areas'].values()) or t['water']):
+            continue
+        t['quote'] = quote[j * CELLE:(j + 1) * CELLE + 1, i * CELLE:(i + 1) * CELLE + 1].ravel().tolist()
+        fuori[f'{i + I0}_{j + J0}'] = t
+    lontano = quote[::LONTANO, ::LONTANO]
+    indice = {'passo': PASSO, 'celle': CELLE, 'tasselli': sorted(fuori), 'roads': roads,
+              'lontano': {'x0': X0, 'z0': Z0, 'passo': PASSO * LONTANO, 'nx': lontano.shape[1], 'nz': lontano.shape[0],
+                          'q': lontano.ravel().tolist()}}
+    return indice, fuori
 
 
 def ring_line(ln):
@@ -260,9 +324,17 @@ if __name__ == '__main__':
         if cache:
             with open(cache, 'wb') as f:
                 pickle.dump(raw, f)
-    data = build(raw)
-    path = os.path.join(ROOT, 'data', 'prova-osm.json')
-    with open(path + '.tmp', 'w', encoding='utf-8') as f:
-        json.dump(data, f, separators=(',', ':'), ensure_ascii=False)
-    os.replace(path + '.tmp', path)
-    print(f'{os.path.getsize(path) / 1e6:.1f} MB')
+    indice, fuori = build(raw)
+    cartella = os.path.join(ROOT, 'data', 'prova-udine')
+    os.makedirs(cartella, exist_ok=True)
+    totale = 0
+    for nome, dati in [('indice', indice), *fuori.items()]:
+        path = os.path.join(cartella, f'{nome}.json')
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(dati, f, separators=(',', ':'), ensure_ascii=False)
+        os.replace(path + '.tmp', path)
+        totale += os.path.getsize(path)
+    for vecchio in os.listdir(cartella):          # i tasselli rimasti da un giro precedente
+        if vecchio[:-5] not in fuori and vecchio != 'indice.json':
+            os.remove(os.path.join(cartella, vecchio))
+    print(f'{len(fuori)} tasselli, {totale / 1e6:.1f} MB, indice {os.path.getsize(os.path.join(cartella, "indice.json")) / 1e6:.1f} MB')

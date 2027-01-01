@@ -24,8 +24,12 @@ TOLLERANZA = 2.0
 def ripulisci(linee):
     """linee: [(classe, sottoclasse, nome, LineString)]."""
     buone = [l for l in linee if l[1] not in ('sidewalk', 'crosswalk', 'parking_aisle', 'driveway', 'cycle_crossing')]
-    auto = unary_union([g.buffer(CLASSI[c][1] / 2 + 2.5) for c, s, n, g in buone if CLASSI[c][0] <= 3])
-    return [l for l in buone if CLASSI[l[0]][0] <= 4 or l[3].intersection(auto).length < 0.55 * l[3].length]
+    fasce = [g.buffer(CLASSI[c][1] / 2 + 2.5) for c, s, n, g in buone if CLASSI[c][0] <= 3]
+    albero = STRtree(fasce)
+    def dentro_auto(g):                       # quanta parte della linea corre dentro una carreggiata
+        vicine = [fasce[i] for i in albero.query(g, predicate='intersects')]
+        return g.intersection(unary_union(vicine)).length if vicine else 0
+    return [l for l in buone if CLASSI[l[0]][0] <= 4 or dentro_auto(l[3]) < 0.55 * l[3].length]
 
 
 def chiave(p):
@@ -199,10 +203,11 @@ def profili(strade, quota):
         s['passi'], s['h'], s['pts'] = passi, h, np.array([(q.x, q.y) for q in pts])
 
 
-def spiana(griglia, x0, passo, strade):
+def spiana(griglia, x0, passo, strade, z0=None):
     """Il terreno sotto e accanto alle strade si porta alla quota del profilo, piatto di traverso."""
-    n = griglia.shape[0]
-    somma, pesi, forza = np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, n))
+    z0 = x0 if z0 is None else z0
+    righe, n = griglia.shape
+    somma, pesi, forza = np.zeros((righe, n)), np.zeros((righe, n)), np.zeros((righe, n))
     for s in strade:
         mezza = s.get('w', CLASSI[s['c']][1]) / 2
         fuori = mezza + 7
@@ -210,9 +215,10 @@ def spiana(griglia, x0, passo, strade):
         for i in range(len(s['pts']) - 1):
             a, b = s['pts'][i], s['pts'][i + 1]
             lo, hi = np.minimum(a, b) - fuori, np.maximum(a, b) + fuori
-            i0, j0 = np.clip(((lo - x0) / passo).astype(int), 0, n - 1)
-            i1, j1 = np.clip(((hi - x0) / passo).astype(int) + 1, 0, n - 1)
-            gx, gz = np.meshgrid(x0 + np.arange(i0, i1 + 1) * passo, x0 + np.arange(j0, j1 + 1) * passo)
+            da, a_ = ((lo - (x0, z0)) / passo).astype(int), ((hi - (x0, z0)) / passo).astype(int) + 1
+            i0, i1 = np.clip((da[0], a_[0]), 0, n - 1)
+            j0, j1 = np.clip((da[1], a_[1]), 0, righe - 1)
+            gx, gz = np.meshgrid(x0 + np.arange(i0, i1 + 1) * passo, z0 + np.arange(j0, j1 + 1) * passo)
             d = b - a
             t = np.clip(((gx - a[0]) * d[0] + (gz - a[1]) * d[1]) / max(1e-6, d @ d), 0, 1)
             dist = np.hypot(gx - a[0] - t * d[0], gz - a[1] - t * d[1])
@@ -226,9 +232,8 @@ def spiana(griglia, x0, passo, strade):
 
 def _carreggiate(carreggiate, pedonali):
     """Le due superfici su cui misurare: per le auto la carreggiata, per le vie pedonali tutto il selciato."""
-    def pezzi(g):
-        return list(getattr(g, 'geoms', [g]))
-    auto, tutto = pezzi(carreggiate), pezzi(unary_union([carreggiate, pedonali]).buffer(0.15, join_style=2).buffer(-0.15, join_style=2))
+    auto = [p.buffer(0.15, join_style=2) for p in carreggiate]      # le fessure di pochi centimetri si chiudono
+    tutto = auto + [p.buffer(0.15, join_style=2) for p in pedonali]
     return (STRtree(auto), auto), (STRtree(tutto), tutto)
 
 
@@ -244,17 +249,26 @@ def _sezioni(linea, albero, parti):
         campioni += 1
         nx, nz = -(v.y - u.y) / l, (v.x - u.x) / l
         traverso = LineString([(c.x - nx * 15, c.y - nz * 15), (c.x + nx * 15, c.y + nz * 15)])
-        segni = []
-        for k in albero.query(traverso):
+        segni = []                              # tratti della sezione, in metri dall'asse
+        for k in albero.query(traverso, predicate='intersects'):
             x = traverso.intersection(parti[k])
-            segni += [g for g in getattr(x, 'geoms', [x]) if g.geom_type == 'LineString' and g.length > 0]
+            for g in getattr(x, 'geoms', [x]):
+                if g.geom_type == 'LineString' and g.length > 0:
+                    segni.append(sorted((p[0] - c.x) * nx + (p[1] - c.y) * nz for p in (g.coords[0], g.coords[-1])))
         if not segni:
             continue
-        vicino = min(segni, key=c.distance)
-        if c.distance(vicino) < 3 and vicino.length < 22:        # oltre: è una piazza o un incrocio
-            misure.append(vicino.length)
-            m = vicino.interpolate(0.5, normalized=True)
-            scarti.append((m.x - c.x) * nx + (m.y - c.y) * nz)
+        segni.sort()
+        uniti = [segni[0]]
+        for a, b in segni[1:]:
+            if a <= uniti[-1][1] + 0.01:
+                uniti[-1][1] = max(uniti[-1][1], b)
+            else:
+                uniti.append([a, b])
+        a, b = min(uniti, key=lambda u: max(u[0], -u[1], 0))
+        larga = b - a - 0.3
+        if max(a, -b, 0) < 3 and larga < 22:        # oltre: è una piazza o un incrocio
+            misure.append(larga)
+            scarti.append((a + b) / 2)
     buona = len(misure) >= max(2, campioni * 0.5)
     return (float(np.median(misure)) if buona else 0), (float(np.median(scarti)) if buona else 0.0)
 

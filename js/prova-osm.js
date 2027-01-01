@@ -244,7 +244,9 @@ monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
 // dove la città non ha tasselli c'è la carta del Friuli, con le sue strade
 const friuli = await cartaFriuli;
 const fuoriCitta = (x, z) => !esistono.has(chiave(Math.floor(x / TASSELLO), Math.floor(z / TASSELLO)));
-friuli?.guida(tratti, fuoriCitta);
+friuli?.guida(fuoriCitta);
+const trattiCitta = tratti.near;
+tratti.near = (x, z, r) => { const out = trattiCitta(x, z, r); friuli?.vicine(x, z, r, out); return out; };
 let lontane = null;                     // le altre città, quando ci si avvicina
 let intorno = null;                     // rogge, binari e monumenti sparsi (dopo costruisci)
 // al bordo dei dati il terreno della città scende (o sale) fino a quello della carta: niente gradini.
@@ -995,8 +997,9 @@ function butta(t) {
     if (o.isInstancedMesh) o.dispose();
     else if (o.isMesh) o.geometry.dispose();
   });
-  t.maschera?.dispose();
-  t.terra.map.dispose(); t.terra.emissiveMap.dispose(); t.terra.dispose();
+  // Safari su iPhone conta le tele finché non si azzerano (come nel gioco, v160)
+  for (const q of [t.maschera, t.terra.map, t.terra.emissiveMap]) if (q) { q.dispose(); if (q.image?.getContext) q.image.width = q.image.height = 0; }
+  t.terra.dispose();
 }
 const distanza = (nome, x, z) => {
   const [i, j] = nome.split('_').map(Number);
@@ -1028,10 +1031,11 @@ function carica() {
   for (const t of pronti.values()) for (const q of t.quarti ?? [])
     q.m.geometry = Math.hypot(q.x - ride.x, q.z - ride.z) < CHIOME_PIENE + TASSELLO / 4 ? chioma : chiomaLontana;
   // chi vola alto vede la città più in là: si carica (e si tiene) più larga
-  const piu = Math.min(TOCCO ? 500 : 900, Math.max(0, ride.y - terreno(ride.x, ride.z) - 30) * 3);
-  for (const t of pronti.values()) if (distanza(t.nome, ride.x, ride.z) > VIA + piu) { butta(t); dati.delete(t.nome); cambiati(); }
+  const piu = Math.min(TOCCO ? 0 : 900, Math.max(0, ride.y - terreno(ride.x, ride.z) - 30) * 3);
+  for (const t of pronti.values()) if (distanza(t.nome, ride.x, ride.z) > (TOCCO && ride.flies ? 700 : VIA + piu)) { butta(t); dati.delete(t.nome); cambiati(); }
   if (inArrivo) return;
-  const manca = attorno(ride.x, ride.z, VICINO + piu).find(n => !pronti.has(n));
+  // sul telefono in volo si tiene in memoria meno città: sotto passa in fretta e dall'alto bastano le forme
+  const manca = attorno(ride.x, ride.z, TOCCO && ride.flies ? 500 : VICINO + piu).find(n => !pronti.has(n));
   if (!manca) return;
   inArrivo = true;
   scarica(manca).then(d => { if (!pronti.has(d.nome)) lavoro = monta(d); }).catch(e => console.warn('tassello', manca, e)).finally(() => { inArrivo = false; });

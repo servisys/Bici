@@ -100,6 +100,7 @@ export function altriMezzi({ MEZZI, city, terreno, scene, camera, renderer, emi,
 
   // i pulsanti che servono al mezzo in uso
   function cambia(id) {
+    document.body.dataset.mezzo = id;                      // per js/prova-condividi.js
     const r = ride();
     for (const m of Object.values(MEZZI)) { m.ride.lascia?.(); m.ride.slow = piano; if (m.ride !== r) senzaContatto(m.ride); }
     $('up').hidden = $('down').hidden = !r.flies || !!r.yoke;

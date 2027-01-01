@@ -4,6 +4,7 @@ attorno alle partenze di js/luogo.js e li salva in assets/orto/.
 
 Uso: python -I tools/orto.py piano    <cartella-originali>              (solo elenco)
      python -I tools/orto.py scarica  <cartella-originali> <luogo> ...  (serve pillow)
+     python -I tools/orto.py griglia  <cartella-originali>              (tutta Udine per prova-osm, serve pillow)
 """
 import io, json, math, os, re, sys, time, urllib.request
 
@@ -123,6 +124,40 @@ def scarica(cache, names):
             json.dump(plan[luogo], f)
 
 
+def griglia(cache):
+    """Tutta Udine a quadrati di 1300 m (2x2 tasselli di data/prova-udine), 2048 px: solo dove ci
+    sono almeno 100 case. Scrive assets/orto/udine-g_I_J.jpg e data/prova-orto.json; se interrotto
+    riparte da dove era."""
+    from PIL import Image
+    case = {}
+    base = os.path.join(ROOT, 'data', 'prova-udine')
+    for f in os.listdir(base):
+        m = re.fullmatch(r'(-?\d+)_(-?\d+)\.json', f)
+        if m:
+            with open(os.path.join(base, f), encoding='utf-8') as h:
+                k = (int(m[1]) // 2, int(m[2]) // 2)
+                case[k] = case.get(k, 0) + len(json.load(h)['buildings'])
+    lon0, lat0 = 13.23545, 46.06310
+    kx, kz = 111320 * math.cos(math.radians(lat0)), 111132
+    elenco = []
+    for (i, j), n in sorted(case.items()):
+        if n < 100:
+            continue
+        name, x, z, side = f'udine-g_{i}_{j}', i * 1300, j * 1300, 1300
+        out = os.path.join(ORTO, name + '.jpg')
+        if not os.path.exists(out):
+            img = tile(cache, name, (lon0 + x / kx, lat0 - (z + side) / kz, lon0 + (x + side) / kx, lat0 - z / kz))
+            for quality in range(80, 40, -4):
+                img.save(out, quality=quality, optimize=True, progressive=True)
+                if os.path.getsize(out) < 1_000_000:
+                    break
+            print(name, os.path.getsize(out), flush=True)
+        elenco.append({'url': f'assets/orto/{name}.jpg', 'x': x, 'z': z, 'side': side})
+    with open(os.path.join(ROOT, 'data', 'prova-orto.json'), 'w', encoding='utf-8') as f:
+        json.dump(elenco, f, separators=(',', ':'))
+    print(len(elenco), 'riquadri')
+
+
 if __name__ == '__main__':
     command, cache = sys.argv[1:3]
     os.makedirs(cache, exist_ok=True)
@@ -130,5 +165,7 @@ if __name__ == '__main__':
         for luogo, squares in piano().items():
             for q in squares:
                 print(luogo, q['file'], q['side'], q['x'], q['z'])
+    elif command == 'griglia':
+        griglia(cache)
     else:
         scarica(cache, sys.argv[3:])

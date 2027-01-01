@@ -5,6 +5,14 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { loadCity, segmentDistance, bbox } from './data.js';
 import { World } from './world.js';
+import { ortoRoof } from './orto.js';
+import { Lines } from './linee.js';
+import { roggia } from './roggia.js';
+import { pecile } from './pecile.js';
+import { spazio35 } from './spazio35.js';
+import { ospedale } from './ospedale.js';
+import { bearzi } from './bearzi.js';
+import { stadio } from './stadio.js';
 import { makeTextures } from './textures.js';
 import { Mesh } from './geom.js';
 import { landmarkOf, piazza } from './landmarks.js';
@@ -53,6 +61,16 @@ const ZONE = [
 ];
 const SFUMA = 14;
 
+// I monumenti sparsi per la città: le sagome del gioco che sostituiscono (come in js/data.js) e quanto
+// terreno attorno deve essere caricato prima di disegnarli
+const SPARSI = [
+  { nome: 'pecile', case: [15179, 15178], largo: 60, fai: (c, M) => pecile(c, M) },
+  { nome: 'spazio35', case: [14894], largo: 60, fai: (c, M, g) => spazio35(c, g) },
+  { nome: 'ospedale', case: [5890], largo: 120, fai: (c, M, g) => ospedale(c, M, g) },
+  { nome: 'bearzi', case: [19131, 19175, 19179, 19180, 19184, 19059, 19061, 19065, 19057, 19063], largo: 150, fai: (c, M, g) => bearzi(c, M, g) },
+  { nome: 'stadio', case: [7831, 7862, 7849, 7837, 7863, 7864], largo: 220, fai: (c, M, g) => stadio(c, g) },
+];
+
 const dentro = (a, x, z) => {
   let si = false;
   for (let i = 0, j = a.length - 1; i < a.length; j = i++)
@@ -100,7 +118,7 @@ function pianoDietroLoggia(G) {
 // data/prova-portici-vie.json. Altrove il portico c'è solo dove lo mostra una foto
 const conPortico = (tratti, via, casa, z) => /Mercatovecchio/.test(via) || !!tratti[via]?.case.includes(casa) && z < tratti[via].finoAz;
 
-export async function preparaMonumenti(raggio) {
+export async function preparaMonumenti(raggio, orto) {
   const chiesti = new URLSearchParams(location.search).get('monumenti');
   if (chiesti === 'no') return null;
   const attivi = new Set(chiesti ? chiesti.split(',').filter(g => NOMI[g]) : Object.keys(NOMI));
@@ -201,6 +219,12 @@ export async function preparaMonumenti(raggio) {
   const inZona = (x, z) => ZONE.some(({ gruppi, box: [x0, z0, x1, z1] }) => gruppi.some(g => attivi.has(g)) && x > x0 && x < x1 && z > z0 && z < z1);
   const casaDelGioco = (x, z) => [...tutte.near(x, z, 1)].some(b => dentro(anelloDi(b), x, z));
 
+  const sparsi = SPARSI.map(s => {
+    const anelli = s.case.map(i => anelloDi(G.buildings[i])), tutti = anelli.flat();
+    const xs = tutti.map(p => p[0]), zs = tutti.map(p => p[1]);
+    return { ...s, anelli, x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
+  });
+
   // La sagoma automatica va tolta se sta per più di un terzo sotto un monumento, o se contiene
   // quasi tutto un monumento. Nelle zone fatte a mano va tolta anche quella che il gioco non ha
   // (l'Arco Bollani, per esempio, lì è un arco e non una casa)
@@ -208,6 +232,7 @@ export async function preparaMonumenti(raggio) {
   function coperto(anello) {
     const via = quota(anello, (x, z) => pieno(x, z) || sulPiano(x, z)) > 0.35
       || miei.some(m => quota(m.anello, (x, z) => dentro(anello, x, z)) > 0.6)
+      || sparsi.some(s => s.anelli.some(a => quota(anello, (x, z) => dentro(a, x, z)) > 0.35 || quota(a, (x, z) => dentro(anello, x, z)) > 0.6))
       || inZona(...anello[0]) && quota(anello, casaDelGioco) < 0.25;
     if (via) tolte.push(anello);
     return via;
@@ -295,7 +320,7 @@ export async function preparaMonumenti(raggio) {
 
   // ---- il disegno, dopo che la prova ha preparato il suo suolo
   const muri = raccolta(), solidi = raccolta(4), gradini = [], pesi = {};
-  let disegnati;
+  let disegnati, mats;
   async function costruisci(scena, vie) {
     const textures = await makeTextures();
     // gli stessi materiali di World (js/world.js)
@@ -315,7 +340,7 @@ export async function preparaMonumenti(raggio) {
       return material;
     };
     const mat = (map, extra) => new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, ...extra });
-    const mats = {
+    mats = {
       ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [`f${n}`, mat(textures.facades[n])])),
       shop: mat(textures.shop), door: mat(textures.door), portico: mat(textures.portico), work: mat(textures.work),
       plaster: metrico(mat(textures.plaster)), lawn: mat(textures.lawn, { color: '#b9c49a' }), brick: metrico(mat(textures.brick)),
@@ -326,6 +351,7 @@ export async function preparaMonumenti(raggio) {
       flat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       shade: contactMaterial(),
     };
+    if (orto) for (const k of ['tiles', 'flat']) ortoRoof(mats[k], orto);     // i tetti, come nel gioco
     for (const k of ['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'plaster', 'shop', 'door']) weather(mats[k]);
     const finestre = [...textures.night.map((t, i) => [`f${i}`, t]), ['shop', textures.nightShop], ['door', textures.nightDoor]]
       .map(([k, t]) => Object.assign(mats[k], { emissiveMap: t }));
@@ -479,8 +505,38 @@ export async function preparaMonumenti(raggio) {
     passa: (w, x, z) => mio.has(w) ? G.inOpening(w, x, z) || !!w.casa && suStrada(x, z) : null,
   };
 
+  // Rogge e binari di tutto il Comune come li fa il gioco (js/linee.js, dati di OpenStreetMap): acqua
+  // tra le sponde, ponticelli, rotaie, a tasselli sulle strade e sul suolo della prova. E i monumenti
+  // sparsi, ognuno disegnato la prima volta che il suo terreno è caricato
+  function intorno(strade, altezza, lato, scena) {
+    const vie = strade.map(s => { const pts = s.p.flat(); return { type: s.type, w: s.w, name: s.name, pts, box: bbox(pts) }; });
+    const citta = Object.assign(Object.create(G), { roads: vie, walls: muri, height: altezza, ground: altezza, stairs: gradini });
+    const linee = new Lines(citta, lato, null);
+    const disegna = (nome, fai) => {
+      const M = Object.fromEntries(Object.keys(mats).map(k => [k, new Mesh()])), gruppo = new THREE.Group();
+      gruppo.name = nome;
+      fai(citta, M, gruppo);
+      for (const [k, m] of Object.entries(M)) if (!m.empty) gruppo.add(m.build(mats[k]));
+      scena.add(gruppo);
+    };
+    // la roggia di viale Volontari ha il suo modello, col mulino (js/roggia.js)
+    const attesa = [...sparsi, { nome: 'roggia', x: -37, z: -1210, largo: 200, fai: (c, M, g) => roggia(c, M, g) }];
+    return {
+      tassello: nome => linee.build(nome.replace('_', ','))?.group,
+      // da chiamare quando si monta un tassello; caricato(x, z) dice se lì il suolo è quello vero
+      monumenti(caricato) {
+        for (let k = attesa.length - 1; k >= 0; k--) {
+          const s = attesa[k];
+          if (![-1, 0, 1].every(u => [-1, 0, 1].every(v => caricato(s.x + u * s.largo, s.z + v * s.largo)))) continue;
+          attesa.splice(k, 1);
+          try { disegna(s.nome, s.fai); } catch (e) { console.warn('monumenti', s.nome, e); }
+        }
+      },
+    };
+  }
+
   return {
-    attivi, pesi, terreno, alza, coperto, costruisci, ingombri, muri: muriGioco, gradini, oggetti: G.oggetti,
+    intorno, attivi, pesi, terreno, alza, coperto, costruisci, ingombri, muri: muriGioco, gradini, oggetti: G.oggetti,
     vicino: (x, z, r) => [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]].some(([u, v]) => peso(x + u, z + v) > 0),
     occupato: (x, z) => pieno(x, z) || sulPiano(x, z) || !!G.sentiero?.(x, z),
   };

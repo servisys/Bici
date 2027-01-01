@@ -13,8 +13,10 @@ import { preparaMonumenti } from './prova-monumenti.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
+import { loadOrto, ortoGLSL, RIQUADRI } from './orto.js';
 import { mappa } from './prova-mappa.js';
 import { giroMonumenti, luoghiUdine } from './prova-giro.js';
+import { segna, fase, preparaShader, riepilogo } from './prova-avvio.js';
 import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
 
@@ -56,8 +58,13 @@ const coppie = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push
 
 // ---- terreno: il rilievo LiDAR, spianato sotto le strade (tools/strade_osm.py). La stessa griglia
 // serve per disegnare e per camminarci: niente ruote sotto il prato
+segna('dati');
+await fase('Preparo monumenti e strade…');
+// l'ortofoto della Regione (js/orto.js, IODL 2.0) su tetti e terreno fuori dalla carreggiata; forme e
+// larghezze restano quelle di OpenStreetMap, Overture, LiDAR e Regione. Con ?orto=no non si carica
+const orto = loadOrto('udine');
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
-const monumenti = await preparaMonumenti(R).catch(e => { console.warn('monumenti', e); return null; });
+const monumenti = await preparaMonumenti(R, orto).catch(e => { console.warn('monumenti', e); return null; });
 const LONTANO = indice.lontano;
 const quoteLontane = Float32Array.from(LONTANO.q, v => v / 10);
 function triangolo(q, nx, gx, gz) {           // la quota sui due triangoli della cella, come si disegna
@@ -75,6 +82,8 @@ const FITTO = 5;
 const lisce = stradeLisce(indice.roads.map(([type, w, , p]) => ({ type, w: w / 10, p: coppie(p) })),
   (await fetch('data/profili/udine.json').then(r => r.json())).punti,
   (x, z) => triangolo(quoteLontane, LONTANO.nx, Math.max(0, Math.min(LONTANO.nx - 1.001, (x - LONTANO.x0) / LONTANO.passo)), Math.max(0, Math.min(LONTANO.nz - 1.001, (z - LONTANO.z0) / LONTANO.passo))));
+segna('strade');
+await fase('Costruisco il centro di Udine…');
 // il colle non entra mai sotto la loggia di San Giovanni, che ha il suo pavimento piano
 const asciutto = (x, z, y) => monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
 function* adatta(t) {
@@ -196,6 +205,7 @@ function sullaStrada(x, z, margine = 0.6) {
 }
 
 monumenti?.muri.strade((x, z) => !!sullaStrada(x, z, 0));
+let intorno = null;                     // rogge, binari e monumenti sparsi (dopo costruisci)
 
 // ---- edifici: muri (per urtarli) e forme da disegnare, un mucchio per tassello
 let lidar = false;                     // altezze del confronto
@@ -367,6 +377,37 @@ const maglia = (posizioni, uv, indici) => {
   g.computeVertexNormals();
   return g;
 };
+// dove sul terreno va la foto (bianco): ovunque tranne carreggiate e acqua, e solo nei tasselli che
+// toccano un riquadro fotografato
+const NIENTE = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+NIENTE.needsUpdate = true;
+function mascheraDi(t, sue) {
+  const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO;
+  if (!RIQUADRI.udine.some(r => r.x < x0 + TASSELLO && r.x + r.side > x0 && r.z < z0 + TASSELLO && r.z + (r.lato ?? r.side) > z0)) return NIENTE;
+  const m = dipinto(t, TOCCO ? 512 : 1024, g => {
+    g.fillStyle = '#fff';
+    g.fillRect(x0, z0, TASSELLO, TASSELLO);
+    g.strokeStyle = g.fillStyle = '#000';
+    for (const s of sue) if (s.type <= 3) { g.lineWidth = s.w + 0.4; g.beginPath(); traccia(g, s.p); g.stroke(); }
+    poligoni(g, t.areas.water, '#000');
+    for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
+  });
+  m.colorSpace = THREE.NoColorSpace;
+  return m;
+}
+function ortoTerra(material, maschera) {
+  material.onBeforeCompile = s => {
+    Object.assign(s.uniforms, orto.uniforms, { maschera: { value: maschera } });
+    s.vertexShader = 'varying vec2 vOrto;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOrto = position.xz;');
+    s.fragmentShader = 'varying vec2 vOrto;\nuniform sampler2D maschera;\n' + ortoGLSL(orto) + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec4 o = ortoSample(vOrto);
+        diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * texture2D(maschera, vMapUv).r);
+      }`);
+  };
+  material.customProgramCacheKey = () => 'terra-orto';
+}
+
 function suoloDi(t) {
   const pos = [], uv = [], idx = [], n = CELLE + 1;
   const punto = (gi, gj, y) => { const x = (t.i * CELLE + gi) * PASSO, z = (t.j * CELLE + gj) * PASSO; pos.push(x, y, z); uv.push(...uvDi(t, x, z)); };
@@ -432,6 +473,12 @@ scene.add(sfondo);
 // ---- le case: le finestre le calcola la scheda grafica, da lontano sfumano
 const intonaco = new THREE.MeshLambertMaterial({ vertexColors: true });
 intonaco.onBeforeCompile = s => {
+  if (orto) {                       // i tetti (le facce rivolte in su) prendono il colore dalla foto
+    Object.assign(s.uniforms, orto.uniforms);
+    s.vertexShader = 'varying vec3 vTetto;\n' + s.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vTetto = vec3(position.xz, normal.y);');
+    s.fragmentShader = 'varying vec3 vTetto;\n' + ortoGLSL(orto) + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if (vTetto.z > 0.25) { vec4 o = ortoSample(vTetto.xy); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a); }`);
+  }
   s.uniforms.acceso = acceso;
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec3 muro;\nvarying vec3 vMuro;')
@@ -600,6 +647,7 @@ function* monta(d) {
   const terra = new THREE.MeshLambertMaterial({ map: coloriDi(t, sue), emissiveMap: luciDi(t, sue), emissive: '#ffffff' });
   terra.emissiveIntensity = acceso.value * 2.4;
   terra.userData.suolo = true;
+  if (orto) ortoTerra(terra, t.maschera = mascheraDi(t, sue));
   yield;
   t.gruppo = new THREE.Group();
   t.terra = terra;
@@ -610,9 +658,12 @@ function* monta(d) {
   t.case_ = new THREE.Group();
   t.case_.add(...caseDi(t));
   t.gruppo.add(t.case_);
+  const linee = intorno?.tassello(t.nome);
+  if (linee) t.gruppo.add(linee);
   yield;
   verdeELuci(t, t.gruppo);
   t.fatto = true;
+  intorno?.monumenti((x, z) => !!tasselloDi(x, z));
   fx?.nuovo(t);
 }
 function butta(t) {
@@ -624,6 +675,7 @@ function butta(t) {
     if (o.isInstancedMesh) o.dispose();
     else if (o.isMesh) o.geometry.dispose();
   });
+  if (t.maschera && t.maschera !== NIENTE) t.maschera.dispose();
   t.terra.map.dispose(); t.terra.emissiveMap.dispose(); t.terra.dispose();
 }
 const distanza = (nome, x, z) => {
@@ -676,6 +728,13 @@ const vie = [...new Set(carrabili.map(s => s.w))].map(w => ({
 }));
 await aspetta(0, 0, 450);              // il suolo del centro serve anche ai monumenti
 const disegnati = await monumenti?.costruisci(scene, vie).catch(e => { console.warn('monumenti', e); return null; });
+if (disegnati) {
+  intorno = monumenti.intorno(strade, (x, z) => suolo(x, z), TASSELLO, scene);
+  for (const t of pronti.values()) {         // i tasselli del centro, montati prima
+    const linee = intorno.tassello(t.nome);
+    if (linee) t.gruppo.add(linee);
+  }
+}
 if (disegnati) city.ingombri = monumenti.ingombri(suolo);        // a piedi si sale su quello che si vede
 
 // ---- ora blu o giorno
@@ -941,13 +1000,14 @@ for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
 ride.x = ride.z = 0;
 await vai(0);
 comandi.mezzo(mezzo, ride);
-$('attesa').remove();
+segna('città');
 
 altri = altriMezzi({ MEZZI, city, terreno: { x0: LONTANO.x0, z0: LONTANO.z0, nx: LONTANO.nx, nz: LONTANO.nz, cell: LONTANO.passo }, scene, camera, renderer, emi, comandi, tasti, avviso, scegli, ride: () => ride, mezzo: () => mezzo });
 altri.cambia(mezzo);
 cambiati();
 
 // la luce e gli effetti del gioco (cielo e meteo veri, ombre, grafica): js/prova-effetti.js
+window.zona = null;                  // sennò il riquadro con id «zona» passa per l'oggetto delle prove
 fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comuni: [pietra, alzate], vetroLampione, disegnati, city, mezzi: Object.values(MEZZI).map(m => m.ride.object),
   pezzi: () => [...pronti.values()].filter(t => t.fatto) });
 
@@ -967,6 +1027,10 @@ const giro = traffico({ strade, city, scene, avviso });
 
 // il giro dei monumenti a tempo: js/prova-giro.js
 const tour = giroMonumenti({ scene, city, ride: () => ride, mezzo: () => mezzo, avviso, parti: () => vai(0) });
+// gli shader si preparano tutti insieme, con la pagina ancora coperta
+await preparaShader(renderer, scene, camera);
+$('attesa').remove();
+riepilogo();
 
 // per le prove automatiche
 window.zona = { tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
@@ -984,6 +1048,7 @@ renderer.setAnimationLoop(ora => {
   altri.dopo(dt, vista);
   carta.aggiorna(dt);
   tour.aggiorna(dt);
+  orto?.update(ride.x, ride.z);
   giro.aggiorna(dt, ride, mezzo, camera);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });

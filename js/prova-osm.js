@@ -394,16 +394,21 @@ const maglia = (posizioni, uv, indici) => {
   g.computeVertexNormals();
   return g;
 };
-// La maschera del terreno: rosso = lì va la foto aerea (non su carreggiate e acqua), verde = distanza
+// La maschera del terreno: rosso = lì va la foto aerea (solo sul verde e sui campi: mai su strade,
+// marciapiedi, piazze e zone pedonali, nemmeno dall'alto), verde = distanza
 // in metri dal bordo della carreggiata (da -2 dentro a +2 fuori). Una distanza si interpola diritta:
 // il bordo resta netto e senza onde anche con un punto ogni 60 cm
 function mascheraDi(t, sue) {
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO, lato = TOCCO ? 768 : 1024, passo = TASSELLO / lato;
   const m = dipinto(t, lato, g => {
-    g.fillStyle = '#f00';
+    g.fillStyle = '#000';
     g.fillRect(x0, z0, TASSELLO, TASSELLO);
+    poligoni(g, t.areas.green, '#f00');
+    poligoni(g, t.areas.pitch, '#f00');
+    poligoni(g, t.areas.paved, '#000');
     poligoni(g, t.areas.water, '#000');
     g.strokeStyle = '#000';
+    for (const s of sue) if (s.type > 3) { g.lineWidth = s.w; g.beginPath(); traccia(g, s.p); g.stroke(); }
     for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
   });
   const bordo = new Float32Array(lato * lato).fill(2);

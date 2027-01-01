@@ -52,6 +52,8 @@ const leggiDati = nome => fetch(`data/prova-${CITTA}/${nome}.json`).then(r => {
 });
 const indice = await leggiDati('indice').catch(e => { $('attesa').textContent = 'Non riesco a caricare la zona. Ricarica la pagina.'; throw e; });
 const PASSO = indice.passo, CELLE = indice.celle, TASSELLO = PASSO * CELLE;
+// gli alberi visti nella foto aerea (tools/chiome.py): posizioni stimate, in aggiunta a quelle dei dati
+const conChiome = new Set(await leggiDati('chiome').catch(() => []));
 const R = 1300;                       // attorno a Piazza Libertà stanno i monumenti
 const esistono = new Set(indice.tasselli);
 const chiave = (i, j) => `${i}_${j}`;
@@ -666,10 +668,36 @@ function caseDi(t) {
 }
 
 // ---- alberi e lampioni
-const chioma = new THREE.IcosahedronGeometry(2.1, 1), tronco = new THREE.CylinderGeometry(0.12, 0.18, 2.6, 5);
+const tronco = new THREE.CylinderGeometry(0.12, 0.18, 2.6, 5);
 const palo = new THREE.CylinderGeometry(0.06, 0.09, 4.4, 5), globo = new THREE.SphereGeometry(0.22, 8, 6);
-const foglie = new THREE.MeshLambertMaterial({ color: '#4d6440', flatShading: true }), legno = new THREE.MeshLambertMaterial({ color: '#4a3a2e' });
+const foglie = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), legno = new THREE.MeshLambertMaterial({ color: '#4a3a2e' });
 const ferro = new THREE.MeshLambertMaterial({ color: '#2c2f35' }), vetroLampione = new THREE.MeshBasicMaterial({ color: '#ffcb7a', fog: false });
+// La chioma: più ciuffi di foglie dal bordo frastagliato, chiari in cima e scuri sotto, non una palla.
+// Lontano (oltre CHIOME_PIENE metri) ne basta uno da venti facce
+function chiomaDi(ciuffi, fitto) {
+  const pos = [], col = [], c = new THREE.Color();
+  ciuffi.forEach(([x, y, z, r], k) => {
+    const g = new THREE.IcosahedronGeometry(r, fitto), p = g.attributes.position;
+    for (let i = 0; i < p.count; i += 3) {
+      c.setHSL(0.235 + caso(i, k) * 0.03, 0.34, 0.2 + caso(i, k + 9) * 0.09 + (p.getY(i) + y) * 0.022);
+      for (let j = 0; j < 3; j++) {
+        const a = p.getX(i + j), b = p.getY(i + j), d = p.getZ(i + j);
+        const n = 0.8 + caso(Math.round(a * 31 + k * 7), Math.round(b * 17 + d * 53)) * 0.38;   // lo stesso per lo stesso vertice
+        pos.push(x + a * n, y + b * n, z + d * n);
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    g.dispose();
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const chioma = chiomaDi([[0, 0, 0, 1.75], [1.15, -0.5, 0.45, 1.2], [-1.05, -0.35, -0.55, 1.25], [0.15, 1.15, -0.25, 1.1]], 1);
+const chiomaLontana = chiomaDi([[0, 0.1, 0, 2.2]], 0);
+const CHIOME_PIENE = 170;
 function copie(gruppo, geometria, materiale, posti, sistema) {
   if (!posti.length) return;
   const m = new THREE.InstancedMesh(geometria, materiale, posti.length), o = new THREE.Object3D();
@@ -697,9 +725,20 @@ for (const s of strade) {
 }
 function verdeELuci(t, gruppo) {
   // niente arredo in mezzo alla strada (tools/prova_arredo.mjs)
-  const alberi = t.posti = coppie(t.trees).filter(p => !monumenti?.occupato(...p) && !sullaCarreggiata(...p));
-  t.alberi = copie(gruppo, chioma, foglie, alberi,
-    (o, [x, z], i) => { const s = 0.7 + caso(i) * 0.7; o.position.set(x, suolo(x, z) + 1.6 + 1.9 * s, z); o.scale.set(s, s * 1.15, s); o.rotation.y = caso(i, 2) * 6; });
+  const alberi = t.posti = coppie(t.trees.concat(t.chiome ?? [])).filter(p => !monumenti?.occupato(...p) && !sullaCarreggiata(...p));
+  // a quarti di tassello: la chioma piena solo dove si è vicini
+  const quarti = [[], [], [], []];
+  for (const p of alberi) quarti[(p[0] >= (t.i + 0.5) * TASSELLO ? 1 : 0) + (p[1] >= (t.j + 0.5) * TASSELLO ? 2 : 0)].push(p);
+  t.quarti = quarti.flatMap((posti, q) => {
+    const m = copie(gruppo, chiomaLontana, foglie, posti, (o, [x, z]) => {
+      const s = 0.7 + caso(Math.round(x * 7), Math.round(z * 7)) * 0.7;
+      o.position.set(x, suolo(x, z) + 1.6 + 1.9 * s, z); o.scale.set(s, s * 1.15, s); o.rotation.set(0, caso(Math.round(x), Math.round(z)) * 6, 0);
+    });
+    return m ? [{ m, x: (t.i + 0.25 + 0.5 * (q & 1)) * TASSELLO, z: (t.j + 0.25 + 0.5 * (q >> 1)) * TASSELLO }] : [];
+  });
+  // per le ombre (js/prova-effetti.js) gli alberi del tassello si leggono come fossero un gruppo solo
+  const tutte = t.quarti.map(q => q.m);
+  t.alberi = { count: alberi.length, getMatrixAt(i, dove) { for (const m of tutte) { if (i < m.count) return m.getMatrixAt(i, dove); i -= m.count; } } };
   copie(gruppo, tronco, legno, alberi, (o, [x, z]) => { o.scale.set(1, 1, 1); o.rotation.set(0, 0, 0); o.position.set(x, suolo(x, z) + 1.3, z); });
   // i lampioni messi da noi (i dati non li hanno) stanno solo sul bordo: accanto a una carreggiata o
   // a un muro, mai in mezzo a una strada o a una piazza
@@ -718,9 +757,9 @@ let fx = null;                        // la luce e gli effetti del gioco, quando
 const dati = new Map();                // nome → promessa dei dati (le case sotto un monumento già tolte)
 function scarica(nome) {
   if (!dati.has(nome))
-    dati.set(nome, leggiDati(nome).then(d => {
+    dati.set(nome, Promise.all([leggiDati(nome), conChiome.has(nome) ? leggiDati(`chiome/${nome}`).catch(() => []) : []]).then(([d, chiome]) => {
       const [i, j] = nome.split('_').map(Number);
-      return { ...d, nome, i, j, case: d.buildings.filter(e => !monumenti?.coperto(coppie(e.r[0]))) };
+      return { ...d, chiome, nome, i, j, case: d.buildings.filter(e => !monumenti?.coperto(coppie(e.r[0]))) };
     }).catch(e => { dati.delete(nome); throw e; }));
   return dati.get(nome);
 }
@@ -795,6 +834,8 @@ function carica() {
     if (lavoro.next().done) { lavoro = null; cambiati(); }
     return;
   }
+  for (const t of pronti.values()) for (const q of t.quarti ?? [])
+    q.m.geometry = Math.hypot(q.x - ride.x, q.z - ride.z) < CHIOME_PIENE + TASSELLO / 4 ? chioma : chiomaLontana;
   for (const t of pronti.values()) if (distanza(t.nome, ride.x, ride.z) > VIA) { butta(t); dati.delete(t.nome); cambiati(); }
   if (inArrivo) return;
   const manca = attorno(ride.x, ride.z, VICINO).find(n => !pronti.has(n));

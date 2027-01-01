@@ -106,7 +106,9 @@ export function planPortici(city, photos, isLandmark, solo) {
       }
     } else {
       const n = Math.max(1, Math.round(o.len / 3.4));              // come le colonne disegnate
-      for (let k = 0; k <= n; k++) solid(city, o, k * o.len / n - 0.15, 0.1, k * o.len / n + 0.15, 0.1);
+      // nella base nuova le colonne stanno arretrate dal filo (js/landmarks.js, ARRETRO)
+      const d = globalThis.XPLORE_GRAFICA ? 0.27 : 0.1;
+      for (let k = 0; k <= n; k++) solid(city, o, k * o.len / n - 0.18, d, k * o.len / n + 0.18, d);
     }
   }
   city.inPortico = (x, z) => list.some(o => inZone(o, x, z));

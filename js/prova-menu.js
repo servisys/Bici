@@ -8,7 +8,7 @@ const MEZZI = [
   ['navicella', '🚀', 'Airone'], ['corvo', '🛸', 'Corvo'], ['deltaplano', '🪁', 'Deltaplano'], ['parapendio', '🪂', 'Parapendio'], ['paracadute', '🤸', 'Paracadute'],
   ['treno', '🚆', 'Treno'],
 ];
-const LUOGHI = [['', 'Udine'], ['cividale', 'Cividale del Friuli']];
+const LUOGHI = [['', 'Udine'], ['cividale', 'Cividale del Friuli'], ['grado', 'Grado']];
 const COMANDI = [
   ['Frecce o W A S D', 'andare e sterzare'], ['Maiusc', 'scatto'], ['Spazio', 'derapata'], ['J e K', 'salto e acrobazie'], ['E e Q', 'su e giù in volo'],
   ['E', 'parlare, salire e scendere'], ['V', 'cambia mezzo'], ['C', 'visuale'], ['M', 'mappa'], ['R', 'torna in strada'],

@@ -1,5 +1,5 @@
 // L'arredo nella prova: nessun lampione, albero, panchina o altro oggetto sulla carreggiata dove passano
-// le auto. Si controlla su più zone di Udine e a Cividale, con le larghezze delle vie dei dati.
+// le auto. Si controlla su più zone di Udine e nelle altre città, con le larghezze delle vie dei dati.
 //   python3 -m http.server 8765 &   node tools/prova_arredo.mjs [http://localhost:8765]
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ const leggi = f => JSON.parse(readFileSync(new URL('../' + f, import.meta.url)))
 const ZONE = [[0, 0], [600, 300], [-600, -400], [200, 900]];
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 let male = 0;
-for (const citta of ['udine', 'cividale', 'gemona', 'lignano', 'tarvisio', 'pordenone', 'gorizia', 'tolmezzo', 'palmanova', 'aquileia', 'talmassons', 'lauzacco', 'trieste', 'costiera']) {
+for (const citta of ['udine', 'cividale', 'gemona', 'lignano', 'tarvisio', 'pordenone', 'gorizia', 'tolmezzo', 'palmanova', 'aquileia', 'talmassons', 'lauzacco', 'trieste', 'costiera', 'grado']) {
   const vie = leggi(`data/prova-${citta}/indice.json`).roads.filter(v => v[0] <= 3)
     .map(([, w, , p]) => ({ w: w / 10, p: p.map(v => v / 10) }));
   // quanto il punto entra nella carreggiata (metri dal bordo verso l'asse)

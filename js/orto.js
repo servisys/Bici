@@ -116,14 +116,14 @@ const distanza = (r, x, z) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.side),
 
 // I "posti" sono le texture dello shader, condivise fra tutti i materiali:
 // cambiando il loro contenuto il suolo e i tetti si aggiornano da soli.
-export function loadOrto(luogo) {
-  const elenco = RIQUADRI[luogo];
+// scelta: un elenco di riquadri diverso, quante immagini tenere e da che distanza caricarle
+export function loadOrto(luogo, { elenco = RIQUADRI[luogo], quante = POSTI, vicino = CARICA } = {}) {
   // &orto=no: senza foto aeree, per misurare sul telefono quanto pesano
   if (!elenco || new URLSearchParams(globalThis.location?.search ?? '').get('orto') === 'no') return null;
   const vuota = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   vuota.needsUpdate = true;
   const NESSUNO = () => new THREE.Vector4(-1e7, -1e7, 1, 1);
-  const posti = Array.from({ length: Math.min(POSTI, elenco.length) }, () => ({ r: null, t: { value: vuota }, q: { value: NESSUNO() } }));
+  const posti = Array.from({ length: Math.min(quante, elenco.length) }, () => ({ r: null, t: { value: vuota }, q: { value: NESSUNO() } }));
   const rotti = new Set(), loader = new THREE.TextureLoader();
   const libera = p => {
     if (p.t.value !== vuota) p.t.value.dispose();
@@ -136,7 +136,7 @@ export function loadOrto(luogo) {
     uniforms: Object.fromEntries(posti.flatMap((p, i) => [[`tOrto${i}`, p.t], [`qOrto${i}`, p.q]])),
     update(x, z) {
       for (const p of posti) if (p.r && distanza(p.r, x, z) > SCARICA) libera(p);
-      const vicini = elenco.filter(r => !rotti.has(r) && distanza(r, x, z) < CARICA)
+      const vicini = elenco.filter(r => !rotti.has(r) && distanza(r, x, z) < vicino)
         .sort((a, b) => distanza(a, x, z) - distanza(b, x, z) || a.side - b.side).slice(0, posti.length);
       for (const r of vicini) {
         if (posti.some(p => p.r === r)) continue;

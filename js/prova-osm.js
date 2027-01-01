@@ -44,16 +44,62 @@ const LATO = 400, PASSO = 2 * R / LATO;
 const quote = Float32Array.from(dati.quote, v => v / 10);
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
 const monumenti = await preparaMonumenti(R).catch(e => { console.warn('monumenti', e); return null; });
-if (monumenti)
-  for (let j = 0; j <= LATO; j++)
-    for (let i = 0; i <= LATO; i++) {
-      const k = j * (LATO + 1) + i;
-      quote[k] = monumenti.terreno(-R + i * PASSO, -R + j * PASSO, quote[k]);
-    }
-function terreno(x, z) {
+function grosso(x, z, q = quote) {
   const gx = Math.max(0, Math.min(LATO - 0.001, (x + R) / PASSO)), gz = Math.max(0, Math.min(LATO - 0.001, (z + R) / PASSO));
   const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * (LATO + 1) + i;
-  const a = quote[k], b = quote[k + 1], c = quote[k + LATO + 1], d = quote[k + LATO + 2];
+  const a = q[k], b = q[k + 1], c = q[k + LATO + 1], d = q[k + LATO + 2];
+  return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+}
+
+// Attorno ai monumenti il suolo è quello del gioco, che cambia quota in pochi metri (gradinate,
+// terrapieno): con le maglie da 6,5 m venivano dei dossi. Dove serve, la maglia si divide in 5 (1,3 m)
+const FITTO = 5, fitte = new Map();
+if (monumenti) {
+  const celle = [];
+  for (let j = 0; j <= LATO; j++)
+    for (let i = 0; i <= LATO; i++) {
+      const x = -R + i * PASSO, z = -R + j * PASSO;
+      if (monumenti.vicino(x, z, PASSO) && i < LATO && j < LATO) celle.push([i, j]);
+    }
+  const punto = (i, j, a, b) => [-R + (i + a / FITTO) * PASSO, -R + (j + b / FITTO) * PASSO];
+  // prima i nodi grossi
+  const prima = Float32Array.from(quote);
+  for (let j = 0; j <= LATO; j++)
+    for (let i = 0; i <= LATO; i++) {
+      const x = -R + i * PASSO, z = -R + j * PASSO, k = j * (LATO + 1) + i;
+      if (monumenti.vicino(x, z, PASSO)) quote[k] = monumenti.terreno(x, z, prima[k]);
+    }
+  // poi i nodi fini, dove la maglia grossa sbaglia di più di 3 cm
+  const vero = (x, z) => monumenti.terreno(x, z, grosso(x, z, prima));   // il suolo di prima, corretto una volta sola
+  const scarto = celle.filter(([i, j]) => {
+    for (let b = 0; b <= FITTO; b++)
+      for (let a = 0; a <= FITTO; a++) {
+        const [x, z] = punto(i, j, a, b);
+        if (Math.abs(vero(x, z) - grosso(x, z)) > 0.03) return true;
+      }
+    return false;
+  });
+  const divise = new Set(scarto.map(([i, j]) => j * LATO + i)), nuove = [];
+  for (const [i, j] of scarto) {
+    const h = new Float32Array((FITTO + 1) ** 2);
+    for (let b = 0; b <= FITTO; b++)
+      for (let a = 0; a <= FITTO; a++) {
+        const [x, z] = punto(i, j, a, b);
+        // sul lato in comune con una cella non divisa si resta sulla sua retta: niente fessure
+        const bordo = a === 0 && !divise.has(j * LATO + i - 1) || a === FITTO && !divise.has(j * LATO + i + 1)
+          || b === 0 && !divise.has((j - 1) * LATO + i) || b === FITTO && !divise.has((j + 1) * LATO + i);
+        h[b * (FITTO + 1) + a] = bordo ? grosso(x, z) : vero(x, z);
+      }
+    nuove.push([j * LATO + i, h]);
+  }
+  for (const [k, h] of nuove) fitte.set(k, h);
+}
+function terreno(x, z) {
+  const gx = Math.max(0, Math.min(LATO - 0.001, (x + R) / PASSO)), gz = Math.max(0, Math.min(LATO - 0.001, (z + R) / PASSO));
+  const h = fitte.get(Math.floor(gz) * LATO + Math.floor(gx));
+  if (!h) return grosso(x, z);
+  const u = (gx % 1) * FITTO, v = (gz % 1) * FITTO, i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j, k = j * (FITTO + 1) + i;
+  const a = h[k], b = h[k + 1], c = h[k + FITTO + 1], d = h[k + FITTO + 2];
   return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
 }
 
@@ -275,7 +321,17 @@ for (let tz = 0; tz < PEZZI; tz++) for (let tx = 0; tx < PEZZI; tx++) {
   }
   for (let j = 0; j < per; j++) for (let i = 0; i < per; i++) {
     const a = j * (per + 1) + i, b = a + 1, c = a + per + 1, d = c + 1;
-    idx.push(a, c, b, b, c, d);
+    const gi = tx * per + i, gj = tz * per + j, h = fitte.get(gj * LATO + gi);
+    if (!h) { idx.push(a, c, b, b, c, d); continue; }
+    const primo = pos.length / 3;
+    for (let v = 0; v <= FITTO; v++) for (let u = 0; u <= FITTO; u++) {
+      pos.push(-R + (gi + u / FITTO) * PASSO, h[v * (FITTO + 1) + u], -R + (gj + v / FITTO) * PASSO);
+      uv.push((gi + u / FITTO) / LATO, 1 - (gj + v / FITTO) / LATO);
+    }
+    for (let v = 0; v < FITTO; v++) for (let u = 0; u < FITTO; u++) {
+      const e = primo + v * (FITTO + 1) + u, f = e + FITTO + 1;
+      idx.push(e, f, e + 1, e + 1, f, f + 1);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -452,7 +508,12 @@ copie(new THREE.CylinderGeometry(0.06, 0.09, 4.4, 5), new THREE.MeshLambertMater
 const vetroLampione = new THREE.MeshBasicMaterial({ color: '#ffcb7a', fog: false });
 copie(new THREE.SphereGeometry(0.22, 8, 6), vetroLampione, lampioni, (o, [x, z]) => o.position.set(x, suolo(x, z) + 4.55, z));
 
-const disegnati = await monumenti?.costruisci(scene).catch(e => { console.warn('monumenti', e); return null; });
+// le vie percorse dai mezzi, per le case del gioco che devono lasciarle libere
+const carrabili = strade.filter(s => s.type <= 4);
+const vie = [...new Set(carrabili.map(s => s.w))].map(w => ({
+  w, tratti: (x, z, r) => [...tratti.near(x, z, r)].filter(t => t.s.type <= 4 && t.s.w === w).map(t => [...t.a, ...t.b]),
+}));
+const disegnati = await monumenti?.costruisci(scene, vie).catch(e => { console.warn('monumenti', e); return null; });
 
 // ---- ora blu o giorno
 let stile = 'sera';

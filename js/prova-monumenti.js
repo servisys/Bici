@@ -34,7 +34,7 @@ const GRUPPI = {
 };
 // e dei pezzi che non sono edifici (gradini, colonne, statue, muri): dal punto in cui stanno
 function gruppoDelPunto(x, z) {
-  if (Math.hypot(x + 145, z + 5) < 45) return 'giacomo';
+  if (Math.hypot(x + 145, z + 5) < 60) return 'giacomo';
   if (z < -400) return 'grazie';
   if (x > 95 && z < -225) return 'altri';
   if (x > 95 && z > -10 && z < 120) return 'duomo';
@@ -144,19 +144,136 @@ export async function preparaMonumenti(raggio) {
     return via;
   }
 
-  // il terreno: dentro le zone vale quello del gioco, sui bordi si raccorda con quello della prova
-  function terreno(x, z, y) {
+  // Il terreno da disegnare, nelle zone fatte a mano: il suolo del gioco, cioè quello che sta SOTTO
+  // terrapieni e logge. Sui bordi si raccorda con quello della prova
+  function peso(x, z) {
+    let p = 0;
     for (const { gruppi, box: [x0, z0, x1, z1] } of ZONE) {
       if (!gruppi.some(g => attivi.has(g))) continue;
       const fuori = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
-      if (fuori < SFUMA) return y + (G.height(x, z) - y) * (1 - fuori / SFUMA);
+      p = Math.max(p, 1 - fuori / SFUMA);
     }
-    return y;
+    return p;
+  }
+  const terreno = (x, z, y) => { const p = peso(x, z); return p > 0 ? y + (G.ground(x, z) - y) * p : y; };
+  // quanto si sta più in alto di quel suolo: ripiani che il gioco disegna a parte (il terrapieno di
+  // piazza Libertà, le logge, piazza Matteotti). Vale per camminarci, non per il prato
+  const alza = (x, z) => {
+    const p = peso(x, z);   // si sfuma come il suolo: niente scalino al bordo della zona
+    return p > 0 ? p * (Math.max(0, G.height(x, z) - G.ground(x, z)) + (attivi.has('giacomo') ? giacomoRise(x, z) : 0)) : 0;
+  };
+
+  // ---- le case del gioco lasciano libere le vie della prova, come quelle automatiche. Il gioco le ha
+  // disegnate sulle sue vie: qui un angolo poteva restare in mezzo (verso Mercatovecchio restavano
+  // 3 m). I monumenti modellati a mano non si spostano
+  function arretra(vie, cerchio) {
+    for (const m of miei) {
+      const { b } = m;
+      if (b.landmark) continue;
+      const r = b.rings[0], n = r.length / 2;
+      let cx = 0, cz = 0;
+      for (let i = 0; i < n; i++) { cx += r[2 * i] / n; cz += r[2 * i + 1] / n; }
+      // il tratto di via che passa ben dentro la casa è un androne o un portico: quello non sposta muri
+      const dentroCasa = (x, z) => dentro(m.anello, x, z) && m.anello.every((a, i) => {
+        const c = m.anello[(i + 1) % m.anello.length];
+        return cerchio(x, z, a[0], a[1], c[0], c[1]) > 2;
+      });
+      const passaDentro = ([ax, az, bx, bz]) => [0, 0.2, 0.4, 0.6, 0.8, 1].some(t => dentroCasa(ax + (bx - ax) * t, az + (bz - az) * t));
+      const spinta = (x, z) => {
+        let px = x, pz = z;
+        for (const v of vie)
+          for (const tratto of v.tratti(px, pz, 5)) {
+            if (passaDentro(tratto)) continue;
+            const [ax, az, bx, bz] = tratto, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+            if (!l) continue;
+            const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (l * l)));
+            const qx = ax + dx * t, qz = az + dz * t, d = Math.hypot(px - qx, pz - qz), meta = Math.min(v.w / 2, 3.5);
+            if (d >= meta) continue;
+            // dalla parte dove sta la casa, non da quella dove è finito l'angolo
+            const verso = Math.sign((cx - qx) * -dz + (cz - qz) * dx) || 1;
+            px = qx - dz / l * verso * meta; pz = qz + dx / l * verso * meta;
+          }
+        return [px, pz];
+      };
+      let mosso = false;
+      for (const anello of b.rings)
+        for (let i = 0; i < anello.length; i += 2) {
+          const [x, z] = spinta(anello[i], anello[i + 1]);
+          if (x !== anello[i] || z !== anello[i + 1]) { anello[i] = x; anello[i + 1] = z; mosso = true; }
+        }
+      if (!mosso) continue;
+      // le facciate fotografate seguono l'angolo
+      for (const e of foto) if (e.edificio === b.i) { e.p = spinta(...e.p); e.q = spinta(...e.q); }
+      m.anello = anelloDi(b);   // i controlli su dove c'è casa usano la sagoma spostata
+      const xs = m.anello.map(p => p[0]), zs = m.anello.map(p => p[1]);
+      b.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+    }
+  }
+
+  // ---- il selciato dei monumenti è fatto a quadretti: dove finisce restavano i denti di sega sul
+  // suolo della prova. Si ricalcola il contorno, diritto, e si ridisegna seguendo il terreno
+  function rifila(mesh) {
+    const chiave = (x, z) => `${Math.round(x * 20)},${Math.round(z * 20)}`, punti = new Map(), lati = new Map();
+    const resto = new Mesh();
+    let quanti = 0;
+    for (let v = 0; v < mesh.p.length / 3; v += 3) {
+      const T = [0, 1, 2].map(i => [mesh.p[(v + i) * 3], mesh.p[(v + i) * 3 + 1], mesh.p[(v + i) * 3 + 2]]);
+      // i ripiani rialzati restano come sono
+      if (T.some(([x, y, z]) => y - G.height(x, z) > 0.2)) {
+        for (let i = v * 3; i < v * 3 + 9; i++) { resto.p.push(mesh.p[i]); resto.c.push(mesh.c[i]); }
+        for (let i = v * 2; i < v * 2 + 6; i++) resto.uv.push(mesh.uv[i]);
+        continue;
+      }
+      quanti++;
+      const k = T.map(([x, , z]) => { const c = chiave(x, z); punti.set(c, [x, z]); return c; });
+      for (let i = 0; i < 3; i++) {
+        const a = k[i], b = k[(i + 1) % 3], l = a < b ? `${a}|${b}` : `${b}|${a}`;
+        lati.set(l, lati.has(l) ? null : [a, b]);
+      }
+    }
+    if (!quanti) return mesh;
+    const dopo = new Map([...lati.values()].filter(Boolean));
+    const giri = [];
+    while (dopo.size) {
+      let a = dopo.keys().next().value;
+      const giro = [];
+      while (dopo.has(a)) { giro.push(punti.get(a)); const b = dopo.get(a); dopo.delete(a); a = b; }
+      if (giro.length > 8) giri.push(giro);
+    }
+    const semplice = (a, tolleranza) => {
+      if (a.length < 3) return a;
+      const [p, q] = [a[0], a[a.length - 1]], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+      let piu = 0, dove = 0;
+      for (let i = 1; i < a.length - 1; i++) {
+        const d = Math.abs((a[i][0] - p[0]) * dz - (a[i][1] - p[1]) * dx) / l;
+        if (d > piu) { piu = d; dove = i; }
+      }
+      return piu <= tolleranza ? [p, q] : [...semplice(a.slice(0, dove + 1), tolleranza).slice(0, -1), ...semplice(a.slice(dove), tolleranza)];
+    };
+    const su = (x, z) => [x, G.height(x, z) + 0.06, z];
+    const triangolo = (a, b, c) => {
+      const m = (u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
+      if (Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1]), Math.hypot(a[0] - c[0], a[1] - c[1])) > 1.6) {
+        const ab = m(a, b), bc = m(b, c), ca = m(c, a);
+        for (const t of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) triangolo(...t);
+        return;
+      }
+      const alto = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) > 0;
+      for (const [x, z] of alto ? [a, b, c] : [a, c, b]) { resto.p.push(...su(x, z)); resto.c.push(1, 1, 1); resto.uv.push(0, 0); }
+    };
+    for (const giro of giri) {
+      // il giro chiuso si spezza nei due punti più lontani, e ogni metà si raddrizza
+      let lontano = 0;
+      giro.forEach((p, i) => { if (Math.hypot(p[0] - giro[0][0], p[1] - giro[0][1]) > Math.hypot(giro[lontano][0] - giro[0][0], giro[lontano][1] - giro[0][1])) lontano = i; });
+      const bordo = [...semplice(giro.slice(0, lontano + 1), 2.4).slice(0, -1), ...semplice([...giro.slice(lontano), giro[0]], 2.4).slice(0, -1)];
+      for (const t of THREE.ShapeUtils.triangulateShape(bordo.map(p => new THREE.Vector2(...p)), [])) triangolo(...t.map(i => bordo[i]));
+    }
+    return resto;
   }
 
   // ---- il disegno, dopo che la prova ha preparato il suo suolo
   const muri = raccolta(), gradini = [], pesi = {};
-  async function costruisci(scena) {
+  async function costruisci(scena, vie) {
     const textures = await makeTextures();
     // gli stessi materiali di World (js/world.js)
     const metrico = material => {
@@ -189,6 +306,11 @@ export async function preparaMonumenti(raggio) {
     for (const k of ['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'plaster', 'shop', 'door']) weather(mats[k]);
     const finestre = [...textures.night.map((t, i) => [`f${i}`, t]), ['shop', textures.nightShop], ['door', textures.nightDoor]]
       .map(([k, t]) => Object.assign(mats[k], { emissiveMap: t }));
+
+    arretra(vie, (x, z, ax, az, bx, bz) => {
+      const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - ax - dx * t, z - az - dz * t);
+    });
 
     // La città del gioco tiene muri per tutte le case: qui servono solo quelli dei monumenti
     G.walls = muri;
@@ -252,6 +374,7 @@ export async function preparaMonumenti(raggio) {
         for (let i = v * 3; i < v * 3 + 9; i++) { e.p.push(m.p[i]); e.c.push(m.c[i]); }
         for (let i = v * 2; i < v * 2 + 6; i++) e.uv.push(m.uv[i]);
       }
+    for (const g of attivi) extra[g].piazza = rifila(extra[g].piazza);
     const veli = [...G.sheets];
     G.sheets.length = 0;
 
@@ -310,8 +433,8 @@ export async function preparaMonumenti(raggio) {
   };
 
   return {
-    attivi, pesi, terreno, coperto, costruisci, muri: muriGioco, gradini,
-    alza: (x, z) => attivi.has('giacomo') ? giacomoRise(x, z) : 0,
+    attivi, pesi, terreno, alza, coperto, costruisci, muri: muriGioco, gradini,
+    vicino: (x, z, r) => [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]].some(([u, v]) => peso(x + u, z + v) > 0),
     occupato: (x, z) => pieno(x, z) || sulPiano(x, z),
   };
 }

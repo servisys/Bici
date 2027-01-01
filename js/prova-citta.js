@@ -3,6 +3,6 @@
 import { LUOGHI } from './luogo.js';
 
 const chiesta = typeof location === 'object' ? new URLSearchParams(location.search).get('citta') : null;
-export const CITTA = ['cividale', 'gemona', 'grado'].includes(chiesta) ? chiesta : 'udine';
+export const CITTA = ['cividale', 'gemona', 'grado', 'lignano', 'tarvisio'].includes(chiesta) ? chiesta : 'udine';
 export const UDINE = CITTA === 'udine';
 export const LUOGO = LUOGHI[CITTA];

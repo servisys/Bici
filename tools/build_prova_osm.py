@@ -200,7 +200,7 @@ def build(raw):
     # larghezze vere dal database della Regione (le stesse da cui il gioco prende le sue)
     aree = []
     for area in build_strade.MISURE.get(LUOGO, [LUOGO]):
-        if os.path.exists(os.path.join(ROOT, 'data', f'strade-{area}.json')) or LUOGO in build_strade.MISURE:
+        if os.path.exists(os.path.join(ROOT, 'data', 'misure', f'strade-{area}', f'strade-{area}.geojson.gz')):
             aree += build_strade.leggi(area, *game['origin'], prep(zone))
     superfici = [[p for t, p in aree if t == tipo] for tipo in (0, 2)]
     strade = strade_osm.centra(strade, *superfici)
@@ -275,9 +275,9 @@ def build(raw):
     print(f'case solo satellite tolte dalla carreggiata {len(tolte)}; in conflitto con OpenStreetMap {len(conflitti)}: {conflitti}')
     buildings = case
 
-    areas, water, trees = {k: [] for k in ('water', 'green', 'paved', 'pitch')}, [], []
+    areas, water, trees = {k: [] for k in ('water', 'green', 'paved', 'pitch', 'sand')}, [], []
     groups = {'green': {'park', 'grass', 'garden', 'grassland', 'meadow', 'village_green', 'recreation_ground', 'flowerbed', 'playground', 'cemetery', 'green', 'wood', 'forest', 'scrub'},
-              'paved': {'pedestrian', 'parking', 'plaza'}, 'pitch': {'pitch', 'track'}}
+              'paved': {'pedestrian', 'parking', 'plaza'}, 'pitch': {'pitch', 'track'}, 'sand': {'beach', 'sand', 'beach_resort', 'bunker'}}
     for source in ('land_use', 'land', 'water'):
         for f in raw[source]:
             g = b.project(wkb.loads(f['geometry']))
@@ -392,6 +392,6 @@ if __name__ == '__main__':
         os.replace(path + '.tmp', path)
         totale += os.path.getsize(path)
     for vecchio in os.listdir(cartella):          # i tasselli rimasti da un giro precedente
-        if vecchio[:-5] not in fuori and vecchio != 'indice.json':
+        if vecchio.endswith('.json') and vecchio[:-5] not in fuori and vecchio != 'indice.json':
             os.remove(os.path.join(cartella, vecchio))
     print(f'{len(fuori)} tasselli, {totale / 1e6:.1f} MB, indice {os.path.getsize(os.path.join(cartella, "indice.json")) / 1e6:.1f} MB')

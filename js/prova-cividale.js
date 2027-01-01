@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { loadCity, segmentDistance } from './data.js';
 import { cividale } from './cividale.js';
 import { gemona } from './gemona.js';
+import { monumenti } from './monumenti.js';
 import { makeTextures } from './textures.js';
 import { Mesh } from './geom.js';
 
@@ -129,6 +130,37 @@ export async function preparaGemona() {
     terreno: (x, z, y) => nelRiquadro(x, z) ? G.ground(x, z) : y,
     alza: () => 0,
     occupato: (x, z) => suImpronta(x, z) || Math.hypot(x - 65, z - 99) < 57,      // sul colle gli alberi li mette il modello
+    coperto: anello => {
+      const n = anello.length, cx = anello.reduce((s, p) => s + p[0], 0) / n, cz = anello.reduce((s, p) => s + p[1], 0) / n;
+      return suImpronta(cx, cz) || anello.filter(([x, z]) => suImpronta((x + cx) / 2, (z + cz) / 2)).length > n * 0.35;
+    },
+    muri: { strade() {}, near: (x, z, r) => muri.near(x, z, r), passa: w => muri.tutti.has(w) ? false : null },
+  };
+}
+
+// Le altre città: i modelli del gioco (js/monumenti.js) al loro posto, sul terreno della base nuova.
+// Le sagome che il gioco non disegna da sé (b.skip) qui non diventano case qualunque; i pontili di
+// Lignano fanno da impalcato
+export async function preparaGioco(nome) {
+  if (new URLSearchParams(location.search).get('monumenti') === 'no') return null;
+  const G = await loadCity(`data/${nome}.json`, nome);
+  const muri = raccolta();
+  G.walls = muri;
+  const impronte = G.buildings.filter(b => b.skip).map(b => b.rings[0]);
+  const suImpronta = (x, z) => impronte.some(r => dentro(r, x, z));
+  const impalcato = (x, z) => {
+    if (!G.sottoPontili) return undefined;
+    // sottopassi e cavalcavia del gioco no: nella prova li monta js/prova-piani.js
+    if (G.piani?.trova(x, z, 1)) return undefined;
+    const y = G.height(x, z);
+    return Math.abs(y - G.sottoPontili(x, z)) > 0.01 ? y : undefined;
+  };
+  return {
+    attivi: new Set(), pesi: {}, gradini: [], costruisci: disegnatore(nome, M => gruppo => monumenti(G, M, gruppo)),
+    intorno: () => ({ tassello: () => null, monumenti: () => {} }),
+    vicino: () => false, sempre: () => false, crudo: () => false, terreno: (x, z, y) => y,
+    piano: impalcato, alza: () => 0,
+    occupato: (x, z) => suImpronta(x, z) || impalcato(x, z) !== undefined,
     coperto: anello => {
       const n = anello.length, cx = anello.reduce((s, p) => s + p[0], 0) / n, cz = anello.reduce((s, p) => s + p[1], 0) / n;
       return suImpronta(cx, cz) || anello.filter(([x, z]) => suImpronta((x + cx) / 2, (z + cz) / 2)).length > n * 0.35;

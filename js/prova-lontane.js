@@ -28,6 +28,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
   const vive = new Map();                  // "città:tassello" → tassello disegnato
   const muri = new Map();                  // lati delle case a caselle di 20 m
   const casella = (x, z) => Math.floor(x / 20) * 100000 + Math.floor(z / 20);
+  const scarpata = new THREE.MeshLambertMaterial({ color: '#6f7355', side: THREE.DoubleSide });
   const MURI = ['#d3bd9f', '#c39c87', '#b3ada2', '#d0a676', '#bd8577', '#ddcdae', '#a9a6a1', '#cdb392'].map(c => new THREE.Color(c));
   const TETTI = ['#86533f', '#935c45', '#74493c', '#8b5f4c', '#6f4f47'].map(c => new THREE.Color(c));
 
@@ -37,6 +38,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
   const mare = ondeggia(new THREE.MeshLambertMaterial({ color: MARE, side: THREE.DoubleSide }), true);
   const locale = (c, x, z) => [(x - c.dx) / c.kx, z - c.dz];
   const togli = c => { for (const [chiave, t] of vive) if (t.c === c) butta(chiave, t); };
+  const daRifare = c => { for (const t of vive.values()) if (t.c === c) t.vecchio = true; };
   function accogli(c) {
     const o = ospite = { c, m: null, gruppo: null };
     traffico(c.strade);
@@ -51,7 +53,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
       o.m = m;
       o.gruppo = gruppo;
       scene.add(gruppo);
-      togli(c);                            // i tasselli si rifanno col terreno dei monumenti e senza le case che coprono
+      daRifare(c);                         // i tasselli si rifanno col terreno dei monumenti e senza le case che coprono
       cambiate();
     }).catch(e => console.warn('monumenti', c.id, e));
   }
@@ -113,7 +115,9 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
         const u = Math.max(0, Math.min(c.celle, Math.round((r[k] / 10 - x0) / c.passo))), v = Math.max(0, Math.min(c.celle, Math.round((r[k + 1] / 10 - z0) / c.passo)));
         quote.push(d.quote[v * (c.celle + 1) + u] / 10 + c.base);
       }
-      return quote.sort((a, b) => a - b)[quote.length >> 2] <= 2;
+      quote.sort((a, b) => a - b);
+      // sotto una scogliera i punti di riva leggono il terreno alto: basta che il mare tocchi quota zero
+      return quote[quote.length >> 2] <= 2 || quote[0] <= 0.2 && quote[quote.length >> 2] <= 8;
     });
     const bagnato = (x, z) => acque.some(anelli => anelli.reduce((si, r) => {
       for (let a = 0, b = r.length - 2; a < r.length; b = a, a += 2)
@@ -147,13 +151,27 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
     const tela = document.createElement('canvas');
     tela.width = tela.height = telefono ? 256 : 512;
     const g = tela.getContext('2d');
+    const porta = a => coppie(a).map(([x, z]) => [x * c.kx + c.dx, z + c.dz]);
     g.scale(tela.width / (c.lato * c.kx), tela.height / c.lato);
     g.translate(-t.box[0], -t.box[1]);
     g.fillStyle = '#77716a';
     g.fillRect(t.box[0], t.box[1], c.lato * c.kx, c.lato);
+    // la campagna della carta, senza stacco; il selciato solo attorno alle case
+    friuli.campagna(g, t.box[0], t.box[1], c.lato * c.kx, c.lato);
+    if (!['lauzacco', 'talmassons', 'aquileia'].includes(c.id)) {
+      g.strokeStyle = g.fillStyle = '#77716a';
+      g.lineWidth = 60;
+      g.lineJoin = 'round';
+      for (const e of d.buildings) {
+        g.beginPath();
+        porta(e.r[0]).forEach(([x, z], k) => k ? g.lineTo(x, z) : g.moveTo(x, z));
+        g.closePath();
+        g.stroke();
+        g.fill();
+      }
+    }
     const via = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(x, z) : g.moveTo(x, z)); };
-    const porta = a => coppie(a).map(([x, z]) => [x * c.kx + c.dx, z + c.dz]);
-    for (const [chiave, colore] of [['sand', '#c9b48a'], ['field', '#6c7047'], ['green', '#55663f'], ['paved', '#8f867a'], ['pitch', '#8a5c48'], ['water', '#25486a']])
+    for (const [chiave, colore] of [['sand', '#c9b48a'], ['field', '#87925a'], ['green', '#527040'], ['paved', '#8f867a'], ['pitch', '#8a5c48'], ['water', '#25486a']])
       for (const anelli of d.areas[chiave] ?? []) {
         g.fillStyle = colore;
         g.beginPath();
@@ -183,6 +201,22 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
       gruppo.add(new THREE.Mesh(forma, mare));
     }
 
+    // attorno, una scarpata in giù: dove la carta sta un po' più bassa non si vede il vuoto
+    const orlo = [], facce = [];
+    for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const primo = orlo.length / 3;
+      for (let a = 0; a <= n; a++) {
+        const u = di ? (di < 0 ? 0 : n) : a, v = dj ? (dj < 0 ? 0 : n) : a, k = (v * (n + 1) + u) * 3;
+        const x = pos[k], y = pos[k + 1], z = pos[k + 2];
+        orlo.push(x, y, z, x, Math.min(y - 3, friuli.quota(x, z) - 1), z);
+        if (a) { const b = primo + (a - 1) * 2; facce.push(b, b + 1, b + 2, b + 2, b + 1, b + 3); }
+      }
+    }
+    const scarpa = new THREE.BufferGeometry();
+    scarpa.setAttribute('position', new THREE.Float32BufferAttribute(orlo, 3));
+    scarpa.setIndex(facce);
+    scarpa.computeVertexNormals();
+    gruppo.add(new THREE.Mesh(scarpa, scarpata));
     // le case: pareti e tetti, tutte in una forma sola
     // le finestre le disegna lo stesso materiale delle case della città di partenza: «muro» gli dice
     // dove sta il punto sulla parete (campate, piani)
@@ -259,7 +293,6 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
     t.materiale.dispose();
     for (const [n, w] of t.caselle) muri.get(n)?.delete(w);
     friuli.copri(t.box, false);
-    for (const altro of vive.values()) if (altro.gruppo) friuli.copri(altro.box, true);     // i bordi in comune
   }
 
   const distanza = (box, x, z) => Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - z, 0, z - box[3]));
@@ -323,7 +356,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
         for (let i = Math.floor((lx - CARICA) / c.lato); i <= Math.floor((lx + CARICA) / c.lato); i++)
           for (let j = Math.floor((lz - CARICA) / c.lato); j <= Math.floor((lz + CARICA) / c.lato); j++) {
             const nome = `${i}_${j}`, chiave = `${c.id}:${nome}`;
-            if (!c.tasselli.has(nome) || vive.has(chiave)) continue;
+            if (!c.tasselli.has(nome) || vive.has(chiave) && !vive.get(chiave).vecchio) continue;
             const box = [i * c.lato * c.kx + c.dx, j * c.lato + c.dz, (i + 1) * c.lato * c.kx + c.dx, (j + 1) * c.lato + c.dz];
             const d = distanza(box, x, z);
             // dove la città di partenza ha il suo tassello non se ne mette un altro sopra
@@ -332,7 +365,12 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
       }
       if (!primo) return;
       inArrivo = true;
-      leggi(`data/prova-${primo.c.id}/${primo.nome}.json`).then(d => { vive.set(primo.chiave, disegna(primo.c, primo.nome, d)); cambiate(); })
+      leggi(`data/prova-${primo.c.id}/${primo.nome}.json`).then(d => {
+        const prima = vive.get(primo.chiave), nuovo = disegna(primo.c, primo.nome, d);
+        if (prima) butta(primo.chiave, prima);           // il vecchio si toglie quando c'è il nuovo: niente buchi
+        vive.set(primo.chiave, nuovo);
+        cambiate();
+      })
         .catch(e => { console.warn(primo.chiave, e); vive.set(primo.chiave, { c: primo.c, box: [0, 0, 0, 0] }); })
         .finally(() => { inArrivo = false; });
     },

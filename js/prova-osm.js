@@ -14,6 +14,7 @@ import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
 import { mappa } from './prova-mappa.js';
+import { giroMonumenti, luoghiUdine } from './prova-giro.js';
 import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
 
@@ -951,7 +952,9 @@ fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comu
   pezzi: () => [...pronti.values()].filter(t => t.fatto) });
 
 // minimappa, mappa grande e navigatore: js/prova-mappa.js
-const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), city, scene, posti: POSTI, ride: () => ride, mezzo: () => mezzo, avviso,
+const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), city, scene, ride: () => ride, mezzo: () => mezzo, avviso,
+  posti: [...POSTI, ...luoghiUdine().filter(l => !POSTI.some(p => p[0] === l.name)).map(l => [l.name, l.x, l.z])],
+  bersaglio: () => tour?.bersaglio(),
   porta: (x, z) => {
     const r = city.nearestRoad(x, z, 250, s => s.type !== 0 && s.type !== 6);
     if (!r) return false;
@@ -962,8 +965,11 @@ const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t
 // auto, ciclisti e pedoni: js/prova-traffico.js (dopo gli effetti, che non li devono trattare da muri)
 const giro = traffico({ strade, city, scene, avviso });
 
+// il giro dei monumenti a tempo: js/prova-giro.js
+const tour = giroMonumenti({ scene, city, ride: () => ride, mezzo: () => mezzo, avviso, parti: () => vai(0) });
+
 // per le prove automatiche
-window.zona = { giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
@@ -977,6 +983,7 @@ renderer.setAnimationLoop(ora => {
   if (!altri.inquadra(dt, vista)) inquadra(dt, ora / 1000);
   altri.dopo(dt, vista);
   carta.aggiorna(dt);
+  tour.aggiorna(dt);
   giro.aggiorna(dt, ride, mezzo, camera);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });

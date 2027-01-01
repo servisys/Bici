@@ -522,6 +522,7 @@ export async function preparaMonumenti(raggio, orto) {
     // la roggia di viale Volontari ha il suo modello, col mulino (js/roggia.js)
     const attesa = [...sparsi, { nome: 'roggia', x: -37, z: -1210, largo: 200, fai: (c, M, g) => roggia(c, M, g) }];
     return {
+      citta,                                  // le sbarre dei passaggi a livello guardano citta.treno
       tassello: nome => linee.build(nome.replace('_', ','))?.group,
       // da chiamare quando si monta un tassello; caricato(x, z) dice se lì il suolo è quello vero
       monumenti(caricato) {

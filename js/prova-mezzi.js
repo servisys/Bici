@@ -50,7 +50,9 @@ export function altriMezzi({ MEZZI, city, terreno, scene, camera, renderer, emi,
   });
   for (const id of NON_IN_APP) delete MEZZI[id];
   const q = new URLSearchParams(location.search);
-  if (MARE.includes(q.get('citta')) || q.get('barche') === 'si') for (const id of BARCHE) {
+  const barche = MARE.includes(q.get('citta')) || q.get('barche') === 'si' ? BARCHE : [];
+  if (barche.length) city.areas ||= [];
+  for (const id of barche) {
     const [name, va] = NATANTI[id];
     MEZZI[id] = { name, ride: new Barca(city, scene, id), pad: [va, 'INDIETRO', id === 'remi' ? 'FORZA' : 'TURBO'] };
   }

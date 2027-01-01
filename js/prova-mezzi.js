@@ -3,7 +3,7 @@
 // gli abitacoli e i comandi del gioco. I mezzi sono i moduli del gioco: qui ci sono solo gli agganci.
 import * as THREE from '../vendor/three.module.min.js';
 import { Plane } from './mezzi.js';
-import { Moto } from './moto.js';
+import { Moto, disegnaRampe, RAMPE_UDINE } from './moto.js';
 import { Babbo } from './lambretta.js';
 import { Corriera, Treno } from './grossi.js';
 import { Frecce } from './frecce.js';
@@ -25,6 +25,8 @@ const CON_OMBRA = new Set(['bici', 'auto', 'motostrada', 'motocross', 'corriera'
 export function altriMezzi({ MEZZI, city, terreno, scene, camera, renderer, emi, comandi, tasti, avviso, scegli, ride, mezzo }) {
   // quello che i mezzi del gioco chiedono alla città: il riquadro (chi vola torna indietro al bordo) e l'altimetro
   city.terrain = terreno;
+  // le rampe per saltare del gioco, a Udine (in una, nella base nuova, c'è un edificio: si salta)
+  if (!new URLSearchParams(location.search).get('citta')) disegnaRampe(city, scene, RAMPE_UDINE.filter(([x]) => x !== -2196));
   city.altitude = (x, z) => QUOTA_UDINE + city.height(x, z);
   riflessi(renderer);
 

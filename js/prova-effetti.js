@@ -131,12 +131,20 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, int
   }
   luci.finestre.push(...(disegnati?.finestre ?? []));
   const spento = new THREE.Color('#d9d6cc'), caldo = new THREE.Color('#ffcb7a');
+  const tramonto = new THREE.Color('#ffc79a'), terraSera = new THREE.Color('#6a4a36'), velatura = new THREE.Color('#ffe6d2'), terreno0 = emi.groundColor.clone();
   const conAria = gancio.applica;
   gancio.applica = d => {
     conAria?.(d);
     // più stacco fra sole e ombra di quello del gioco, sennò le ombre non si vedono
     emi.intensity *= THREE.MathUtils.lerp(0.78, 1, Math.max(d.notte, d.grigio));
     sole.intensity *= THREE.MathUtils.lerp(1.2, 1, Math.max(d.notte, d.grigio));
+    // al tramonto (e all'alba) più luce calda e più stacco fra lato al sole e lato in ombra
+    const sera = d.alba * (1 - 0.6 * d.notte);
+    emi.color.lerp(tramonto, sera * 0.85);
+    emi.groundColor.copy(terreno0).lerp(terraSera, sera);
+    emi.intensity *= 1 + 0.3 * sera;
+    sole.intensity *= 1 + 1.7 * sera;
+    d.tinta.lerp(velatura, sera * 0.65);
     const buio = Math.max(d.notte, d.grigio * (d.w.pioggia || 0) * 0.3);
     acceso.value = buio;
     notte = d.notte;

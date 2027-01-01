@@ -26,7 +26,10 @@ export function makeSky() {
         vec3 col = mix(horizon, zenith, pow(up, 0.55));
         if (night > 0.01) {
           vec2 cella = floor(d.xz / (up + 0.4) * 190.0);
-          col += vec3(0.8, 0.85, 1.0) * night * step(0.9965, h(cella)) * (0.35 + 0.65 * h(cella + 7.0)) * smoothstep(0.03, 0.25, d.y);
+          col += vec3(0.8, 0.85, 1.0) * ${globalThis.XPLORE_GRAFICA
+            // solo a notte fatta, e punti piccoli invece di caselle intere
+            ? 'smoothstep(0.75, 1.0, night) * (1.0 - smoothstep(0.12, 0.34, length(fract(d.xz / (up + 0.4) * 190.0) - 0.5)))'
+            : 'night'} * step(0.9965, h(cella)) * (0.35 + 0.65 * h(cella + 7.0)) * smoothstep(0.03, 0.25, d.y);
         }
         // più il cielo è coperto, più le nuvole si allargano
         float soglia = mix(0.70, 0.08, cover);

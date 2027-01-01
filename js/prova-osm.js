@@ -1006,6 +1006,7 @@ altri.cambia(mezzo);
 cambiati();
 
 // la luce e gli effetti del gioco (cielo e meteo veri, ombre, grafica): js/prova-effetti.js
+window.zona = null;                  // sennò il riquadro con id «zona» passa per l'oggetto delle prove
 fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comuni: [pietra, alzate], vetroLampione, disegnati, city, mezzi: Object.values(MEZZI).map(m => m.ride.object),
   pezzi: () => [...pronti.values()].filter(t => t.fatto) });
 

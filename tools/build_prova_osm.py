@@ -275,9 +275,10 @@ def build(raw):
     print(f'case solo satellite tolte dalla carreggiata {len(tolte)}; in conflitto con OpenStreetMap {len(conflitti)}: {conflitti}')
     buildings = case
 
-    areas, water, trees = {k: [] for k in ('water', 'green', 'paved', 'pitch', 'sand')}, [], []
+    areas, water, trees = {k: [] for k in ('water', 'green', 'paved', 'pitch', 'sand', 'field')}, [], []
     groups = {'green': {'park', 'grass', 'garden', 'grassland', 'meadow', 'village_green', 'recreation_ground', 'flowerbed', 'playground', 'cemetery', 'green', 'wood', 'forest', 'scrub'},
-              'paved': {'pedestrian', 'parking', 'plaza'}, 'pitch': {'pitch', 'track'}, 'sand': {'beach', 'sand', 'beach_resort', 'bunker'}}
+              'paved': {'pedestrian', 'parking', 'plaza'}, 'pitch': {'pitch', 'track'}, 'sand': {'beach', 'sand', 'beach_resort', 'bunker'},
+              'field': {'farmland', 'farmyard', 'orchard', 'vineyard', 'allotments', 'plant_nursery'}}
     for source in ('land_use', 'land', 'water'):
         for f in raw[source]:
             g = b.project(wkb.loads(f['geometry']))

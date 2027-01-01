@@ -148,6 +148,7 @@ export async function preparaGioco(nome) {
   G.walls = muri;
   const impronte = G.buildings.filter(b => b.skip).map(b => b.rings[0]);
   const suImpronta = (x, z) => impronte.some(r => dentro(r, x, z));
+  const nelRiquadro = (x, z) => (G.fitte ?? []).some(F => x > F.x0 && x < F.x1 && z > F.z0 && z < F.z1);
   const impalcato = (x, z) => {
     if (!G.sottoPontili) return undefined;
     const y = G.height(x, z);
@@ -156,8 +157,10 @@ export async function preparaGioco(nome) {
   return {
     attivi: new Set(), pesi: {}, gradini: [], costruisci: disegnatore(nome, M => gruppo => monumenti(G, M, gruppo)),
     intorno: () => ({ tassello: () => null, monumenti: () => {} }),
-    vicino: () => false, sempre: () => false, crudo: () => false, terreno: (x, z, y) => y,
+    // dove il gioco ha un rilievo fitto (i colli dei castelli) vale quello, strade già spianate
+    vicino: nelRiquadro, sempre: nelRiquadro, crudo: nelRiquadro, terreno: (x, z, y) => nelRiquadro(x, z) ? G.ground(x, z) : y,
     piano: impalcato, alza: () => 0,
+    prati: nome === 'gorizia' ? G.areas.filter(a => a.kind === 'green' && a.box[0] === 306).map(a => [a.rings[0].map(v => v * 10)]) : [],      // il prato del Castello
     occupato: (x, z) => suImpronta(x, z) || impalcato(x, z) !== undefined,
     coperto: anello => {
       const n = anello.length, cx = anello.reduce((s, p) => s + p[0], 0) / n, cz = anello.reduce((s, p) => s + p[1], 0) / n;

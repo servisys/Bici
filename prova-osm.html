@@ -164,6 +164,8 @@
   body:has(#tools.aperto) #pad #hand { visibility: hidden; }
   #etichetta { font-size: 11px; opacity: .75; }
   #where { top: 146px; }
+  /* finestre basse del computer: i pulsanti vanno su più colonne invece di uscire dallo schermo */
+  body:not(.touch) #tools { max-height: calc(100vh - 230px); flex-wrap: wrap-reverse; align-content: flex-start; }
   #effetti { position: fixed; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 80%; overflow: auto; display: flex; flex-direction: column; gap: 8px; font: 14px system-ui, sans-serif; }
   #effetti[hidden] { display: none; }
   #mezzi { position: fixed; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 94vw); max-height: 86%; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }

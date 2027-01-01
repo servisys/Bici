@@ -15,6 +15,7 @@ import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
 import { loadOrto, ortoGLSL, RIQUADRI } from './orto.js';
 import { mappa } from './prova-mappa.js';
+import { mondoVivo } from './prova-vivo.js';
 import { giroMonumenti, luoghiUdine } from './prova-giro.js';
 import { segna, fase, preparaShader, riepilogo } from './prova-avvio.js';
 import { traffico } from './prova-traffico.js';
@@ -1015,6 +1016,7 @@ fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comu
 const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), city, scene, ride: () => ride, mezzo: () => mezzo, avviso,
   posti: [...POSTI, ...luoghiUdine().filter(l => !POSTI.some(p => p[0] === l.name)).map(l => [l.name, l.x, l.z])],
   bersaglio: () => tour?.bersaglio(),
+  segni: (g, inTela, r) => vivo?.sullaMappa(g, inTela, r),
   porta: (x, z) => {
     const r = city.nearestRoad(x, z, 250, s => s.type !== 0 && s.type !== 6);
     if (!r) return false;
@@ -1032,14 +1034,18 @@ await preparaShader(renderer, scene, camera);
 $('attesa').remove();
 riepilogo();
 
+// missioni, salire e scendere dai mezzi (js/vivo): js/prova-vivo.js
+const vivo = mondoVivo({ city, scene, camera, traffico: giro.mondo, mezzo: () => mezzo, ride: () => ride, avviso,
+  monta: (id, x, z, heading) => { scegli(id); if (ride.flies) ride.place(x, z, heading); else posa(x, z, heading, 0.8, 6); camPos = null; } });
+
 // per le prove automatiche
-window.zona = { tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { vivo, tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
   const dt = Math.min(0.05, (ora - prima) / 1000);
   prima = ora;
-  ride.update(dt, altri.input(leggi()));
+  ride.update(dt, vivo.blocca ? { steer: 0, pitch: 0 } : altri.input(leggi()));
   // oltre il terreno non c'è niente
   ride.x = Math.max(LONTANO.x0 + 100, Math.min(LONTANO.x0 + (LONTANO.nx - 1) * LONTANO.passo - 100, ride.x));
   ride.z = Math.max(LONTANO.z0 + 100, Math.min(LONTANO.z0 + (LONTANO.nz - 1) * LONTANO.passo - 100, ride.z));
@@ -1049,6 +1055,7 @@ renderer.setAnimationLoop(ora => {
   carta.aggiorna(dt);
   tour.aggiorna(dt);
   orto?.update(ride.x, ride.z);
+  vivo.aggiorna(dt, { gioco: !tour.attivo });
   giro.aggiorna(dt, ride, mezzo, camera);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });

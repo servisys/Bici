@@ -11,7 +11,7 @@ const el = (tag, proprieta, ...figli) => {
 const VERDI = '#c4d6a8', PIAZZE = '#f4f0e6', ACQUA = '#8fbbd9', CASE = '#c9bfae';
 
 // la città arriva a pezzi: strade tutte subito; case, prati e rogge da pezzi(), quelli montati
-export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, porta, avviso, bersaglio }) {
+export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, porta, avviso, bersaglio, segni }) {
   const larghe = strade.map(s => ({ s, box: scatola(s.p) }));
   const fatti = new WeakMap();
   function diTassello(t) {
@@ -131,6 +131,7 @@ export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, 
     g.save(); g.scale(SCALA, SCALA); g.translate(R - cx0, R - cz0); disegna(g, cx0 - R, cz0 - R, cx0 + R, cz0 + R); g.restore();
     nomi(g, cx0 - R, cz0 - R, cx0 + R, cz0 + R, inTela, 13);
     nav.sullaMappa(g, inTela, 8);
+    segni?.(g, inTela, 12);
     const me = ride();
     freccia(g, ...inTela(me.x, me.z), Math.PI - me.heading, 20);
     const [cx, cy] = inTela(me.x, me.z);
@@ -166,6 +167,7 @@ export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, 
       g.beginPath(); g.arc(lato / 2 + dx * k, lato / 2 + dy * k, 8, 0, 7); g.fill();
     }
     if (!me.flies) nomi(g, me.x - r * 0.75, me.z - r * 0.75, me.x + r * 0.75, me.z + r * 0.75, inTela, 17);
+    segni?.(g, inTela, 6);                                               // missioni (js/prova-vivo.js)
     freccia(g, lato / 2, lato / 2, Math.PI - me.heading, 12);
   }
   return { aggiorna, nav, apri };

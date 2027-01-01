@@ -509,7 +509,13 @@ intonaco.onBeforeCompile = s => {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.055, 0.095), vetro * 0.92);
         float quota = mix(0.14, 0.42, piano0);
         float on = mix(step(1.0 - quota, caso), quota, lontano);
-        lume = acceso * vetro * on * mix(vec3(1.0, 0.62, 0.25), vec3(1.0, 0.85, 0.55), fract(caso * 7.0)) * 1.1;
+        // il telaio sulle finestre accese: montanti, traversa e bordo, e più luce in alto
+        vec2 v = clamp((f - lo) / (hi - lo), 0.0, 1.0);
+        float ante = mix(2.0, 3.0, piano0), traversa = mix(0.62, 0.74, piano0);
+        float legno = max(step(abs(fract(v.x * ante + 0.5) - 0.5), 0.05), step(abs(v.y - traversa), 0.025));
+        legno = max(legno, max(step(abs(v.x - 0.5), 0.5) * step(0.455, abs(v.x - 0.5)), step(0.46, abs(v.y - 0.5))));
+        float telaio = mix((1.0 - 0.85 * legno) * (0.55 + 0.55 * v.y), 0.75, clamp(max(passo.x, passo.y) * 12.0 - 0.3, 0.0, 1.0));
+        lume = acceso * vetro * on * telaio * mix(vec3(1.0, 0.62, 0.25), vec3(1.0, 0.85, 0.55), fract(caso * 7.0)) * 1.1;
         diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.0, 1.6, c.y);
       }`)
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lume;');

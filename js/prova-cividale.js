@@ -8,7 +8,7 @@ import { gemona } from './gemona.js';
 import { makeTextures } from './textures.js';
 import { Mesh } from './geom.js';
 
-const dentro = (r, x, z) => {                  // contorno [x0, z0, x1, z1, ...]
+export const dentro = (r, x, z) => {                  // contorno [x0, z0, x1, z1, ...]
   let si = false;
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
     if ((r[i + 1] > z) !== (r[j + 1] > z) && x < r[i] + (z - r[i + 1]) / (r[j + 1] - r[i + 1]) * (r[j] - r[i])) si = !si;
@@ -16,7 +16,7 @@ const dentro = (r, x, z) => {                  // contorno [x0, z0, x1, z1, ...]
 };
 
 // raccolta di muri con la stessa forma di quella del gioco
-function raccolta(cella = 20) {
+export function raccolta(cella = 20) {
   const m = new Map(), tutti = new Set();
   const giro = (x0, z0, x1, z1, fai) => {
     for (let i = Math.floor(x0 / cella); i <= Math.floor(x1 / cella); i++)
@@ -40,7 +40,7 @@ function raccolta(cella = 20) {
 const PROPRI = [1920, 1919, 1922, 1903, 1909];
 
 // i materiali di World (js/world.js) che servono ai modelli, e il gruppo da mettere in scena
-const disegnatore = (nome, fai) => async scena => {
+export const disegnatore = (nome, fai) => async scena => {
   const textures = await makeTextures();
   const metrico = map => {
     const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide });

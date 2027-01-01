@@ -11,6 +11,8 @@ import { segmentDistance } from './data.js';
 import { distanzaTriangolo } from './ingombri.js';
 import { preparaMonumenti } from './prova-monumenti.js';
 import { preparaCividale, preparaGemona } from './prova-cividale.js';
+import { preparaGrado } from './prova-grado.js';
+import { caricaMare, montaMare } from './prova-mare.js';
 import { sopraSotto } from './prova-solidi.js';
 import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
@@ -76,7 +78,7 @@ for (const r of quadrati) if (r.url.endsWith('udine-g_-3_2.jpg')) r.vuoti = true
 const riquadri = !quadrati.length ? RIQUADRI[CITTA] ?? [] : TOCCO ? quadrati : [RIQUADRI.udine[0], ...quadrati];
 const orto = loadOrto(CITTA, { elenco: riquadri, quante: TOCCO ? 3 : 4, vicino: 450 });
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
-const monumenti = await (UDINE ? preparaMonumenti(R, orto) : CITTA === 'cividale' ? preparaCividale() : CITTA === 'gemona' ? preparaGemona() : Promise.resolve(null)).catch(e => { console.warn('monumenti', e); return null; });
+const monumenti = await (UDINE ? preparaMonumenti(R, orto) : CITTA === 'cividale' ? preparaCividale() : CITTA === 'gemona' ? preparaGemona() : CITTA === 'grado' ? preparaGrado() : Promise.resolve(null)).catch(e => { console.warn('monumenti', e); return null; });
 const LONTANO = indice.lontano;
 const quoteLontane = Float32Array.from(LONTANO.q, v => v / 10);
 function triangolo(q, nx, gx, gz) {           // la quota sui due triangoli della cella, come si disegna
@@ -298,6 +300,10 @@ const sole = new THREE.DirectionalLight('#fff', 1);
 sole.position.set(-0.75, 0.42, 0.5);
 scene.add(emi, sole);
 const dueLivelli = PIANI && montaPiani({ city, dati: PIANI.dati, tratti, scene });
+// le città di mare (js/prova-mare.js): acqua, fondo e riva
+const datiMare = await caricaMare(CITTA, indice.tasselli, leggiDati);
+const mare = datiMare && montaMare({ mare: datiMare, city, scene, lontano: LONTANO, strada: (x, z) => !!sullaStrada(x, z, 1) && !monumenti?.impalcato?.(x, z) });
+if (mare) monumenti?.barche?.(city);
 
 const volta = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
@@ -502,7 +508,7 @@ function scaviDi(t) {
 }
 function suoloDi(t) {
   const pos = [], uv = [], idx = [], n = CELLE + 1, scavo = scaviDi(t);
-  const punto = (gi, gj, y) => { const x = (t.i * CELLE + gi) * PASSO, z = (t.j * CELLE + gj) * PASSO; pos.push(x, y - (scavo?.(x, z) ?? 0), z); uv.push(...uvDi(t, x, z)); };
+  const punto = (gi, gj, y) => { const x = (t.i * CELLE + gi) * PASSO, z = (t.j * CELLE + gj) * PASSO; pos.push(x, mare ? mare.disegnato(x, z, y) : y - (scavo?.(x, z) ?? 0), z); uv.push(...uvDi(t, x, z)); };
   for (let j = 0; j <= CELLE; j++) for (let i = 0; i <= CELLE; i++) punto(i, j, t.quote[j * n + i]);
   for (let j = 0; j < CELLE; j++) for (let i = 0; i < CELLE; i++) {
     const a = j * n + i, b = a + 1, c = a + n, d = c + 1, h = t.fitte.get(j * CELLE + i);
@@ -604,7 +610,7 @@ const sfondo = new THREE.Mesh(
     const L = LONTANO, pos = [], idx = [];
     for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) {
       const x = L.x0 + i * L.passo, z = L.z0 + j * L.passo;
-      pos.push(x, monumenti?.fondo?.(x, z, quoteLontane[j * L.nx + i] - 2.5) ?? quoteLontane[j * L.nx + i] - 2.5, z);
+      pos.push(x, mare?.lontano(x, z) ?? monumenti?.fondo?.(x, z, quoteLontane[j * L.nx + i] - 2.5) ?? quoteLontane[j * L.nx + i] - 2.5, z);
     }
     for (let j = 0; j < L.nz - 1; j++) for (let i = 0; i < L.nx - 1; i++) { const a = j * L.nx + i, c = a + L.nx; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     return maglia(pos, null, idx);
@@ -840,10 +846,13 @@ function scarica(nome) {
   return dati.get(nome);
 }
 // prepara e disegna un tassello, un pezzo per volta per non fermare il disegno
+// in laguna ci sono tasselli senza case: add() senza niente è un errore
+const aggiungi = (gruppo, cose) => { if (cose.length) gruppo.add(...cose); };
 function* monta(d) {
   const t = { ...d, quote: Float32Array.from(d.quote, v => v / 10) };
   t.pedane = pedaneDi(d.pedane);
   yield* adatta(t);
+  mare?.tassello(t, { PASSO, CELLE, FITTO, grosso });
   pronti.set(t.nome, t);               // da qui suolo() e i muri lo usano
   edificiDi(t);
   yield;
@@ -860,9 +869,11 @@ function* monta(d) {
   copre(t, true);
   disegnaPedane(t, terra, t.gruppo);
   disegnaStrisce(t, t.gruppo);
+  const riva = mare?.ciglio(t, TASSELLO);
+  if (riva) t.gruppo.add(riva);
   yield;
   t.case_ = new THREE.Group();
-  t.case_.add(...caseDi(t));
+  aggiungi(t.case_, caseDi(t));
   t.gruppo.add(t.case_);
   const linee = intorno?.tassello(t.nome);
   if (linee) t.gruppo.add(linee);
@@ -1140,7 +1151,7 @@ $('btn-altezze').onclick = () => {
     if (!t.case_) continue;
     for (const m of t.case_.children) m.geometry.dispose();
     t.case_.clear();
-    t.case_.add(...caseDi(t));
+    aggiungi(t.case_, caseDi(t));
     fx?.nuovo(t);
   }
   avviso(lidar ? 'Altezze misurate dal rilievo LiDAR' : 'Altezze di OpenStreetMap e Overture');

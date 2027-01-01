@@ -140,7 +140,8 @@ def build(raw):
                 continue
             q = p.representative_point()
             lidar = next((high[i] for i in tree.query(q) if polys[i].contains(q) and abs(polys[i].area - p.area) < 0.35 * p.area), 0)
-            buildings.append({'g': p, 'h': round(h * 10), 'l': round(lidar * 10), 'k': kind, 'n': name})
+            satellite = all(x['dataset'].startswith('Microsoft') for x in f['sources'])
+            buildings.append({'g': p, 'sat': satellite, 'h': round(h * 10), 'l': round(lidar * 10), 'k': kind, 'n': name})
 
     linee = []
     for s in raw['segments']:
@@ -170,11 +171,22 @@ def build(raw):
                    for q in pezzi if strade_osm.CLASSI[q['c']][0] <= 4 and len(q['p']) > 1]
     vicine = STRtree(carreggiata)
     ritagliate = passaggi = 0
+    tolte, conflitti = [], []
     for q in buildings:
         g = q.pop('g')
+        satellite = q.pop('sat')
         sopra = [carreggiata[i] for i in vicine.query(g, predicate='intersects')]
         if sopra:
             resto = g.difference(unary_union(sopra))
+            # regola di Matteo: una casa sulla carreggiata che OpenStreetMap non ha (sagoma vista solo dal
+            # satellite) non esiste. Se invece OpenStreetMap la conferma è un conflitto fra dati: si segnala
+            if resto.area < 0.7 * g.area:
+                c = g.representative_point()
+                if satellite:
+                    tolte.append([round(c.x, 1), round(c.y, 1)])
+                    q['pezzi'] = []
+                    continue
+                conflitti.append([round(c.x), round(c.y), round(g.area), round(100 * (1 - resto.area / g.area))])
             if resto.area > 0.55 * g.area:
                 ritagliate += resto.area < g.area - 1
                 g = resto
@@ -208,6 +220,9 @@ def build(raw):
     roads = [[strade_osm.CLASSI[q['c']][0], round(q['w'] * 10), q['n'],
               [v for x, z in q['p'] for v in (round(x * 10), round(z * 10))]] for q in pezzi if len(q['p']) > 1]
     print(f'case ritagliate {ritagliate}, attraversate da un passaggio {passaggi}')
+    with open(os.path.join(ROOT, 'data', 'prova-tolte.json'), 'w', encoding='utf-8') as f:
+        json.dump({'nota': 'case tolte perché stanno sulla carreggiata e OpenStreetMap non le ha (x, z di un punto interno): non devono tornare', 'punti': tolte}, f, separators=(',', ':'), ensure_ascii=False)
+    print(f'case solo satellite tolte dalla carreggiata {len(tolte)}; in conflitto con OpenStreetMap {len(conflitti)}: {conflitti}')
     buildings = case
 
     areas, water, trees = {k: [] for k in ('water', 'green', 'paved', 'pitch')}, [], []

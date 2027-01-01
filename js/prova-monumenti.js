@@ -18,6 +18,7 @@ import { SHAPE as TERRAPIENO } from './liberta.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
 import { pianoScalone, disegnaScalone } from './prova-scalone.js';
 import { misuraIngombri } from './ingombri.js';
+import { misuraSolidi } from './prova-solidi.js';
 
 export const NOMI = {
   liberta: 'Piazza Libertà', castello: 'Castello e salita', giacomo: 'Piazza Matteotti', manin: 'Porta e via Manin',
@@ -63,6 +64,7 @@ const dentro = (a, x, z) => {
 function raccolta(cella = 20) {
   const m = new Map();
   return {
+    map: m,
     add(x0, z0, x1, z1, v) {
       for (let i = Math.floor(Math.min(x0, x1) / cella); i <= Math.floor(Math.max(x0, x1) / cella); i++)
         for (let j = Math.floor(Math.min(z0, z1) / cella); j <= Math.floor(Math.max(z0, z1) / cella); j++) {
@@ -292,7 +294,7 @@ export async function preparaMonumenti(raggio) {
   }
 
   // ---- il disegno, dopo che la prova ha preparato il suo suolo
-  const muri = raccolta(), gradini = [], pesi = {};
+  const muri = raccolta(), solidi = raccolta(4), gradini = [], pesi = {};
   let disegnati;
   async function costruisci(scena, vie) {
     const textures = await makeTextures();
@@ -441,8 +443,11 @@ export async function preparaMonumenti(raggio) {
       updateMatrixWorld: () => gruppi.forEach(g => g.updateMatrixWorld(true)),
       traverseVisible: f => gruppi.forEach(g => g.traverseVisible(f)),
     };
-    const citta = { walls: { map: new Map() } };          // i muri restano come sono: servono solo le superfici
+    // anche i muri dei monumenti si misurano: dove non c'è disegnato niente si passa
+    const citta = { walls: muri };
     misuraIngombri(citta, radice, suolo);
+    // e quello che è disegnato all'altezza del corpo ferma, anche senza un muro del gioco
+    misuraSolidi(gruppi, w => solidi.add(...w, w));
     return citta.ingombri;
   }
 
@@ -465,12 +470,17 @@ export async function preparaMonumenti(raggio) {
   }
   const muriGioco = {
     strade(f) { suStrada = f; },
-    near(x, z, r) { const out = muri.near(x, z, r); for (const w of out) { mio.add(w); apri(w); } return out; },
+    near(x, z, r) {
+      const out = muri.near(x, z, r);
+      for (const w of out) { mio.add(w); apri(w); }
+      for (const w of solidi.near(x, z, r)) { mio.add(w); w.open = []; out.add(w); }
+      return out;
+    },
     passa: (w, x, z) => mio.has(w) ? G.inOpening(w, x, z) || !!w.casa && suStrada(x, z) : null,
   };
 
   return {
-    attivi, pesi, terreno, alza, coperto, costruisci, ingombri, muri: muriGioco, gradini,
+    attivi, pesi, terreno, alza, coperto, costruisci, ingombri, muri: muriGioco, gradini, oggetti: G.oggetti,
     vicino: (x, z, r) => [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]].some(([u, v]) => peso(x + u, z + v) > 0),
     occupato: (x, z) => pieno(x, z) || sulPiano(x, z) || !!G.sentiero?.(x, z),
   };

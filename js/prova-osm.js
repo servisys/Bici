@@ -1049,7 +1049,7 @@ $('attesa').remove();
 riepilogo();
 
 // missioni, salire e scendere dai mezzi (js/vivo): js/prova-vivo.js
-const vivo = mondoVivo({ city, scene, camera, traffico: giro.mondo, mezzo: () => mezzo, ride: () => ride, avviso,
+const vivo = !UDINE ? null : mondoVivo({ city, scene, camera, traffico: giro.mondo, mezzo: () => mezzo, ride: () => ride, avviso,
   monta: (id, x, z, heading) => { scegli(id); if (ride.flies) ride.place(x, z, heading); else posa(x, z, heading, 0.8, 6); camPos = null; } });
 
 // per le prove automatiche
@@ -1059,7 +1059,7 @@ let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
   const dt = Math.min(0.05, (ora - prima) / 1000);
   prima = ora;
-  ride.update(dt, vivo.blocca ? { steer: 0, pitch: 0 } : altri.input(leggi()));
+  ride.update(dt, vivo?.blocca ? { steer: 0, pitch: 0 } : altri.input(leggi()));
   // oltre il terreno non c'è niente
   ride.x = Math.max(LONTANO.x0 + 100, Math.min(LONTANO.x0 + (LONTANO.nx - 1) * LONTANO.passo - 100, ride.x));
   ride.z = Math.max(LONTANO.z0 + 100, Math.min(LONTANO.z0 + (LONTANO.nz - 1) * LONTANO.passo - 100, ride.z));
@@ -1069,7 +1069,7 @@ renderer.setAnimationLoop(ora => {
   carta.aggiorna(dt);
   tour?.aggiorna(dt);
   orto?.update(ride.x, ride.z);
-  vivo.aggiorna(dt, { gioco: !tour.attivo });
+  vivo?.aggiorna(dt, { gioco: !tour?.attivo });
   giro.aggiorna(dt, ride, mezzo, camera);
   volta.position.copy(camera.position);
   fx?.prima(dt, { ride, vista });

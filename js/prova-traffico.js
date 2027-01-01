@@ -27,6 +27,7 @@ export function traffico({ strade, city, scene, avviso }) {
   mostra();
 
   return {
+    mondo: t,                                  // per js/prova-vivo.js: passanti e mezzi con cui interagire
     get stato() { return { acceso, mezzi: t.mezzi.filter(m => m.vivo).length, pedoni: t.pedoni.filter(p => p.vivo).length }; },
     aggiorna(dt, ride, mezzo, camera) {
       const urto = t.update(dt, ride, mezzo, camera);

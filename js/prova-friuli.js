@@ -1,0 +1,220 @@
+// La carta del Friuli attorno alla città della base nuova: rilievo, strade regionali, case sparse e
+// confini, nelle coordinate della città. Oltre i tasselli si guida e si vola sulla carta.
+import * as THREE from '../vendor/three.module.min.js';
+import { loadRegione, tileGeometry, groundMaterial, tagli } from './regione.js';
+import { segmentDistance } from './data.js';
+import { hash, rgb } from './geom.js';
+
+const N = 64;                          // celle per riquadro (12,8 km)
+const VISTA = 45000;                   // fin dove si disegna il rilievo
+const LARGHEZZE = [14, 9, 8, 6], COLORI = ['#55585e', '#616369', '#6b6c70', '#83817b'];
+const ALZO = 0.2;                      // la strada sta un filo sopra il prato: niente scalino entrando in città
+
+export async function caricaFriuli({ luogo, telefono }) {
+  const R = await loadRegione();
+  if (telefono && R.map.image.width > 2048) {
+    const intera = R.map.image, meta = Object.assign(document.createElement('canvas'), { width: intera.width >> 1, height: intera.height >> 1 });
+    meta.getContext('2d').drawImage(intera, 0, 0, meta.width, meta.height);
+    R.map.dispose();
+    R.map.image = meta;
+    R.map.needsUpdate = true;
+    if (intera instanceof HTMLCanvasElement) intera.width = intera.height = 0;
+  }
+  const cos = g => Math.cos(g * Math.PI / 180);
+  // origine della città in metri della carta, e rapporto fra le due scale est-ovest
+  const ox = (luogo.lon - R.origin[0]) * 111320 * cos(R.origin[1]), oz = (R.origin[1] - luogo.lat) * 111132;
+  const k = cos(R.origin[1]) / cos(luogo.lat);
+  let base = 0;                                          // quota sul mare dello zero della città
+  const quota = (x, z) => R.ground(ox + k * x, oz + z) - base;
+  const limiti = { x0: (R.x0 - ox) / k, z0: R.z0 - oz, x1: (R.x0 + (R.nx - 1) * R.cell - ox) / k, z1: R.z0 + (R.nz - 1) * R.cell - oz };
+
+  // le strade, in metri della città, divise per riquadro
+  const tileM = N * R.cell, chiave = (x, z) => `${Math.floor((ox + k * x - R.x0) / tileM)},${Math.floor((oz + z - R.z0) / tileM)}`;
+  const strade = new Map();                              // riquadro → [segmento, tipo, nome]
+  for (const [tipo, nome, a] of R.roads) {
+    let x = a[0], z = a[1];
+    for (let i = 2; i < a.length; i += 2) {
+      const p = [(x / 10 - ox) / k, z / 10 - oz];
+      x += a[i]; z += a[i + 1];
+      const q = [(x / 10 - ox) / k, z / 10 - oz];
+      const c = chiave((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+      if (!strade.has(c)) strade.set(c, []);
+      strade.get(c).push([[...p, ...q], tipo, nome]);
+    }
+  }
+
+  return {
+    quota, limiti,
+    sulMare: (x, z) => R.ground(ox + k * x, oz + z) <= 1,
+    /** La città sta a `metri` sul mare: le quote della carta si contano da lì. */
+    base: metri => { base = metri; },
+    /** Le strade fuori città, per guidarci sopra: `fuori(x, z)` dice dove non ce ne sono di migliori. */
+    guida(tratti, fuori) {
+      for (const lista of strade.values())
+        for (const [[ax, az, bx, bz], tipo, nome] of lista) {
+          if (!fuori((ax + bx) / 2, (az + bz) / 2)) continue;
+          const s = { type: tipo < 2 ? 1 : 2, w: LARGHEZZE[tipo], name: nome >= 0 ? R.names[nome] : '', regione: true };
+          tratti.add(Math.min(ax, bx) - 9, Math.min(az, bz) - 9, Math.max(ax, bx) + 9, Math.max(az, bz) + 9, { s, a: [ax, az], b: [bx, bz] });
+        }
+    },
+    monta(opzioni) { return disegno({ R, ox, oz, k, strade, quota, tileM, base: () => base, telefono, ...opzioni }); },
+  };
+}
+
+// `coperti` è la maschera dei tasselli di città disegnati (64×64): lì la carta si buca
+function disegno({ R, ox, oz, k, strade, quota, tileM, base, telefono, scene, coperti, TASSELLO, mare }) {
+  const gruppo = new THREE.Group();
+  gruppo.name = 'friuli';
+  scene.add(gruppo);
+  // dove c'è la città (tassello disegnato) la carta si buca
+  function buca(material, nome) {
+    const prima = material.onBeforeCompile, sotto = material.customProgramCacheKey.call(material);
+    material.onBeforeCompile = (s, r) => {
+      prima?.call(material, s, r);
+      s.uniforms.coperti = { value: coperti };
+      s.vertexShader = 'varying vec2 vQui;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 quiP = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          quiP = instanceMatrix * quiP;
+        #endif
+        vQui = (modelMatrix * quiP).xz;`);
+      s.fragmentShader = 'varying vec2 vQui;\nuniform sampler2D coperti;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        vec2 casella = floor(vQui / ${TASSELLO.toFixed(1)}) + 32.0;
+        if (casella.x >= 0.0 && casella.y >= 0.0 && casella.x < 64.0 && casella.y < 64.0 && texture2D(coperti, (casella + 0.5) / 64.0).r > 0.5) discard;`);
+    };
+    material.customProgramCacheKey = () => `friuli-${nome}-${sotto}`;
+    return material;
+  }
+  const terra = buca(groundMaterial(R), 'terra');
+  terra.userData.suolo = true;
+  const asfalto = COLORI.map(c => buca(new THREE.MeshLambertMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'strada'));
+
+  const riquadri = new Map();                            // "i,j" → { passo, maglia }
+  function riquadro(i, j, passo) {
+    const g = tileGeometry(R, i * N, j * N, N, passo);
+    const pos = g.attributes.position;
+    // nelle città di mare il fondo della carta sta sotto la loro acqua
+    if (mare) for (let v = 0; v < pos.count; v++) if (pos.getY(v) <= 0.5 && pos.getY(v) > -100) pos.setY(v, pos.getY(v) - 4);
+    const m = new THREE.Mesh(g, terra);
+    m.position.set((R.x0 + i * tileM - ox) / k, -base(), R.z0 + j * tileM - oz);
+    m.scale.x = 1 / k;
+    return m;
+  }
+
+  // ---- strade e case sparse, solo nei riquadri vicini
+  const vicini = new Map();
+  function striscia(segmenti, larga) {
+    const pos = [], idx = [];
+    for (const [ax, az, bx, bz] of segmenti) {
+      const l = Math.hypot(bx - ax, bz - az);
+      if (l < 0.1) continue;
+      const nx = -(bz - az) / l * larga / 2, nz = (bx - ax) / l * larga / 2;
+      const t = tagli(R, ox + k * ax, oz + az, ox + k * bx, oz + bz);
+      const primo = pos.length / 3;
+      for (const u of t) {
+        const x = ax + (bx - ax) * u, z = az + (bz - az) * u, y = quota(x, z) + ALZO;
+        pos.push(x + nx, y, z + nz, x - nx, y, z - nz);
+      }
+      for (let i = 0; i + 1 < t.length; i++) { const a = primo + i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+  const corpo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const punta = new THREE.ConeGeometry(0.75, 0.5, 4).rotateY(Math.PI / 4).translate(0, 1.25, 0);
+  const muri = buca(new THREE.MeshLambertMaterial({ emissive: '#2a241c' }), 'casa');
+  const tetti = buca(new THREE.MeshLambertMaterial({ flatShading: true }), 'tetto');
+  const MURI = ['#f0d3a4', '#eab08a', '#f7e7c4', '#de9274', '#f1e6d8', '#dcbb98', '#fbf1dd'].map(rgb);
+  const TETTI = ['#b4603f', '#c2704a', '#a35038', '#99604a'].map(rgb);
+  function case_(i, j, segmenti) {
+    const celle = new Map();                             // tratti per caselle di 100 m: niente case in strada
+    for (const s of segmenti)
+      for (let a = Math.floor(Math.min(s[0], s[2]) / 100 - 0.2); a <= Math.floor(Math.max(s[0], s[2]) / 100 + 0.2); a++)
+        for (let b = Math.floor(Math.min(s[1], s[3]) / 100 - 0.2); b <= Math.floor(Math.max(s[1], s[3]) / 100 + 0.2); b++) {
+          const c = a * 100000 + b;
+          if (!celle.has(c)) celle.set(c, []);
+          celle.get(c).push(s);
+        }
+    const libero = (x, z) => !(celle.get(Math.floor(x / 100) * 100000 + Math.floor(z / 100)) || []).some(s => segmentDistance(x, z, ...s).d < 14);
+    const posti = [];
+    for (const [a, b, n] of R.houses) {
+      const cx = a * 180 + 90, cz = b * 180 + 90;
+      if (Math.floor((cx - R.x0) / tileM) !== i || Math.floor((cz - R.z0) / tileM) !== j) continue;
+      for (let q = 0; q < Math.min(telefono ? 4 : 8, Math.ceil(n / 4)); q++) {
+        const h = hash(a * 31 + q * 977, b * 53 + q * 131);
+        const x = (a * 180 + 15 + hash(q * 71 + a, b) % 150 - ox) / k, z = b * 180 + 15 + hash(b, q * 113 + a) % 150 - oz;
+        if (libero(x, z)) posti.push([x, z, h]);
+      }
+    }
+    if (!posti.length) return [];
+    const uno = new THREE.InstancedMesh(corpo, muri, posti.length), due = new THREE.InstancedMesh(punta, tetti, posti.length);
+    const o = new THREE.Object3D();
+    posti.forEach(([x, z, h], q) => {
+      o.position.set(x, quota(x, z) - 0.5, z);
+      o.rotation.set(0, (h % 16) / 16 * Math.PI, 0);
+      o.scale.set(8 + h % 7, 5.5 + h % 4, 8 + h % 5);
+      o.updateMatrix();
+      uno.setMatrixAt(q, o.matrix);
+      due.setMatrixAt(q, o.matrix);
+      uno.setColorAt(q, MURI[h % MURI.length]);
+      due.setColorAt(q, TETTI[h % TETTI.length]);
+    });
+    uno.computeBoundingSphere();
+    due.computeBoundingSphere();
+    return [uno, due];
+  }
+  function dettagli(i, j) {
+    const lista = strade.get(`${i},${j}`) || [];
+    const g = new THREE.Group();
+    for (let tipo = 0; tipo < 4; tipo++) {
+      const s = lista.filter(v => v[1] === tipo).map(v => v[0]);
+      if (s.length) g.add(new THREE.Mesh(striscia(s, LARGHEZZE[tipo]), asfalto[tipo]));
+    }
+    const case2 = case_(i, j, lista.map(v => v[0]));
+    if (case2.length) g.add(...case2);
+    return g;
+  }
+  const libera = g => g.traverse(o => {
+    if (o.isInstancedMesh) o.dispose();
+    else if (o.isMesh) o.geometry.dispose();
+  });
+
+  let dopo = 0;
+  return {
+    gruppo,
+    /** A ogni fotogramma: un riquadro per volta, per non fermare il disegno. */
+    aggiorna(x, z, dt) {
+      if ((dopo -= dt) > 0) return;
+      dopo = 0.15;
+      const mx = ox + k * x, mz = oz + z, ci = Math.floor((mx - R.x0) / tileM), cj = Math.floor((mz - R.z0) / tileM);
+      const n = Math.ceil(VISTA / tileM);
+      let primo = null;
+      for (let i = Math.max(0, ci - n); i <= Math.min(Math.ceil((R.nx - 1) / N) - 1, ci + n); i++)
+        for (let j = Math.max(0, cj - n); j <= Math.min(Math.ceil((R.nz - 1) / N) - 1, cj + n); j++) {
+          const d = Math.hypot(R.x0 + (i + 0.5) * tileM - mx, R.z0 + (j + 0.5) * tileM - mz);
+          const passo = d < tileM * 1.2 ? 1 : d < tileM * 2.2 ? 2 : 4, nome = `${i},${j}`, ha = riquadri.get(nome);
+          if (d > VISTA) { if (ha) { gruppo.remove(ha.maglia); ha.maglia.geometry.dispose(); riquadri.delete(nome); } continue; }
+          if ((!ha || ha.passo !== passo) && (!primo || d < primo.d)) primo = { i, j, passo, nome, d, ha };
+        }
+      if (primo) {
+        if (primo.ha) { gruppo.remove(primo.ha.maglia); primo.ha.maglia.geometry.dispose(); }
+        const maglia = riquadro(primo.i, primo.j, primo.passo);
+        gruppo.add(maglia);
+        riquadri.set(primo.nome, { passo: primo.passo, maglia });
+      }
+      // strade e case: il riquadro dove si è e quelli che si toccano entro 4 km
+      const servono = new Set();
+      for (const u of [-4000, 0, 4000]) for (const v of [-4000, 0, 4000]) servono.add(`${Math.floor((mx + u - R.x0) / tileM)},${Math.floor((mz + v - R.z0) / tileM)}`);
+      for (const [nome, g] of vicini) if (!servono.has(nome)) { gruppo.remove(g); libera(g); vicini.delete(nome); }
+      const manca = [...servono].find(nome => !vicini.has(nome));
+      if (manca) {
+        const g = dettagli(...manca.split(',').map(Number));
+        vicini.set(manca, g);
+        gruppo.add(g);
+      }
+    },
+  };
+}

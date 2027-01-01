@@ -345,7 +345,7 @@ const emi = new THREE.HemisphereLight('#fff', '#444', 1);
 const sole = new THREE.DirectionalLight('#fff', 1);
 sole.position.set(-0.75, 0.42, 0.5);
 scene.add(emi, sole);
-const dueLivelli = PIANI && montaPiani({ city, dati: PIANI.dati, tratti, scene });
+const dueLivelli = PIANI && montaPiani({ city, dati: PIANI.dati, tratti, vie: strade, gallerie: PIANI.strade, scene });
 // le città di mare (js/prova-mare.js): acqua, fondo e riva
 const datiMare = await caricaMare(CITTA, indice, leggiDati);
 const mare = datiMare && montaMare({ mare: datiMare, city, scene, lontano: LONTANO, strada: (x, z) => !!sullaStrada(x, z, 1) && !monumenti?.impalcato?.(x, z) });

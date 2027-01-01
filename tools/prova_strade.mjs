@@ -9,6 +9,7 @@ const p = await b.newPage();
 await p.goto(`${process.argv[2] ?? 'http://localhost:8765'}/prova-osm.html`);
 await p.waitForFunction(() => window.zona, null, { timeout: 400000, polling: 1000 });
 const r = await p.evaluate(async () => {
+  await window.zona.aspetta(0, 0, 800);
   const { terreno, lisce } = window.zona, { sulPavimento, FLOOR } = await import('./js/sangiovanni.js');
   let punti = 0, storti = 0, ripidi = 0, loggia = 0;
   const peggio = [];

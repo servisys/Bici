@@ -10,12 +10,20 @@ const el = (tag, proprieta, ...figli) => {
 };
 const VERDI = '#c4d6a8', PIAZZE = '#f4f0e6', ACQUA = '#8fbbd9', CASE = '#c9bfae';
 
-export function mappa({ dati, coppie, strade, edifici, city, scene, posti, ride, mezzo, porta, avviso }) {
+// la città arriva a pezzi: strade tutte subito; case, prati e rogge da pezzi(), quelli montati
+export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, porta, avviso }) {
   const larghe = strade.map(s => ({ s, box: scatola(s.p) }));
-  const case_ = edifici.map(b => ({ p: b.anelli[0], box: b.box }));
-  const aree = Object.entries({ green: VERDI, paved: PIAZZE, pitch: '#e0b49c', water: ACQUA })
-    .flatMap(([k, colore]) => dati.areas[k].map(anelli => { const a = anelli.map(coppie); return { a, colore, box: scatola(a[0]) }; }));
-  const rogge = dati.water.map(([w, p]) => { const q = coppie(p); return { w: w / 10, p: q, box: scatola(q) }; });
+  const fatti = new WeakMap();
+  function diTassello(t) {
+    let d = fatti.get(t);
+    if (!d) fatti.set(t, d = {
+      case_: t.edifici.map(b => ({ p: b.anelli[0], box: b.box })),
+      aree: Object.entries({ green: VERDI, paved: PIAZZE, pitch: '#e0b49c', water: ACQUA })
+        .flatMap(([k, colore]) => t.areas[k].map(anelli => { const a = anelli.map(coppie); return { a, colore, box: scatola(a[0]) }; })),
+      rogge: t.water.map(([w, p]) => { const q = coppie(p); return { w: w / 10, p: q, box: scatola(q) }; }),
+    });
+    return d;
+  }
   function scatola(p) {
     const xs = p.map(q => q[0]), zs = p.map(q => q[1]);
     return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
@@ -28,7 +36,8 @@ export function mappa({ dati, coppie, strade, edifici, city, scene, posti, ride,
     g.lineCap = g.lineJoin = 'round';
     g.fillStyle = '#e9e6dc';
     g.fillRect(x0, z0, x1 - x0, z1 - z0);
-    for (const z of aree) {
+    const dati = pezzi().map(diTassello);
+    for (const z of dati.flatMap(d => d.aree)) {
       if (!dentro(z.box)) continue;
       g.fillStyle = z.colore;
       g.beginPath();
@@ -36,7 +45,7 @@ export function mappa({ dati, coppie, strade, edifici, city, scene, posti, ride,
       g.fill('evenodd');
     }
     g.strokeStyle = ACQUA;
-    for (const r of rogge) if (dentro(r.box)) { g.lineWidth = r.w; g.beginPath(); traccia(g, r.p); g.stroke(); }
+    for (const r of dati.flatMap(d => d.rogge)) if (dentro(r.box)) { g.lineWidth = r.w; g.beginPath(); traccia(g, r.p); g.stroke(); }
     const vie = larghe.filter(v => dentro(v.box));
     for (const [colore, extra] of [['#b9b2a2', 2], ['#fff', 0]]) {
       g.strokeStyle = colore;
@@ -44,7 +53,7 @@ export function mappa({ dati, coppie, strade, edifici, city, scene, posti, ride,
     }
     g.fillStyle = CASE;
     g.beginPath();
-    for (const c of case_) if (dentro(c.box)) { traccia(g, c.p); g.closePath(); }
+    for (const d of dati) for (const c of d.case_) if (dentro(c.box)) { traccia(g, c.p); g.closePath(); }
     g.fill();
   }
 
@@ -109,16 +118,18 @@ export function mappa({ dati, coppie, strade, edifici, city, scene, posti, ride,
     posto: document.getElementById('tools'),
   });
 
-  // ---- la mappa grande: tutto il centro, un pixel al metro (e mezzo sul telefono)
-  const R = dati.r, SCALA = matchMedia('(pointer: coarse)').matches ? 1.2 : 1;
+  // ---- la mappa grande: due chilometri e mezzo attorno a chi guida, un pixel al metro circa
+  const R = 2500, SCALA = matchMedia('(pointer: coarse)').matches ? 0.6 : 0.7;
+  let cx0 = 0, cz0 = 0;                // il centro della mappa aperta
   function apri() {
     carta.hidden = !carta.hidden;
     if (carta.hidden) { grande.width = grande.height = 1; nav.chiudiScelta(); return; }   // si libera la memoria
     const lato = Math.round(2 * R * SCALA);
     grande.width = grande.height = lato;
-    const g = grande.getContext('2d'), inTela = (x, z) => [(x + R) * SCALA, (z + R) * SCALA];
-    g.save(); g.scale(SCALA, SCALA); g.translate(R, R); disegna(g, -R, -R, R, R); g.restore();
-    nomi(g, -R, -R, R, R, inTela, 13);
+    cx0 = ride().x; cz0 = ride().z;
+    const g = grande.getContext('2d'), inTela = (x, z) => [(x - cx0 + R) * SCALA, (z - cz0 + R) * SCALA];
+    g.save(); g.scale(SCALA, SCALA); g.translate(R - cx0, R - cz0); disegna(g, cx0 - R, cz0 - R, cx0 + R, cz0 + R); g.restore();
+    nomi(g, cx0 - R, cz0 - R, cx0 + R, cz0 + R, inTela, 13);
     nav.sullaMappa(g, inTela, 8);
     const me = ride();
     freccia(g, ...inTela(me.x, me.z), Math.PI - me.heading, 20);
@@ -130,8 +141,7 @@ export function mappa({ dati, coppie, strade, edifici, city, scene, posti, ride,
   chiudi.onclick = apri;
   grande.onclick = e => {
     const q = grande.getBoundingClientRect();
-    const x = (e.clientX - q.left) * grande.width / q.width / SCALA - R, z = (e.clientY - q.top) * grande.height / q.height / SCALA - R;
-    if (Math.hypot(x, z) > R - 60) return;
+    const x = (e.clientX - q.left) * grande.width / q.width / SCALA - R + cx0, z = (e.clientY - q.top) * grande.height / q.height / SCALA - R + cz0;
     nav.tocco(x, z, () => { if (porta(x, z)) apri(); else avviso('Lì vicino non ci sono strade'); });
   };
   addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !nav.aperto) apri(); if (e.code === 'Escape' && !carta.hidden) apri(); });

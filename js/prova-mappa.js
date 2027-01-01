@@ -11,7 +11,7 @@ const el = (tag, proprieta, ...figli) => {
 const VERDI = '#c4d6a8', PIAZZE = '#f4f0e6', ACQUA = '#8fbbd9', CASE = '#c9bfae';
 
 // la città arriva a pezzi: strade tutte subito; case, prati e rogge da pezzi(), quelli montati
-export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, porta, avviso }) {
+export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, porta, avviso, bersaglio }) {
   const larghe = strade.map(s => ({ s, box: scatola(s.p) }));
   const fatti = new WeakMap();
   function diTassello(t) {
@@ -159,6 +159,12 @@ export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, 
     disegna(g, me.x - r, me.z - r, me.x + r, me.z + r);
     g.restore();
     nav.sullaMappa(g, inTela, 7);
+    const meta = bersaglio?.();                                          // la tappa del giro, anche sul bordo
+    if (meta) {
+      const [x, y] = inTela(meta.x, meta.z), dx = x - lato / 2, dy = y - lato / 2, k = Math.min(1, (lato / 2 - 10) / (Math.hypot(dx, dy) || 1));
+      g.fillStyle = '#ff8a00';
+      g.beginPath(); g.arc(lato / 2 + dx * k, lato / 2 + dy * k, 8, 0, 7); g.fill();
+    }
     if (!me.flies) nomi(g, me.x - r * 0.75, me.z - r * 0.75, me.x + r * 0.75, me.z + r * 0.75, inTela, 17);
     freccia(g, lato / 2, lato / 2, Math.PI - me.heading, 12);
   }

@@ -6,14 +6,14 @@ export const TAPPE = [1, 2, 5, 6, 8, 7, 9, 10, 0];
 const orologio = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // scena: dove mettere il fascio di luce (coordinate di Udine); mezzo(): quello in uso, un record per mezzo
-export function creaGiro({ scena, mezzo, avviso }) {
+export function creaGiro({ scena, mezzo, avviso, prefisso = '' }) {     // prefisso: record a parte per la base nuova
   const $ = id => document.getElementById(id);
   const fascio = new THREE.Mesh(
     new THREE.CylinderGeometry(3, 3, 120, 20, 1, true),
     new THREE.MeshBasicMaterial({ color: '#ff8a00', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   fascio.visible = false;
   scena.add(fascio);
-  const chiave = () => mezzo() === 'bici' ? 'udine-giro' : `udine-giro-${mezzo()}`;
+  const chiave = () => prefisso + (mezzo() === 'bici' ? 'udine-giro' : `udine-giro-${mezzo()}`);
   const migliore = () => { try { return +localStorage.getItem(chiave()) || 0; } catch { return 0; } };
   let tappe = [], quota = null;
   return {

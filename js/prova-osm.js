@@ -15,6 +15,8 @@ import { tingiFoto } from './photos.js';
 import { effetti } from './prova-effetti.js';
 import { loadOrto, ortoGLSL, RIQUADRI } from './orto.js';
 import { mappa } from './prova-mappa.js';
+import { giroMonumenti, luoghiUdine } from './prova-giro.js';
+import { segna, fase, preparaShader, riepilogo } from './prova-avvio.js';
 import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
 
@@ -56,6 +58,8 @@ const coppie = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push
 
 // ---- terreno: il rilievo LiDAR, spianato sotto le strade (tools/strade_osm.py). La stessa griglia
 // serve per disegnare e per camminarci: niente ruote sotto il prato
+segna('dati');
+await fase('Preparo monumenti e strade…');
 // l'ortofoto della Regione (js/orto.js, IODL 2.0) su tetti e terreno fuori dalla carreggiata; forme e
 // larghezze restano quelle di OpenStreetMap, Overture, LiDAR e Regione. Con ?orto=no non si carica
 const orto = loadOrto('udine');
@@ -78,6 +82,8 @@ const FITTO = 5;
 const lisce = stradeLisce(indice.roads.map(([type, w, , p]) => ({ type, w: w / 10, p: coppie(p) })),
   (await fetch('data/profili/udine.json').then(r => r.json())).punti,
   (x, z) => triangolo(quoteLontane, LONTANO.nx, Math.max(0, Math.min(LONTANO.nx - 1.001, (x - LONTANO.x0) / LONTANO.passo)), Math.max(0, Math.min(LONTANO.nz - 1.001, (z - LONTANO.z0) / LONTANO.passo))));
+segna('strade');
+await fase('Costruisco il centro di Udine…');
 // il colle non entra mai sotto la loggia di San Giovanni, che ha il suo pavimento piano
 const asciutto = (x, z, y) => monumenti && sulPavimento(x, z, -1.4) ? Math.min(y, FLOOR - 0.15) : y;
 function* adatta(t) {
@@ -994,18 +1000,21 @@ for (const m of Object.values(MEZZI)) m.ride.object.visible = m.ride === ride;
 ride.x = ride.z = 0;
 await vai(0);
 comandi.mezzo(mezzo, ride);
-$('attesa').remove();
+segna('città');
 
 altri = altriMezzi({ MEZZI, city, terreno: { x0: LONTANO.x0, z0: LONTANO.z0, nx: LONTANO.nx, nz: LONTANO.nz, cell: LONTANO.passo }, scene, camera, renderer, emi, comandi, tasti, avviso, scegli, ride: () => ride, mezzo: () => mezzo });
 altri.cambia(mezzo);
 cambiati();
 
 // la luce e gli effetti del gioco (cielo e meteo veri, ombre, grafica): js/prova-effetti.js
+window.zona = null;                  // sennò il riquadro con id «zona» passa per l'oggetto delle prove
 fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comuni: [pietra, alzate], vetroLampione, disegnati, city, mezzi: Object.values(MEZZI).map(m => m.ride.object),
   pezzi: () => [...pronti.values()].filter(t => t.fatto) });
 
 // minimappa, mappa grande e navigatore: js/prova-mappa.js
-const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), city, scene, posti: POSTI, ride: () => ride, mezzo: () => mezzo, avviso,
+const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), city, scene, ride: () => ride, mezzo: () => mezzo, avviso,
+  posti: [...POSTI, ...luoghiUdine().filter(l => !POSTI.some(p => p[0] === l.name)).map(l => [l.name, l.x, l.z])],
+  bersaglio: () => tour?.bersaglio(),
   porta: (x, z) => {
     const r = city.nearestRoad(x, z, 250, s => s.type !== 0 && s.type !== 6);
     if (!r) return false;
@@ -1016,8 +1025,15 @@ const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t
 // auto, ciclisti e pedoni: js/prova-traffico.js (dopo gli effetti, che non li devono trattare da muri)
 const giro = traffico({ strade, city, scene, avviso });
 
+// il giro dei monumenti a tempo: js/prova-giro.js
+const tour = giroMonumenti({ scene, city, ride: () => ride, mezzo: () => mezzo, avviso, parti: () => vai(0) });
+// gli shader si preparano tutti insieme, con la pagina ancora coperta
+await preparaShader(renderer, scene, camera);
+$('attesa').remove();
+riepilogo();
+
 // per le prove automatiche
-window.zona = { giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {
@@ -1031,6 +1047,7 @@ renderer.setAnimationLoop(ora => {
   if (!altri.inquadra(dt, vista)) inquadra(dt, ora / 1000);
   altri.dopo(dt, vista);
   carta.aggiorna(dt);
+  tour.aggiorna(dt);
   orto?.update(ride.x, ride.z);
   giro.aggiorna(dt, ride, mezzo, camera);
   volta.position.copy(camera.position);

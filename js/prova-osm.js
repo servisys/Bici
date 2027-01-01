@@ -345,16 +345,19 @@ for (const s of strade) {
   const xs = s.p.map(p => p[0]), zs = s.p.map(p => p[1]);
   s.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
 }
+const CAMPAGNA = ['lauzacco', 'talmassons', 'aquileia'].includes(CITTA);
 const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO, seme = t.i * 977 + t.j * 131;
-  g.fillStyle = '#77716a';
+  g.fillStyle = CAMPAGNA ? '#5f6b45' : '#77716a';      // in campagna (come nel gioco) attorno alle case è verde
   g.fillRect(x0, z0, TASSELLO, TASSELLO);
   for (let i = 0; i < 1600; i++) {                       // grana, perché non sembri cartoncino
     g.fillStyle = caso(i + seme, 3) > 0.5 ? '#ffffff0b' : '#0000000e';
     g.fillRect(x0 + caso(i + seme) * TASSELLO, z0 + caso(i + seme, 1) * TASSELLO, 3 + caso(i, 2) * 9, 3 + caso(i, 4) * 9);
   }
   poligoni(g, t.areas.sand ?? [], '#c9b48a');              // spiagge
+  poligoni(g, t.areas.field ?? [], '#6c7047');              // campi e vigne
   poligoni(g, t.areas.green, '#55663f');
+  poligoni(g, monumenti?.prati ?? [], '#55663f');           // i prati dei colli messi dal gioco
   poligoni(g, t.areas.paved, '#8f867a');
   poligoni(g, t.areas.pitch, '#8a5c48');
   poligoni(g, t.areas.water, '#25486a');
@@ -411,6 +414,7 @@ function mascheraDi(t, sue) {
   const m = dipinto(t, lato, g => {
     g.fillStyle = '#000';
     g.fillRect(x0, z0, TASSELLO, TASSELLO);
+    poligoni(g, t.areas.field ?? [], '#f00');
     poligoni(g, t.areas.green, '#f00');
     poligoni(g, t.areas.pitch, '#f00');
     poligoni(g, t.areas.paved, '#000');

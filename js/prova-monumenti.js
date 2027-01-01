@@ -10,12 +10,13 @@ import { Mesh } from './geom.js';
 import { landmarkOf, piazza } from './landmarks.js';
 import { addPhotos } from './photos.js';
 import { planPortici, photoPortici } from './portici.js';
-import { loggiaSanGiovanni } from './sangiovanni.js';
+import { loggiaSanGiovanni, inLoggia } from './sangiovanni.js';
 import { addChiosco } from './chiosco.js';
 import { weather, contactMaterial } from './patina.js';
 import { MERCATOVECCHIO, altezza } from './mercatovecchio.js';
 import { SHAPE as TERRAPIENO } from './liberta.js';
 import { inSanGiacomo, giacomoRise } from './sangiacomo.js';
+import { pianoScalone, disegnaScalone } from './prova-scalone.js';
 
 export const NOMI = {
   liberta: 'Piazza Libertà', castello: 'Castello e salita', giacomo: 'Piazza Matteotti', manin: 'Porta e via Manin',
@@ -79,11 +80,26 @@ function raccolta(cella = 20) {
   };
 }
 
+// A destra della fontana di piazza Libertà, dietro la loggia, dal vero è in piano: il rilievo del
+// colle lì lascia una gobba di un metro. Il suolo scende diritto dal muro del terrapieno (0,5 m, dove
+// il muro finisce) alla quota misurata pochi metri più a sud
+function pianoDietroLoggia(G) {
+  const suolo = G.ground, piedi = G.height, limita = f => (x, z) => {
+    const y = f(x, z);
+    if (x < 59 || x > 80 || z < -52 || z > -12 || dentro(TERRAPIENO, x, z) || inLoggia(x, z)) return y;
+    const piano = Math.max(suolo(x, -12), 0.5 - Math.max(0, x - 63) * 0.1);
+    return y - Math.max(0, y - piano) * Math.min(1, (z + 52) / 8);   // verso nord si raccorda al colle
+  };
+  G.ground = limita(suolo); G.height = limita(piedi);
+}
+
 export async function preparaMonumenti(raggio) {
   const chiesti = new URLSearchParams(location.search).get('monumenti');
   if (chiesti === 'no') return null;
   const attivi = new Set(chiesti ? chiesti.split(',').filter(g => NOMI[g]) : Object.keys(NOMI));
   const G = await loadCity('data/udine.json', 'udine');
+  pianoDietroLoggia(G);
+  const scalone = attivi.has('castello') ? pianoScalone(G) : null;
   const foto = [];
   for (const u of ['data/facciate.json', 'data/mapillary.json'])
     foto.push(...await fetch(u).then(r => r.ok ? r.json() : []).catch(() => []));
@@ -375,6 +391,7 @@ export async function preparaMonumenti(raggio) {
         for (let i = v * 2; i < v * 2 + 6; i++) e.uv.push(m.uv[i]);
       }
     for (const g of attivi) extra[g].piazza = rifila(extra[g].piazza);
+    if (scalone) disegnaScalone(scalone, extra.castello);
     const veli = [...G.sheets];
     G.sheets.length = 0;
 
@@ -435,6 +452,6 @@ export async function preparaMonumenti(raggio) {
   return {
     attivi, pesi, terreno, alza, coperto, costruisci, muri: muriGioco, gradini,
     vicino: (x, z, r) => [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]].some(([u, v]) => peso(x + u, z + v) > 0),
-    occupato: (x, z) => pieno(x, z) || sulPiano(x, z),
+    occupato: (x, z) => pieno(x, z) || sulPiano(x, z) || !!G.sentiero?.(x, z),
   };
 }

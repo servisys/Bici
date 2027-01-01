@@ -219,7 +219,7 @@ export function addChiosco(city, scene) {
   // cartello "love FOOD street", in piedi davanti al banco e rivolto al prato
   for (const u of [3.45, 4.45]) blocco(u - 0.025, u + 0.025, 5.18, 5.23, 0, 1.95, NERO);
   blocco(3.45, 4.45, 5.17, 5.2, 0.55, 1.9, BIANCO);
-  new THREE.TextureLoader().load('assets/chiosco/insegna-love-food-street.jpg', map => {
+  if (!city.prova) new THREE.TextureLoader().load('assets/chiosco/insegna-love-food-street.jpg', map => {    // la prova non attacca foto
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
     const m = new Mesh();

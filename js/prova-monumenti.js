@@ -8,7 +8,6 @@ import { World } from './world.js';
 import { makeTextures } from './textures.js';
 import { Mesh } from './geom.js';
 import { landmarkOf, piazza } from './landmarks.js';
-import { addPhotos } from './photos.js';
 import { planPortici, photoPortici } from './portici.js';
 import { loggiaSanGiovanni, inLoggia } from './sangiovanni.js';
 import { addChiosco } from './chiosco.js';
@@ -110,6 +109,12 @@ export async function preparaMonumenti(raggio) {
   for (const u of ['data/facciate.json', 'data/mapillary.json'])
     foto.push(...await fetch(u).then(r => r.ok ? r.json() : []).catch(() => []));
   const conFoto = new Set(foto.map(e => e.edificio));
+  // le foto servono solo per i modelli: da ognuna il colore del muro e il tipo di finestre
+  const tinte = await fetch('data/prova-facciate.json').then(r => r.json());
+  const fronti = foto.flatMap(e => {
+    const muro = tinte[e.file.split('/').pop().replace(/\.\w+$/, '')];
+    return muro ? [{ ...e, muro }] : [];
+  });
 
   // gli edifici del gioco da disegnare, ognuno nel suo gruppo
   const miei = [];
@@ -184,53 +189,6 @@ export async function preparaMonumenti(raggio) {
     const p = peso(x, z);   // si sfuma come il suolo: niente scalino al bordo della zona
     return p > 0 ? p * (Math.max(0, G.height(x, z) - G.ground(x, z)) + (attivi.has('giacomo') ? giacomoRise(x, z) : 0)) : 0;
   };
-
-  // ---- le case del gioco lasciano libere le vie della prova, come quelle automatiche. Il gioco le ha
-  // disegnate sulle sue vie: qui un angolo poteva restare in mezzo (verso Mercatovecchio restavano
-  // 3 m). I monumenti modellati a mano non si spostano
-  function arretra(vie, cerchio) {
-    for (const m of miei) {
-      const { b } = m;
-      // le case con la facciata fotografata stanno dove sono misurate: spostandole la foto restava
-      // davanti al muro, come una seconda facciata
-      if (b.landmark || conFoto.has(b.i)) continue;
-      const r = b.rings[0], n = r.length / 2;
-      let cx = 0, cz = 0;
-      for (let i = 0; i < n; i++) { cx += r[2 * i] / n; cz += r[2 * i + 1] / n; }
-      // il tratto di via che passa ben dentro la casa è un androne o un portico: quello non sposta muri
-      const dentroCasa = (x, z) => dentro(m.anello, x, z) && m.anello.every((a, i) => {
-        const c = m.anello[(i + 1) % m.anello.length];
-        return cerchio(x, z, a[0], a[1], c[0], c[1]) > 2;
-      });
-      const passaDentro = ([ax, az, bx, bz]) => [0, 0.2, 0.4, 0.6, 0.8, 1].some(t => dentroCasa(ax + (bx - ax) * t, az + (bz - az) * t));
-      const spinta = (x, z) => {
-        let px = x, pz = z;
-        for (const v of vie)
-          for (const tratto of v.tratti(px, pz, 5)) {
-            if (passaDentro(tratto)) continue;
-            const [ax, az, bx, bz] = tratto, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
-            if (!l) continue;
-            const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (l * l)));
-            const qx = ax + dx * t, qz = az + dz * t, d = Math.hypot(px - qx, pz - qz), meta = Math.min(v.w / 2, 3.5);
-            if (d >= meta) continue;
-            // dalla parte dove sta la casa, non da quella dove è finito l'angolo
-            const verso = Math.sign((cx - qx) * -dz + (cz - qz) * dx) || 1;
-            px = qx - dz / l * verso * meta; pz = qz + dx / l * verso * meta;
-          }
-        return [px, pz];
-      };
-      let mosso = false;
-      for (const anello of b.rings)
-        for (let i = 0; i < anello.length; i += 2) {
-          const [x, z] = spinta(anello[i], anello[i + 1]);
-          if (x !== anello[i] || z !== anello[i + 1]) { anello[i] = x; anello[i + 1] = z; mosso = true; }
-        }
-      if (!mosso) continue;
-      m.anello = anelloDi(b);   // i controlli su dove c'è casa usano la sagoma spostata
-      const xs = m.anello.map(p => p[0]), zs = m.anello.map(p => p[1]);
-      b.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
-    }
-  }
 
   // ---- il selciato dei monumenti è fatto a quadretti: dove finisce restavano i denti di sega sul
   // suolo della prova. Si ricalcola il contorno, diritto, e si ridisegna seguendo il terreno
@@ -330,11 +288,6 @@ export async function preparaMonumenti(raggio) {
     const finestre = [...textures.night.map((t, i) => [`f${i}`, t]), ['shop', textures.nightShop], ['door', textures.nightDoor]]
       .map(([k, t]) => Object.assign(mats[k], { emissiveMap: t }));
 
-    arretra(vie, (x, z, ax, az, bx, bz) => {
-      const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-      return Math.hypot(x - ax - dx * t, z - az - dz * t);
-    });
-
     // La città del gioco tiene muri per tutte le case: qui servono solo quelli dei monumenti
     G.walls = muri;
     G.sheets = [];
@@ -358,7 +311,7 @@ export async function preparaMonumenti(raggio) {
 
     // un mondo senza tasselli: dà accesso a come World disegna case e monumenti
     const mondo = Object.assign(Object.create(World.prototype), {
-      city: G, scene: null, mats, textures, photos: foto, facciate: null, tetti: null, conFoto,
+      city: G, scene: null, mats, textures, photos: [], facciate: null, tetti: null, conFoto: new Set(), fronti,
       openPhotos: foto.filter(e => e.portico?.luci?.length), fissi: [], interi: [], index: new Map(),
     });
 
@@ -410,12 +363,11 @@ export async function preparaMonumenti(raggio) {
       mondo.addBuildings(suoi, gruppo, M => {
         for (const [k, m] of Object.entries(extra[g]))
           for (const c of ['p', 'c', 'uv']) for (const v of m[c]) M[k][c].push(v);
-        photoPortici(G, sueFoto, M, gruppo);
-        if (g === 'liberta' && loggia) loggiaSanGiovanni(G, loggia, M, gruppo);
+        photoPortici(G, sueFoto, M, gruppo, true);
+        if (g === 'liberta' && loggia) loggiaSanGiovanni(G, loggia, M, gruppo, true);
       });
       for (const s of G.sheets) s.add(gruppo);
       G.sheets.length = 0;
-      addPhotos(sueFoto, G, gruppo);
       if (g === 'altri') addChiosco(G, gruppo);
     }
     // i soffitti in colore pieno (Loggia del Lionello) creati da piazza()

@@ -727,7 +727,8 @@ export class World {
             if (!continues(city, porch, end))
               for (const [t0, t1] of kept(city, porch, a.x, a.y, b2.x, b2.y)) M.plain.wall(a.clone().lerp(b2, t0), a.clone().lerp(b2, t1), base - 0.6, ground, color);
           M.plain.quad([p.x, ground, p.y], [q.x, ground, q.y], [qi.x, ground, qi.y], [pi.x, ground, pi.y], INSIDE);
-          arcadeRun(M.plain, M.stone, p, q, base, ground - base, 3.4, style?.colonne ? rgb(style.colonne) : STONE, color, false);
+          arcadeRun(M.plain, M.stone, p, q, base, ground - base, 3.4, style?.colonne ? rgb(style.colonne) : STONE, color, false,
+            b.i === 15139);                  // il Monte di Pietà ha pilastri quadrati a bugne (foto in assets/portici)
         } else {
           const G = M[len < 2 ? 'plain' : street === 'portico' ? 'shop' : street];
           pierced(G, p, q, floorAt(p), floorAt(q), ground, color, low, 0, len < 2 ? 0.2 : bays, 1);

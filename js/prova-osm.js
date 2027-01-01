@@ -6,6 +6,7 @@ import { Bike } from './bike.js';
 import { Walker, Car, Helicopter } from './mezzi.js';
 import { joypad } from './joypad.js';
 import { segmentDistance } from './data.js';
+import { distanzaTriangolo } from './ingombri.js';
 import { preparaMonumenti } from './prova-monumenti.js';
 import { tingiFoto } from './photos.js';
 
@@ -562,13 +563,14 @@ function scegli(id) {
   comandi.mezzo(id, ride);
   $('btn-ride').textContent = MEZZI[id].name;
   const r = !ride.flies && city.nearestRoad(da.x, da.z, 600, s => s.type !== 0 && s.type !== 6);
-  if (r && da !== ride) ride.place(r.x, r.z, r.heading); else ride.place(da.x, da.z, da.heading);
+  if (ride.flies) ride.place(da.x, da.z, da.heading);
+  else posa(da.x, da.z, da.heading, 0.8, 6);              // si resta dove si è, se si può
   if (ride.flies) vista = 1;
   camPos = null;
 }
 const tornaInStrada = () => {
   const r = city.nearestRoad(ride.x, ride.z, 600, s => s.type !== 0 && s.type !== 6);
-  if (r) ride.place(r.x, r.z, r.heading);
+  if (r) posa(r.x, r.z, r.heading, 0.8, 6);
   camPos = null;
 };
 const VISTE = ['In sella', 'Da dietro', 'Dall’alto', 'Panorama'];
@@ -607,12 +609,66 @@ for (let k = 0; k < 24; k++) {
 }
 POSTI[0] = ['Piazza Libertà', largo[0], largo[1], guarda[0]];
 POSTI.push(['Piazza Matteotti', -146, 31, Math.PI]);
+// ---- dove si può partire: sulla strada, niente sopra la testa, spazio attorno e davanti. Vale per
+// l'avvio, per «Vai», per il cambio di mezzo e per «torna in strada»
+// che cosa dei monumenti sta sopra la testa (volte, logge, portici), a quadretti di un metro. Si
+// legge subito, finché le forme sono in memoria
+const soffitti = new Set();
+const quadretto = (x, z) => Math.floor(x) * 100000 + Math.floor(z);
+for (const nome of Object.keys(monumenti?.pesi ?? {})) {
+  const gruppo = scene.getObjectByName(nome);
+  gruppo?.updateMatrixWorld(true);
+  gruppo?.traverse(o => {
+    const a = o.isMesh && !o.isInstancedMesh && o.geometry.attributes.position;
+    if (!a?.array) return;
+    const idx = o.geometry.index?.array, n = idx ? idx.length : a.count, v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (let t = 0; t + 2 < n; t += 3) {
+      const [p, q, r] = v.map((u, k) => u.fromBufferAttribute(a, idx ? idx[t + k] : t + k).applyMatrix4(o.matrixWorld));
+      if (Math.abs((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x)) < 0.05) continue;       // un muro, non un soffitto
+      const alto = Math.min(p.y, q.y, r.y) - suolo((p.x + q.x + r.x) / 3, (p.z + q.z + r.z) / 3);
+      if (alto < 2.2 || alto > 25) continue;
+      for (let x = Math.floor(Math.min(p.x, q.x, r.x)); x <= Math.max(p.x, q.x, r.x); x++)
+        for (let z = Math.floor(Math.min(p.z, q.z, r.z)); z <= Math.max(p.z, q.z, r.z); z++)
+          if (distanzaTriangolo(x + 0.5, z + 0.5, p.x, p.z, q.x, q.z, r.x, r.z) < 0.3) soffitti.add(quadretto(x, z));
+    }
+  });
+}
+const inCasa = griglia(12);
+for (const b of edifici) inCasa.add(...b.box, b);
+const coperto = (x, z) => soffitti.has(quadretto(x, z)) || [...inCasa.near(x, z, 0.1)].some(b => dentro(b.anelli[0], x, z));
+const spazio = (x, z, r) => [...city.walls.near(x, z, r)].reduce((d, w) => w.step ? d : Math.min(d, segmentDistance(x, z, ...w).d), r);
+function libero(x, z, h, largo, avanti) {
+  const s = sullaStrada(x, z, -0.2);
+  const suGradini = (u, v) => MEZZI.piedi.ride.onStairs(u, v) || (monumenti?.alza(u, v) ?? 0) > 0.3;      // né su scale né su ripiani
+  if (!s || s.type === 6 || coperto(x, z) || suGradini(x, z) || spazio(x, z, largo + 0.1) < largo) return false;
+  const dx = Math.sin(h), dz = Math.cos(h);
+  for (let d = 1.5; d <= avanti; d += 1.5)
+    if (coperto(x + dx * d, z + dz * d) || suGradini(x + dx * d, z + dz * d) || spazio(x + dx * d, z + dz * d, 2) < 0.9) return false;
+  if (largo >= 2)                                          // alla partenza niente volte nemmeno di fianco
+    for (let k = 0; k < 16; k++)
+      if (soffitti.has(quadretto(x + Math.cos(k * Math.PI / 8) * 5, z + Math.sin(k * Math.PI / 8) * 5))) return false;
+  return !coperto(x - dx * 4, z - dz * 4) && spazio(x - dx * 2, z - dz * 2, 2) >= 0.9;      // dietro sta la telecamera
+}
+// il punto libero più vicino a (x, z), possibilmente girati verso h
+function piazzola(x, z, h, largo = 2, avanti = 18) {
+  for (let r = 0; r <= 120; r += 2)
+    for (let k = 0, n = Math.max(1, Math.round(r * 2.5)); k < n; k++) {
+      const a = k / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      const via = city.nearestRoad(px, pz, 4, s => s.type !== 0 && s.type !== 6);
+      if (!via) continue;
+      for (const verso of [h, via.heading, via.heading + Math.PI])
+        if (libero(px, pz, verso, largo, avanti)) return { x: px, z: pz, heading: verso };
+    }
+  return { x, z, heading: h };
+}
+const posa = (x, z, h, largo, avanti) => { const p = piazzola(x, z, h, largo, avanti); ride.place(p.x, p.z, p.heading); };
 function vai(n) {
   const [, x, z, verso] = POSTI[n % POSTI.length];
   const r = city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);
   if (ride.flies) ride.place(x, z + 180, Math.PI);
-  else if (verso !== undefined) ride.place(x, z, verso);
-  else if (r) ride.place(r.x, r.z, r.heading);
+  else if (n % POSTI.length === 0) posa(x, z, verso, 3.5);          // la prima cosa che si vede: più aria
+  else if (verso !== undefined) posa(x, z, verso);
+  else if (r) posa(r.x, r.z, r.heading);
   camPos = null;
 }
 $('btn-ride').onclick = () => { const id = Object.keys(MEZZI); scegli(id[(id.indexOf(mezzo) + 1) % id.length]); };
@@ -714,7 +770,7 @@ comandi.mezzo(mezzo, ride);
 $('attesa').remove();
 
 // per le prove automatiche
-window.zona = { monumenti, scene, THREE, POSTI, city, camera, renderer, scegli, luce, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { monumenti, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 let prima = performance.now(), fotogrammi = 0, daQuando = prima;
 renderer.setAnimationLoop(ora => {

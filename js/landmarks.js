@@ -1134,11 +1134,12 @@ function colle(city, M) {
 function belvedere(city, M) {
   for (let i = 1; i < PARAPET.length; i++) {
     const [ax, az] = PARAPET[i - 1], [bx, bz] = PARAPET[i];
-    const len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / 3), turn = Math.atan2(bz - az, bx - ax);
+    const len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / (city.sentiero ? 1 : 3)), turn = Math.atan2(bz - az, bx - ax);
     for (let k = 0; k < n; k++) {
       const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n;
       const x = (x0 + x1) / 2, z = (z0 + z1) / 2, y = Math.min(city.height(x0, z0), city.height(x1, z1)) - 0.6;
       const top = Math.max(city.height(x0, z0), city.height(x1, z1)) + 0.75;
+      if (city.sentiero?.(x, z, 0.4)) continue;         // il varco dove arriva il percorso
       box(M.stone, x, y, z, len / n + 0.05, top - y, 0.45, rgb('#b9b2a2'), turn);
       box(M.stone, x, top, z, len / n + 0.15, 0.14, 0.6, rgb('#ddd7c8'), turn);
       city.walls.add(x0, z0, x1, z1, [x0, z0, x1, z1]);

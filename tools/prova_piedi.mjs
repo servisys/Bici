@@ -7,6 +7,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const SALITE = {                      // percorso a terra di ogni gradinata
   'scalinata del Castello': [[22.5, -81.5], [25.2, -85.6], [35.5, -99.5], [36.3, -100.6]],
+  'dalla cima della scalinata al piazzale': [[36.3, -100.6], [30.8, -103], [25.3, -106.5], [22.3, -109.6], [20.4, -113.8], [15.1, -116.9], [10.7, -123.8], [8.9, -130.1], [8.9, -135.8], [5.5, -142], [3, -147]],
+  'dal bivio verso l\'ingresso': [[22.3, -109.6], [31.8, -115.5], [53.8, -129.4], [52.6, -131.6]],
   'gradini a semicerchio del Castello': 'scalone:centro',
   'rampe dello scalone, sinistra': 'scalone:-1',
   'rampe dello scalone, destra': 'scalone:1',

@@ -88,7 +88,7 @@ function pianoDietroLoggia(G) {
     const y = f(x, z);
     if (x < 59 || x > 80 || z < -52 || z > -12 || dentro(TERRAPIENO, x, z) || inLoggia(x, z)) return y;
     const piano = Math.max(suolo(x, -12), 0.5 - Math.max(0, x - 63) * 0.1);
-    return y - Math.max(0, y - piano) * Math.min(1, (z + 52) / 8);   // verso nord si raccorda al colle
+    return y - Math.max(0, y - piano) * Math.min(1, (z + 52) / 8, (80 - x) / 4);   // a nord e a est si raccorda
   };
   G.ground = limita(suolo); G.height = limita(piedi);
 }

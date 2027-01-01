@@ -505,6 +505,8 @@ function angoliDalleProfondita() {
   incavo.uniforms.zeta.value = fondo.depthTexture;
   incavo.uniforms.punti.value.set(w, h);
   incavo.uniforms.lontano.value = vista.far;
+  incavo.uniforms.vicino.value = vista.near;
+  incavo.uniforms.logaritmo.value = renderer.capabilities.logarithmicDepthBuffer ? 1 : 0;
   incavo.uniforms.fuoco.value = vista.projectionMatrix.elements[5] / 2;
   passa(incavo, grezzo);
   liscia.uniforms.t.value = grezzo.texture;
@@ -593,7 +595,11 @@ function prepQuadro(w, h) {
     // davanti a lui. Sui piani, anche visti di taglio, l'inverso della distanza è lineare e torna zero,
     // purché si leggano punti esatti della griglia delle profondità
     const incavo = passata(`varying vec2 v; uniform sampler2D zeta; uniform vec2 punti; uniform float lontano, fuoco;
-      float metri(vec2 p) { return exp2(texture2D(zeta, p).x * log2(lontano + 1.0)) - 1.0; }
+      uniform float vicino, logaritmo;
+      float metri(vec2 p) {
+        float d = texture2D(zeta, p).x;
+        return logaritmo > 0.5 ? exp2(d * log2(lontano + 1.0)) - 1.0 : vicino * lontano / (lontano - d * (lontano - vicino));
+      }
       void main() {
         float z = metri(v), somma = 0.0;
         if (z < 140.0) {
@@ -618,7 +624,7 @@ function prepQuadro(w, h) {
           }
         }
         gl_FragColor = vec4(vec3(min(somma / 8.0 * 2.2, 1.0) * (1.0 - smoothstep(70.0, 140.0, z))), 1.0);
-      }`, { zeta: { value: null }, punti: { value: new THREE.Vector2() }, lontano: { value: 1 }, fuoco: { value: 1 } });
+      }`, { zeta: { value: null }, punti: { value: new THREE.Vector2() }, lontano: { value: 1 }, fuoco: { value: 1 }, vicino: { value: 0.3 }, logaritmo: { value: 0 } });
     const liscia = passata(`varying vec2 v; uniform sampler2D t; uniform vec2 punti;
       void main() {
         float somma = 0.0;
@@ -648,7 +654,8 @@ function passa(materiale, dove) {
 export function dopo() {
   if (!GRAFICA || !renderer) return;
   const alone = con('alone'), colore = con('colore'), fasci = aria.raggi.forza > 0.02;
-  const angoli = daVicino && con('angoli') && !TELEFONO && renderer.capabilities.logarithmicDepthBuffer;
+  // (nella base nuova la profondità è quella semplice: la passata sa leggere tutt'e due)
+  const angoli = daVicino && con('angoli') && !TELEFONO && (renderer.capabilities.logarithmicDepthBuffer || !!globalThis.XPLORE_GRAFICA);
   if (!alone && !colore && !fasci && !angoli && !con('grana')) return;
   const misura = renderer.getDrawingBufferSize(new THREE.Vector2()), w = misura.x, h = misura.y;
   prepQuadro(w, h);

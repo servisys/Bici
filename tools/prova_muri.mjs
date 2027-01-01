@@ -45,7 +45,7 @@ const esiti = await p.evaluate(async mezzi => {
   const colpo = (x, y, z, dx, dz, lontano) => {
     raggio.origin.set(x, y, z); raggio.direction.set(dx, 0, dz);
     let d;
-    for (let s = 0; s < lontano + 1.4; s += 1.4)
+    for (let s = 0; s < lontano + 0.5; s += 0.5)
       for (const T of griglia.get(Math.floor((x + dx * Math.min(s, lontano)) / 2) * 100000 + Math.floor((z + dz * Math.min(s, lontano)) / 2)) || []) {
         if (!raggio.intersectTriangle(T[0], T[1], T[2], false, q)) continue;
         const l = q.distanceTo(raggio.origin);
@@ -63,7 +63,7 @@ const esiti = await p.evaluate(async mezzi => {
     const caso = () => (seme = seme * 16807 % 2147483647) / 2147483647;
     const muri = { provati: 0, attraversati: [] }, vuoti = { provati: 0, fermi: [] };
     for (const [x0, z0, x1, z1] of [[-20, -80, 75, 5], [-15, -235, 110, -75], [-195, -40, -105, 35]])
-      for (let n = 0; n < 2500 && muri.provati + vuoti.provati < 1200 * (1 + (x0 < 0 ? 1 : 0)); n++) {
+      for (let n = 0, da = muri.provati + vuoti.provati; n < 5000 && muri.provati + vuoti.provati < da + 800; n++) {
         const x = x0 + caso() * (x1 - x0), z = z0 + caso() * (z1 - z0), a = caso() * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
         r.place(x, z, a);
         const y = Z.city.height(x, z), piedi = mezzo === 'piedi' ? r.piedi : y;

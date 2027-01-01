@@ -665,7 +665,7 @@ export class World {
       piece(from, 1, base(from), base(1), lowTint);
       zoccolo(from, 1);
     };
-    const floorAt = p => city.height(p.x, p.y) - 0.3;
+    const floorAt = p => b.sospeso ? ground : city.height(p.x, p.y) - 0.3;     // sospeso: il piano terra lo disegna la prova
     const nuova = this.facciate?.di(b);
 
     rings.forEach((ring, k) => {

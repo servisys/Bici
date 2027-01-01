@@ -83,6 +83,27 @@ export function stradeLisce(strade, punti, suolo, aMano = true) {
     }
   }
 
+  // In collina la pendenza limitata può lasciare due vie con quote diverse nello stesso incrocio, cioè un
+  // gradino: la differenza si spalma lungo la via, fino agli incroci vicini o in 60 m
+  if (!aMano) {
+    somma.fill(0); quanti.fill(0);
+    for (const v of vie) v.h.forEach((y, i) => { somma[v.nodi[i]] += y; quanti[v.nodi[i]]++; });
+    for (const v of vie) {
+      const lungo = [0];
+      for (let i = 1; i < v.pts.length; i++) lungo.push(lungo[i - 1] + Math.hypot(v.pts[i][0] - v.pts[i - 1][0], v.pts[i][1] - v.pts[i - 1][1]));
+      const fissi = v.h.flatMap((y, i) => quanti[v.nodi[i]] > 1 ? [[i, somma[v.nodi[i]] / quanti[v.nodi[i]] - y]] : []);
+      if (!fissi.length) continue;
+      let k = 0;
+      v.h = v.h.map((y, i) => {
+        while (k < fissi.length && fissi[k][0] < i) k++;
+        const dopo = fissi[k], prima = fissi[k - 1];
+        if (dopo && prima) return y + prima[1] + (dopo[1] - prima[1]) * (lungo[i] - lungo[prima[0]]) / (lungo[dopo[0]] - lungo[prima[0]] || 1);
+        const [j, d] = dopo ?? prima;
+        return y + d * limita(1 - Math.abs(lungo[i] - lungo[j]) / 60);
+      });
+    }
+  }
+
   // i tratti in una griglia, per trovare quelli vicini a un punto
   const tratti = new Map(), LARGO = 20;
   for (const v of vie) for (let i = 1; i < v.pts.length; i++) {

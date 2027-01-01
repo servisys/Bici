@@ -15,9 +15,12 @@ rm -rf "$LAVORO" && mkdir -p "$LAVORO"
 FIRMA=(-allowProvisioningUpdates -authenticationKeyPath "$APP_ASC_KEY_FILE"
   -authenticationKeyID "$APP_ASC_KEY_ID" -authenticationKeyIssuerID "$APP_ASC_ISSUER_ID")
 
+# L'archivio si fa senza firma: sul Mac i portachiavi sono di altri progetti. Firma l'esportazione,
+# col certificato di distribuzione in cloud di Apple (serve una chiave API con ruolo Admin).
 xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$LAVORO/App.xcarchive" \
-  CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$APP_IOS_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD" "${FIRMA[@]}"
+  CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$APP_IOS_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO "${FIRMA[@]}"
 
 cat > "$LAVORO/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -36,7 +39,12 @@ xcodebuild -exportArchive -archivePath "$LAVORO/App.xcarchive" -exportPath "$LAV
 
 IPA=$(ls "$LAVORO"/ipa/*.ipa)
 mkdir "$LAVORO/controllo" && unzip -q "$IPA" -d "$LAVORO/controllo"
-codesign -dvv "$LAVORO"/controllo/Payload/*.app 2>&1 | grep '^Authority=' | head -1
+FIRMATO=$(codesign -dvv "$LAVORO"/controllo/Payload/*.app 2>&1 | grep '^Authority=' | head -1)
+echo "$FIRMATO"
+case "$FIRMATO" in
+  "Authority=Apple Distribution"*) ;;
+  *) echo "La firma non è Apple Distribution: non si carica." >&2; exit 1 ;;
+esac
 echo "IPA pronta: $IPA (build $BUILD)"
 
 if [ "${1:-}" = "--carica" ]; then

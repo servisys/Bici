@@ -3,9 +3,13 @@
 // opera si montano quando il suo terreno è caricato, sennò prenderebbero le quote viste da lontano.
 import { creaPiani } from './piani.js';
 
+// le città con sottopassi o cavalcavia (data/piani-<città>.json; Cividale non ne ha)
+const ALTRE = ['costiera', 'gemona', 'gorizia', 'lignano', 'pordenone', 'talmassons', 'tarvisio', 'tolmezzo', 'trieste'];
+
 export async function caricaPiani(citta) {
-  if (citta !== 'udine' || new URLSearchParams(location.search).get('piani') === 'no') return null;
-  const dati = await fetch('data/piani.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  const file = citta === 'udine' ? 'piani.json' : ALTRE.includes(citta) ? `piani-${citta}.json` : null;
+  if (!file || new URLSearchParams(location.search).get('piani') === 'no') return null;
+  const dati = await fetch(`data/${file}`).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!dati) return null;
   // i tratti in galleria che le vie della base nuova non hanno
   const strade = dati.strade.map(([type, w, name, a]) => {

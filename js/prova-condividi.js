@@ -19,7 +19,7 @@ pronta().then(async zona => {
     const chiesto = query.get('mezzo');
     if (Object.hasOwn(MAX_MS, chiesto)) zona.scegli(chiesto);
     await zona.aspetta(qui[0], qui[1]);
-    zona.ride.place(qui[0], qui[1], qui[2]);
+    zona.city.quota = null; zona.ride.place(qui[0], qui[1], qui[2]);
     zona.vista?.(1);
   }
 

@@ -278,6 +278,9 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
       forme.setAttribute('muro', new THREE.Float32BufferAttribute(mur, 3));
       gruppo.add(new THREE.Mesh(forme, intonaco()));
     }
+    // per la minimappa (js/prova-mappa.js): case e aree già nelle coordinate di qui
+    t.carta = { case_: t.case.map(e => ({ p: e.anelli[0], box: e.box })),
+      aree: ['green', 'paved', 'pitch', 'water'].flatMap(k => (d.areas[k] ?? []).map(anelli => [k, anelli.map(porta)])) };
     scene.add(gruppo);
     friuli.copri(t.box, true);
     return t;
@@ -324,6 +327,11 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
     },
     get ospite() { return ospite && { id: ospite.c.id, pronta: !!ospite.m }; },
     case: () => [...vive.values()].flatMap(t => t.case ?? []),
+    /** Per la minimappa: i tasselli montati e le vie delle città di cui fanno parte. */
+    carta() {
+      const montati = [...vive.values()].filter(t => t.gruppo);
+      return { pezzi: montati.map(t => t.carta), strade: [...new Set(montati.map(t => t.c.strade))] };
+    },
     /** Nome della città di cui si vedono i tasselli attorno a (x, z). */
     dove(x, z) {
       for (const t of vive.values()) if (t.gruppo && distanza(t.box, x, z) === 0) return LUOGHI[t.c.id].titolo;

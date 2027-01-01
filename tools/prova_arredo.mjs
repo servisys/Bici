@@ -9,7 +9,7 @@ const leggi = f => JSON.parse(readFileSync(new URL('../' + f, import.meta.url)))
 const ZONE = [[0, 0], [600, 300], [-600, -400], [200, 900]];
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 let male = 0;
-for (const citta of ['udine', 'cividale']) {
+for (const citta of ['udine', 'cividale', 'gemona']) {
   const vie = leggi(`data/prova-${citta}/indice.json`).roads.filter(v => v[0] <= 3)
     .map(([, w, , p]) => ({ w: w / 10, p: p.map(v => v / 10) }));
   // quanto il punto entra nella carreggiata (metri dal bordo verso l'asse)

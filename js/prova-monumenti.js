@@ -96,6 +96,10 @@ function pianoDietroLoggia(G) {
   G.ground = limita(suolo); G.height = limita(piedi);
 }
 
+// Le vie coi portici confermati (Matteo: "via Mercatovecchio è fatta tutta a portici sia a destra che
+// a sinistra"). Altrove il portico c'è solo dove lo mostra una foto
+const CON_PORTICI = /Mercatovecchio/;
+
 export async function preparaMonumenti(raggio) {
   const chiesti = new URLSearchParams(location.search).get('monumenti');
   if (chiesti === 'no') return null;
@@ -118,6 +122,15 @@ export async function preparaMonumenti(raggio) {
     return muro ? [{ ...e, muro }] : [];
   });
 
+  // una casa con un lato sulla via dei portici si disegna come quelle a mano: il portico è continuo
+  const suVia = b => (b.kind === 0 || b.kind === 2) && b.h >= 5.5 && Math.hypot(b.rings[0][0], b.rings[0][1]) <= 700
+    && b.rings[0].some((_, k, r) => {
+      if (k % 2) return false;
+      const ax = r[k], az = r[k + 1], bx = r[(k + 2) % r.length], bz = r[(k + 3) % r.length];
+      const via = Math.hypot(bx - ax, bz - az) > 4 && G.nearestRoad((ax + bx) / 2, (az + bz) / 2, 15, s => s.type <= 4 && s.name > 0);
+      return !!via && CON_PORTICI.test(G.names[via.road.name]);
+    });
+
   // gli edifici del gioco da disegnare, ognuno nel suo gruppo
   const miei = [];
   G.buildings.forEach((b, i) => {
@@ -131,7 +144,7 @@ export async function preparaMonumenti(raggio) {
     if (i === 15144) b.h = 16.5;
     b.landmark = landmarkOf(b, G.landmarks.get(i));
     const gruppo = Object.keys(GRUPPI).find(g => GRUPPI[g].includes(i))
-      ?? (b.style ? 'mercato' : b.landmark || conFoto.has(i) ? 'altri' : null);
+      ?? (b.style || !b.landmark && suVia(b) ? 'mercato' : b.landmark || conFoto.has(i) ? 'altri' : null);
     if (gruppo && attivi.has(gruppo)) {
       const anello = [];
       for (let k = 0; k < b.rings[0].length; k += 2) anello.push([b.rings[0][k], b.rings[0][k + 1]]);
@@ -294,7 +307,7 @@ export async function preparaMonumenti(raggio) {
     G.walls = muri;
     G.sheets = [];
     G.stairs = gradini;
-    planPortici(G, foto, b => !!b.landmark || b.own);
+    planPortici(G, foto, b => !!b.landmark || b.own, via => CON_PORTICI.test(via));
     // piani terra arretrati: la casa comincia sopra il soffitto e i suoi muri a terra sono quelli disegnati
     for (const i of Object.keys(arretrati)) {
       const b = G.buildings[i], xz = b.rings[0];

@@ -307,12 +307,11 @@ export async function preparaMonumenti(raggio) {
     G.walls = muri;
     G.sheets = [];
     G.stairs = gradini;
-    planPortici(G, foto, b => !!b.landmark || b.own, via => CON_PORTICI.test(via));
+    planPortici(G, foto, b => !!b.landmark || b.own || !!arretrati[b.i], via => CON_PORTICI.test(via));     // gli arretrati hanno il loro
     // piani terra arretrati: la casa comincia sopra il soffitto e i suoi muri a terra sono quelli disegnati
     for (const i of Object.keys(arretrati)) {
       const b = G.buildings[i], xz = b.rings[0];
       b.sospeso = b.ownWalls = true;
-      b.portici?.clear();
       b.soffitto = Math.max(...Array.from({ length: xz.length / 2 }, (_, k) => G.height(xz[2 * k], xz[2 * k + 1]))) + 3.6;     // dove World fa cominciare il primo piano
     }
 

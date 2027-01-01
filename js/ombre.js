@@ -34,11 +34,11 @@ const sfuma = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a)
 /** Quanto si vedono: 0 col sole sotto l'orizzonte o col cielo chiuso. */
 export const forzaOmbre = ({ sole, grigio }) => sfuma(0, 7, sole) * (1 - sfuma(0.7, 0.97, grigio));
 
-export function creaOmbre({ renderer, sun, prova = false }) {
+export function creaOmbre({ renderer, sun, prova = false, sempre = false }) {
   const query = new URLSearchParams(location.search);
   const tocco = matchMedia('(pointer: coarse)').matches;
   const senza = /(^|[?&])senza=[^&]*ombre/.test(location.search);
-  if (senza || !(PER_TUTTI || query.has('ombre') || prova && !tocco)) return null;
+  if (senza || !(PER_TUTTI || sempre || query.has('ombre') || prova && !tocco)) return null;
 
   const automatico = () => profiloPer({
     tocco, lato: Math.min(screen.width, screen.height), maxTexture: renderer.capabilities.maxTextureSize,
@@ -122,6 +122,8 @@ export function creaOmbre({ renderer, sun, prova = false }) {
   return {
     get profilo() { return nome; },
     get scelta() { return scelta; },
+    /** Un gradino più leggero (fino a spente), se chi disegna vede i fotogrammi calare. */
+    scendi() { if (scelta === 'auto' && nome) { lento = 0; metti(GRADINI[GRADINI.indexOf(nome) - 1] ?? null); } },
     /** Prima di disegnare. punto: chi gioca, in scena; world, gruppo: la città (null sulla carta) */
     prima({ punto, avanti, velocita, world, gruppo, dentro }) {
       direzione.copy(sun.position);                // il meteo ci tiene la direzione del sole

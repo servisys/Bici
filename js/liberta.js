@@ -271,19 +271,24 @@ export function terrace(city, M, figure) {
     lathe(M.plain, x, z, TOP + 2.45, [[0.55, 0], [0.4, h], [0.72, h + 0.45], [0.72, h + 0.8], [0.01, h + 0.8]], WHITE, 12);
     return TOP + 2.45 + h + 0.8;
   };
-  let y = column(46.5, -22, 7.5);                              // leone di San Marco
+  // nella prova il posto è quello di OpenStreetMap (data/prova-oggetti.json); nel gioco quello a mano
+  const posto = (nome, x, z) => city.oggetti?.[nome] ?? [x, z];
+  const [mx, mz] = posto('san_marco', 46.5, -22);
+  let y = column(mx, mz, 7.5);                              // leone di San Marco
   const BRONZE = rgb('#4a4a3c');
-  box(M.plain, 46.5, y + 0.3, -22, 1.8, 0.8, 0.6, BRONZE);
-  box(M.plain, 47.4, y + 0.9, -22, 0.7, 0.8, 0.7, BRONZE);
-  for (const dx of [-0.7, 0.6]) box(M.plain, 46.5 + dx, y, -22, 0.25, 0.35, 0.5, BRONZE);
-  y = column(0, -43, 7);                                       // Giustizia
-  figure(M.plain, 0, -43, y, 2.4, WHITE, true);
-  for (const [x, z] of [[31.5, -29.5], [12, -37.5]]) {         // Ercole e Caco
+  box(M.plain, mx, y + 0.3, mz, 1.8, 0.8, 0.6, BRONZE);
+  box(M.plain, mx + 0.9, y + 0.9, mz, 0.7, 0.8, 0.7, BRONZE);
+  for (const dx of [-0.7, 0.6]) box(M.plain, mx + dx, y, mz, 0.25, 0.35, 0.5, BRONZE);
+  const [gx, gz] = posto('giustizia', 0, -43);
+  y = column(gx, gz, 7);                                       // Giustizia
+  figure(M.plain, gx, gz, y, 2.4, WHITE, true);
+  for (const [x, z] of [posto('caco', 31.5, -29.5), posto('ercole', 12, -37.5)]) {
     box(M.stone, x, TOP, z, 1.7, 0.3, 1.7, COPING);
     box(M.stone, x, TOP + 0.3, z, 1.25, 1.5, 1.25, STONE);
     figure(M.plain, x, z, TOP + 1.8, 3.8, WHITE);
   }
-  fountain(57.6, -25);
-  box(M.stone, 5, TOP, -52, 2.2, 1.9, 2.2, COPING, 0.6);       // statua della Pace
-  figure(M.plain, 5, -52, TOP + 1.9, 2.6, WHITE);
+  fountain(...posto('carrara', 57.6, -25).slice(0, 2));
+  const [px, pz] = posto('pace', 5, -52);
+  box(M.stone, px, TOP, pz, 2.2, 1.9, 2.2, COPING, 0.6);       // statua della Pace
+  figure(M.plain, px, pz, TOP + 1.9, 2.6, WHITE);
 }

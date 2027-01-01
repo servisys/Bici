@@ -206,7 +206,9 @@ function torreBianca(M, y0) {
 
 // Il piazzale: pozzo sul prato, lampioni in ghisa, panchine rosse, siepe e cipressi oltre il muretto
 export function piazzale(city, M, prato) {
-  const [px, pz] = davanti(48, 19), y = city.height(px, pz);
+  // nella prova le posizioni vengono dai dati (data/prova-oggetti.json): il pozzo si vede
+  // sull'ortofoto 17 m più in là di dove il gioco l'aveva messo a occhio
+  const [px, pz] = city.oggetti?.pozzo ?? davanti(48, 19), y = city.height(px, pz);
   for (const [k, l] of [3.6, 2.8, 2].entries()) box(M.stone, px, y - 0.1 + k * 0.22, pz, l, 0.32, l, PIETRA, TURN);
   lathe(M.stone, px, pz, y + 0.55, [[0.85, 0], [0.75, 0.15], [0.75, 0.8], [0.95, 0.9], [0.95, 1.05], [0.01, 1.05]], PIETRA, 8);
   for (const s of [-0.8, 0.8]) box(M.plain, px + U[0] * s, y + 1.5, pz + U[1] * s, 0.07, 2, 0.07, FERRO);
@@ -233,30 +235,45 @@ export function piazzale(city, M, prato) {
       M.plain.top(a, b, c, colore); M.plain.top(a, c, d, colore);
     }
   }
-  // lungo il bordo del prato: un lampione ogni tanto e una panchina fra l'uno e l'altro
+  const lampione = (lx, lz) => {
+    const ly = city.height(lx, lz);
+    box(M.stone, lx, ly, lz, 0.6, 0.55, 0.6, PIETRA);
+    lathe(M.plain, lx, lz, ly + 0.55, [[0.24, 0], [0.2, 0.5], [0.09, 0.8], [0.06, 3.3], [0.12, 3.4], [0.01, 3.45]], FERRO, 8);
+    lathe(M.plain, lx, lz, ly + 3.9, [[0.16, 0], [0.32, 0.55], [0.38, 0.6], [0.08, 0.85], [0.01, 0.95]], rgb('#3a3d3c'), 6);
+    lathe(M.plain, lx, lz, ly + 3.95, [[0.14, 0], [0.27, 0.45]], rgb('#e9e3c8'), 6);
+    colpo(lx, lz, 0.25);
+  };
+  const panchina = (bx, bz, fuori) => {                 // lo schienale dalla parte di "fuori"
+    const by = city.height(bx, bz), turn = Math.atan2(fuori[0], -fuori[1]);
+    box(M.plain, bx, by + 0.42, bz, 1.9, 0.07, 0.5, ROSSO, turn);
+    box(M.plain, bx + fuori[0] * 0.28, by + 0.62, bz + fuori[1] * 0.28, 1.9, 0.34, 0.06, ROSSO, turn);
+    for (const t of [-0.8, 0.8]) box(M.plain, bx + Math.cos(turn) * t, by, bz + Math.sin(turn) * t, 0.08, 0.45, 0.5, FERRO, turn);
+    colpo(bx, bz, 0.9);
+  };
+  // lungo il bordo del prato: un lampione ogni tanto e una panchina fra l'uno e l'altro (nella prova
+  // solo quelli che OpenStreetMap segna; il verso delle panchine lì non c'è: guardano il prato)
   const c = [0, 0];
   for (let i = 0; i < prato.length; i += 2) { c[0] += prato[i] * 2 / prato.length; c[1] += prato[i + 1] * 2 / prato.length; }
+  const dati = city.oggetti;
+  if (dati) {
+    for (const [x, z] of dati.lampioni) lampione(x, z);
+    for (const [x, z] of dati.panchine) {
+      const d = Math.hypot(x - c[0], z - c[1]);
+      panchina(x, z, [(x - c[0]) / d, (z - c[1]) / d]);
+    }
+  }
   let s = 4, n = 0;
-  for (let i = 0; i < prato.length; i += 2) {
+  for (let i = 0; !dati && i < prato.length; i += 2) {
     const ax = prato[i], az = prato[i + 1], bx = prato[(i + 2) % prato.length], bz = prato[(i + 3) % prato.length], l = Math.hypot(bx - ax, bz - az);
     for (; s < l; s += 11, n++) {
       const x = ax + (bx - ax) * s / l, z = az + (bz - az) * s / l, d = Math.hypot(x - c[0], z - c[1]);
       const fuori = [(x - c[0]) / d, (z - c[1]) / d];
-      if (n % 2 === 0) {
-        const lx = x - fuori[0] * 0.7, lz = z - fuori[1] * 0.7, ly = city.height(lx, lz);
-        box(M.stone, lx, ly, lz, 0.6, 0.55, 0.6, PIETRA);
-        lathe(M.plain, lx, lz, ly + 0.55, [[0.24, 0], [0.2, 0.5], [0.09, 0.8], [0.06, 3.3], [0.12, 3.4], [0.01, 3.45]], FERRO, 8);
-        lathe(M.plain, lx, lz, ly + 3.9, [[0.16, 0], [0.32, 0.55], [0.38, 0.6], [0.08, 0.85], [0.01, 0.95]], rgb('#3a3d3c'), 6);
-        lathe(M.plain, lx, lz, ly + 3.95, [[0.14, 0], [0.27, 0.45]], rgb('#e9e3c8'), 6);
-        colpo(lx, lz, 0.25);
-      } else {
-        const bxp = x + fuori[0] * 4.6, bzp = z + fuori[1] * 4.6, by = city.height(bxp, bzp), turn = Math.atan2(fuori[0], -fuori[1]);
+      if (n % 2 === 0) lampione(x - fuori[0] * 0.7, z - fuori[1] * 0.7);
+      else {
+        const bxp = x + fuori[0] * 4.6, bzp = z + fuori[1] * 4.6;
         if (city.buildings.some(b => !b.skip && bxp > b.box[0] - 3 && bxp < b.box[2] + 3 && bzp > b.box[1] - 3 && bzp < b.box[3] + 3)) continue;
         if (fuori[1] > 0.55) continue;                  // verso il Castello niente panchine
-        box(M.plain, bxp, by + 0.42, bzp, 1.9, 0.07, 0.5, ROSSO, turn);
-        box(M.plain, bxp + fuori[0] * 0.28, by + 0.62, bzp + fuori[1] * 0.28, 1.9, 0.34, 0.06, ROSSO, turn);
-        for (const t of [-0.8, 0.8]) box(M.plain, bxp + Math.cos(turn) * t, by, bzp + Math.sin(turn) * t, 0.08, 0.45, 0.5, FERRO, turn);
-        colpo(bxp, bzp, 0.9);
+        panchina(bxp, bzp, fuori);
       }
     }
     s -= l;

@@ -100,6 +100,8 @@ export async function preparaMonumenti(raggio) {
   const attivi = new Set(chiesti ? chiesti.split(',').filter(g => NOMI[g]) : Object.keys(NOMI));
   const G = await loadCity('data/udine.json', 'udine');
   G.prova = true;          // ritocchi ai monumenti che per ora valgono solo qui (il gioco resta com'è)
+  // colonne, statue, fontane, panchine, lampioni: dove li mettono i dati (tools/prova_oggetti.py)
+  G.oggetti = await fetch('data/prova-oggetti.json').then(r => r.json());
   pianoDietroLoggia(G);
   const scalone = attivi.has('castello') ? pianoScalone(G) : null;
   const foto = [];

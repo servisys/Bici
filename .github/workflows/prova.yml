@@ -1,0 +1,28 @@
+name: Controllo prova
+
+# La prova (prova-osm.html): gli oggetti stanno dove li mettono i dati, e le partenze sono all'aperto.
+on:
+  pull_request:
+    paths: ['js/**', 'data/**', 'vendor/**', 'prova-osm.html', 'tools/prova_*.mjs', 'tools/prova_oggetti.py', '.github/workflows/prova.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - name: Posizioni e partenze
+        run: |
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          sleep 2
+          node tools/prova_posizioni.mjs
+          node tools/prova_partenze.mjs

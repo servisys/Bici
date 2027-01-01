@@ -71,12 +71,33 @@ export const disegnatore = (nome, fai) => async scena => {
   return true;
 };
 
+// la regola delle altre case vale anche per i modelli: chi sta sulla carreggiata si ritira al bordo. Si
+// spostano solo i vertici della sagoma finiti sulla via, verso l'interno della casa
+async function fuoriCarreggiata(G, case_) {
+  const dati = await (await fetch('data/prova-cividale/indice.json')).json();
+  const tratti = dati.roads.filter(v => v[0] <= 3).flatMap(([, w, , p]) =>
+    Array.from({ length: p.length / 2 - 1 }, (_, i) => ({ a: [p[i * 2] / 10, p[i * 2 + 1] / 10], b: [p[i * 2 + 2] / 10, p[i * 2 + 3] / 10], mezza: w / 20 + 0.3 })));
+  const entro = (x, z) => tratti.some(t => segmentDistance(x, z, ...t.a, ...t.b).d < t.mezza);
+  for (const i of case_) {
+    const r = G.buildings[i].rings[0], n = r.length / 2;
+    let cx = 0, cz = 0;
+    for (let k = 0; k < r.length; k += 2) { cx += r[k] / n; cz += r[k + 1] / n; }
+    for (let k = 0; k < r.length; k += 2) {
+      const x = r[k], z = r[k + 1], l = Math.hypot(cx - x, cz - z);
+      let d = 0;
+      while (d < Math.min(6, l - 1) && entro(x + (cx - x) / l * d, z + (cz - z) / l * d)) d += 0.25;
+      if (d) { r[k] = x + (cx - x) / l * d; r[k + 1] = z + (cz - z) / l * d; }
+    }
+  }
+}
+
 export async function preparaCividale() {
   if (new URLSearchParams(location.search).get('monumenti') === 'no') return null;
   const G = await loadCity('data/cividale.json', 'cividale');     // qui la forra è già scavata
   const { box, edges, wet } = G.gorge;
   const muri = raccolta();
   G.walls = muri;                                                 // solo quelli dei modelli
+  await fuoriCarreggiata(G, PROPRI);
   const impronte = PROPRI.map(i => G.buildings[i].rings[0]);
   const nelRiquadro = (x, z) => x > box.x0 && x < box.x1 && z > box.z0 && z < box.z1;
   const riva = (x, z, entro) => wet(x, z) || edges.some(e => segmentDistance(x, z, ...e.s).d < entro);

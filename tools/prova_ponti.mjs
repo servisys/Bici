@@ -10,7 +10,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const DOVE = {
   gorizia: [[-655, -1345]],          // Ponte del Torrione
   tolmezzo: [[-853, -968]],          // variante di Tolmezzo
-  tarvisio: [[1226, -117]],          // svincolo di Tarvisio
+  tarvisio: [[1226, -117], [21, 2019], [156, 1849], [401, 1631], [890, 51]],
 };
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 for (const citta of process.argv.slice(2)) {

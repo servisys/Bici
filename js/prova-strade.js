@@ -50,7 +50,26 @@ export function stradeLisce(strade, punti, suolo, aMano = true) {
     return n;
   });
   const somma = new Float64Array(numero.size), quanti = new Int32Array(numero.size);
-  for (let giro = 0; giro < 6; giro++) {
+  // Vie diverse le cui carreggiate si toccano di fianco (in collina: tornanti, vie parallele) devono stare
+  // alla stessa quota, sennò fra l'una e l'altra resta un gradino. A Udine non serve e non si tocca
+  const fianco = [];
+  if (!aMano) {
+    const celle6 = new Map(), k6 = (i, j) => i * 100000 + j;
+    for (const v of vie) v.pts.forEach(([x, z], i) => {
+      const k = k6(Math.floor(x / 12), Math.floor(z / 12));
+      if (!celle6.has(k)) celle6.set(k, []);
+      celle6.get(k).push([v, i]);
+    });
+    for (const v of vie) v.pts.forEach(([x, z], i) => {
+      const altri = [], ci = Math.floor(x / 12), cj = Math.floor(z / 12);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+        for (const [w, j] of celle6.get(k6(ci + a, cj + b)) ?? [])
+          if (w !== v && Math.hypot(w.pts[j][0] - x, w.pts[j][1] - z) < v.mezza + w.mezza && Math.abs(w.h[j] - v.h[i]) < 6) altri.push([w, j]);
+      if (altri.length) fianco.push([v, i, altri]);
+    });
+  }
+  for (let giro = 0; giro < (aMano ? 6 : 14); giro++) {
+    for (const [v, i, altri] of fianco) v.h[i] = (v.h[i] + altri.reduce((s, [w, j]) => s + w.h[j], 0) / altri.length) / 2;
     somma.fill(0); quanti.fill(0);
     for (const v of vie) for (let i = 0; i < v.h.length; i++) { somma[v.nodi[i]] += v.h[i]; quanti[v.nodi[i]]++; }
     for (const v of vie) {
@@ -82,7 +101,8 @@ export function stradeLisce(strade, punti, suolo, aMano = true) {
       const dx = b[0] - a[0], dz = b[1] - a[1], t = limita(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1));
       const d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t), w = limita((mezza + 10 - d) / 6.5);
       if (!w) continue;
-      const p = w / (Math.max(0, d - mezza) + 0.3) ** 4;
+      // in collina dove due carreggiate si sovrappongono a quote diverse comanda l'asse più vicino: ogni via resta continua
+      const p = w / (Math.max(0, d - mezza) + 0.3) ** 4 / (aMano ? 1 : (d + 0.3) ** 2);
       somma += (ya + (yb - ya) * t) * p; pesi += p; forza = Math.max(forza, w);
     }
     if (aMano) forza *= fuori(x, z);

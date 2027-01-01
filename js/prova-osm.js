@@ -44,10 +44,10 @@ const LATO = 400, PASSO = 2 * R / LATO;
 const quote = Float32Array.from(dati.quote, v => v / 10);
 // i monumenti fatti a mano del gioco (js/prova-monumenti.js); se non si caricano, la prova va senza
 const monumenti = await preparaMonumenti(R).catch(e => { console.warn('monumenti', e); return null; });
-function grosso(x, z) {
+function grosso(x, z, q = quote) {
   const gx = Math.max(0, Math.min(LATO - 0.001, (x + R) / PASSO)), gz = Math.max(0, Math.min(LATO - 0.001, (z + R) / PASSO));
   const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * (LATO + 1) + i;
-  const a = quote[k], b = quote[k + 1], c = quote[k + LATO + 1], d = quote[k + LATO + 2];
+  const a = q[k], b = q[k + 1], c = q[k + LATO + 1], d = q[k + LATO + 2];
   return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
 }
 
@@ -70,7 +70,7 @@ if (monumenti) {
       if (monumenti.vicino(x, z, PASSO)) quote[k] = monumenti.terreno(x, z, prima[k]);
     }
   // poi i nodi fini, dove la maglia grossa sbaglia di più di 3 cm
-  const vero = (x, z) => monumenti.terreno(x, z, grosso(x, z));
+  const vero = (x, z) => monumenti.terreno(x, z, grosso(x, z, prima));   // il suolo di prima, corretto una volta sola
   const scarto = celle.filter(([i, j]) => {
     for (let b = 0; b <= FITTO; b++)
       for (let a = 0; a <= FITTO; a++) {

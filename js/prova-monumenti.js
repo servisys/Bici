@@ -158,7 +158,10 @@ export async function preparaMonumenti(raggio) {
   const terreno = (x, z, y) => { const p = peso(x, z); return p > 0 ? y + (G.ground(x, z) - y) * p : y; };
   // quanto si sta più in alto di quel suolo: ripiani che il gioco disegna a parte (il terrapieno di
   // piazza Libertà, le logge, piazza Matteotti). Vale per camminarci, non per il prato
-  const alza = (x, z) => peso(x, z) < 1 ? 0 : Math.max(0, G.height(x, z) - G.ground(x, z)) + (attivi.has('giacomo') ? giacomoRise(x, z) : 0);
+  const alza = (x, z) => {
+    const p = peso(x, z);   // si sfuma come il suolo: niente scalino al bordo della zona
+    return p > 0 ? p * (Math.max(0, G.height(x, z) - G.ground(x, z)) + (attivi.has('giacomo') ? giacomoRise(x, z) : 0)) : 0;
+  };
 
   // ---- le case del gioco lasciano libere le vie della prova, come quelle automatiche. Il gioco le ha
   // disegnate sulle sue vie: qui un angolo poteva restare in mezzo (verso Mercatovecchio restavano
@@ -201,7 +204,8 @@ export async function preparaMonumenti(raggio) {
       if (!mosso) continue;
       // le facciate fotografate seguono l'angolo
       for (const e of foto) if (e.edificio === b.i) { e.p = spinta(...e.p); e.q = spinta(...e.q); }
-      const xs = anelloDi(b).map(p => p[0]), zs = anelloDi(b).map(p => p[1]);
+      m.anello = anelloDi(b);   // i controlli su dove c'è casa usano la sagoma spostata
+      const xs = m.anello.map(p => p[0]), zs = m.anello.map(p => p[1]);
       b.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
     }
   }

@@ -2,7 +2,7 @@
 // e il conteggio anonimo delle partite, lo stesso del gioco (js/contatore.js): città, mezzo, secondi
 // e metri, senza cookie né identificativi, solo dal sito vero. Sta per conto suo e usa window.zona.
 const SERVIZIO = 'https://xplore-stats.layertre.it/xplore/evento';
-const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, babbo: 30, motostrada: 80, motocross: 60, corriera: 40, navicella: 300, corvo: 300, deltaplano: 60, parapendio: 40, paracadute: 90 };
+const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, babbo: 30, motostrada: 80, motocross: 60, corriera: 40, navicella: 300, corvo: 300, deltaplano: 60, parapendio: 40, paracadute: 90, treno: 80 };
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);

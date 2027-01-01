@@ -206,12 +206,33 @@ def build(raw):
     strade = strade_osm.centra(strade, *superfici)
     pezzi, conti = strade_osm.misura(strade, *superfici)
     riassunto(conti)
+    # dove la larghezza è solo stimata, comandano le case di OpenStreetMap: la via si stringe allo spazio
+    # che c'è (mai sotto 2,4 m). Le case vere non si spostano; i punti in cui l'asse entra in una casa
+    # (passaggi coperti) non contano
+    vere = [q['g'] for q in buildings if not q['sat']]
+    albero_vere = STRtree(vere)
+    strette = 0
+    for q in pezzi:
+        if q.get('misurata') or strade_osm.CLASSI[q['c']][0] > 4 or len(q['p']) < 2:
+            continue
+        linea, mezza = LineString(q['p']), q['w'] / 2 + 0.3
+        vicine_case = [vere[i] for i in albero_vere.query(linea.buffer(mezza), predicate='intersects')]
+        if not vicine_case:
+            continue
+        muri = unary_union(vicine_case)
+        libero = [d for d in (muri.distance(linea.interpolate(k * 2.0 + 1)) for k in range(int(linea.length / 2))) if d > 0.05]
+        if not libero:
+            continue
+        larga = max(2.4, 2 * (min(mezza, float(np.percentile(libero, 10))) - 0.3))
+        if larga < q['w'] - 0.1:
+            q['w'], strette = round(larga, 1), strette + 1
+    print(f'larghezze stimate ristrette allo spazio fra le case: {strette} tratti')
     # le case non stanno sulla carreggiata: si ritagliano; se ne resterebbe meno di metà è un passaggio
     carreggiata = [LineString(q['p']).buffer(q['w'] / 2 + 0.3, cap_style='flat', join_style='round')
                    for q in pezzi if strade_osm.CLASSI[q['c']][0] <= 4 and len(q['p']) > 1]
     vicine = STRtree(carreggiata)
     ritagliate = passaggi = 0
-    tolte, conflitti = [], []
+    tolte, conflitti, coperte = [], [], []
     aperti = []
     if os.path.exists(uscita('cielo-aperto.json')):
         with open(uscita('cielo-aperto.json'), encoding='utf-8') as f:
@@ -241,6 +262,8 @@ def build(raw):
                 g = resto
             else:
                 passaggi += 1
+                c = g.representative_point()
+                coperte.append([round(c.x), round(c.y), round(g.area), round(100 * (1 - resto.area / g.area)), satellite])
         q['pezzi'] = [p for p in b.polygons(g.simplify(0.3)) if p.area >= 10 and p.is_valid]
     case = []
     for q in buildings:
@@ -273,6 +296,9 @@ def build(raw):
     with open(uscita('tolte.json'), 'w', encoding='utf-8') as f:
         json.dump({'nota': 'case tolte perché stanno sulla carreggiata e OpenStreetMap non le ha (x, z di un punto interno): non devono tornare', 'punti': tolte}, f, separators=(',', ':'), ensure_ascii=False)
     print(f'case solo satellite tolte dalla carreggiata {len(tolte)}; in conflitto con OpenStreetMap {len(conflitti)}: {conflitti}')
+    if os.environ.get('RAPPORTO'):
+        with open(os.environ['RAPPORTO'], 'w') as f:
+            json.dump({'conflitti': conflitti, 'passaggi': coperte}, f)
     buildings = case
 
     areas, water, trees = {k: [] for k in ('water', 'green', 'paved', 'pitch', 'sand', 'field')}, [], []
@@ -393,6 +419,6 @@ if __name__ == '__main__':
         os.replace(path + '.tmp', path)
         totale += os.path.getsize(path)
     for vecchio in os.listdir(cartella):          # i tasselli rimasti da un giro precedente
-        if vecchio.endswith('.json') and vecchio[:-5] not in fuori and vecchio != 'indice.json':
+        if vecchio.endswith('.json') and vecchio[:-5] not in fuori and vecchio not in ('indice.json', 'chiome.json', 'strisce.json'):
             os.remove(os.path.join(cartella, vecchio))
     print(f'{len(fuori)} tasselli, {totale / 1e6:.1f} MB, indice {os.path.getsize(os.path.join(cartella, "indice.json")) / 1e6:.1f} MB')

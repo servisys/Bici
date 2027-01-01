@@ -17,6 +17,8 @@ from shapely.strtree import STRtree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_udine as b
 import strade_osm
+import build_strade
+from shapely.prepared import prep
 import numpy as np
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -98,6 +100,19 @@ def lidar_heights():
     return data, polys, STRtree(polys), [q[0] / 10 for q in data['buildings']]
 
 
+def riassunto(conti):
+    """Quanta parte delle vie ha la larghezza misurata, e di quanto sbagliava la regola per tipo."""
+    tutta = sum(c[0] for c in conti)
+    veri = [c for c in conti if c[4]]
+    metri = sum(c[0] for c in veri)
+    scarti = np.repeat([abs(c[2] - c[1]) for c in veri], [max(1, round(c[0])) for c in veri])
+    assi = np.repeat([c[3] for c in veri], [max(1, round(c[0])) for c in veri])
+    print(f'larghezze: misurate {metri / 1000:.1f} km su {tutta / 1000:.1f} ({100 * metri / tutta:.0f}%); '
+          f'la regola per tipo sbagliava di {np.median(scarti):.1f} m in mediana, oltre 1 m sul {100 * (scarti > 1).mean():.0f}%, '
+          f'oltre 2 m sul {100 * (scarti > 2).mean():.0f}%; asse dalla mezzeria vera {np.median(assi):.2f} m in mediana, '
+          f'oltre 1 m sul {100 * (assi > 1).mean():.0f}%')
+
+
 def build(raw):
     zone = Point(0, 0).buffer(R)
     game, polys, tree, high = lidar_heights()
@@ -141,9 +156,18 @@ def build(raw):
     strade = strade_osm.raddrizza(strade_osm.vie(strade_osm.archi(strade_osm.ripulisci(linee))))
     for q in strade:
         strade_osm.raccorda(q)
+    # larghezze vere dal database della Regione (le stesse da cui il gioco prende le sue)
+    aree = []
+    for area in build_strade.MISURE['udine']:
+        aree += build_strade.leggi(area, *game['origin'], prep(zone))
+    superfici = [unary_union([p.buffer(0.15, join_style=2) for t, p in aree if t == tipo]).buffer(-0.15, join_style=2)
+                 for tipo in (0, 2)]
+    strade = strade_osm.centra(strade, *superfici)
+    pezzi, conti = strade_osm.misura(strade, *superfici)
+    riassunto(conti)
     # le case non stanno sulla carreggiata: si ritagliano; se ne resterebbe meno di metà è un passaggio
-    carreggiata = [LineString(q['p']).buffer(strade_osm.CLASSI[q['c']][1] / 2 + 0.3, cap_style='flat', join_style='round')
-                   for q in strade if strade_osm.CLASSI[q['c']][0] <= 4 and len(q['p']) > 1]
+    carreggiata = [LineString(q['p']).buffer(q['w'] / 2 + 0.3, cap_style='flat', join_style='round')
+                   for q in pezzi if strade_osm.CLASSI[q['c']][0] <= 4 and len(q['p']) > 1]
     vicine = STRtree(carreggiata)
     ritagliate = passaggi = 0
     for q in buildings:
@@ -181,8 +205,8 @@ def build(raw):
     gradini = [l[3] for l in linee if l[0] == 'steps']
     pedane = [ring(p.exterior) for p in b.polygons(piazze) if p.area > 300 and strade_osm.rialzata(p, gradini)]
     print(f'sagome finte tolte dalle piazze {finti}, piazze rialzate {len(pedane)}')
-    roads = [[strade_osm.CLASSI[q['c']][0], round(strade_osm.CLASSI[q['c']][1] * 10), q['n'],
-              [v for x, z in q['p'] for v in (round(x * 10), round(z * 10))]] for q in strade if len(q['p']) > 1]
+    roads = [[strade_osm.CLASSI[q['c']][0], round(q['w'] * 10), q['n'],
+              [v for x, z in q['p'] for v in (round(x * 10), round(z * 10))]] for q in pezzi if len(q['p']) > 1]
     print(f'case ritagliate {ritagliate}, attraversate da un passaggio {passaggi}')
     buildings = case
 

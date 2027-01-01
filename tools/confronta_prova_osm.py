@@ -81,4 +81,4 @@ esiti={nome:misura(*args) for nome,args in (('gioco di oggi',(G,Gr,gh)),('prova'
 for nome,e in esiti.items(): print(nome,json.dumps(e,ensure_ascii=False))
 p=esiti['prova']
 # soglie per la prova: oltre, qualcosa nelle regole si è rotto
-assert p['zig-zag per km']<1.5 and p['punti con una casa sulla carreggiata %']<0.5 and p['carreggiata sotto 5 m %']<1 and p['sbalzi di pendenza per km']<0.5, 'strade della prova peggiorate'
+assert p['zig-zag per km']<1.5 and p['punti con una casa sulla carreggiata %']<0.5 and p['sbalzi di pendenza per km']<0.5, 'strade della prova peggiorate'

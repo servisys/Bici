@@ -156,6 +156,13 @@ export function montaPiani({ city, dati, tratti, vie, gallerie, scene }) {
     const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
     return s.type <= 8 && Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < s.w / 2 + 1;
   });
+  // (x, z) è sulla carreggiata di una via che non è quella dell'opera, il cui asse dista d da qui
+  city.altraVia = (x, z, d) => [...tratti.near(x, z, 1)].some(({ s, a, b }) => {
+    if (s.type > 3) return false;
+    const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    const r = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+    return s.type === 0 && r < s.w / 2 && r + 2.5 < d;
+  });
   const piani = creaPiani(city, dati);                    // da qui city.height conosce i due piani
   city.piani = piani;
 

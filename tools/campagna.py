@@ -149,6 +149,10 @@ def main():
     cartella = RADICE / 'data/campagna'
     cartella.mkdir(exist_ok=True)
     for (i, j), d in tasselli.items():
+        # più alberi di quanti se ne disegnano (1800 per tassello su PC) non servono: si diradano
+        quanti = len(d['a']) // 2
+        if quanti > 1800:
+            d['a'] = [v for n in range(1800) for v in d['a'][2 * (n * quanti // 1800):2 * (n * quanti // 1800) + 2]]
         (cartella / f'{i}_{j}.json').write_text(json.dumps(d, separators=(',', ':')))
     (cartella / 'indice.json').write_text(json.dumps({'lato': LATO, 'tasselli': sorted(f'{i}_{j}' for i, j in tasselli)}))
     print(len(tasselli), 'tasselli', sum(p.stat().st_size for p in cartella.glob('*.json')) // 1000, 'kB')

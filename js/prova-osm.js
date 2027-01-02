@@ -1469,7 +1469,7 @@ addEventListener('blur', () => tasti.clear());
 
 function leggi() {
   const sterzo = Math.max(-1, Math.min(1, (giu('KeyD', 'ArrowRight') ? 1 : 0) - (giu('KeyA', 'ArrowLeft') ? 1 : 0) + stick.steer));
-  return comandi.completa({
+  const letti = {
     steer: sterzo,
     pedal: giu('KeyW', 'ArrowUp'),
     brake: giu('KeyS', 'ArrowDown') || !ride.flies && !ride.skids && giu('Space'),
@@ -1477,7 +1477,9 @@ function leggi() {
     up: giu('Space', 'KeyE'),
     down: giu('KeyQ'),
     sprint: giu('ShiftLeft', 'ShiftRight'),
-  }, ride);
+  };
+  // chi vola a cloche legge i suoi tasti in js/prova-mezzi.js: qui la manetta non va toccata
+  return ride.yoke && !ride.veleggia ? letti : comandi.completa(letti, ride);
 }
 
 function inquadra(dt, t) {

@@ -12,7 +12,7 @@ const LUOGHI = [['', 'Udine'], ['aquileia', 'Aquileia'], ['cividale', 'Cividale 
   ['gemona', 'Gemona'], ['gorizia', 'Gorizia'], ['grado', 'Grado'], ['lauzacco', 'Lauzacco'], ['lignano', 'Lignano'], ['palmanova', 'Palmanova'],
   ['pordenone', 'Pordenone'], ['talmassons', 'Talmassons'], ['tarvisio', 'Tarvisio'], ['tolmezzo', 'Tolmezzo'], ['trieste', 'Trieste']];
 const COMANDI = [
-  ['Frecce o W A S D', 'andare e sterzare'], ['Maiusc', 'scatto'], ['Spazio', 'derapata'], ['J e K', 'salto e acrobazie'], ['E e Q', 'su e giù in volo'],
+  ['Frecce o W A S D', 'andare e sterzare'], ['Maiusc', 'scatto'], ['Spazio', 'derapata'], ['J e K', 'salto e acrobazie'], ['E e Q', 'aereo e jet: più e meno veloce'], ['Spazio e Q', 'elicottero: sale e scende'],
   ['E', 'parlare, salire e scendere'], ['V', 'cambia mezzo'], ['C', 'visuale'], ['M', 'mappa'], ['R', 'torna in strada'],
 ];
 

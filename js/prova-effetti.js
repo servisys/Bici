@@ -328,7 +328,7 @@ export function effetti({ renderer, scene, camera, emi, sole, volta, acceso, int
       if ((ripassa -= dt) <= 0) { ripassa = 2; segna(); }
       const qui = city.height(ride.x, ride.z);
       film?.muovi(dt, { ride, guida: true, fuori: vista > 0 && !ride.yoke, citta: CITTA, muri: ride.flies ? null : city.walls, suolo: city.height });
-      suoni?.muovi(dt, { guida: true, citta: true, velocita: ride.speed, alto: ride.flies ? ride.y - qui : 0 });
+      suoni?.muovi(dt, { guida: true, citta: true, mezzo: ride, velocita: ride.speed, alto: ride.flies ? ride.y - qui : 0 });
       sky.position.copy(camera.position);
       cielo.muovi(dt, ride, camera, qui);
       cielo.foschia(scene.fog, 500, 2600);

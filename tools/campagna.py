@@ -46,8 +46,8 @@ def metri(g):
 
 
 def delle_citta():
-    """I centri degli edifici che stanno già nei tasselli delle città."""
-    posti = set()
+    """Centri e sagome degli edifici che stanno già nei tasselli delle città."""
+    posti, sagome = set(), []
     for cartella in sorted((RADICE / 'data').glob('prova-*/')):
         citta = cartella.name[len('prova-'):]
         if citta == 'udine':
@@ -62,7 +62,9 @@ def delle_citta():
                 x, z = sum(r[0::2]) / len(r) * 2 / 10, sum(r[1::2]) / len(r) * 2 / 10
                 gx, gz = (x / kx + lon - LON0) * KX, (LAT0 - (lat - z / KZ)) * KZ
                 posti.add((round(gx / 12), round(gz / 12)))
-    return posti
+                sagome.append(Polygon([((r[k] / 10 / kx + lon - LON0) * KX, (LAT0 - (lat - r[k + 1] / 10 / KZ)) * KZ)
+                                       for k in range(0, len(r), 2)]).buffer(0))
+    return posti, STRtree(sagome)
 
 
 def main():
@@ -91,7 +93,7 @@ def main():
                 yield r, g
 
     tasselli = {}
-    gia = delle_citta()
+    gia, sagome = delle_citta()
     caso = random.Random(7)
     tassello = lambda i, j: tasselli.setdefault((i, j), {'s': [], 'a': [], 'e': []})
     if True:
@@ -137,7 +139,7 @@ def main():
             tassello(i, j)['a'] += [round(x - i * LATO), round(z - j * LATO)]
         for g in edifici:
             c = g.centroid
-            if any((round(c.x / 12) + u, round(c.y / 12) + v) in gia for u in (-1, 0, 1) for v in (-1, 0, 1)) or g.area < 20:
+            if any((round(c.x / 12) + u, round(c.y / 12) + v) in gia for u in (-1, 0, 1) for v in (-1, 0, 1)) or g.area < 20 or len(sagome.query(c, predicate='intersects')):
                 continue
             r = list(g.minimum_rotated_rectangle.exterior.coords)[:3]
             largo, fondo = math.dist(r[0], r[1]), math.dist(r[1], r[2])

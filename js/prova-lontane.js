@@ -60,7 +60,11 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
       scene.add(gruppo);
       daRifare(c);                         // i tasselli si rifanno col terreno dei monumenti e senza le case che coprono
       cambiate();
-    }).catch(e => console.warn('monumenti', c.id, e));
+    }).catch(e => {
+      console.warn('monumenti', c.id, e);
+      // un file non arrivato: si riprova (due volte), sennò restano le case qualunque al posto dei modelli
+      if ((c.falliti = (c.falliti ?? 0) + 1) <= 2) setTimeout(() => { if (ospite === o) congeda(); }, 4000);
+    });
     // dopo i monumenti, che cambiano il terreno su cui si misurano le opere
     monumentiPronti.then(() => ospite === o && apriPiani(o)).catch(e => console.warn('piani', c.id, e));
   }
@@ -149,7 +153,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
           tratti.add(Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m, { s, a, b });
         }
       c.pronta = true;
-    }).catch(e => { console.warn(c.id, e); });
+    }).catch(e => { console.warn(c.id, e); setTimeout(() => { c.indice = null; }, 5000); });       // si riprova
   }
 
   const quotaDi = (t, x, z) => {

@@ -7,9 +7,10 @@ import { creaPiani } from './piani.js';
 const ALTRE = ['costiera', 'gemona', 'gorizia', 'lignano', 'pordenone', 'talmassons', 'tarvisio', 'tolmezzo', 'trieste'];
 
 // i ponti veri (tools/prova_ponti.mjs): impalcato da una sponda all'altra dove il LiDAR scende sotto
+const RILIEVO = ['udine', 'costiera', 'tarvisio', 'gorizia', 'gemona', 'trieste'];      // il terreno è quello del LiDAR
 const LETTI = new Map();
 export function caricaPonti(citta) {
-  const no = new URLSearchParams(location.search).get('ponti') === 'no' || citta === 'udine' || citta === 'cividale';
+  const no = new URLSearchParams(location.search).get('ponti') === 'no' || citta === 'cividale';
   if (!LETTI.has(citta)) LETTI.set(citta, no ? Promise.resolve(null) : fetch(`data/ponti-${citta}.json`).then(r => r.ok ? r.json() : null).catch(() => null));
   return LETTI.get(citta);
 }
@@ -58,6 +59,9 @@ export async function caricaPiani(citta) {
   // gli scavi senza galleria né ponte in OpenStreetMap (tools/scavi_osm.py) non si fanno
   const scavi = new Set((await leggi('prova-scavi.json'))?.[citta]?.map(String));
   dati.opere = dati.opere.filter(o => o.t !== 'sotto' || o.b || !scavi.has(String(o.p.slice(0, 2))));
+  // Dove il terreno è quello del LiDAR i rilevati ci sono già: le rampe a misure standard ci si
+  // sommavano sopra. Per le strade restano solo gli impalcati veri (data/ponti-<città>.json)
+  if (RILIEVO.includes(citta) && ponti?.opere[0]?.q) dati.opere = dati.opere.filter(o => o.t !== 'sopra' || o.b);
   if (ponti?.opere[0]?.q) {          // senza quote: è tools/prova_ponti.mjs che le sta misurando
     const assi = ponti.opere.map(o => punti(o.p));
     // la rampa a misure standard che stava sullo stesso ponte lascia il posto alle quote del rilievo

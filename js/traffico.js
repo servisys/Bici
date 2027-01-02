@@ -139,6 +139,15 @@ function posto(net, m, lato) {
   return { x: A.x + ux * s - uz * lato, z: A.z + uz * s + ux * lato, h: Math.atan2(ux, uz), ux, uz };
 }
 
+const copre = (occhio, x, z, c) => {
+  const dx = x - occhio.x, dz = z - occhio.z, l2 = dx * dx + dz * dz;
+  if (l2 < 1 || Math.hypot(c.x - x, c.z - z) < c.r + 1) return false;      // addosso: si vede, ci si sta urtando
+  return [-c.meta, 0, c.meta].some(k => {
+    const px = c.x + Math.sin(c.h) * k, pz = c.z + Math.cos(c.h) * k, t = ((px - occhio.x) * dx + (pz - occhio.z) * dz) / l2;
+    return t > -0.15 && t < 0.85 && Math.hypot(occhio.x + dx * t - px, occhio.z + dz * t - pz) < c.r + 0.3 && occhio.y - (c.y ?? 0) < 4;
+  });
+};
+
 export class Traffico {
   constructor(city, scene, barriere = []) {
     this.city = city;
@@ -343,6 +352,7 @@ export class Traffico {
     const [capi, raggio] = INGOMBRO[tipo] || [null, 0];
     const aTerra = !!capi && !ride.flies && quota < 2.5;
     const cerchi = aTerra ? capi.map(k => [x + Math.sin(ride.heading) * k, z + Math.cos(ride.heading) * k]) : [];
+    this.occhio = camera?.position;
     const va = ride.speed || 0, avviso = this.muoviMezzi(dt, ride, tipo, cerchi, raggio, va, nuovo);
     this.muoviPedoni(dt, ride, cerchi, raggio, va, nuovo, camera, tipo);
     this.mettiOspiti();
@@ -465,6 +475,8 @@ export class Traffico {
     }
     // si scrivono le posizioni nei disegni ripetuti; chi non c'è sparisce
     for (const c of this.mezzi) {
+      // un mezzo che sta fra la telecamera e chi gioca non si disegna, finché non si sposta
+      if (c.vivo && c.obj.visible && this.occhio && globalThis.XPLORE_BASE && copre(this.occhio, x, z, c)) c.obj.visible = false;
       const si = c.vivo && c.obj.visible;
       if (si) c.obj.updateMatrix();
       c.mesh.setMatrixAt(c.n, si && !c.vicino ? c.obj.matrix : this.zero);      // da vicino c'è il modello completo

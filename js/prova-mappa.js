@@ -12,14 +12,28 @@ const el = (tag, proprieta, ...figli) => {
 const VERDI = '#c4d6a8', PIAZZE = '#f4f0e6', ACQUA = '#8fbbd9', CASE = '#c9bfae';
 
 // la città arriva a pezzi: strade tutte subito; case, prati e rogge da pezzi(), quelli montati
-export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, porta, avviso, bersaglio, segni }) {
+export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, porta, avviso, bersaglio, segni, altre }) {
   const larghe = strade.map(s => ({ s, box: scatola(s.p) }));
-  const fatti = new WeakMap();
+  const fatti = new WeakMap(), diFuori = new WeakMap(), vieFuori = new WeakMap();
+  const COLORI = { green: VERDI, paved: PIAZZE, pitch: '#e0b49c', water: ACQUA };
+  const fuori = () => altre?.() ?? { pezzi: [], strade: [] };
+  function tutte() {                                    // le vie di qui e quelle delle città raggiunte
+    return larghe.concat(...fuori().strade.map(vie => {
+      let v = vieFuori.get(vie);
+      if (!v) vieFuori.set(vie, v = vie.map(s => ({ s, box: scatola(s.p) })));
+      return v;
+    }));
+  }
+  function diLontano(t) {
+    let d = diFuori.get(t);
+    if (!d) diFuori.set(t, d = { case_: t.case_, aree: t.aree.map(([k, a]) => ({ a, colore: COLORI[k], box: scatola(a[0]) })), rogge: [] });
+    return d;
+  }
   function diTassello(t) {
     let d = fatti.get(t);
     if (!d) fatti.set(t, d = {
       case_: t.edifici.map(b => ({ p: b.anelli[0], box: b.box })),
-      aree: Object.entries({ green: VERDI, paved: PIAZZE, pitch: '#e0b49c', water: ACQUA })
+      aree: Object.entries(COLORI)
         .flatMap(([k, colore]) => t.areas[k].map(anelli => { const a = anelli.map(coppie); return { a, colore, box: scatola(a[0]) }; })),
       rogge: t.water.map(([w, p]) => { const q = coppie(p); return { w: w / 10, p: q, box: scatola(q) }; }),
     });
@@ -37,7 +51,7 @@ export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, 
     g.lineCap = g.lineJoin = 'round';
     g.fillStyle = '#e9e6dc';
     g.fillRect(x0, z0, x1 - x0, z1 - z0);
-    const dati = pezzi().map(diTassello);
+    const dati = pezzi().map(diTassello).concat(fuori().pezzi.map(diLontano));
     for (const z of dati.flatMap(d => d.aree)) {
       if (!dentro(z.box)) continue;
       g.fillStyle = z.colore;
@@ -47,7 +61,7 @@ export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, 
     }
     g.strokeStyle = ACQUA;
     for (const r of dati.flatMap(d => d.rogge)) if (dentro(r.box)) { g.lineWidth = r.w; g.beginPath(); traccia(g, r.p); g.stroke(); }
-    const vie = larghe.filter(v => dentro(v.box));
+    const vie = tutte().filter(v => dentro(v.box));
     for (const [colore, extra] of [['#b9b2a2', 2], ['#fff', 0]]) {
       g.strokeStyle = colore;
       for (const { s } of vie) { g.lineWidth = (s.type <= 4 ? Math.max(s.w, 5) : 2) + extra; g.beginPath(); traccia(g, s.p); g.stroke(); }
@@ -61,7 +75,7 @@ export function mappa({ coppie, strade, pezzi, city, scene, posti, ride, mezzo, 
   // i nomi: uno per via, sul tratto più lungo che si vede, mai capovolti
   function nomi(g, x0, z0, x1, z1, inTela, corpo) {
     const meglio = new Map();
-    for (const { s, box } of larghe) {
+    for (const { s, box } of tutte()) {
       if (!s.name || box[2] < x0 || box[0] > x1 || box[3] < z0 || box[1] > z1) continue;
       for (let i = 1; i < s.p.length; i++) {
         const [a, b] = [s.p[i - 1], s.p[i]], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;

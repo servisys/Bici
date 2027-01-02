@@ -22,12 +22,14 @@ import { mappa } from './prova-mappa.js';
 import { mondoVivo } from './prova-vivo.js';
 import { giroMonumenti, luoghiUdine } from './prova-giro.js';
 import { CITTA, UDINE, LUOGO } from './prova-citta.js';
+import { LUOGHI } from './luogo.js';
 import { segna, fase, preparaShader, riepilogo } from './prova-avvio.js';
 import { traffico } from './prova-traffico.js';
 import { altriMezzi } from './prova-mezzi.js';
 import { caricaPiani, montaPiani, caricaPonti, senzaPonti } from './prova-piani.js';
 import { caricaFriuli } from './prova-friuli.js';
 import { cittaLontane } from './prova-lontane.js';
+import { cartelliCitta } from './prova-cartelli.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -399,6 +401,9 @@ for (const s of aTerra) {
   const xs = s.p.map(p => p[0]), zs = s.p.map(p => p[1]);
   s.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
 }
+// il pavimento dei portici è selciato, mai prato né foto aerea
+const sottoPortico = () => (monumenti?.portici?.().zone ?? []).map(o => [[-0.4, -0.5], [o.len + 0.4, -0.5], [o.len + 0.4, o.depth], [-0.4, o.depth]]
+  .map(([a, d]) => [o.px + o.dx * a + o.nx * d, o.pz + o.dz * a + o.nz * d]));
 const CAMPAGNA = ['lauzacco', 'talmassons', 'aquileia'].includes(CITTA);
 const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO, seme = t.i * 977 + t.j * 131;
@@ -423,6 +428,8 @@ const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
   poligoni(g, monumenti?.prati ?? [], '#527040');           // i prati dei colli messi dal gioco
   poligoni(g, t.areas.paved, '#8f867a');
   poligoni(g, t.areas.pitch, '#8a5c48');
+  g.fillStyle = '#8f867a';
+  for (const z of sottoPortico()) { g.beginPath(); traccia(g, z, true); g.fill(); }
   poligoni(g, t.areas.water, '#25486a');
   g.strokeStyle = '#2a5578';
   for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
@@ -482,6 +489,8 @@ function mascheraDi(t, sue) {
     poligoni(g, t.areas.pitch, '#f00');
     poligoni(g, t.areas.paved, '#000');
     poligoni(g, t.areas.water, '#000');
+    g.fillStyle = '#000';
+    for (const z of sottoPortico()) { g.beginPath(); traccia(g, z, true); g.fill(); }
     g.strokeStyle = '#000';
     for (const s of sue) if (s.type > 3) { g.lineWidth = s.w; g.beginPath(); traccia(g, s.p); g.stroke(); }
     for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
@@ -726,7 +735,7 @@ scene.add(sfondo);
 // la carta del Friuli prende il posto dello sfondo
 const disegnoFriuli = friuli?.monta({ scene, coperti, TASSELLO, mare: !!mare });
 if (disegnoFriuli) {
-  lontane = cittaLontane({ partenza: CITTA, base: friuli.livello, scene, friuli, tratti, telefono: TOCCO, cambiate: () => cambiati(), intonaco: () => intonaco, suStrada: (x, z) => !!sullaStrada(x, z, 0), traffico: vie => giro?.vie(vie),
+  lontane = cittaLontane({ partenza: CITTA, base: friuli.livello, scene, friuli, tratti, telefono: TOCCO, quota: () => city.quota, cambiate: () => cambiati(), intonaco: () => intonaco, suStrada: (x, z) => !!sullaStrada(x, z, 0), traffico: vie => giro?.vie(vie),
     esiste: (x, z) => !fuoriCitta(x, z) });
   sfondo.visible = false;
   volta.renderOrder = -1;              // sta a 4,5 km: il rilievo più lontano le va disegnato sopra
@@ -1198,6 +1207,17 @@ const vie = [...new Set(carrabili.map(s => s.w))].map(w => ({
 // il suolo del centro serve anche ai monumenti
 await aspetta(...(UDINE ? [0, 0] : [(LUOGO.luoghi[0][1] - LUOGO.lon) * 111320 * Math.cos(LUOGO.lat * Math.PI / 180), (LUOGO.lat - LUOGO.luoghi[0][2]) * 111132]), 450);
 const disegnati = await monumenti?.costruisci(scene, vie).catch(e => { console.warn('monumenti', e); return null; });
+// i portici si conoscono solo adesso: il suolo dei tasselli già pronti si ridipinge col selciato sotto gli archi
+if (monumenti?.portici?.().zone.length)
+  for (const t of pronti.values()) {
+    if (!t.terra) continue;
+    const sue = vieDi(t);
+    for (const [vecchia, nuova] of [[t.terra.map, coloriDi(t, sue)], [t.maschera, mascheraDi(t, sue)]]) {
+      vecchia.dispose();
+      vecchia.image = nuova.image;
+      vecchia.needsUpdate = true;
+    }
+  }
 if (disegnati) {
   intorno = monumenti.intorno(strade, (x, z) => suolo(x, z), TASSELLO, scene);
   for (const t of pronti.values()) {         // i tasselli del centro, montati prima
@@ -1380,10 +1400,38 @@ $('btn-ride').onclick = () => { const id = Object.keys(MEZZI); scegli(id[(id.ind
 $('btn-cam').onclick = cambiaVista;
 $('btn-road').onclick = tornaInStrada;
 $('btn-luce').onclick = () => luce(stile === 'sera' ? 'giorno' : 'sera');
-let posto = 0;
-const prossimo = () => POSTI[(posto + 1) % POSTI.length][0];
-$('btn-vai').textContent = `📍 Vai: ${prossimo()}`;
-$('btn-vai').onclick = () => { posto = (posto + 1) % POSTI.length; vai(posto); $('btn-vai').textContent = `📍 Vai: ${prossimo()}`; };
+// «Vai»: i posti della città in cui si è. In quella raggiunta sono i suoi, con in fondo il ritorno
+let posto = 0, elenco = POSTI, quale = '';
+const prossimo = () => elenco[(posto + 1) % elenco.length][0];
+const scritta = () => { $('btn-vai').textContent = `📍 Vai: ${prossimo()}`; };
+function postiQui() {
+  const id = lontane?.ospite && fuoriCitta(ride.x, ride.z) && lontane.dove(ride.x, ride.z) ? lontane.ospite.id : '';
+  if (id === quale || !id && !fuoriCitta(ride.x, ride.z) && !quale) return;
+  if (!id && fuoriCitta(ride.x, ride.z)) return;                          // in campagna restano gli ultimi
+  quale = id;
+  elenco = !id ? POSTI : [...LUOGHI[id].luoghi.map(([nome, lon, lat]) =>
+    [nome, (lon - LUOGO.lon) * 111320 * Math.cos(LUOGO.lat * Math.PI / 180), (LUOGO.lat - lat) * 111132, undefined, true]),
+    [`${LUOGO.titolo}: ${POSTI[0][0]}`, ...POSTI[0].slice(1)]];
+  posto = id ? -1 : 0;
+  scritta();
+}
+// nella città raggiunta le case arrivano avvicinandosi: prima ci si porta lì, poi si cerca la strada
+async function vaiFuori([, x, z]) {
+  ride.place(x, ride.flies ? z + 180 : z, Math.PI);
+  for (let n = 0; n < 60 && lontane.quota(x, z) === undefined; n++) await new Promise(r => setTimeout(r, 200));
+  const r = !ride.flies && city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);
+  if (r) posa(r.x, r.z, r.heading, 0.8, 6);
+  camPos = null;
+}
+scritta();
+$('btn-vai').onclick = () => {
+  posto = (posto + 1) % elenco.length;
+  const p = elenco[posto];
+  if (p[4]) vaiFuori(p);
+  else if (elenco === POSTI) vai(posto);
+  else vai(0);
+  scritta();
+};
 // per confrontare i fotogrammi con e senza: la pagina si ricarica
 $('btn-monumenti').textContent = `🏛️ Monumenti: ${monumenti ? 'sì' : 'no'}`;
 if (!UDINE) {
@@ -1499,7 +1547,7 @@ fx = effetti({ renderer, scene, camera, emi, sole, volta, acceso, intonaco, comu
   pezzi: () => [...pronti.values()].filter(t => t.fatto) });
 
 // minimappa, mappa grande e navigatore: js/prova-mappa.js
-const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), city, scene, ride: () => ride, mezzo: () => mezzo, avviso,
+const carta = mappa({ coppie, strade, pezzi: () => [...pronti.values()].filter(t => t.fatto), altre: () => lontane?.carta(), city, scene, ride: () => ride, mezzo: () => mezzo, avviso,
   posti: [...POSTI, ...(UDINE ? luoghiUdine() : []).filter(l => !POSTI.some(p => p[0] === l.name)).map(l => [l.name, l.x, l.z])],
   bersaglio: () => tour?.bersaglio(),
   segni: (g, inTela, r) => vivo?.sullaMappa(g, inTela, r),
@@ -1523,6 +1571,8 @@ riepilogo();
 // missioni, salire e scendere dai mezzi (js/vivo): js/prova-vivo.js
 const vivo = !UDINE ? null : mondoVivo({ city, scene, camera, traffico: giro.mondo, mezzo: () => mezzo, ride: () => ride, avviso,
   monta: (id, x, z, heading) => { scegli(id); if (ride.flies) ride.place(x, z, heading); else posa(x, z, heading, 0.8, 6); camPos = null; } });
+
+const cartelli = friuli && cartelliCitta({ scene, camera, partenza: CITTA, quota: (x, z) => friuli.quota(x, z) });
 
 // per le prove automatiche
 window.zona = { lontane, friuli, disegnoFriuli, vivo, tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
@@ -1560,6 +1610,8 @@ renderer.setAnimationLoop(ora => {
   fx?.prima(dt, { ride, vista });
   disegnoFriuli?.aggiorna(ride.x, ride.z, dt);
   lontane?.aggiorna(ride.x, ride.z, dt);
+  postiQui();
+  cartelli?.aggiorna(ride.x, ride.z, !!ride.flies || fuoriCitta(ride.x, ride.z));
   orizzonte();
   renderer.render(scene, camera);
   fx?.dopo();

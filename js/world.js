@@ -1,4 +1,4 @@
-import { planPortici, porticoCuts, photoPortici, continues, kept, PORTICI, DEPTH } from './portici.js';
+import { planPortici, porticoCuts, photoPortici, aperta, kept, PORTICI, DEPTH, ALTO } from './portici.js';
 import { misuraIngombri } from './ingombri.js';
 import { giacomoRise } from './sangiacomo.js';
 import { streetLife } from './vita.js';
@@ -654,8 +654,10 @@ export class World {
       let from = 0;
       const open = city.openings(p.x, p.y, q.x, q.y);
       if (open.length) passage = true;
-      for (const [t0, t1, h = 3.6] of [...open, ...porticoCuts(city, p, q)].sort((a, b) => a[0] - b[0])) {
-        if (t0 < from) continue;
+      for (const [inizio, t1, h = 3.6] of [...open, ...porticoCuts(city, p, q)].sort((a, b) => a[0] - b[0])) {
+        // un varco di strada e un portico possono accavallarsi: si tiene tutto l'aperto di entrambi
+        const t0 = Math.max(inizio, from);
+        if (t1 <= t0) continue;
         piece(from, t0, base(from), base(t0), lowTint);
         zoccolo(from, t0);
         const lintel = Math.min(y1, Math.max(base(t0), base(t1)) + h);
@@ -715,40 +717,53 @@ export class World {
           if (facing && style && !covered(this.photos, p, q)) dress(M, style, p, q, len, ground, top);
         }
         const porch = k === 0 && b.portici?.get(i);
+        let piano = ground;                                 // quota del primo piano di questo lato
         if (porch) {
           // portico vero: colonne e archi sul filo della strada, vetrine arretrate
           const inward = new THREE.Vector2(q.y - p.y, p.x - q.x).divideScalar(len).multiplyScalar(DEPTH);
           const pi = p.clone().add(inward), qi = q.clone().add(inward);
           const base = Math.min(floorAt(p), floorAt(q)) + 0.3;
+          // base nuova: arco e soffitto alla stessa altezza da terra dappertutto, seguendo la pendenza;
+          // fra il portico e il primo piano il muro prende il dislivello
+          const NUOVI = !!globalThis.XPLORE_BASE;
+          const yp = NUOVI ? floorAt(p) + 0.3 : base, yq = NUOVI ? floorAt(q) + 0.3 : base;
+          const tp = NUOVI ? yp + ALTO : ground, tq = NUOVI ? yq + ALTO : ground;
           for (const [t0, t1] of kept(city, porch, pi.x, pi.y, qi.x, qi.y))
-            M.shop.wall(pi.clone().lerp(qi, t0), pi.clone().lerp(qi, t1), base - 0.6, ground, color, bays * t0, bays * t1, 0, 1, low);
-          // i fianchi si chiudono solo dove il portico finisce
+            M.shop.wall(pi.clone().lerp(qi, t0), pi.clone().lerp(qi, t1), base - 0.6, Math.max(tp, tq), color, bays * t0, bays * t1, 0, 1, low);
+          // i fianchi si chiudono solo dove il portico finisce contro una casa
           for (const [end, a, b2] of [[false, p, pi], [true, qi, q]])
-            if (!continues(city, porch, end))
+            if (!aperta(city, porch, end))
               for (const [t0, t1] of kept(city, porch, a.x, a.y, b2.x, b2.y)) M.plain.wall(a.clone().lerp(b2, t0), a.clone().lerp(b2, t1), base - 0.6, ground, color);
-          M.plain.quad([p.x, ground, p.y], [q.x, ground, q.y], [qi.x, ground, qi.y], [pi.x, ground, pi.y], INSIDE);
-          arcadeRun(M.plain, M.stone, p, q, base, ground - base, 3.4, style?.colonne ? rgb(style.colonne) : STONE, color, false,
-            b.i === 15139);                  // il Monte di Pietà ha pilastri quadrati a bugne (foto in assets/portici)
+          M.plain.quad([p.x, tp, p.y], [q.x, tq, q.y], [qi.x, tq, qi.y], [pi.x, tp, pi.y], INSIDE);
+          if (NUOVI) {
+            // le finestre partono dal portico, non dal terreno più alto dietro la casa: niente fasce cieche
+            piano = Math.max(tp, tq);
+            if (Math.abs(tp - tq) > 0.02) M.plain.quad([p.x, tp, p.y], [q.x, tq, q.y], [q.x, piano, q.y], [p.x, piano, p.y], color);
+          }
+          if (city.alti) city.alti.push([b.i, +(tp - yp).toFixed(2), +(tq - yq).toFixed(2)]);     // per tools/prova_portici.mjs
+          arcadeRun(M.plain, M.stone, p, q, yp, tp - yp, 3.4, style?.colonne ? rgb(style.colonne) : STONE, color, false,
+            b.i === 15139, tq - yq, yq);         // il Monte di Pietà ha pilastri quadrati a bugne (foto in assets/portici)
         } else {
           const G = M[len < 2 ? 'plain' : street === 'portico' ? 'shop' : street];
           pierced(G, p, q, floorAt(p), floorAt(q), ground, color, low, 0, len < 2 ? 0.2 : bays, 1);
         }
         // il muro si scurisce sotto la gronda
-        const dark = color.clone().multiplyScalar(0.55), under = Math.min(0.8, (top - ground) / 3), u1 = len < 2 ? 0.1 : bays;
-        const vCut = floors * (top - under - ground) / (top - ground);
-        upper.wall(p, q, ground, top - under, color, 0, u1, 0, vCut);
-        upper.wall(p, q, top - under, top, dark, 0, u1, vCut, floors, color);
+        const piani = piano === ground ? floors : Math.max(1, Math.round((top - piano) / 3.1));
+        const dark = color.clone().multiplyScalar(0.55), under = Math.min(0.8, (top - piano) / 3), u1 = len < 2 ? 0.1 : bays;
+        const vCut = piani * (top - under - piano) / (top - piano);
+        upper.wall(p, q, piano, top - under, color, 0, u1, 0, vCut);
+        upper.wall(p, q, top - under, top, dark, 0, u1, vCut, piani, color);
         if (k === 0 && dist < 450) {
           contact(M.shade, city, p, q, WHITE);
           const mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2, windows = style ? style.scuri !== 4 && style.scuri < 9 : seed % 4 >= 0;
           const near = len > 3.2 && windows && !covered(this.photos, p, q) && city.nearestRoad(mx, mz, 14, r => r.type <= 4);
-          if (near && (near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x) > 0) sills(M.davanzali || M.plain, p, q, ground, top, bays, floors, CORNICE);
+          if (near && (near.x - mx) * -(q.y - p.y) + (near.z - mz) * (q.x - p.x) > 0) sills(M.davanzali || M.plain, p, q, piano, top, bays, piani, CORNICE);
         }
         // marcapiano e cornicione
         if (len > 2 && dist < 1200) {
           const out = new THREE.Vector2(p.y - q.y, q.x - p.x).divideScalar(len).multiplyScalar(0.12);
           const a = p.clone().add(out), c = q.clone().add(out);
-          M.plain.wall(a, c, ground - 0.12, ground + 0.14, CORNICE);
+          M.plain.wall(a, c, piano - 0.12, piano + 0.14, CORNICE);
           M.plain.wall(a, c, top - 0.28, top, CORNICE);
         }
       }

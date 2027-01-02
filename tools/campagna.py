@@ -3,19 +3,36 @@ da Overture (OpenStreetMap), a tasselli di 1 km in data/campagna/. Le coordinate
 (x a est, z a sud). Gli edifici che le città hanno già nei loro tasselli si saltano. Gli alberi di
 boschi e filari sono una STIMA: la sagoma è vera, il posto di ogni pianta no.
 
-    python tools/campagna.py            # rifà i riquadri elencati in RIQUADRI
+    python tools/campagna.py [gruppo]   # rifà i tragitti di TRAGITTI fino a quel gruppo (tutti)
 """
 import glob, json, math, os, pathlib, random, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from shapely import wkb
-from shapely.geometry import Polygon, box
+from shapely.geometry import LineString, Polygon, box
+from shapely import prepared
+from shapely.ops import unary_union
 from shapely.ops import transform
 from shapely.strtree import STRtree
 import build_udine as b
 
 RADICE = pathlib.Path(__file__).resolve().parent.parent
-RIQUADRI = [(13.205, 45.970, 13.295, 46.040),          # fra Udine e Lauzacco
-            (13.205, 45.890, 13.350, 45.970)]          # fra Lauzacco e Palmanova
+# i tragitti fra città vicine (punti di passaggio lon, lat): si tiene la campagna entro LARGO metri
+TRAGITTI = {
+    1: [  # Udine, Lauzacco, Palmanova; Cividale; Gemona
+        [(13.23545, 46.0631), (13.28130, 45.9778), (13.31000, 45.9054)],
+        [(13.23545, 46.0631), (13.43090, 46.0934)],
+        [(13.23545, 46.0631), (13.2150, 46.1600), (13.1900, 46.2100), (13.13900, 46.2770)]],
+    2: [  # Aquileia e Grado; Gorizia; Talmassons e Lignano
+        [(13.31000, 45.9054), (13.36900, 45.7697), (13.39500, 45.6785)],
+        [(13.31000, 45.9054), (13.4900, 45.9200), (13.62300, 45.9440)],
+        [(13.23545, 46.0631), (13.11600, 45.9294), (13.0000, 45.7800), (13.13500, 45.6800)]],
+    3: [  # Codroipo e Pordenone; Tolmezzo e Tarvisio; Trieste
+        [(13.23545, 46.0631), (12.9800, 45.9620), (12.66050, 45.9560)],
+        [(13.13900, 46.2770), (13.01900, 46.4000)],
+        [(13.13900, 46.2770), (13.3000, 46.4000), (13.4400, 46.5050), (13.58200, 46.5050)],
+        [(13.62300, 45.9440), (13.5300, 45.8050), (13.71250, 45.7030), (13.76850, 45.6505)]],
+}
+LARGO = 3500
 LON0, LAT0 = 13.23545, 46.0631
 KX, KZ = 111320 * math.cos(math.radians(LAT0)), 111132
 LATO = 1000
@@ -31,13 +48,15 @@ def metri(g):
 def delle_citta():
     """I centri degli edifici che stanno già nei tasselli delle città."""
     posti = set()
-    with open(RADICE / 'data/lauzacco.json', encoding='utf-8') as f:
-        origini = {'udine': (LON0, LAT0), 'lauzacco': tuple(json.load(f)['origin'])}
-    with open(RADICE / 'data/palmanova.json', encoding='utf-8') as f:
-        origini['palmanova'] = tuple(json.load(f)['origin'])
-    for citta, (lon, lat) in origini.items():
+    for cartella in sorted((RADICE / 'data').glob('prova-*/')):
+        citta = cartella.name[len('prova-'):]
+        if citta == 'udine':
+            lon, lat = LON0, LAT0
+        else:
+            with open(RADICE / f'data/{citta}.json', encoding='utf-8') as f:
+                lon, lat = json.load(f)['origin']
         kx = 111320 * math.cos(math.radians(lat))
-        for nome in glob.glob(str(RADICE / f'data/prova-{citta}/*_*.json')):
+        for nome in glob.glob(str(cartella / '*_*.json')):
             for e in json.load(open(nome)).get('buildings', []):
                 r = e['r'][0]
                 x, z = sum(r[0::2]) / len(r) * 2 / 10, sum(r[1::2]) / len(r) * 2 / 10
@@ -47,17 +66,39 @@ def delle_citta():
 
 
 def main():
+    fino = int(sys.argv[1]) if len(sys.argv) > 1 else max(TRAGITTI)
+    linee = [t for g in sorted(TRAGITTI) if g <= fino for t in TRAGITTI[g]]
+    corridoio = unary_union([LineString([((x - LON0) * KX, (LAT0 - y) * KZ) for x, y in t]) for t in linee]).buffer(LARGO)
     query = b.opener()
+    # un riquadro per ogni pezzo di tragitto; lo stesso oggetto, letto due volte, conta una volta
+    riquadri = []
+    for t in linee:
+        for (ax, ay), (bx, by) in zip(t, t[1:]):
+            n = max(1, math.ceil(max(abs(bx - ax), abs(by - ay)) / 0.08))
+            for k in range(n):
+                x0, y0, x1, y1 = ax + (bx - ax) * k / n, ay + (by - ay) * k / n, ax + (bx - ax) * (k + 1) / n, ay + (by - ay) * (k + 1) / n
+                riquadri.append((min(x0, x1) - 0.047, min(y0, y1) - 0.033, max(x0, x1) + 0.047, max(y0, y1) + 0.033))
+    prima = prepared.prep(corridoio)
+
+    def leggi(percorso, colonne):
+        visti = {}
+        for bb in riquadri:
+            for r in query(percorso, ['id', *colonne], bb):
+                visti[r['id']] = r
+        for r in visti.values():
+            g = metri(wkb.loads(r['geometry']))
+            if prima.intersects(g):
+                yield r, g
+
     tasselli = {}
     gia = delle_citta()
     caso = random.Random(7)
     tassello = lambda i, j: tasselli.setdefault((i, j), {'s': [], 'a': [], 'e': []})
-    for bb in RIQUADRI:
+    if True:
         suoli = []
         alberi = []
         for percorso in ('theme=base/type=land_use/', 'theme=base/type=land/'):
-            for r in query(percorso, ['subtype', 'class', 'geometry'], bb):
-                g = metri(wkb.loads(r['geometry']))
+            for r, g in leggi(percorso, ['subtype', 'class', 'geometry']):
                 if r['class'] == 'tree' and g.geom_type == 'Point':
                     alberi.append((g.x, g.y))
                 elif r['class'] == 'tree_row' and g.geom_type == 'LineString':
@@ -65,8 +106,9 @@ def main():
                         p = g.interpolate(k * 8)
                         alberi.append((p.x, p.y))
                 elif r['class'] in SUOLI and g.geom_type in ('Polygon', 'MultiPolygon'):
-                    suoli.append((SUOLI[r['class']], g.buffer(0).simplify(2)))
-        edifici = [metri(wkb.loads(r['geometry'])) for r in query('theme=buildings/type=building/', ['geometry'], bb)]
+                    suoli.append((SUOLI[r['class']], g.buffer(0).simplify(2).intersection(corridoio)))
+        edifici = [g for _, g in leggi('theme=buildings/type=building/', ['geometry'])]
+
         case_ = STRtree(edifici)
         for tipo, g in sorted(suoli, key=lambda s: s[0]):
             x0, z0, x1, z1 = g.bounds

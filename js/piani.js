@@ -100,17 +100,20 @@ export function creaPiani(city, dati) {
     let fondo = false;                      // una ferrovia in trincea: senza quota, i binari stanno giù
     let alto = false;                       // una ferrovia rialzata: senza quota, i binari stanno su
     const altri = [];
-    for (const { op, s, dy } of hit) {
+    for (const { op, s, d, dy } of hit) {
       if (dy < 0.05 && !op.quote) continue;      // i binari: di traverso il terreno può stare più in basso dell’asse
       if (op.sotto) {
         altri.push(y - dy);
         fondo ||= op.binario;
         if (!hit.some(h => h.op.sotto && coperto(h.op, x, z))) suolo = false;
       } else if (op.quote) {                // per terra si passa sempre (strade sotto il rilevato)
+        if (op.binario && city.suVia?.(x, z)) continue;
         const su = Math.max(y, quotaBinari(op, s));      // da terra non si salta sul rilevato
         if (city.quota == null || su <= city.quota + 0.5) altri.push(su);
         alto = true;
       } else {
+        // la rampa che nei dati si allarga sopra la carreggiata accanto non la solleva: chi è a terra lì resta a terra
+        if ((s < op.s0 || s > op.s1) && (city.quota == null || city.quota < y + 1) && city.altraVia?.(x, z, d)) continue;
         altri.push(y + dy);
         if (s < op.s0 || s > op.s1) suolo = false;      // rampa piena: sotto non si passa
       }
@@ -190,7 +193,12 @@ export function creaPiani(city, dati) {
       if (!op.sotto && !op.quote)
         for (const s of [op.s0, op.s1]) {           // la faccia della rampa, sotto l'impalcato
           const c = punto(op, s), k = op.w / 2 + 0.5, y = terreno(c.x, c.z);
-          muro(c.x - c.nx * k, c.z - c.nz * k, c.x + c.nx * k, c.z + c.nz * k, y - 1, y + op.h - 2);
+          // a pezzi di un metro: dove copre un'altra carreggiata la faccia non si mette
+          const n = Math.ceil(2 * k), P = t => [c.x + c.nx * t, c.z + c.nz * t];
+          for (let i = 0; i < n; i++) {
+            const t0 = -k + 2 * k * i / n, t1 = -k + 2 * k * (i + 1) / n;
+            if (!city.altraVia?.(...P((t0 + t1) / 2), Math.abs(t0 + t1) / 2)) muro(...P(t0), ...P(t1), y - 1, y + op.h - 2);
+          }
         }
     }
   };

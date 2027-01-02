@@ -55,6 +55,9 @@ export async function caricaPiani(citta) {
   const [base, ponti] = await Promise.all([file && leggi(file), caricaPonti(citta)]);
   if (!base && !ponti) return null;
   const dati = base ?? { opere: [], strade: [] };
+  // gli scavi senza galleria né ponte in OpenStreetMap (tools/scavi_osm.py) non si fanno
+  const scavi = new Set((await leggi('prova-scavi.json'))?.[citta]?.map(String));
+  dati.opere = dati.opere.filter(o => o.t !== 'sotto' || o.b || !scavi.has(String(o.p.slice(0, 2))));
   if (ponti?.opere[0]?.q) {          // senza quote: è tools/prova_ponti.mjs che le sta misurando
     const assi = ponti.opere.map(o => punti(o.p));
     // la rampa a misure standard che stava sullo stesso ponte lascia il posto alle quote del rilievo
@@ -66,6 +69,8 @@ export async function caricaPiani(citta) {
     for (let i = 0, x = 0, z = 0; i < a.length; i += 2) { x += a[i]; z += a[i + 1]; p.push([x / 10, z / 10]); }
     return { type, w: w / 10, name, p };
   });
+  // le regole per vie affiancate e scavi valgono dove servono e sono state provate: a Udine aggiungevano salti
+  dati.fine = citta === 'costiera';
   return { dati, strade };
 }
 
@@ -87,7 +92,79 @@ const doppia = (pts, assi) => {
   return assi.some(a => tutti.filter(p => vicinoA(p, a)).length > tutti.length / 2);
 };
 
-export function montaPiani({ city, dati, tratti, scene }) {
+// I dati del gioco sanno di poche vie che passano sopra uno scavo: le altre cadevano nella trincea.
+// Ogni pezzo di via che passa sopra senza essere quella che ci scende dentro diventa un impalcato
+function attraversamenti(dati, vie, inGalleria) {
+  const scavi = dati.opere.filter(o => o.t === 'sotto' && !o.b).map(o => {
+    const pts = punti(o.p), lungo = [0];
+    for (let i = 1; i < pts.length; i++) lungo.push(lungo[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+    return { o, pts, lungo, box: [Math.min(...xs) - 12, Math.min(...zs) - 12, Math.max(...xs) + 12, Math.max(...zs) + 12] };
+  });
+  // l'opera sotto il punto: distanza dall'asse, se la via le corre lungo e quanto è fonda lì
+  const sotto = ({ o, pts, lungo, box }, x, z, ux, uz) => {
+    if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) return null;
+    let meglio = null;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], dx = pts[i][0] - a[0], dz = pts[i][1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      const d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+      if (meglio && d >= meglio.d) continue;
+      const s = lungo[i - 1] + t * (lungo[i] - lungo[i - 1]);
+      const u = 1 - (s < o.s0 / 10 ? (o.s0 / 10 - s) / (o.L0 / 10) : s > o.s1 / 10 ? (s - o.s1 / 10) / (o.L1 / 10) : 0);
+      meglio = { d, lungo: Math.abs(dx * ux + dz * uz) > 0.9 * Math.hypot(dx, dz), fondo: u <= 0 ? 0 : o.h / 10 * (u + u * u * (3 - 2 * u)) / 2 };
+    }
+    return meglio.d < o.w / 20 + 1 ? meglio : null;
+  };
+  for (const via of vie) {
+    if (via.type > 5 || inGalleria.has(via)) continue;
+    const pezzi = new Map();
+    let prima = null;
+    for (let k = 1; k < via.p.length; k++) {
+      const c = via.p[k - 1], d = via.p[k], l = Math.hypot(d[0] - c[0], d[1] - c[1]);
+      if (!l) continue;
+      const ux = (d[0] - c[0]) / l, uz = (d[1] - c[1]) / l, n = Math.ceil(l / 2);
+      for (let j = prima ? 1 : 0; j <= n; j++) {
+        const q = [c[0] + ux * l * j / n, c[1] + uz * l * j / n];
+        const qui = scavi.map(v => [v, sotto(v, ...q, ux, uz)]).filter(e => e[1]);
+        // la via che scende nello scavo corre lungo il suo asse: quella no
+        const sopra = qui.some(([, h]) => h.lungo && h.d <= 3) ? [] : qui.filter(([, h]) => h.fondo > 0.6).map(([v]) => v);
+        for (const v of scavi) {
+          const p = pezzi.get(v);
+          if (sopra.includes(v)) {
+            if (p) p.at(-1).push(q);
+            else pezzi.set(v, [[prima ?? q, q]]);
+          } else if (p) {
+            p.at(-1).push(q);
+            for (const tratto of p) aggiungi(v.o, via.w, tratto);
+            pezzi.delete(v);
+          }
+        }
+        prima = q;
+      }
+    }
+    for (const [v, p] of pezzi) for (const tratto of p) aggiungi(v.o, via.w, tratto);
+  }
+  function aggiungi(o, w, tratto) {
+    if (tratto.length < 2) return;
+    let px = 0, pz = 0;
+    o.x.push([0, Math.round(w * 10), tratto.flatMap(([x, z]) => { const a = Math.round(x * 10), c = Math.round(z * 10), d = [a - px, c - pz]; px = a; pz = c; return d; })]);
+  }
+}
+
+export function montaPiani({ city, dati, tratti, vie, gallerie, scene }) {
+  if (dati.fine) attraversamenti(dati, vie, new Set(gallerie));
+  // sul binario rialzato sale solo il treno: chi è su una via sta al suo terreno
+  if (dati.fine) city.suVia = (x, z) => [...tratti.near(x, z, 1)].some(({ s, a, b }) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return s.type <= 8 && Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < s.w / 2 + 1;
+  });
+  // (x, z) è sulla carreggiata di una via che non è quella dell'opera, il cui asse dista d da qui
+  if (dati.fine) city.altraVia = (x, z, d) => [...tratti.near(x, z, 1)].some(({ s, a, b }) => {
+    if (s.type > 3) return false;
+    const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    const r = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+    return s.type === 0 && r < s.w / 2 && r + 2.5 < d;
+  });
   const piani = creaPiani(city, dati);                    // da qui city.height conosce i due piani
   city.piani = piani;
 

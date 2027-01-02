@@ -405,6 +405,8 @@ for (const s of aTerra) {
 // il pavimento dei portici è selciato, mai prato né foto aerea
 const sottoPortico = () => (monumenti?.portici?.().zone ?? []).map(o => [[-0.4, -0.5], [o.len + 0.4, -0.5], [o.len + 0.4, o.depth], [-0.4, o.depth]]
   .map(([a, d]) => [o.px + o.dx * a + o.nx * d, o.pz + o.dz * a + o.nz * d]));
+// slarghi selciati che nei dati delle vie non ci sono ma sull'ortofoto sì: coprono carreggiata e cordoli
+const SLARGHI = (await fetch('data/prova-slarghi.json').then(r => r.json()).catch(() => ({})))[CITTA] ?? [];
 const CAMPAGNA = ['lauzacco', 'talmassons', 'aquileia'].includes(CITTA);
 const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO, seme = t.i * 977 + t.j * 131;
@@ -416,7 +418,8 @@ const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
     if (!CAMPAGNA) {
       g.strokeStyle = g.fillStyle = '#77716a';
       g.lineWidth = 60;
-      for (const b of t.edifici) { g.beginPath(); traccia(g, b.anelli[0], true); g.stroke(); g.fill(); }
+      // (tutte le case dei dati, anche quelle rifatte a mano coi monumenti, se no lì sotto resta il prato della carta)
+      for (const b of t.buildings) { g.beginPath(); traccia(g, coppie(b.r[0]), true); g.stroke(); g.fill(); }
     }
   }
   for (let i = 0; i < 1600; i++) {                       // grana, perché non sembri cartoncino
@@ -443,6 +446,8 @@ const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
   passata(t2 => t2 === 4, '#958a7a');                       // zone pedonali in pietra
   passata(t2 => t2 === 5 || t2 === 6 || t2 === 8, '#8c8478');
   passata(t2 => t2 === 7, '#8d5a4c');
+  g.fillStyle = '#958a7a';
+  for (const z of SLARGHI) { g.beginPath(); traccia(g, z, true); g.fill(); }
   g.strokeStyle = '#d8d2c470';
   g.lineWidth = 0.18;
   g.setLineDash([3, 4]);
@@ -506,6 +511,22 @@ function mascheraDi(t, sue) {
         const u = Math.max(0, Math.min(1, (x * dx + z * dz) / l2));
         const d = Math.hypot(x - dx * u, z - dz * u) - s.w / 2;
         if (d < bordo[j * lato + i]) bordo[j * lato + i] = d;
+      }
+  }
+  for (const z of SLARGHI) {
+    const xs = z.map(p => p[0]), zs = z.map(p => p[1]);
+    for (let j = Math.max(0, Math.floor((Math.min(...zs) - z0) / passo)); j < Math.min(lato, (Math.max(...zs) - z0) / passo); j++)
+      for (let i = Math.max(0, Math.floor((Math.min(...xs) - x0) / passo)); i < Math.min(lato, (Math.max(...xs) - x0) / passo); i++) {
+        const x = x0 + (i + 0.5) * passo, y = z0 + (j + 0.5) * passo;
+        let dentroZ = false, vicino = 2;
+        for (let a = 0, b = z.length - 1; a < z.length; b = a++) {
+          const [ax, az] = z[a], [bx, bz] = z[b], dx = bx - ax, dz = bz - az;
+          if ((az > y) !== (bz > y) && x < dx * (y - az) / dz + ax) dentroZ = !dentroZ;
+          const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - az) * dz) / (dx * dx + dz * dz || 1)));
+          vicino = Math.min(vicino, Math.hypot(x - ax - dx * u, y - az - dz * u));
+        }
+        // la distanza dal contorno, col segno: si interpola diritta, senza scalette
+        if (dentroZ) bordo[j * lato + i] = Math.max(bordo[j * lato + i], vicino);
       }
   }
   const g = m.image.getContext('2d'), punti = g.getImageData(0, 0, lato, lato);

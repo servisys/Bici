@@ -14,7 +14,7 @@ const zone = (p, q, depth, front) => {
 const local = (o, x, z) => [(x - o.px) * o.dx + (z - o.pz) * o.dz, (x - o.px) * o.nx + (z - o.pz) * o.nz];
 const inZone = (o, x, z, front = o.front) => {
   const [a, d] = local(o, x, z);
-  return a > -0.3 && a < o.len + 0.3 && d > -front && d < o.depth - 0.15;
+  return a > -(o.m0 ?? 0.3) && a < o.len + (o.m1 ?? 0.3) && d > -front && d < o.depth - 0.15;
 };
 
 // Tratti di a-b (frazioni) da tenere: un muro di un portico non deve sbarrare
@@ -26,7 +26,7 @@ export function kept(city, own, ax, az, bx, bz) {
     if (city.porticos.some(o => {
       if (o === own) return false;
       const [a, d] = local(o, x, z);
-      return a > -0.3 && a < o.len + 0.3 && d > -0.2 && d < o.depth - 0.35;
+      return a > -(o.m0 ?? 0.3) && a < o.len + (o.m1 ?? 0.3) && d > -0.2 && d < o.depth - 0.35;
     })) continue;
     const last = out[out.length - 1];
     if (last && k / n - last[1] < 1e-6) last[1] = (k + 1) / n; else out.push([k / n, (k + 1) / n]);
@@ -55,6 +55,22 @@ export const continues = (city, o, atEnd) => {
   const x = o.px + o.dx * a + o.nx * 1.7, z = o.pz + o.dz * a + o.nz * 1.7;
   return city.porticos.some(other => other !== o && inZone(other, x, z));
 };
+
+// Nella base nuova i portici hanno tutti la stessa altezza da terra
+export const ALTO = 3.6;
+// al di là di questo capo c'è aria (una laterale, una piazza) e non una casa: la testata resta aperta
+export const libero = (city, o, atEnd) => [0.5, 1.2].every(oltre => [0.6, 1.7, 2.8].every(d => {
+  const a = atEnd ? o.len + oltre : -oltre, x = o.px + o.dx * a + o.nx * d, z = o.pz + o.dz * a + o.nz * d;
+  return !city.buildings.some(b => {
+    if (x < b.box[0] || x > b.box[2] || z < b.box[1] || z > b.box[3]) return false;
+    const r = b.rings[0];
+    let dentro = false;
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+      if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) dentro = !dentro;
+    return dentro;
+  });
+}));
+export const aperta = (city, o, atEnd) => continues(city, o, atEnd) || !!globalThis.XPLORE_BASE && libero(city, o, atEnd);
 
 // Sceglie quali tratti di facciata hanno il portico e prepara muri e passaggi
 // `solo` (la prova): un portico esiste solo dove c'è una fonte, cioè nelle vie che dice lui e nelle
@@ -94,10 +110,16 @@ export function planPortici(city, photos, isLandmark, solo) {
     o.photo = e;
     list.push(o);
   }
+  // sulla testata libera il fianco della casa si apre un po' oltre il capo, anche dove l'angolo è di sbieco
+  if (globalThis.XPLORE_BASE)
+    for (const [o, m0, m1] of list.map(o => [o, aperta(city, o, false), aperta(city, o, true)])) {
+      if (m0) o.m0 = 1.4;
+      if (m1) o.m1 = 1.4;
+    }
   for (const o of list) {
     solid(city, o, 0, o.depth, o.len, o.depth);                    // muro di fondo
     for (const end of [false, true])
-      if (!continues(city, o, end)) solid(city, o, end ? o.len : 0, 0.25, end ? o.len : 0, o.depth);
+      if (!aperta(city, o, end)) solid(city, o, end ? o.len : 0, 0.25, end ? o.len : 0, o.depth);
     if (o.photo) {                                                 // pilastri tra una luce e l'altra
       let from = 0;
       for (const [s0, s1] of [...passable(o.photo), [o.len, o.len]]) {
@@ -127,7 +149,8 @@ export function porticoCuts(city, p, q) {
     const inside = near.filter(o => inZone(o, x, z, o.photo ? 1 : -0.05));
     if (!inside.length) continue;
     // il varco arriva fino alla cima degli archi
-    const h = Math.max(...inside.map(o => o.photo ? Math.max(...o.photo.portico.luci.map(l => l[2])) + 0.3 : 3.6));
+    // nella base nuova il soffitto sta a 3,6 m da terra e il piede del muro 30 cm sotto: il varco arriva lì
+    const h = Math.max(...inside.map(o => o.photo ? Math.max(...o.photo.portico.luci.map(l => l[2])) + 0.3 : globalThis.XPLORE_BASE ? 4.1 : 3.6));
     const last = out[out.length - 1];
     if (last && k / n - last[1] < 1e-6) { last[1] = (k + 1) / n; last[2] = Math.max(last[2], h); }
     else out.push([k / n, (k + 1) / n, h]);
@@ -148,7 +171,7 @@ export function photoPortici(city, photos, M, scene, senzaFoto) {
     M.plain.quad(P(0, 0, top), P(o.len, 0, top), P(o.len, o.depth, top), P(0, o.depth, top), rgb('#6e6255'));
     for (const end of [false, true]) {
       const a = end ? o.len : 0;
-      if (!e.portico.base && !continues(city, city.porticos.find(z => z.photo === e) || o, end))
+      if (!e.portico.base && !aperta(city, city.porticos.find(z => z.photo === e) || o, end))
         M.plain.quad(P(a, 0.1, (end ? y1 : y0) - 0.3), P(a, o.depth, (end ? y1 : y0) - 0.3), P(a, o.depth, top), P(a, 0.1, top), rgb('#a89c88'));
     }
     // la prova non attacca le foto: in fondo al portico le vetrine disegnate

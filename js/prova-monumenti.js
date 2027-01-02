@@ -358,6 +358,7 @@ export async function preparaMonumenti(raggio, orto) {
 
     // La città del gioco tiene muri per tutte le case: qui servono solo quelli dei monumenti
     G.walls = muri;
+    G.alti = [];
     G.sheets = [];
     G.stairs = gradini;
     planPortici(G, foto, b => !!b.landmark || b.own, (via, casa, z) => conPortico(tratti, via, casa, z));
@@ -538,6 +539,7 @@ export async function preparaMonumenti(raggio, orto) {
 
   return {
     intorno, attivi, pesi, terreno, alza, coperto, costruisci, ingombri, muri: muriGioco, gradini, oggetti: G.oggetti, rails: G.rails,
+    portici: () => ({ zone: G.porticos ?? [], alti: G.alti ?? [], case: G.buildings }),
     vicino: (x, z, r) => [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]].some(([u, v]) => peso(x + u, z + v) > 0),
     occupato: (x, z) => pieno(x, z) || sulPiano(x, z) || !!G.sentiero?.(x, z),
   };

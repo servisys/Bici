@@ -47,7 +47,7 @@ export function landmarkOf(b, name) {
 // Nella base nuova (prova-osm.html) colonne snelle e archi con lo spessore, che si vedono anche da sotto
 // il portico. Il centro della colonna sta ARRETRO metri dentro il filo della facciata, così la base non
 // sporge sulla via; js/portici.js mette lì anche l'urto
-const NUOVE = !!globalThis.XPLORE_GRAFICA, TELEFONO = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+const NUOVE = !!globalThis.XPLORE_BASE, TELEFONO = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
 export const ARRETRO = 0.27;
 function colonna(plain, x, z, y, alta, color, giro, pilastro) {
   if (pilastro) {                    // pilastro quadrato di pietra a bugne
@@ -65,17 +65,18 @@ function colonna(plain, x, z, y, alta, color, giro, pilastro) {
   lathe(plain, x, z, y + alta - 0.3, [[0.148, 0], [0.178, 0.04], [0.16, 0.07], [0.235, 0.19]], color, lati);  // capitello
   box(plain, x, y + alta - 0.11, z, 0.5, 0.11, 0.5, color, giro);                                       // abaco
 }
-function porticoNuovo(plain, stone, p, dir, len, n, y, height, colColor, archColor, pointed, pilastri) {
+function porticoNuovo(plain, stone, p, dir, len, n, y, height, colColor, archColor, pointed, pilastri, pende = 0) {
+  const su = a => pende * a / len;                                    // il portico segue la strada
   const dentro = new THREE.Vector2(dir.y, -dir.x), giro = Math.atan2(dir.y, dir.x), passo = len / n;
   const alta = height * 0.63, imposta = y + alta, cima = y + height;
   const mezzo = pilastri ? 0.31 : 0.2;                               // mezza larghezza di ciò che porta l'arco
   const salita = Math.min(passo / 2 - mezzo, height * (pointed ? 0.32 : 0.3));
   const SPESSO = 0.5, sotto = archColor.clone().multiplyScalar(0.82), chiaro = colColor.clone().multiplyScalar(1.06);
   const P = (a, d) => new THREE.Vector2(p.x + dir.x * a + dentro.x * d, p.y + dir.y * a + dentro.y * d);
-  const v = (a, d, h) => { const q = P(a, d); return [q.x, h, q.y]; };
+  const v = (a, d, h) => { const q = P(a, d); return [q.x, h + su(a), q.y]; };
   for (let k = 0; k <= n; k++) {
     const c = P(k * passo, ARRETRO);
-    colonna(plain, c.x, c.y, y, alta, colColor, giro, pilastri);
+    colonna(plain, c.x, c.y, y + su(k * passo), alta, colColor, giro, pilastri);
   }
   for (let k = 0; k < n; k++) {
     const inizio = k * passo;
@@ -108,10 +109,10 @@ function arcade(plain, stone, ring, y, height, bay, colColor, archColor, pointed
     arcadeRun(plain, stone, ring[i], ring[(i + 1) % ring.length], y, height, bay, colColor, archColor, pointed);
 }
 
-export function arcadeRun(plain, stone, p, q, y, height, bay, colColor, archColor, pointed, pilastri) {
+export function arcadeRun(plain, stone, p, q, y, height, bay, colColor, archColor, pointed, pilastri, altezzaQ, yQ = y) {
     const len = p.distanceTo(q);
     const n = Math.max(1, Math.round(len / bay)), dir = q.clone().sub(p).divideScalar(len);
-    if (NUOVE) return porticoNuovo(plain, stone, p, dir, len, n, y, height, colColor, archColor, pointed, pilastri);
+    if (NUOVE) return porticoNuovo(plain, stone, p, dir, len, n, y, height, colColor, archColor, pointed, pilastri, yQ - y);
     for (let k = 0; k < n; k++) {
       const a = p.clone().addScaledVector(dir, k * len / n), b = p.clone().addScaledVector(dir, (k + 1) * len / n);
       lathe(plain, a.x, a.y, y, [[0.42, 0], [0.42, 0.3], [0.24, 0.45], [0.2, height * 0.58], [0.4, height * 0.63]], colColor, 8);

@@ -400,6 +400,9 @@ for (const s of aTerra) {
   const xs = s.p.map(p => p[0]), zs = s.p.map(p => p[1]);
   s.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
 }
+// il pavimento dei portici è selciato, mai prato né foto aerea
+const sottoPortico = () => (monumenti?.portici?.().zone ?? []).map(o => [[-0.4, -0.5], [o.len + 0.4, -0.5], [o.len + 0.4, o.depth], [-0.4, o.depth]]
+  .map(([a, d]) => [o.px + o.dx * a + o.nx * d, o.pz + o.dz * a + o.nz * d]));
 const CAMPAGNA = ['lauzacco', 'talmassons', 'aquileia'].includes(CITTA);
 const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
   const x0 = t.i * TASSELLO, z0 = t.j * TASSELLO, seme = t.i * 977 + t.j * 131;
@@ -424,6 +427,8 @@ const coloriDi = (t, sue) => dipinto(t, TOCCO ? 768 : 1024, g => {
   poligoni(g, monumenti?.prati ?? [], '#527040');           // i prati dei colli messi dal gioco
   poligoni(g, t.areas.paved, '#8f867a');
   poligoni(g, t.areas.pitch, '#8a5c48');
+  g.fillStyle = '#8f867a';
+  for (const z of sottoPortico()) { g.beginPath(); traccia(g, z, true); g.fill(); }
   poligoni(g, t.areas.water, '#25486a');
   g.strokeStyle = '#2a5578';
   for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
@@ -483,6 +488,8 @@ function mascheraDi(t, sue) {
     poligoni(g, t.areas.pitch, '#f00');
     poligoni(g, t.areas.paved, '#000');
     poligoni(g, t.areas.water, '#000');
+    g.fillStyle = '#000';
+    for (const z of sottoPortico()) { g.beginPath(); traccia(g, z, true); g.fill(); }
     g.strokeStyle = '#000';
     for (const s of sue) if (s.type > 3) { g.lineWidth = s.w; g.beginPath(); traccia(g, s.p); g.stroke(); }
     for (const [w, p] of t.water) { g.lineWidth = w / 10; g.beginPath(); traccia(g, coppie(p)); g.stroke(); }
@@ -1199,6 +1206,17 @@ const vie = [...new Set(carrabili.map(s => s.w))].map(w => ({
 // il suolo del centro serve anche ai monumenti
 await aspetta(...(UDINE ? [0, 0] : [(LUOGO.luoghi[0][1] - LUOGO.lon) * 111320 * Math.cos(LUOGO.lat * Math.PI / 180), (LUOGO.lat - LUOGO.luoghi[0][2]) * 111132]), 450);
 const disegnati = await monumenti?.costruisci(scene, vie).catch(e => { console.warn('monumenti', e); return null; });
+// i portici si conoscono solo adesso: il suolo dei tasselli già pronti si ridipinge col selciato sotto gli archi
+if (monumenti?.portici?.().zone.length)
+  for (const t of pronti.values()) {
+    if (!t.terra) continue;
+    const sue = vieDi(t);
+    for (const [vecchia, nuova] of [[t.terra.map, coloriDi(t, sue)], [t.maschera, mascheraDi(t, sue)]]) {
+      vecchia.dispose();
+      vecchia.image = nuova.image;
+      vecchia.needsUpdate = true;
+    }
+  }
 if (disegnati) {
   intorno = monumenti.intorno(strade, (x, z) => suolo(x, z), TASSELLO, scene);
   for (const t of pronti.values()) {         // i tasselli del centro, montati prima

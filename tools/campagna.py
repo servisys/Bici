@@ -14,7 +14,8 @@ from shapely.strtree import STRtree
 import build_udine as b
 
 RADICE = pathlib.Path(__file__).resolve().parent.parent
-RIQUADRI = [(13.205, 45.970, 13.295, 46.040)]          # fra Udine e Lauzacco
+RIQUADRI = [(13.205, 45.970, 13.295, 46.040),          # fra Udine e Lauzacco
+            (13.205, 45.890, 13.350, 45.970)]          # fra Lauzacco e Palmanova
 LON0, LAT0 = 13.23545, 46.0631
 KX, KZ = 111320 * math.cos(math.radians(LAT0)), 111132
 LATO = 1000
@@ -32,6 +33,8 @@ def delle_citta():
     posti = set()
     with open(RADICE / 'data/lauzacco.json', encoding='utf-8') as f:
         origini = {'udine': (LON0, LAT0), 'lauzacco': tuple(json.load(f)['origin'])}
+    with open(RADICE / 'data/palmanova.json', encoding='utf-8') as f:
+        origini['palmanova'] = tuple(json.load(f)['origin'])
     for citta, (lon, lat) in origini.items():
         kx = 111320 * math.cos(math.radians(lat))
         for nome in glob.glob(str(RADICE / f'data/prova-{citta}/*_*.json')):

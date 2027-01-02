@@ -4,7 +4,7 @@
 // si liberano. Sottopassi e cavalcavia per ora li ha solo la città di partenza.
 import * as THREE from '../vendor/three.module.min.js';
 import { LUOGHI } from './luogo.js';
-import { CITTA as TUTTE } from './prova-friuli.js';
+import { CITTA as TUTTE, coltivi } from './prova-friuli.js';
 import { MARE, ondeggia } from './mare.js';
 import { creaPiani } from './piani.js';
 import { caricaPiani } from './prova-piani.js';
@@ -270,7 +270,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
       }
     const quadro = new THREE.CanvasTexture(tela);
     quadro.colorSpace = THREE.SRGBColorSpace;
-    const materiale = new THREE.MeshLambertMaterial({ map: quadro });
+    const materiale = coltivi(new THREE.MeshLambertMaterial({ map: quadro }));
     materiale.userData.suolo = true;
     gruppo.add(new THREE.Mesh(terra, materiale));
     t.materiale = materiale;

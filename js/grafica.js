@@ -654,8 +654,9 @@ function passa(materiale, dove) {
 export function dopo() {
   if (!GRAFICA || !renderer) return;
   const alone = con('alone'), colore = con('colore'), fasci = aria.raggi.forza > 0.02;
-  // (nella base nuova la profondità è quella semplice: la passata sa leggere tutt'e due)
-  const angoli = daVicino && con('angoli') && !TELEFONO && (renderer.capabilities.logarithmicDepthBuffer || !!globalThis.XPLORE_GRAFICA);
+  // Nella base nuova è spenta: attorno a colonne, pali e persone disegnava macchie e aloni.
+  // Il contatto lo danno già le strisce al piede dei muri e l'ombra del sole.
+  const angoli = daVicino && con('angoli') && !TELEFONO && !globalThis.XPLORE_BASE && renderer.capabilities.logarithmicDepthBuffer;
   if (!alone && !colore && !fasci && !angoli && !con('grana')) return;
   const misura = renderer.getDrawingBufferSize(new THREE.Vector2()), w = misura.x, h = misura.y;
   prepQuadro(w, h);

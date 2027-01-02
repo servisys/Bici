@@ -734,7 +734,7 @@ scene.add(sfondo);
 // la carta del Friuli prende il posto dello sfondo
 const disegnoFriuli = friuli?.monta({ scene, coperti, TASSELLO, mare: !!mare });
 if (disegnoFriuli) {
-  lontane = cittaLontane({ partenza: CITTA, base: friuli.livello, scene, friuli, tratti, telefono: TOCCO, cambiate: () => cambiati(), intonaco: () => intonaco, suStrada: (x, z) => !!sullaStrada(x, z, 0), traffico: vie => giro?.vie(vie),
+  lontane = cittaLontane({ partenza: CITTA, base: friuli.livello, scene, friuli, tratti, telefono: TOCCO, quota: () => city.quota, cambiate: () => cambiati(), intonaco: () => intonaco, suStrada: (x, z) => !!sullaStrada(x, z, 0), traffico: vie => giro?.vie(vie),
     esiste: (x, z) => !fuoriCitta(x, z) });
   sfondo.visible = false;
   volta.renderOrder = -1;              // sta a 4,5 km: il rilievo più lontano le va disegnato sopra

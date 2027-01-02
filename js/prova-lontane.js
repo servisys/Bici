@@ -6,6 +6,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { LUOGHI } from './luogo.js';
 import { CITTA as TUTTE } from './prova-friuli.js';
 import { MARE, ondeggia } from './mare.js';
+import { creaPiani } from './piani.js';
+import { caricaPiani } from './prova-piani.js';
 import { preparaMonumenti } from './prova-monumenti.js';
 import { preparaCividale, preparaGemona, preparaGioco } from './prova-cividale.js';
 import { preparaGrado } from './prova-grado.js';
@@ -18,7 +20,7 @@ const DI_MARE = ['grado', 'lignano', 'trieste', 'costiera', 'aquileia'];
 const prepara = id => id === 'udine' ? preparaMonumenti(1300, null) : id === 'cividale' ? preparaCividale()
   : id === 'gemona' ? preparaGemona() : id === 'grado' ? preparaGrado() : preparaGioco(id);
 
-export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, telefono, cambiate, intonaco, suStrada, traffico }) {
+export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, telefono, cambiate, intonaco, suStrada, traffico, quota }) {
   const qui = LUOGHI[partenza];
   const CARICA = telefono ? 900 : 1800, VIA = CARICA + 500, ACCENDI = telefono ? 4500 : 7000;
   const citta = TUTTE.filter(c => c !== partenza).map(id => {
@@ -40,9 +42,9 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
   const togli = c => { for (const [chiave, t] of vive) if (t.c === c) butta(chiave, t); };
   const daRifare = c => { for (const t of vive.values()) if (t.c === c) t.vecchio = true; };
   function accogli(c) {
-    const o = ospite = { c, m: null, gruppo: null };
+    const o = ospite = { c, m: null, gruppo: null, piani: null };
     traffico(c.strade);
-    prepara(c.id).then(async m => {
+    const monumentiPronti = prepara(c.id).then(async m => {
       if (!m || ospite !== o) return;
       const gruppo = new THREE.Group();
       gruppo.position.set(c.dx, c.base - base(), c.dz);
@@ -56,6 +58,60 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
       daRifare(c);                         // i tasselli si rifanno col terreno dei monumenti e senza le case che coprono
       cambiate();
     }).catch(e => console.warn('monumenti', c.id, e));
+    // dopo i monumenti, che cambiano il terreno su cui si misurano le opere
+    monumentiPronti.then(() => ospite === o && apriPiani(o)).catch(e => console.warn('piani', c.id, e));
+  }
+
+  // ---- sottopassi e cavalcavia della città ospite: lo stesso meccanismo della città di partenza
+  // (js/piani.js), nelle coordinate della città, con sotto il terreno dei suoi tasselli
+  async function apriPiani(o) {
+    const P = await caricaPiani(o.c.id);
+    if (!P || ospite !== o) return;
+    const c = o.c, su = c.base - base();
+    const suolo = { quota: null, height: (x, z) => {
+      const t = vive.get(`${c.id}:${Math.floor(x / c.lato)}_${Math.floor(z / c.lato)}`);
+      return (t?.gruppo ? terraDi(t, x, z) : friuli.quota(x * c.kx + c.dx, z + c.dz)) - su;
+    } };
+    const piani = creaPiani(suolo, P.dati);
+    for (const s of P.strade) {                          // i tratti in galleria
+      const p = s.p.map(([x, z]) => [x * c.kx + c.dx, z + c.dz]), via = { ...s, p };
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i], m = Math.max(6, s.w / 2 + 2);
+        tratti.add(Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m, { s: via, a, b });
+      }
+    }
+    o.piani = { piani, suolo, attesa: [...piani.opere], muri: new Map(), gruppo: new THREE.Group() };
+    o.piani.gruppo.position.set(c.dx, su, c.dz);
+    o.piani.gruppo.scale.x = c.kx;
+    scene.add(o.piani.gruppo);
+    daRifare(c);                                          // i tasselli si rifanno con gli scavi
+    cambiate();
+  }
+  // muri e disegno di ogni opera quando tutto il suo terreno è montato
+  function montaOpere() {
+    const o = ospite, q = o?.piani;
+    if (!q?.attesa.length) return;
+    const c = o.c, su = c.base - base();
+    const pronte = new Set(q.attesa.filter(op => op.pts.every(([x, z]) => {
+      const t = vive.get(`${c.id}:${Math.floor(x / c.lato)}_${Math.floor(z / c.lato)}`);
+      return t?.gruppo && !t.vecchio;
+    })));
+    if (!pronte.size) return;
+    q.attesa = q.attesa.filter(op => !pronte.has(op));
+    const raccolta = { add(x0, z0, x1, z1, w) {
+      const copia = Object.assign([w[0] * c.kx + c.dx, w[1] + c.dz, w[2] * c.kx + c.dx, w[3] + c.dz],
+        { quota: [w.quota[0] + su, w.quota[1] + su], opera: w.opera, solid: true, open: [], pigro: true });
+      for (let u = Math.floor(Math.min(copia[0], copia[2]) / 20); u <= Math.floor(Math.max(copia[0], copia[2]) / 20); u++)
+        for (let v = Math.floor(Math.min(copia[1], copia[3]) / 20); v <= Math.floor(Math.max(copia[1], copia[3]) / 20); v++) {
+          const k = u * 100000 + v;
+          if (!q.muri.has(k)) q.muri.set(k, []);
+          q.muri.get(k).push(copia);
+        }
+    } };
+    const strade = { near: (x, z, r) => [...tratti.near(x * c.kx + c.dx, z + c.dz, r)].map(t => ({ a: [...locale(c, ...t.a), ...locale(c, ...t.b)], road: t.s })) };
+    q.suolo.quota = null;
+    q.piani.muri(raccolta, strade, op => pronte.has(op));
+    q.piani.disegna(q.gruppo, op => pronte.has(op));
   }
   function libera(gruppo) {
     scene.remove(gruppo);
@@ -69,6 +125,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
   function congeda() {
     if (!ospite) return;
     if (ospite.gruppo) libera(ospite.gruppo);
+    if (ospite.piani) libera(ospite.piani.gruppo);
     togli(ospite.c);
     ospite = null;
     traffico(null);
@@ -93,12 +150,23 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
   }
 
   const quotaDi = (t, x, z) => {
-    const ponte = t.m?.piano?.(...locale(t.c, x, z));        // un impalcato sopra il vuoto
-    if (ponte !== undefined) return ponte + t.c.base - base();
+    const [lx, lz] = locale(t.c, x, z), su = t.c.base - base();
+    const ponte = t.m?.piano?.(lx, lz);                      // un impalcato sopra il vuoto
+    if (ponte !== undefined) return ponte + su;
+    const q = ospite?.c === t.c ? ospite.piani : null;
+    if (!q) return terraDi(t, lx, lz);
+    const a = quota();                                       // su quale piano sta chi chiede
+    q.suolo.quota = a == null ? null : a - su;
+    const y = q.suolo.height(lx, lz) + su;
+    q.suolo.quota = null;
+    return y;
+  };
+  // il terreno di un tassello in un punto (nelle coordinate della città)
+  const terraDi = (t, lx, lz) => {
     // gli stessi triangoli che si disegnano (maglia da 13 m), sennò le ruote finiscono sotto il suolo
     const c = t.c, n = c.celle + 1, OGNI = t.ogni, lati = c.celle / OGNI, p = c.passo * OGNI;
-    const gx = Math.max(0, Math.min(lati - 0.001, ((x - c.dx) / c.kx - t.i * c.lato) / p));
-    const gz = Math.max(0, Math.min(lati - 0.001, (z - c.dz - t.j * c.lato) / p));
+    const gx = Math.max(0, Math.min(lati - 0.001, (lx - t.i * c.lato) / p));
+    const gz = Math.max(0, Math.min(lati - 0.001, (lz - t.j * c.lato) / p));
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, q = t.q;
     const a = q[j * OGNI * n + i * OGNI], b = q[j * OGNI * n + (i + 1) * OGNI], d = q[(j + 1) * OGNI * n + i * OGNI], e = q[(j + 1) * OGNI * n + (i + 1) * OGNI];
     return fx + fz <= 1 ? a + (b - a) * fx + (d - a) * fz : e + (d - e) * (1 - fx) + (b - e) * (1 - fz);
@@ -137,12 +205,31 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
 
     // il suolo: maglia da 13 m (6,5 nella città ospite) con le vie e il verde dipinti
     const ogni = t.ogni, n = c.celle / ogni, pos = [], uv = [], idx = [];
+    const scavo = ospite?.c === c ? ospite.piani?.piani.scavo : null;
     for (let v = 0; v <= n; v++) for (let u = 0; u <= n; u++) {
       const x = (x0 + u * ogni * c.passo) * c.kx + c.dx, z = z0 + v * ogni * c.passo + c.dz;
       pos.push(x, t.q[v * ogni * (c.celle + 1) + u * ogni], z);
       uv.push(u / n, 1 - v / n);
     }
-    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const a = v * (n + 1) + u, b = a + n + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    // sotto un sottopasso il suolo si abbassa: le celle toccate dallo scavo si dividono in quattro per lato
+    const FITTO = 4, fitte = [];
+    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+      const a = v * (n + 1) + u, b = a + n + 1;
+      const dove = (fu, fv) => [x0 + (u + fu) * ogni * c.passo, z0 + (v + fv) * ogni * c.passo];
+      if (scavo && [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].some(([fu, fv]) => scavo(...dove(fu, fv)) > 0.02)) fitte.push({ a, b, dove });
+      else idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    for (const { a, b, dove } of fitte) {
+      const primo = pos.length / 3, y = k => pos[k * 3 + 1];
+      const y00 = y(a), y10 = y(a + 1), y01 = y(b), y11 = y(b + 1);
+      for (let j = 0; j <= FITTO; j++) for (let i = 0; i <= FITTO; i++) {
+        const fu = i / FITTO, fv = j / FITTO, [lx, lz] = dove(fu, fv);
+        const h = fu + fv <= 1 ? y00 + (y10 - y00) * fu + (y01 - y00) * fv : y11 + (y01 - y11) * (1 - fu) + (y10 - y11) * (1 - fv);
+        pos.push(lx * c.kx + c.dx, h - scavo(lx, lz), lz + c.dz);
+        uv.push((lx - x0) / c.lato, 1 - (lz - z0) / c.lato);
+      }
+      for (let j = 0; j < FITTO; j++) for (let i = 0; i < FITTO; i++) { const p = primo + j * (FITTO + 1) + i, s = p + FITTO + 1; idx.push(p, s, p + 1, p + 1, s, s + 1); }
+    }
     const terra = new THREE.BufferGeometry();
     terra.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     terra.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -309,7 +396,11 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
       for (let u = Math.floor((x - r) / 20); u <= Math.floor((x + r) / 20); u++)
         for (let v = Math.floor((z - r) / 20); v <= Math.floor((z + r) / 20); v++)
           for (const w of muri.get(u * 100000 + v) ?? []) out.add(w);
-      const { c, m } = ospite ?? {};
+      const { c, m, piani } = ospite ?? {}, q = quota();
+      if (piani && q != null)                                // le sponde valgono solo alla quota di chi passa
+        for (let u = Math.floor((x - r) / 20); u <= Math.floor((x + r) / 20); u++)
+          for (let v = Math.floor((z - r) / 20); v <= Math.floor((z + r) / 20); v++)
+            for (const w of piani.muri.get(u * 100000 + v) ?? []) if (q >= w.quota[0] && q <= w.quota[1]) out.add(w);
       if (m) for (const w of m.muri.near(...locale(c, x, z), r)) {
         let copia = copie.get(w);
         if (!copia) {
@@ -322,6 +413,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
     },
     /** Per i muri dei monumenti della città ospite: si passa? null se il muro non è loro. */
     passa(w, x, z) {
+      if (w.opera !== undefined) return false;               // una sponda non diventa un passaggio
       const suo = originali.get(w);
       return suo && ospite?.m ? ospite.m.muri.passa(suo, ...locale(ospite.c, x, z)) ?? false : null;
     },
@@ -377,6 +469,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
         const prima = vive.get(primo.chiave), nuovo = disegna(primo.c, primo.nome, d);
         if (prima) butta(primo.chiave, prima);           // il vecchio si toglie quando c'è il nuovo: niente buchi
         vive.set(primo.chiave, nuovo);
+        montaOpere();
         cambiate();
       })
         .catch(e => { console.warn(primo.chiave, e); vive.set(primo.chiave, { c: primo.c, box: [0, 0, 0, 0] }); })

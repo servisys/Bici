@@ -30,6 +30,9 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
   const vive = new Map();                  // "città:tassello" → tassello disegnato
   const muri = new Map();                  // lati delle case a caselle di 20 m
   const casella = (x, z) => Math.floor(x / 20) * 100000 + Math.floor(z / 20);
+  const vie = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const tinte = Object.fromEntries(Object.entries({ asfalto: '#55555b', cordolo: '#a89f90', pietra: '#958a7a', viottolo: '#8c8478', ciclabile: '#8d5a4c' })
+    .map(([k, c]) => [k, new THREE.Color(c)]));
   const scarpata = new THREE.MeshLambertMaterial({ color: '#6f7355', side: THREE.DoubleSide });
   const MURI = ['#d3bd9f', '#c39c87', '#b3ada2', '#d0a676', '#bd8577', '#ddcdae', '#a9a6a1', '#cdb392'].map(c => new THREE.Color(c));
   const TETTI = ['#86533f', '#935c45', '#74493c', '#8b5f4c', '#6f4f47'].map(c => new THREE.Color(c));
@@ -257,7 +260,6 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
         g.fill();
       }
     }
-    const via = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(x, z) : g.moveTo(x, z)); };
     for (const [chiave, colore] of [['sand', '#c9b48a'], ['field', '#87925a'], ['green', '#527040'], ['paved', '#8f867a'], ['pitch', '#8a5c48'], ['water', '#25486a']])
       for (const anelli of d.areas[chiave] ?? []) {
         g.fillStyle = colore;
@@ -265,13 +267,6 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
         for (const a of anelli) porta(a).forEach(([x, z], k) => k ? g.lineTo(x, z) : g.moveTo(x, z));
         g.fill('evenodd');
       }
-    g.lineCap = g.lineJoin = 'round';
-    for (const s of c.strade) {
-      g.strokeStyle = s.type <= 3 ? '#55555b' : '#958a7a';
-      g.lineWidth = s.w;
-      via(s.p);
-      g.stroke();
-    }
     const quadro = new THREE.CanvasTexture(tela);
     quadro.colorSpace = THREE.SRGBColorSpace;
     const materiale = new THREE.MeshLambertMaterial({ map: quadro });
@@ -304,6 +299,9 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
     scarpa.setIndex(facce);
     scarpa.computeVertexNormals();
     gruppo.add(new THREE.Mesh(scarpa, scarpata));
+    // le vie: strisce vere e non dipinte, così i bordi restano netti anche da vicino
+    const strisce = stradeDi(c, t);
+    if (strisce) gruppo.add(new THREE.Mesh(strisce, vie));
     // le case: pareti e tetti, tutte in una forma sola
     // le finestre le disegna lo stesso materiale delle case della città di partenza: «muro» gli dice
     // dove sta il punto sulla parete (campate, piani)
@@ -371,6 +369,77 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
     scene.add(gruppo);
     friuli.copri(t.box, true);
     return t;
+  }
+
+  // le vie del tassello, adagiate sul suo suolo: quelle della città e, dove i suoi dati non arrivano
+  // (fra una città e l'altra), quelle della carta del Friuli, con la stessa larghezza e colore
+  function stradeDi(c, t) {
+    const [x0, z0, x1, z1] = t.box, pos = [], col = [], nor = [];
+    const taglia = (ax, az, bx, bz) => {                 // il pezzo di tratto dentro il tassello
+      let da = 0, a = 1;
+      for (const [p, q] of [[ax - bx, ax - x0], [bx - ax, x1 - ax], [az - bz, az - z0], [bz - az, z1 - az]]) {
+        if (!p) { if (q < 0) return null; continue; }
+        if (p < 0) da = Math.max(da, q / p); else a = Math.min(a, q / p);
+      }
+      return da < a ? [ax + (bx - ax) * da, az + (bz - az) * da, ax + (bx - ax) * a, az + (bz - az) * a] : null;
+    };
+    const scavo = ospite?.c === c ? ospite.piani?.piani.scavo : null;
+    const alto = (x, z) => { const [lx, lz] = locale(c, x, z); return terraDi(t, lx, lz) - (scavo?.(lx, lz) ?? 0); };
+    const striscia = (ax, az, bx, bz, w, tinta, alzo) => {
+      const l = Math.hypot(bx - ax, bz - az);
+      if (l < 0.1) return;
+      const ux = (bx - ax) / l, uz = (bz - az) / l, n = Math.ceil(l / 6), nx = -uz * w / 2, nz = ux * w / 2;
+      let prima = null;
+      for (let i = 0; i <= n; i++) {                     // un po' oltre i capi, sennò alle curve resta uno spicchio
+        const s = i === 0 ? -w * 0.2 : i === n ? l + w * 0.2 : l * i / n, x = ax + ux * s, z = az + uz * s;
+        const ora = [[x + nx, alto(x + nx, z + nz) + alzo, z + nz], [x - nx, alto(x - nx, z - nz) + alzo, z - nz]];
+        if (prima) for (const v of [prima[0], ora[0], prima[1], prima[1], ora[0], ora[1]]) {
+          pos.push(...v);
+          col.push(tinta.r, tinta.g, tinta.b);
+          nor.push(0, 1, 0);
+        }
+        prima = ora;
+      }
+    };
+    const disegnata = (tratto, type, w) => {
+      if (type <= 3) {
+        striscia(...tratto, w + 2.6, tinte.cordolo, 0.1);
+        striscia(...tratto, w, tinte.asfalto, 0.18);
+      } else striscia(...tratto, w, type === 4 ? tinte.pietra : type === 7 ? tinte.ciclabile : tinte.viottolo, 0.14);
+    };
+    const citta = [];
+    for (const s of c.strade)
+      for (let i = 1; i < s.p.length; i++) {
+        const tratto = taglia(...s.p[i - 1], ...s.p[i]);
+        if (!tratto) continue;
+        citta.push(tratto);
+        disegnata(tratto, s.type, s.w);
+      }
+    const coperta = (x, z) => citta.some(([ax, az, bx, bz]) => {
+      const dx = bx - ax, dz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - ax - dx * u, z - az - dz * u) < 11;
+    });
+    for (const [ax, az, bx, bz, w] of friuli.nelRiquadro(t.box)) {
+      const tratto = taglia(ax, az, bx, bz);
+      if (!tratto) continue;
+      const [px, pz, qx, qz] = tratto, n = Math.max(1, Math.ceil(Math.hypot(qx - px, qz - pz) / 12));
+      let da = null;                                     // si tengono i pezzi dove la città non ha la via
+      for (let i = 0; i <= n; i++) {
+        const u = (i + 0.5) / n, manca = i < n && !coperta(px + (qx - px) * u, pz + (qz - pz) * u);
+        if (manca) da ??= i / n;
+        else if (da !== null) {
+          const a = i / n;
+          disegnata([px + (qx - px) * da, pz + (qz - pz) * da, px + (qx - px) * a, pz + (qz - pz) * a], 2, w);
+          da = null;
+        }
+      }
+    }
+    if (!pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
   }
 
   function butta(chiave, t) {

@@ -8,10 +8,12 @@ import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const DOVE = {
-  gorizia: [[-655, -1345]],          // Ponte del Torrione
+  udine: null, costiera: null,        // null = tutti: dove il terreno è del LiDAR le rampe standard raddoppiavano i rilevati
+  gorizia: null,
   tolmezzo: [[-853, -968]],          // variante di Tolmezzo
-  tarvisio: [[1226, -117], [21, 2019], [156, 1849], [401, 1631], [890, 51]],
+  tarvisio: null, gemona: null, trieste: null,
 };
+const NO = { tarvisio: [[2074, -1721]] };            // via Savorgnana: le due sponde stanno 13 m una sotto l'altra
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 for (const citta of process.argv.slice(2)) {
   let pezzi = JSON.parse(readFileSync(`data/campate-${citta}.json`));
@@ -44,7 +46,7 @@ for (const citta of process.argv.slice(2)) {
   const giu = sotto.flatMap(campioni);
   pezzi = pezzi.filter(v => !campioni(v.p).some(([x, z]) => giu.some(([a, c]) => Math.hypot(x - a, z - c) < 12)));
   const presso = ([x, z], v) => campioni(v.p).some(([a, c]) => Math.hypot(x - a, z - c) < 40);
-  pezzi = pezzi.filter(v => DOVE[citta]?.some(q => presso(q, v)));
+  if (DOVE[citta] !== null) pezzi = pezzi.filter(v => DOVE[citta]?.some(q => presso(q, v)));
   // primo giro senza quote: la pagina lascia il terreno sotto le campate com'è
   const voce = (v, L) => { let px = 0, pz = 0; return { t: 'sopra', ponte: 1, w: Math.round(v.w * 10), h: 0, s0: 0, s1: Math.round(L * 10), L0: 10, L1: 10, g: 1000, x: [],
     p: v.p.flatMap(([x, z]) => { const a = Math.round(x * 10), c = Math.round(z * 10), d = [a - px, c - pz]; px = a; pz = c; return d; }) }; };
@@ -55,7 +57,8 @@ for (const citta of process.argv.slice(2)) {
   await p.route(u => u.hostname !== 'localhost', r => r.abort());
   await p.goto(`http://localhost:8765/prova-osm.html?citta=${citta}&effetti=no&piani=no`, { waitUntil: 'commit', timeout: 200000 });
   await p.waitForFunction(() => window.zona, null, { timeout: 300000, polling: 1000 });
-  const opere = await p.evaluate(async pezzi => {
+  pezzi = pezzi.filter(v => !NO[citta]?.some(q => presso(q, v)));
+  const opere = await p.evaluate(async ([pezzi, ripideBuone]) => {
     const Z = window.zona, out = [];
     for (const v of pezzi) {
       const lungo = [0];
@@ -79,12 +82,13 @@ for (const citta of process.argv.slice(2)) {
       L = lungo.at(-1);
       let cala = 0;
       for (let s = 2; s < L; s += 2) cala = Math.max(cala, y0 + (y1 - y0) * s / L - Z.city.height(...punto(s)));
-      if (cala < 0.6) continue;
+      // una sponda finita giù nella valle è un dato sbagliato (NO: visto col giro delle vie)
+      if (cala < 0.6 || (!ripideBuone && Math.abs(y1 - y0) / L > 0.12)) continue;
       const q = [[0, Math.round(y0 * 10)], [Math.round(L * 10), Math.round(y1 * 10)]];
       out.push({ v, L, q, cala: +cala.toFixed(1) });
     }
     return out;
-  }, pezzi);
+  }, [pezzi, citta !== 'udine']);
   console.log(citta, 'campate', pezzi.length, 'impalcati', opere.map(o => `${o.v.n || '?'} ${Math.round(o.L)} m, cala ${o.cala}`).join('; '));
   if (opere.length) writeFileSync(`data/ponti-${citta}.json`, JSON.stringify({ opere: opere.map(o => ({ ...voce(o.v, o.L), q: o.q })) }));
   else unlinkSync(`data/ponti-${citta}.json`);

@@ -36,6 +36,12 @@ body[data-tipo=nautica] #pad #acro { right: calc(max(18px, var(--bordo-right, en
 @media (pointer: fine) {
   body[data-tipo=nautica] #pad { display: block; }
   body[data-tipo=nautica] #pad > :not(#manetta) { display: none !important; }
+  /* col computer in volo a cloche: la manetta sta a schermo, coi tasti scritti sotto */
+  body[data-tipo=volo] #pad { display: block; }
+  body[data-tipo=volo] #pad > :not(#manetta) { display: none !important; }
+  body[data-tipo=volo] #manetta { display: block; }
+  /* in basso a sinistra, accanto all'elenco dei tasti: a destra c'è la colonna dei pulsanti */
+  body[data-tipo=volo] #manetta, body[data-tipo=nautica] #manetta { right: auto; left: 224px; }
 }
 body.nuovi[data-tipo=nautica] #stick::before { content: "◀          ▶"; line-height: 9; }
 body.nuovi[data-tipo=volo] #pad #acro { right: calc(max(18px, var(--bordo-right, env(safe-area-inset-right))) + 92px); bottom: calc(max(34px, var(--bordo-bottom, env(safe-area-inset-bottom))) + 92px); }
@@ -147,6 +153,22 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
     if (manetta.v !== prima) disegnaLeva();
     input.pedal = input.brake = input.sprint = false;
     input.manetta = obiettivo() / andature()[1];
+    return input;
+  }
+
+  // ---- al computer, in volo a cloche: E (o Spazio, PagSu) alza la manetta, Q (o PagGiù) la abbassa,
+  // Maiusc la porta tutta avanti; la velocità resta dove la si lascia. Si muove anche col mouse
+  function manettaTasti(input) {
+    const ora = performance.now(), dt = Math.min(0.1, (ora - ultimo) / 1000);
+    ultimo = ora;
+    if (manetta.piano !== !!input.slow) { manetta.piano = !!input.slow; disegnaLeva(); }
+    const prima = manetta.v;
+    if (input.sprint) manetta.v = 1;
+    else if (manetta.id === null) manetta.v = limita(manetta.v + ((input.pedal ? 1 : 0) - (input.brake ? 1 : 0)) * 0.45 * dt, 0, 1);
+    if (manetta.v !== prima) disegnaLeva();
+    input.pedal = input.brake = false;
+    input.manetta = manetta.v;
+    input.sprint = manetta.v > 0.92;
     return input;
   }
 
@@ -295,7 +317,7 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
       document.body.dataset.tipo = ride.veleggia ? 'libero' : ride.yoke ? 'volo' : ride.flies ? 'elicottero' : 'terra';
       if (A_LEVA.includes(nome)) document.body.dataset.tipo = 'treno';
       if (NAUTICI.includes(nome)) document.body.dataset.tipo = 'nautica';
-      leva.querySelector('i').textContent = NAUTICI.includes(nome) ? 'INDIETRO' : 'GAS';
+      leva.querySelector('i').textContent = NAUTICI.includes(nome) ? 'INDIETRO' : !aTocco && ride.yoke ? 'E ▲  Q ▼' : 'GAS';
       manetta.nome = nome;
       manetta.v = riposo();
       tutto();
@@ -306,6 +328,7 @@ export function joypad(mezzo) {                  // mezzo(): quello che si sta g
       // motoscafo e battello: la velocità è quella della leva, che resta dove la si mette (niente
       // acceleratore e niente freno motore); la levetta è solo il timone. Tasti e pulsanti la muovono
       if (NAUTICI.includes(manetta.nome)) return timone(input);
+      if (!aTocco && ride.yoke && !ride.veleggia) return manettaTasti(input);
       if (!nuovi) return input;
       if (ride.veleggia) return input;
       if (ride.flies) {

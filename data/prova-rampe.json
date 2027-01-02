@@ -1,0 +1,5 @@
+{
+ "nota": "incroci dove la rampa aggiunta alle vie laterali (js/prova-piani.js) fa più gradini di quanti ne toglie: lì non si aggiunge. [x, z, raggio]",
+ "udine": [[790, 590, 110], [-1900, 1960, 150], [1595, -1800, 90], [-2440, -2150, 90], [2418, 4755, 60]],
+ "costiera": [[-4925, -7190, 130]]
+}

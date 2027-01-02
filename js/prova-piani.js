@@ -71,6 +71,7 @@ export async function caricaPiani(citta) {
   });
   // le regole per vie affiancate e scavi valgono dove servono e sono state provate: a Udine aggiungevano salti
   dati.fine = citta === 'costiera';
+  dati.rampeNo = (await leggi('prova-rampe.json'))?.[citta] ?? [];
   return { dati, strade };
 }
 
@@ -151,8 +152,102 @@ function attraversamenti(dati, vie, inGalleria) {
   }
 }
 
+// Dove una via si stacca da un impalcato ancora in quota (un bivio in cima al cavalcavia o a metà
+// rampa) la sua rampa nei dati manca, e lì restava un gradino di metri: scende anche lei, lunga come
+// quella dell'opera. Vale solo se il nodo è in comune con la via che sta sull'opera
+function diramazioni(dati, vie, escluse) {
+  const CEL = 8, nodi = new Map(), chiave = p => `${Math.floor(p[0] / CEL)},${Math.floor(p[1] / CEL)}`;
+  for (const via of vie) if (via.type <= 5) via.p.forEach((p, k) => {
+    const c = chiave(p);
+    if (!nodi.has(c)) nodi.set(c, []);
+    nodi.get(c).push({ via, k, p });
+  });
+  const inComune = p => {
+    const out = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
+      for (const n of nodi.get(`${Math.floor(p[0] / CEL) + i},${Math.floor(p[1] / CEL) + j}`) ?? []) if (Math.hypot(n.p[0] - p[0], n.p[1] - p[1]) < 0.6) out.push(n);
+    return out;
+  };
+  const opere = dati.opere.filter(o => o.t === 'sopra' && !o.b && !o.q && !o.ponte).map(o => {
+    const pts = punti(o.p), lungo = [0];
+    for (let i = 1; i < pts.length; i++) lungo.push(lungo[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    return { o, pts, lungo };
+  });
+  // il punto più vicino dell'asse dell'opera: distanza, direzione e quanto è alta lì
+  const suAsse = ({ o, pts, lungo }, [x, z]) => {
+    let meglio = { d: Infinity };
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], dx = pts[i][0] - a[0], dz = pts[i][1] - a[1], l = Math.hypot(dx, dz) || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (l * l))), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+      if (d < meglio.d) meglio = { d, s: lungo[i - 1] + t * (lungo[i] - lungo[i - 1]), ux: dx / l, uz: dz / l };
+    }
+    const { s } = meglio, s0 = o.s0 / 10, s1 = o.s1 / 10;
+    const u = 1 - (s < s0 ? (s0 - s) / (o.L0 / 10) : s > s1 ? (s - s1) / (o.L1 / 10) : 0);
+    meglio.alto = u <= 0 ? 0 : o.h / 10 * (u + u * u * (3 - 2 * u)) / 2;
+    return meglio;
+  };
+  // dal nodo, lungo la via in un verso, per tot metri (alla fine si prosegue sulla via più diritta)
+  const cammina = (via, k, verso, tot) => {
+    const out = [via.p[k]], usate = new Set([via]);
+    let fatto = 0;
+    while (fatto < tot) {
+      let q = via.p[k + verso];
+      if (!q) {
+        const a = out.at(-2), b = out.at(-1);
+        let meglio = null;
+        for (const n of inComune(b)) for (const v of [1, -1]) {
+          const c = n.via.p[n.k + v];
+          if (usate.has(n.via) || !c || !a) continue;
+          const dritto = ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]) || 1);
+          if (dritto > 0.5 && (!meglio || dritto > meglio.dritto)) meglio = { ...n, v, dritto };
+        }
+        if (!meglio) break;
+        ({ via, k, v: verso } = meglio);
+        usate.add(via);
+        continue;
+      }
+      const b = out.at(-1), l = Math.hypot(q[0] - b[0], q[1] - b[1]);
+      if (fatto + l > tot) q = [b[0] + (q[0] - b[0]) * (tot - fatto) / l, b[1] + (q[1] - b[1]) * (tot - fatto) / l];
+      out.push(q);
+      fatto += Math.min(l, tot - fatto);
+      k += verso;
+    }
+    return { pts: out, lungo: fatto };
+  };
+  const aggiunte = [], fatte = new Set();
+  for (const op of opere) {
+    for (const via of vie) {
+      if (via.type > 5) continue;
+      for (let k = 0; k < via.p.length; k++) {
+        const p = via.p[k], qui = suAsse(op, p);
+        if (qui.d > 3.5 || qui.alto < 1 || escluse.some(([x, z, r]) => Math.hypot(p[0] - x, p[1] - z) < r)) continue;
+        // qualcuno, in quel nodo, corre lungo l'impalcato: è la via che ci sta sopra
+        const porta = inComune(p).some(n => [1, -1].some(v => {
+          const c = n.via.p[n.k + v];
+          return c && Math.abs((c[0] - p[0]) * qui.ux + (c[1] - p[1]) * qui.uz) > 0.95 * Math.hypot(c[0] - p[0], c[1] - p[1]) && suAsse(op, c).d < 3.5;
+        }));
+        if (!porta) continue;
+        for (const verso of [1, -1]) {
+          const ramo = cammina(via, k, verso, op.o.L1 / 10);
+          if (ramo.lungo < 8 * qui.alto / 3) continue;                   // troppo corto per scendere
+          const prova = cammina(via, k, verso, Math.min(ramo.lungo, 25)).pts.at(-1);
+          if (opere.some(altra => { const h = suAsse(altra, prova); return h.d < altra.o.w / 20 + 1 && h.alto > 0.5; })) continue;
+          const nome = `${p[0].toFixed(0)},${p[1].toFixed(0)},${prova[0].toFixed(0)},${prova[1].toFixed(0)}`;
+          if (fatte.has(nome)) continue;
+          fatte.add(nome);
+          let px = 0, pz = 0;
+          aggiunte.push({ t: 'sopra', b: 0, n: via.name, w: Math.round(via.w * 10), h: Math.round(qui.alto * 10), s0: 0, s1: 0, L0: 10, L1: Math.round(ramo.lungo * 10),
+            p: ramo.pts.flatMap(([x, z]) => { const a = Math.round(x * 10), c = Math.round(z * 10), d = [a - px, c - pz]; px = a; pz = c; return d; }), x: [] });
+        }
+      }
+    }
+  }
+  dati.opere = [...dati.opere, ...aggiunte];
+}
+
 export function montaPiani({ city, dati, tratti, vie, gallerie, scene }) {
   if (dati.fine) attraversamenti(dati, vie, new Set(gallerie));
+  diramazioni(dati, vie, dati.rampeNo);
   // sul binario rialzato sale solo il treno: chi è su una via sta al suo terreno
   if (dati.fine) city.suVia = (x, z) => [...tratti.near(x, z, 1)].some(({ s, a, b }) => {
     const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));

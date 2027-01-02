@@ -1410,13 +1410,15 @@ function piazzola(x, z, h, largo = 2, avanti = 18) {
   return { x, z, heading: h };
 }
 const posa = (x, z, h, largo, avanti) => { city.quota = null; const p = piazzola(x, z, h, largo, avanti); ride.place(p.x, p.z, p.heading); };
-async function vai(n) {
-  const [, x, z, verso] = POSTI[n % POSTI.length];
+const vai = n => { const [, x, z, verso] = POSTI[n % POSTI.length]; return portaA(x, z, verso, n % POSTI.length === 0); };
+// una partenza per posizione (menu e vecchi link)
+const vaiLuogo = (lon, lat, verso) => portaA((lon - LUOGO.lon) * 111320 * Math.cos(LUOGO.lat * Math.PI / 180), (LUOGO.lat - lat) * 111132, verso);
+async function portaA(x, z, verso, prima) {
   await aspetta(x, z);
   const r = city.nearestRoad(x, z, 300, s => s.type >= 1 && s.type <= 4);
   city.quota = null;
   if (ride.flies) ride.place(x, z + 180, Math.PI);
-  else if (n % POSTI.length === 0) posa(x, z, verso, 3.5);          // la prima cosa che si vede: più aria
+  else if (prima) posa(x, z, verso, 3.5);                           // la prima cosa che si vede: più aria
   else if (verso !== undefined) posa(x, z, verso);
   else if (r) posa(r.x, r.z, r.heading);
   camPos = null;
@@ -1602,7 +1604,7 @@ const vivo = !UDINE ? null : mondoVivo({ city, scene, camera, traffico: giro.mon
 const cartelli = friuli && cartelliCitta({ scene, camera, partenza: CITTA, quota: (x, z) => friuli.quota(x, z) });
 
 // per le prove automatiche
-window.zona = { lontane, friuli, disegnoFriuli, vivo, tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
+window.zona = { lontane, friuli, disegnoFriuli, vivo, tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, vaiLuogo, mezzi: () => Object.keys(MEZZI), get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
 // salendo, o usciti dalla città, si vede più lontano: si allargano foschia e telecamera. Con la nebbia no
 function orizzonte() {

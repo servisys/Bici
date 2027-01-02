@@ -1,8 +1,12 @@
 // Nella base nuova: il pulsante «Condividi» (il link riporta nello stesso punto, con lo stesso mezzo)
 // e il conteggio anonimo delle partite, lo stesso del gioco (js/contatore.js): città, mezzo, secondi
 // e metri, senza cookie né identificativi, solo dal sito vero. Sta per conto suo e usa window.zona.
+import { LUOGHI, STAZIONI, APPRODI } from './luogo.js';
+import { CITTA } from './prova-citta.js';
+import { sigla } from './condividi.js';
+
 const SERVIZIO = 'https://xplore-stats.layertre.it/xplore/evento';
-const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, babbo: 30, motostrada: 80, motocross: 60, corriera: 40, navicella: 300, corvo: 300, deltaplano: 60, parapendio: 40, paracadute: 90, treno: 80 };
+const MAX_MS = { bici: 30, piedi: 10, auto: 60, aereo: 100, elicottero: 80, babbo: 30, motostrada: 80, motocross: 60, corriera: 40, navicella: 300, corvo: 300, deltaplano: 60, parapendio: 40, paracadute: 90, treno: 80, frecce: 260, offshore: 65, vela: 20, motoscafo: 40, acquascooter: 45, remi: 10, battello: 20 };
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -15,9 +19,12 @@ const pronta = () => new Promise(ok => { const t = setInterval(() => { if (windo
 pronta().then(async zona => {
   // arrivo da un link condiviso: ?mezzo=auto&qui=x,z,direzione
   const qui = (query.get('qui') || '').split(',').map(Number);
+  const chiesto = query.get('mezzo');
+  if (Object.hasOwn(MAX_MS, chiesto) && zona.mezzi().includes(chiesto)) zona.scegli(chiesto);
+  const partenza = query.get('partenza');
+  const posto = partenza && [...LUOGHI[CITTA].luoghi, ...STAZIONI[CITTA] ?? [], ...APPRODI[CITTA] ?? []].find(([nome]) => sigla(nome) === partenza);
+  if (posto && !query.has('qui')) await zona.vaiLuogo(posto[1], posto[2], posto[3]);
   if (qui.length === 3 && qui.every(Number.isFinite)) {
-    const chiesto = query.get('mezzo');
-    if (Object.hasOwn(MAX_MS, chiesto)) zona.scegli(chiesto);
     await zona.aspetta(qui[0], qui[1]);
     zona.city.quota = null; zona.ride.place(qui[0], qui[1], qui[2]);
     zona.vista?.(1);

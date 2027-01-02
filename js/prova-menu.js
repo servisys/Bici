@@ -1,12 +1,15 @@
 // Il menu iniziale della base nuova: luogo, mezzo, punto di partenza, comandi e crediti.
 // Sta per conto suo e usa window.zona; si riapre col pulsante «🏠 Menu». ?menu=no lo salta.
 import { NOME, SLOGAN } from './marchio.js';
+import { LUOGHI as DOVE } from './luogo.js';
+import { sigla } from './condividi.js';
 
 const MEZZI = [
   ['bici', '🚲', 'Bici'], ['piedi', '🚶', 'A piedi'], ['auto', '🚗', 'Auto'], ['motostrada', '🏍️', 'Moto'], ['motocross', '🏁', 'Cross'],
   ['corriera', '🚌', 'Corriera'], ['babbo', '🎅', 'Babbo Natale'], ['elicottero', '🚁', 'Elicottero'], ['aereo', '✈️', 'Aereo'],
   ['navicella', '🚀', 'Airone'], ['corvo', '🛸', 'Corvo'], ['deltaplano', '🪁', 'Deltaplano'], ['parapendio', '🪂', 'Parapendio'], ['paracadute', '🤸', 'Paracadute'],
-  ['treno', '🚆', 'Treno'],
+  ['treno', '🚆', 'Treno'], ['frecce', '🛩️', 'Frecce'],
+  ['motoscafo', '🚤', 'Motoscafo'], ['offshore', '🚤', 'Offshore'], ['acquascooter', '🌊', 'Moto d’acqua'], ['vela', '⛵', 'Vela'], ['remi', '🚣', 'Remi'], ['battello', '⛴️', 'Battello'],
 ];
 const LUOGHI = [['', 'Udine'], ['aquileia', 'Aquileia'], ['cividale', 'Cividale del Friuli'], ['costiera', 'Costiera triestina'],
   ['gemona', 'Gemona'], ['gorizia', 'Gorizia'], ['grado', 'Grado'], ['lauzacco', 'Lauzacco'], ['lignano', 'Lignano'], ['palmanova', 'Palmanova'],
@@ -54,8 +57,11 @@ pronta().then(zona => {
     const luogo = nuovo('select', {}, ...LUOGHI.map(([id, nome]) => nuovo('option', { value: id, textContent: nome })));
     luogo.value = query.get('citta') || '';
     luogo.onchange = () => { const q = new URLSearchParams(location.search); q.delete('qui'); if (luogo.value) q.set('citta', luogo.value); else q.delete('citta'); location.search = q; };
-    const partenza = nuovo('select', {}, nuovo('option', { value: '', textContent: 'Dove sono ora' }), ...zona.POSTI.map(([nome], i) => nuovo('option', { value: i, textContent: nome })));
-    const mezzi = nuovo('div', { className: 'mezzi' }, ...MEZZI.filter(([id]) => id !== 'treno' || zona.city.rails?.length).map(([id, icona, nome]) => {
+    // a Udine anche tutte le partenze del gioco di prima (le altre città le hanno già in POSTI)
+    const altre = query.get('citta') ? [] : DOVE.udine.luoghi.filter(([nome]) => !zona.POSTI.some(p => p[0] === nome));
+    const partenza = nuovo('select', {}, nuovo('option', { value: '', textContent: 'Dove sono ora' }), ...zona.POSTI.map(([nome], i) => nuovo('option', { value: i, textContent: nome })),
+      ...altre.map(([nome]) => nuovo('option', { value: sigla(nome), textContent: nome })));
+    const mezzi = nuovo('div', { className: 'mezzi' }, ...MEZZI.filter(([id]) => zona.mezzi().includes(id)).map(([id, icona, nome]) => {
       const b = nuovo('button', { type: 'button', onclick: () => { mezzo = id; for (const t of mezzi.children) t.setAttribute('aria-pressed', t === b); } }, nuovo('span', { textContent: icona }), nome);
       b.setAttribute('aria-pressed', id === mezzo);
       return b;
@@ -63,7 +69,9 @@ pronta().then(zona => {
     const parti = nuovo('button', { type: 'button', className: 'parti', textContent: 'Parti', onclick: async () => {
       chiudi();
       if (mezzo !== (document.body.dataset.mezzo || 'bici')) zona.scegli(mezzo);
-      if (partenza.value !== '') await zona.vai(+partenza.value);
+      const altra = altre.find(([nome]) => sigla(nome) === partenza.value);
+      if (altra) await zona.vaiLuogo(altra[1], altra[2], altra[3]);
+      else if (partenza.value !== '') await zona.vai(+partenza.value);
     } });
     scheda.replaceChildren(
       nuovo('h1', { textContent: `🗺️ ${NOME}` }), marca, nuovo('p', { textContent: SLOGAN }),
@@ -93,5 +101,6 @@ pronta().then(zona => {
 
   const apri = () => { mezzo = document.body.dataset.mezzo || 'bici'; casa(); velo.hidden = false; };
   $('tools').append(nuovo('button', { type: 'button', id: 'menu-btn', textContent: '🏠 Menu', onclick: e => { e.target.blur(); apri(); } }));
-  if (!query.has('qui') && query.get('menu') !== 'no') apri();
+  // chi arriva da un link che parte subito (?qui=, ?vai=) non vede il menu
+  if (!query.has('qui') && !query.has('vai') && query.get('menu') !== 'no') apri();
 });

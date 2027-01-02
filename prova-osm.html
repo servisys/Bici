@@ -7,6 +7,20 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Xplore – prova con OpenStreetMap e Overture</title>
+<!-- i link del gioco di prima: ?luogo= e ?punto= diventano ?citta=, ?da= diventa ?partenza= -->
+<script>
+  try {
+    const q = new URLSearchParams(location.search);
+    if (['luogo', 'punto', 'da'].some(k => q.has(k))) {
+      const NOMI = { 'lignano-sabbiadoro': 'lignano', 'cividale-del-friuli': 'cividale', 'gemona-del-friuli': 'gemona', 'costiera-triestina': 'costiera', 'la-costiera': 'costiera' };
+      const citta = q.get('citta') || q.get('luogo') || NOMI[q.get('punto')] || q.get('punto');
+      if (citta && citta !== 'udine') q.set('citta', citta); else q.delete('citta');
+      if (q.has('da') && !q.has('partenza')) q.set('partenza', q.get('da'));
+      q.delete('luogo'); q.delete('punto'); q.delete('da');
+      history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : ''));
+    }
+  } catch { /* un link strano non deve fermare il gioco */ }
+</script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; background: #bcd9ee; font-family: system-ui, sans-serif; color: #1c1e22;

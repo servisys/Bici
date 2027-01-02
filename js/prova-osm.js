@@ -29,6 +29,7 @@ import { altriMezzi } from './prova-mezzi.js';
 import { caricaPiani, montaPiani, caricaPonti, senzaPonti } from './prova-piani.js';
 import { caricaFriuli } from './prova-friuli.js';
 import { cittaLontane } from './prova-lontane.js';
+import { cartelliCitta } from './prova-cartelli.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -1553,6 +1554,8 @@ riepilogo();
 const vivo = !UDINE ? null : mondoVivo({ city, scene, camera, traffico: giro.mondo, mezzo: () => mezzo, ride: () => ride, avviso,
   monta: (id, x, z, heading) => { scegli(id); if (ride.flies) ride.place(x, z, heading); else posa(x, z, heading, 0.8, 6); camPos = null; } });
 
+const cartelli = friuli && cartelliCitta({ scene, camera, partenza: CITTA, quota: (x, z) => friuli.quota(x, z) });
+
 // per le prove automatiche
 window.zona = { lontane, friuli, disegnoFriuli, vivo, tour, giro, carta, aspetta, pronti, monumenti, terreno, lisce, scene, THREE, POSTI, city, coperto, soffitti, camera, renderer, scegli, luce: fx ? nome => fx.metti(nome === 'sera' ? 'blu' : nome) : luce, fx, vai, get ride() { return ride; }, vista: v => { vista = v; camPos = null; } };
 
@@ -1590,6 +1593,7 @@ renderer.setAnimationLoop(ora => {
   disegnoFriuli?.aggiorna(ride.x, ride.z, dt);
   lontane?.aggiorna(ride.x, ride.z, dt);
   postiQui();
+  cartelli?.aggiorna(ride.x, ride.z, !!ride.flies || fuoriCitta(ride.x, ride.z));
   orizzonte();
   renderer.render(scene, camera);
   fx?.dopo();

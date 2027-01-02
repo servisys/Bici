@@ -7,7 +7,8 @@ import { hash, rgb } from './geom.js';
 
 const N = 64;                          // celle per riquadro (12,8 km)
 const VISTA = 45000;                   // fin dove si disegna il rilievo
-const LARGHEZZE = [14, 9, 8, 6], COLORI = ['#55585e', '#616369', '#6b6c70', '#83817b'];
+// larghezze, asfalto e cordolo come nelle città (js/prova-osm.js): la strada non cambia uscendo
+const LARGHEZZE = [10.5, 9, 7, 5.5], ASFALTO = '#55555b', CORDOLO = '#a89f90';
 export const CITTA = ['udine', 'cividale', 'gemona', 'lignano', 'tarvisio', 'pordenone', 'gorizia', 'tolmezzo', 'palmanova', 'aquileia', 'talmassons', 'lauzacco', 'trieste', 'costiera', 'grado'];
 const PRATO = [160, 170, 108];
 const ALZO = 0.2;                      // la strada sta un filo sopra il prato: niente scalino entrando in città
@@ -144,6 +145,19 @@ export async function caricaFriuli({ luogo, telefono }) {
       }
     },
     livello: () => base,
+    /** I tratti di strada che passano nel riquadro (metri della città): [ax, az, bx, bz, larghezza]. */
+    nelRiquadro([x0, z0, x1, z1]) {
+      const out = [];
+      for (let i = Math.floor((ox + k * x0 - R.x0 - 2000) / tileM); i <= Math.floor((ox + k * x1 - R.x0 + 2000) / tileM); i++)
+        for (let j = Math.floor((oz + z0 - R.z0 - 2000) / tileM); j <= Math.floor((oz + z1 - R.z0 + 2000) / tileM); j++) {
+          const s = strade.get(`${i},${j}`);
+          if (s) for (let n = 0; n < s.tipo.length; n++) {
+            const ax = s.p[4 * n], az = s.p[4 * n + 1], bx = s.p[4 * n + 2], bz = s.p[4 * n + 3];
+            if (Math.max(ax, bx) >= x0 && Math.min(ax, bx) <= x1 && Math.max(az, bz) >= z0 && Math.min(az, bz) <= z1) out.push([ax, az, bx, bz, LARGHEZZE[s.tipo[n]]]);
+          }
+        }
+      return out;
+    },
     /** La campagna sotto i tasselli di città: la stessa carta, disegnata in metri della città nel
         riquadro dato. L'acqua vera la disegna la città: quella della carta, a 60 m per punto, no. */
     campagna(g, x0, z0, largo, lungo) {
@@ -207,7 +221,8 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
   }
   const terra = buca(groundMaterial(R), 'terra');
   terra.userData.suolo = true;
-  const asfalto = COLORI.map(c => buca(new THREE.MeshLambertMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'strada'));
+  const tinta = (c, quanto) => buca(new THREE.MeshLambertMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: -quanto, polygonOffsetUnits: -quanto }), 'strada');
+  const asfalto = tinta(ASFALTO, 4), cordolo = tinta(CORDOLO, 2);
 
   const riquadri = new Map();                            // "i,j" → { passo, maglia }
   function riquadro(i, j, passo) {
@@ -223,7 +238,7 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
 
   // ---- strade e case sparse, solo nei riquadri vicini
   const vicini = new Map();
-  function striscia(segmenti, larga) {
+  function striscia(segmenti, larga, alzo = ALZO) {
     const pos = [], idx = [];
     for (const [ax, az, bx, bz] of segmenti) {
       const l = Math.hypot(bx - ax, bz - az);
@@ -232,7 +247,7 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
       const t = tagli(R, ox + k * ax, oz + az, ox + k * bx, oz + bz);
       const primo = pos.length / 3;
       for (const u of t) {
-        const x = ax + (bx - ax) * u, z = az + (bz - az) * u, y = quota(x, z) + ALZO;
+        const x = ax + (bx - ax) * u, z = az + (bz - az) * u, y = quota(x, z) + alzo;
         pos.push(x + nx, y, z + nz, x - nx, y, z - nz);
       }
       for (let i = 0; i + 1 < t.length; i++) { const a = primo + i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
@@ -293,7 +308,7 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
     const g = new THREE.Group();
     for (let tipo = 0; tipo < 4; tipo++) {
       const s = lista.filter(v => v[1] === tipo).map(v => v[0]);
-      if (s.length) g.add(new THREE.Mesh(striscia(s, LARGHEZZE[tipo]), asfalto[tipo]));
+      if (s.length) g.add(new THREE.Mesh(striscia(s, LARGHEZZE[tipo] + 2.4, ALZO - 0.05), cordolo), new THREE.Mesh(striscia(s, LARGHEZZE[tipo]), asfalto));
     }
     const case2 = case_(i, j, lista.map(v => v[0]));
     if (case2.length) g.add(...case2);

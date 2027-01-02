@@ -30,6 +30,7 @@ import { caricaPiani, montaPiani, caricaPonti, senzaPonti } from './prova-piani.
 import { caricaFriuli } from './prova-friuli.js';
 import { cittaLontane } from './prova-lontane.js';
 import { cartelliCitta } from './prova-cartelli.js';
+import { campagna } from './prova-campagna.js';
 
 const $ = id => document.getElementById(id);
 const TOCCO = matchMedia('(pointer: coarse)').matches;
@@ -733,9 +734,12 @@ sfondo.material.onBeforeCompile = s => {
 sfondo.name = 'sfondo';
 scene.add(sfondo);
 // la carta del Friuli prende il posto dello sfondo
+let campi = null;                        // campi, alberi e case fra le città (js/prova-campagna.js)
 const disegnoFriuli = friuli?.monta({ scene, coperti, TASSELLO, mare: !!mare });
 if (disegnoFriuli) {
-  lontane = cittaLontane({ partenza: CITTA, base: friuli.livello, scene, friuli, tratti, telefono: TOCCO, quota: () => city.quota, cambiate: () => cambiati(), intonaco: () => intonaco, suStrada: (x, z) => !!sullaStrada(x, z, 0), traffico: vie => giro?.vie(vie),
+  campi = campagna({ partenza: CITTA, scene, buca: disegnoFriuli.buca, telefono: TOCCO, quota: (x, z) => lontane?.quota(x, z) ?? friuli.quota(x, z) });
+  disegnoFriuli.senzaCase(campi.copre);
+  lontane = cittaLontane({ campi: () => campi, partenza: CITTA, base: friuli.livello, scene, friuli, tratti, telefono: TOCCO, quota: () => city.quota, cambiate: () => { campi?.riposa(); cambiati(); }, intonaco: () => intonaco, suStrada: (x, z) => !!sullaStrada(x, z, 0), traffico: vie => giro?.vie(vie),
     esiste: (x, z) => !fuoriCitta(x, z) });
   sfondo.visible = false;
   volta.renderOrder = -1;              // sta a 4,5 km: il rilievo più lontano le va disegnato sopra
@@ -1610,6 +1614,7 @@ renderer.setAnimationLoop(ora => {
   fx?.prima(dt, { ride, vista });
   disegnoFriuli?.aggiorna(ride.x, ride.z, dt);
   lontane?.aggiorna(ride.x, ride.z, dt);
+  campi?.aggiorna(ride.x, ride.z, dt);
   postiQui();
   cartelli?.aggiorna(ride.x, ride.z, !!ride.flies || fuoriCitta(ride.x, ride.z));
   orizzonte();

@@ -195,13 +195,14 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
     quanti.value = n;
   });
   // dove c'è la città (tassello disegnato) la carta si buca
-  function buca(material, nome) {
+  // «solo»: si buca solo sotto la città di partenza
+  function buca(material, nome, solo) {
     const prima = material.onBeforeCompile, sotto = material.customProgramCacheKey.call(material);
     material.onBeforeCompile = (s, r) => {
       prima?.call(material, s, r);
       s.uniforms.coperti = { value: coperti };
       s.uniforms.altrove = { value: rettangoli };
-      s.uniforms.quanti = quanti;
+      s.uniforms.quanti = solo ? { value: 0 } : quanti;
       s.vertexShader = 'varying vec2 vQui;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         vec4 quiP = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -264,6 +265,7 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
   const tetti = buca(new THREE.MeshLambertMaterial({ flatShading: true }), 'tetto');
   const MURI = ['#f0d3a4', '#eab08a', '#f7e7c4', '#de9274', '#f1e6d8', '#dcbb98', '#fbf1dd'].map(rgb);
   const TETTI = ['#b4603f', '#c2704a', '#a35038', '#99604a'].map(rgb);
+  let occupato = null;
   function case_(i, j, segmenti) {
     const celle = new Map();                             // tratti per caselle di 100 m: niente case in strada
     for (const s of segmenti)
@@ -282,7 +284,7 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
       for (let q = 0; q < Math.min(telefono ? 4 : 8, Math.ceil(n / 4)); q++) {
         const h = hash(a * 31 + q * 977, b * 53 + q * 131);
         const x = (a * 180 + 15 + hash(q * 71 + a, b) % 150 - ox) / k, z = b * 180 + 15 + hash(b, q * 113 + a) % 150 - oz;
-        if (libero(x, z)) posti.push([x, z, h]);
+        if (libero(x, z) && !occupato?.(x, z)) posti.push([x, z, h]);
       }
     }
     if (!posti.length) return [];
@@ -322,6 +324,9 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
   let dopo = 0;
   return {
     gruppo,
+    buca,
+    /** Dove `salta(x, z)` le case a caso non si mettono: c'è la campagna vera (js/prova-campagna.js). */
+    senzaCase(salta) { occupato = salta; },
     /** A ogni fotogramma: un riquadro per volta, per non fermare il disegno. */
     aggiorna(x, z, dt) {
       if ((dopo -= dt) > 0) return;

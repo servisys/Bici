@@ -20,7 +20,7 @@ const DI_MARE = ['grado', 'lignano', 'trieste', 'costiera', 'aquileia'];
 const prepara = id => id === 'udine' ? preparaMonumenti(1300, null) : id === 'cividale' ? preparaCividale()
   : id === 'gemona' ? preparaGemona() : id === 'grado' ? preparaGrado() : preparaGioco(id);
 
-export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, telefono, cambiate, intonaco, suStrada, traffico, quota }) {
+export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, telefono, cambiate, intonaco, suStrada, traffico, quota, campi }) {
   const qui = LUOGHI[partenza];
   const CARICA = telefono ? 900 : 1800, VIA = CARICA + 500, ACCENDI = telefono ? 4500 : 7000;
   const citta = TUTTE.filter(c => c !== partenza).map(id => {
@@ -248,6 +248,7 @@ export function cittaLontane({ partenza, base, scene, friuli, tratti, esiste, te
     g.fillRect(t.box[0], t.box[1], c.lato * c.kx, c.lato);
     // la campagna della carta, senza stacco; il selciato solo attorno alle case
     friuli.campagna(g, t.box[0], t.box[1], c.lato * c.kx, c.lato);
+    campi?.()?.dipingi(g, t.box);
     if (!['lauzacco', 'talmassons', 'aquileia'].includes(c.id)) {
       g.strokeStyle = g.fillStyle = '#77716a';
       g.lineWidth = 60;

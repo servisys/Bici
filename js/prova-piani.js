@@ -18,7 +18,9 @@ export function caricaPonti(citta) {
 /** Il punto sta su un impalcato: (x, z, dx, dz) con la direzione di una via vale solo per chi lo percorre. */
 export function suPonte(ponti) {
   const assi = ponti?.opere.map(o => punti(o.p)) ?? [];
-  return (x, z, dx, dz) => assi.some(asse => asse.some((b, i) => {
+  // in testa ai ponti di una rotonda il rilevato va spianato sotto la via: lì partono gli innesti
+  const capi = ponti?.opere.flatMap((o, i) => o.anello ? [assi[i][0], assi[i].at(-1)] : []) ?? [];
+  return (x, z, dx, dz) => !(dx === undefined && capi.some(([a, c]) => Math.hypot(x - a, z - c) < 8)) && assi.some(asse => asse.some((b, i) => {
     if (!i) return false;
     const a = asse[i - 1], ux = b[0] - a[0], uz = b[1] - a[1], l = ux * ux + uz * uz || 1, t = ((x - a[0]) * ux + (z - a[1]) * uz) / l;
     if (t < 0 || t > 1 || Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t) > 4) return false;
@@ -39,7 +41,11 @@ export function senzaPonti(ponti, strade, profilo) {
       const [ax, az] = s.p[i - 1], [bx, bz] = s.p[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
       for (let k = 1; k <= n; k++) {
         const q = [ax + (bx - ax) * k / n, az + (bz - az) * k / n], dentro = sul(q[0] - (bx - ax) / n / 2, q[1] - (bz - az) / n / 2, bx - ax, bz - az);
-        if (dentro) { tagliata = true; chiudi(); pezzo = [q]; continue; }
+        if (dentro) {
+          // la via arriva fino alla spalla: senza questo punto finiva all'ultimo vertice prima del ponte
+          if (!tagliata && k > 1) pezzo.push([ax + (bx - ax) * (k - 1) / n, az + (bz - az) * (k - 1) / n]);
+          tagliata = true; chiudi(); pezzo = [q]; continue;
+        }
         if (k === n || tagliata) pezzo.push(q);
         tagliata = false;
       }

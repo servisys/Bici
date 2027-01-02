@@ -179,6 +179,50 @@ export async function caricaFriuli({ luogo, telefono }) {
   };
 }
 
+// Campi e vigne generici dove la carta è solo un prato (niente case, strade o alberi inventati): le
+// stesse tinte e gli stessi solchi della campagna vera (js/prova-campagna.js), così dove i dati
+// finiscono non si vede il bordo. Vale per il terreno della carta e per il suolo delle città raggiunte
+export function coltivi(material) {
+  const prima = material.onBeforeCompile, chiave = material.customProgramCacheKey.call(material);
+  material.onBeforeCompile = (s, r) => {
+    prima?.call(material, s, r);
+    s.vertexShader = 'varying vec2 vCampo;\n' + s.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+      vCampo = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+    // dopo la grana della carta, dove c'è: sui campi non ci devono stare le sue chiazze
+    const grana = s.fragmentShader.includes('diffuseColor.rgb *= 0.78 + 0.45 * g;');
+    const dove = grana ? 'diffuseColor.rgb *= 0.78 + 0.45 * g;' : '#include <map_fragment>';
+    s.fragmentShader = `varying vec2 vCampo;
+      float sorte(vec2 p) { return fract(sin(dot(mod(p, 257.0), vec2(127.1, 311.7))) * 43758.5453); }
+      ` + s.fragmentShader.replace(dove, `${dove}
+      {
+        vec3 c = diffuseColor.rgb${grana ? ' / (0.78 + 0.45 * g)' : ''};
+        // il verde chiaro della campagna e il prato dell'abitato; boschi, acqua e case restano
+        if (c.g > 0.34 && c.g < 0.6 && c.r > 0.2 && c.r < 0.5 && c.b < 0.19 && c.g > c.r * 0.98) {
+          vec2 grande = floor(vCampo / 430.0);
+          float a = sorte(grande) * 3.14159;
+          vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * vCampo;
+          q.x += sorte(grande + 7.0) * 60.0;
+          vec2 lotto = floor(q / vec2(75.0, 190.0));
+          float k = sorte(lotto + grande * 13.0);
+          bool vigna = k > 0.86;
+          vec3 tinta = k < 0.17 ? vec3(147.0, 156.0, 88.0) : k < 0.34 ? vec3(166.0, 162.0, 96.0) : k < 0.5 ? vec3(130.0, 146.0, 73.0)
+            : k < 0.64 ? vec3(155.0, 142.0, 94.0) : vigna ? vec3(114.0, 134.0, 63.0) : vec3(130.0, 157.0, 82.0);
+          vec3 campo = pow(tinta / 255.0, vec3(2.2));
+          if (k < 0.64 || vigna) {                            // i solchi, che da lontano sfumano
+            float t = q.x / (vigna ? 7.0 : 11.0);
+            float riga = step(0.75, fract(t)) * clamp(1.0 - fwidth(t) * 2.5, 0.0, 1.0);
+            campo *= 1.0 - riga * (vigna ? 0.35 : 0.16);
+          }
+          vec2 orlo = min(fract(q / vec2(75.0, 190.0)), 1.0 - fract(q / vec2(75.0, 190.0))) * vec2(75.0, 190.0);
+          campo *= 1.0 - 0.18 * (1.0 - smoothstep(0.6, 1.6, min(orlo.x, orlo.y))) * clamp(1.5 - fwidth(q.x), 0.0, 1.0);
+          diffuseColor.rgb = campo;
+        }
+      }`);
+  };
+  material.customProgramCacheKey = () => `coltivi-${chiave}`;
+  return material;
+}
+
 // `coperti` è la maschera dei tasselli di città disegnati (64×64): lì la carta si buca
 function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, maschere, scene, coperti, TASSELLO, mare }) {
   const gruppo = new THREE.Group();
@@ -220,7 +264,7 @@ function disegno({ R, case3, ox, oz, k, strade, quota, tileM, base, telefono, ma
     material.customProgramCacheKey = () => `friuli-${nome}-${sotto}`;
     return material;
   }
-  const terra = buca(groundMaterial(R), 'terra');
+  const terra = buca(coltivi(groundMaterial(R)), 'terra');
   terra.userData.suolo = true;
   const tinta = (c, quanto) => buca(new THREE.MeshLambertMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: -quanto, polygonOffsetUnits: -quanto }), 'strada');
   const asfalto = tinta(ASFALTO, 4), cordolo = tinta(CORDOLO, 2);

@@ -40,6 +40,16 @@ export function campagna({ partenza, scene, buca, quota, telefono }) {
         g.closePath();
       }
       g.fill('evenodd');
+      if (tipo === 4) {                                      // piazzali: rappezzi di asfalto e ghiaia, non una lastra sola
+        g.save(); g.clip('evenodd');
+        const lato = indice.lato, larghi = lato * kx;
+        for (let q = 0; q < 260; q++) {
+          const h = (q * 7919 + n * 104729 + t.i * 31 + t.j * 17 + 1000003) >>> 0;
+          g.fillStyle = ['#7c7a75', '#9a948a', '#6f6e6b', '#86896f'][h % 4];
+          g.fillRect(t.x + (h * 37 % 1000) / 1000 * larghi, t.z + (h * 91 % 997) / 997 * lato, 14 + h % 60, 10 + h % 37);
+        }
+        g.restore();
+      }
       if (tipo > 1) return;                                  // i solchi di campi e vigne
       g.save(); g.clip('evenodd');
       g.strokeStyle = tipo ? '#4f6a2e99' : '#0000001c';

@@ -1230,7 +1230,7 @@ async function start() {
     if (film || suoni) {
       const qui = unica?.dentro ? unica.id : '', guida = playing && $('menu').hidden;
       film?.muovi(dt, { ride, guida, fuori: viewMode > 0 && !ride.yoke, citta: qui, muri: qui && !ride.flies ? city.walls : null, suolo: city.ground });
-      suoni?.muovi(dt, { guida, citta: qui, velocita: ride.speed, alto: ride.flies ? ride.y - city.ground(ride.x, ride.z) : 0 });
+      suoni?.muovi(dt, { guida, citta: qui, mezzo: ride, velocita: ride.speed, alto: ride.flies ? ride.y - city.ground(ride.x, ride.z) : 0 });
     }
     if (ride.yoke && ride.cabin.visible) {
       const suolo = ride.y - city.ground(ride.x, ride.z);

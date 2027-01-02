@@ -217,9 +217,19 @@ export function creaPiani(city, dati) {
       const lato = (s, k) => { const c = punto(op, s); return [c.x + c.nx * k, c.z + c.nz * k]; };
       for (let i = 0; i + 1 < S.length; i++) {
         const sa = S[i], sb = S[i + 1], m = (sa + sb) / 2, da = dislivello(op, sa), db = dislivello(op, sb), dm = dislivello(op, m);
-        if (dm < 0.05) continue;
         const c = punto(op, m), mezza = op.w / 2 + 0.5;
         const ya = terreno(...lato(sa, 0)), yb = terreno(...lato(sb, 0));
+        // alle spalle di un ponte vero il terreno è già in quota: lì l'impalcato è solo l'asfalto,
+        // sennò fra la via e il ponte restava un pezzo senza strada
+        if (op.ponte && dm < 0.7) {
+          const [a, b, d, e] = [lato(sa, -mezza), lato(sb, -mezza), lato(sb, mezza), lato(sa, mezza)];
+          // sopra il punto più alto della sezione, sennò il ciglio del terreno bucava l'asfalto
+          const hi = (s, y) => Math.max(y, terreno(...lato(s, -mezza)), terreno(...lato(s, mezza))) + 0.1;
+          const p = hi(sa, ya + da), q = hi(sb, yb + db);
+          piano(v(a[0], p, a[1]), v(b[0], q, b[1]), v(d[0], q, d[1]), v(e[0], p, e[1]), ASFALTO);
+          continue;
+        }
+        if (dm < 0.05) continue;
         if (op.sotto) {
           for (const k of [-1, 1]) {
             const [p, q] = [lato(sa, k * mezza), lato(sb, k * mezza)], [P, Q] = [lato(sa, k * (op.w / 2 + 5.6)), lato(sb, k * (op.w / 2 + 5.6))];

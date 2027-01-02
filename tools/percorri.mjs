@@ -15,39 +15,51 @@ for (const citta of process.argv.slice(2)) {
     await p.waitForFunction(() => window.zona, null, { timeout: 300000, polling: 1000 });
     const r = await p.evaluate(async citta => {
       const Z = window.zona, dati = await (await fetch(`data/prova-${citta}/indice.json`)).json();
-      const punti = new Map();                       // quadro di 500 m -> tratti [a, b, nome]
       let metri = 0;
-      for (const [tipo, , nome, q] of dati.roads) {
-        if (tipo > 2) continue;
-        for (let i = 0; i + 3 < q.length; i += 2) {
-          const ax = q[i] / 10, az = q[i + 1] / 10, bx = q[i + 2] / 10, bz = q[i + 3] / 10, l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 3);
-          metri += l;
-          for (let k = 0; k < n; k++) {
-            const u = [ax + (bx - ax) * k / n, az + (bz - az) * k / n], v = [ax + (bx - ax) * (k + 1) / n, az + (bz - az) * (k + 1) / n];
-            const c = `${Math.floor(u[0] / 500)},${Math.floor(u[1] / 500)}`;
-            if (!punti.has(c)) punti.set(c, []);
-            punti.get(c).push([u, v, nome]);
-          }
-        }
-      }
       const taglia = ([ax, az], [bx, bz], [cx, cz, dx, dz]) => {
         const d = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx);
         if (!d) return false;
         const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / d, s = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / d;
         return t >= 0 && t <= 1 && s >= 0 && s <= 1;
       };
-      const muri = [], salti = [];
-      for (const [c, tratti] of punti) {
-        const [i, j] = c.split(',').map(Number);
+      // ogni via si percorre di seguito, come la fa chi gioca: la quota del passo prima dice su quale piano si è
+      // (ponte sopra o strada sotto). Un salto è un gradino di più di 40 cm in mezzo metro
+      const muri = [], salti = [], visti = new Set();
+      const vie = dati.roads.filter(r => r[0] <= 2).map(([, , nome, q]) => ({ nome, q }))
+        .sort((a, b) => Math.floor(a.q[0] / 5000) - Math.floor(b.q[0] / 5000) || a.q[1] - b.q[1]);
+      let quadro = '';
+      // chi arriva a un nodo e prosegue sulla via accanto resta al piano su cui era
+      const nodi = new Map(), nodo = (x, z) => `${x},${z}`;
+      const carica = async (x, z) => {
+        const i = Math.floor(x / 500), j = Math.floor(z / 500), k = `${i},${j}`;
+        if (k === quadro) return;
+        quadro = k;
         await Z.aspetta((i + 0.5) * 500, (j + 0.5) * 500, 420);
-        for (const [u, v, nome] of tratti) {
-          const x = (u[0] + v[0]) / 2, z = (u[1] + v[1]) / 2, l = Math.hypot(v[0] - u[0], v[1] - u[1]);
-          Z.city.quota = Z.city.height(...u);
-          const dh = Math.abs(Z.city.height(...v) - Z.city.height(...u));
-          if (l > 0.5 && dh / l > 0.25 && dh > 0.5) salti.push([Math.round(x), Math.round(z), +dh.toFixed(1), nome]);
-          for (const w of Z.city.walls.near(x, z, l))
-            if (taglia(u, v, w) && !Z.city.inOpening(w, x, z)) { muri.push([Math.round(x), Math.round(z), nome]); break; }
+      };
+      for (const { nome, q } of vie) {
+        let prima = null;
+        Z.city.quota = nodi.get(nodo(q[0], q[1])) ?? null;
+        for (let i = 0; i + 3 < q.length; i += 2) {
+          const ax = q[i] / 10, az = q[i + 1] / 10, bx = q[i + 2] / 10, bz = q[i + 3] / 10, l = Math.hypot(bx - ax, bz - az);
+          metri += l;
+          const n = Math.ceil(l / 0.5);
+          for (let k = prima === null ? 0 : 1; k <= n; k++) {
+            const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
+            await carica(x, z);
+            const h = Z.city.height(x, z);
+            if (prima !== null && Math.abs(h - prima[2]) > 0.4) {
+              const c = `${Math.round(x / 8)},${Math.round(z / 8)}`;
+              if (!visti.has(c)) salti.push([Math.round(x), Math.round(z), +Math.abs(h - prima[2]).toFixed(1), nome]);
+              visti.add(c);
+            }
+            if (prima !== null)
+              for (const w of Z.city.walls.near(x, z, 1))
+                if (taglia(prima, [x, z], w) && !Z.city.inOpening(w, x, z)) { muri.push([Math.round(x), Math.round(z), nome]); break; }
+            Z.city.quota = h;
+            prima = [x, z, h];
+          }
         }
+        if (prima) nodi.set(nodo(q.at(-2), q.at(-1)), prima[2]);
       }
       return { km: +(metri / 1000).toFixed(1), muri, salti, origine: dati.origin };
     }, citta);

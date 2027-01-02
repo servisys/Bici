@@ -69,6 +69,8 @@ export async function caricaPiani(citta) {
     for (let i = 0, x = 0, z = 0; i < a.length; i += 2) { x += a[i]; z += a[i + 1]; p.push([x / 10, z / 10]); }
     return { type, w: w / 10, name, p };
   });
+  // le regole per vie affiancate e scavi valgono dove servono e sono state provate: a Udine aggiungevano salti
+  dati.fine = citta === 'costiera';
   return { dati, strade };
 }
 
@@ -150,14 +152,14 @@ function attraversamenti(dati, vie, inGalleria) {
 }
 
 export function montaPiani({ city, dati, tratti, vie, gallerie, scene }) {
-  attraversamenti(dati, vie, new Set(gallerie));
+  if (dati.fine) attraversamenti(dati, vie, new Set(gallerie));
   // sul binario rialzato sale solo il treno: chi è su una via sta al suo terreno
-  city.suVia = (x, z) => [...tratti.near(x, z, 1)].some(({ s, a, b }) => {
+  if (dati.fine) city.suVia = (x, z) => [...tratti.near(x, z, 1)].some(({ s, a, b }) => {
     const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
     return s.type <= 8 && Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < s.w / 2 + 1;
   });
   // (x, z) è sulla carreggiata di una via che non è quella dell'opera, il cui asse dista d da qui
-  city.altraVia = (x, z, d) => [...tratti.near(x, z, 1)].some(({ s, a, b }) => {
+  if (dati.fine) city.altraVia = (x, z, d) => [...tratti.near(x, z, 1)].some(({ s, a, b }) => {
     if (s.type > 3) return false;
     const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
     const r = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
